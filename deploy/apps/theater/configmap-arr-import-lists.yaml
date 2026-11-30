@@ -119,6 +119,27 @@ data:
     except urllib.error.HTTPError as e:
         raise SystemExit(f"PUT plex /:/prefs: HTTP {e.code}")
     print("plex: " + ", ".join(f"{k}={v}" for k, v in PREFS.items()))
+
+    # Remote streams per user: Plex transcodes in software on the RK3588, so
+    # one friend cannot take the CPU (spec friends-media-requests). Read
+    # first: a renamed preference must fail here, not be written blindly.
+    CAP = ("WanPerUserStreamCount", "2")
+    def plex_prefs(method, query=""):
+        req = urllib.request.Request(f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs{query}", method=method,
+                                     headers={"X-Plex-Token": os.environ["PLEX_TOKEN"],
+                                              "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            raise SystemExit(f"{method} plex /:/prefs: HTTP {e.code}")
+    current = {s["id"]: str(s.get("value")) for s in plex_prefs("GET")["MediaContainer"]["Setting"]}
+    if CAP[0] not in current:
+        raise SystemExit(f"plex: no preference {CAP[0]}")
+    if current[CAP[0]] != CAP[1]:
+        plex_prefs("PUT", "?" + urllib.parse.urlencode(dict([CAP])))
+    print(f"plex: {CAP[0]}={CAP[1]}")
 kind: ConfigMap
 metadata:
   name: arr-import-lists

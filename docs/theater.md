@@ -204,7 +204,9 @@ kubectl -n theater logs job/arr-import-lists
 ```
 
 Expected: one `import list 'Plex Watchlist'` line each for sonarr and radarr,
-one `connection 'Plex'` line each, and one `plex:` line (next section).
+one `connection 'Plex'` line each, one `plex:` line for the library scan
+(next section) and `plex: WanPerUserStreamCount=2` ([remote
+streams](#plex-remote-streams)).
 
 ## Plex library updates
 
@@ -221,6 +223,15 @@ cover it, both set by the same `arr-import-lists` Job:
 Metadata (posters, descriptions) is matched during the scan and refreshed by
 Plex's nightly task "Refresh metadata periodically" (02:00 to 05:00, on by
 default). A title matched wrongly still needs Fix Match in Plex.
+
+## Plex remote streams
+
+Plex transcodes in software here (the RK3588 has no hardware transcoding
+Plex can use), so each user may play at most 2 streams at a time from outside
+the home network (Plex preference `WanPerUserStreamCount`). The `arr-import-lists` Job reads the preference
+and sets it to 2 when it differs; it fails with `plex: no preference
+WanPerUserStreamCount` if Plex renames it. Streams on the LAN are not
+capped.
 
 ## Indexers
 
