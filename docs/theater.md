@@ -118,7 +118,7 @@ yq 'select(.kind == "ConfigMap") | .metadata.name = "recyclarr-config-preview"' 
   | kubectl -n theater apply -f -
 kubectl -n theater create job recyclarr-preview --from=cronjob/recyclarr-sync \
   --dry-run=client -o yaml \
-  | yq '.spec.template.spec.containers[0].args = ["sync", "--preview"]
+  | yq '.spec.template.spec.containers[0].args = ["recyclarr", "sync", "--preview"]
         | .spec.template.spec.volumes[0].configMap.name = "recyclarr-config-preview"' \
   | kubectl -n theater apply -f -
 kubectl -n theater wait --for=condition=complete --timeout=10m job/recyclarr-preview

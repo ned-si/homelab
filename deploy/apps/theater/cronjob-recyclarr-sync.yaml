@@ -28,8 +28,11 @@ spec:
           automountServiceAccountToken: false
           containers:
           - args:
+            - recyclarr
             - sync
             env:
+            - name: RECYCLARR_SERVER_URL
+              value: ""
             - name: TZ
               value: Europe/Zurich
             - name: RECYCLARR_CONFIG_DIR

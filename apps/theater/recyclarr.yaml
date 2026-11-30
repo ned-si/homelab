@@ -12,7 +12,7 @@
 #
 #   kubectl -n theater create job recyclarr-preview --from=cronjob/recyclarr-sync \
 #     --dry-run=client -o yaml \
-#     | yq '.spec.template.spec.containers[0].args = ["sync", "--preview"]' \
+#     | yq '.spec.template.spec.containers[0].args = ["recyclarr", "sync", "--preview"]' \
 #     | kubectl apply -f -
 #
 # Profiles match by name (no state kept), so renaming one here creates a new
@@ -172,8 +172,14 @@ spec:
               # renovate: datasource=docker depName=ghcr.io/recyclarr/recyclarr
               image: ghcr.io/recyclarr/recyclarr:9.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
               imagePullPolicy: IfNotPresent
-              args: ["sync"]
+              # Recyclarr 9: the image entrypoint rejects bare CLI arguments
+              # (`sync`) and only runs a named binary. An empty server URL
+              # makes the CLI start its own ephemeral server for this run
+              # (https://recyclarr.dev/guide/upgrade-guide/v9.0/).
+              args: ["recyclarr", "sync"]
               env:
+                - name: RECYCLARR_SERVER_URL
+                  value: ""
                 - name: TZ
                   value: Europe/Zurich
                 # Recyclarr resolves its config, its cache and its clone of the
