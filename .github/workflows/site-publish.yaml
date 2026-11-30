@@ -16,6 +16,10 @@ on:
       - scripts/ci/drumcharts-data.sh
       - .github/workflows/site-publish.yaml
   workflow_dispatch:
+  # Catches up a merge made with GITHUB_TOKEN, which fires no push
+  # (.kiro/specs/drum-charts-site-audio/design.md#the-publish-chain).
+  schedule:
+    - cron: "20,50 * * * *"
 
 permissions: {}
 
@@ -27,7 +31,29 @@ env:
   IMAGE: ghcr.io/ned-si/homelab-site
 
 jobs:
+  due:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-due.sh site-publish.yaml site drumcharts \
+            scripts/ci/drumcharts-data.sh .github/workflows/site-publish.yaml | tee -a "$GITHUB_OUTPUT"
   publish:
+    needs: due
+    if: ${{ needs.due.outputs.due == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
