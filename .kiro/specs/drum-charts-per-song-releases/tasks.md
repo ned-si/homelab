@@ -13,7 +13,7 @@ approval pauses). In this repository, merges go through
 `build`, signed commits. No task writes to the cluster outside Argo CD.
 Defaults: [requirements.md](requirements.md#decided-defaults).
 
-- [ ] 1. Per-song releases and the data image (**ned-si/drum-charts**),
+- [x] 1. Per-song releases and the data image (**ned-si/drum-charts**),
       one PR: `scripts/release-plan.py`, `tests/test_release_plan.py`,
       `tests/test_site_data.py`; `scripts/site-data.py` (`--plan`,
       schema 2, the slug `charts` refused); the `Makefile`
@@ -31,7 +31,9 @@ Defaults: [requirements.md](requirements.md#decided-defaults).
       the merge ([design, Edge cases](design.md#edge-cases)). Check:
       acceptance criteria 1 and 2 on the PR; after the merge, criterion
       3 and criterion 4 (a). [1, 2, 3, 4, 5, 6]
-- [ ] 2. The generator reads schema 2 (**ned-si/homelab**, live):
+      ned-si/drum-charts#16, ned-si/drum-charts#17 (the tag on the head
+      of `main`, design in #1904).
+- [x] 2. The generator reads schema 2 (**ned-si/homelab**, live):
       `drumcharts/internal/site/` (manifest, render, `song.html`,
       strings, fixture, golden tree, tests), `drumcharts/source.yaml` set
       to the digest of `:main` at the pull request's last rebase
@@ -52,7 +54,8 @@ Defaults: [requirements.md](requirements.md#decided-defaults).
       `site-publish` green; the `homelab-site` digest PR merges by
       itself; criterion 8; Renovate's red pin PR of the window closes by
       itself. [7]
-- [ ] 3. Verification (**ned-si/drum-charts**, two PRs, live).
+      #1907; `release` upright in French in #1931, deployed by #1936.
+- [x] 3. Verification (**ned-si/drum-charts**, two PRs, live).
       PR A changes `README.md` only: the Next section lists PR B's
       change while it is open. PR B adds one comment line,
       `% Recording: Welcome Interstate Managers (2003).`, under the
@@ -67,9 +70,13 @@ Defaults: [requirements.md](requirements.md#decided-defaults).
       use that edit instead. Check: criterion 5 for
       PR A; criteria 6, 8, 9 and 10 for PR B; after PR B's `main` run,
       criterion 4 (b) (rerun PR A's `main` run). [1, 2, 3, 4, 7]
-- [ ] 4. Close-out (**ned-si/homelab**): tick the tasks with their PRs
+      ned-si/drum-charts#18, ned-si/drum-charts#19; the site through
+      #1909 and #1932, with `site-publish` dispatched by hand: GitHub
+      sent no push event for #1909's merge.
+- [x] 4. Close-out (**ned-si/homelab**): tick the tasks with their PRs
       (`ned-si/drum-charts#<n>` for tasks 1 and 3), the header
       `status: done` and `closed:`, the index row moved to the done
       table in [README.md](../README.md), and close #1865.
+      #1937.
 
 The last task ticked sets `status: done`, `closed:`, and closes #1865.
