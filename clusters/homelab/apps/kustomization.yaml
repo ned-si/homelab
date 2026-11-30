@@ -13,3 +13,4 @@ resources:
   - website.yaml
   - homelab-dashboard.yaml
   - jamulus.yaml
+  - seerr.yaml

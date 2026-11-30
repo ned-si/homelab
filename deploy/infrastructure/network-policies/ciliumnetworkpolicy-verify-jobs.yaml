@@ -43,6 +43,7 @@ spec:
         - mealie
         - home
         - theater
+        - seerr
       - key: cnpg.io/cluster
         operator: Exists
     toPorts:

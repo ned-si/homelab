@@ -101,6 +101,7 @@ echo
 #     apps/mealie/cnpg-backup.yaml                   mealie-postgresql
 #     apps/home/cnpg-backup.yaml                     home-assistant-postgresql
 #     apps/theater/cnpg-backup.yaml                  the four *arr clusters
+#     apps/seerr/cnpg-backup.yaml                    seerr-postgresql
 #     platform/backup-verify/object-store.yaml       the restore tests' ObjectStore
 #
 #   restic `RESTIC_REPOSITORY`
@@ -128,6 +129,7 @@ apps/theater/backup-bazarr.yaml
 apps/syncthing/backup.yaml
 apps/mealie/backup.yaml
 apps/home/cnpg-backup.yaml
+apps/seerr/cnpg-backup.yaml
 apps/home/backup.yaml
 platform/keycloak/backup.yaml
 platform/kube-prometheus-stack/routes/grafana-backup.yaml

@@ -54,12 +54,13 @@ spec:
             - port: "6443"
               protocol: TCP
     # The psql sidecar reads each source primary, read-only
-    # (scripts/postgres-targets.txt: immich, keycloak, mealie, home, theater).
+    # (scripts/postgres-targets.txt: immich, keycloak, mealie, home, theater,
+    # seerr).
     - toEndpoints:
         - matchExpressions:
             - key: io.kubernetes.pod.namespace
               operator: In
-              values: [immich, keycloak, mealie, home, theater]
+              values: [immich, keycloak, mealie, home, theater, seerr]
             - key: cnpg.io/cluster
               operator: Exists
       toPorts:

@@ -75,7 +75,7 @@ spec:
               type: RuntimeDefault
           volumes:
           - configMap:
-              name: backup-verify-scripts-cm6654ttk6
+              name: backup-verify-scripts-5dcfkm7ct5
             name: scripts
           - emptyDir:
               sizeLimit: 4Gi

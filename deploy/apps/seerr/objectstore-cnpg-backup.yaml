@@ -1,0 +1,43 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/seerr
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/seerr and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: cnpg-backup
+  namespace: seerr
+spec:
+  configuration:
+    data:
+      compression: gzip
+    destinationPath: s3://ned-si-homelab-backups/cnpg
+    endpointURL: https://s3.eu-central-1.amazonaws.com
+    s3Credentials:
+      accessKeyId:
+        key: ACCESS_KEY_ID
+        name: cnpg-backup-s3
+      secretAccessKey:
+        key: ACCESS_SECRET_KEY
+        name: cnpg-backup-s3
+    wal:
+      compression: gzip
+  instanceSidecarConfiguration:
+    env:
+    - name: AWS_DEFAULT_REGION
+      value: eu-central-1
+    resources:
+      limits:
+        memory: 384Mi
+      requests:
+        cpu: 10m
+        memory: 96Mi
+  retentionPolicy: 30d

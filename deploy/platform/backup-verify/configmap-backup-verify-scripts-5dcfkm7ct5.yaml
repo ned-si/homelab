@@ -73,6 +73,7 @@ data:
     theater radarr-postgresql
     theater lidarr-postgresql
     theater prowlarr-postgresql
+    seerr seerr-postgresql
   restic-data-targets.txt: |
     # Monthly pack reads (verify-files.sh, DATA_CHECK). One line per repository:
     # <target>|<repository>|<slices>
@@ -873,5 +874,5 @@ data:
     exit "$rc"
 kind: ConfigMap
 metadata:
-  name: backup-verify-scripts-cm6654ttk6
+  name: backup-verify-scripts-5dcfkm7ct5
   namespace: backup-verify

@@ -69,3 +69,11 @@ spec:
     - ports:
       - port: "32400"
         protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: seerr
+        io.kubernetes.pod.namespace: seerr
+    toPorts:
+    - ports:
+      - port: "32400"
+        protocol: TCP
