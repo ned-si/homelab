@@ -17,8 +17,8 @@ metadata:
   namespace: books
 spec:
   description: >-
-    Audiobookshelf: HTTP from the Gateway and the smoke Job, egress to Keycloak
-    and the metadata providers over HTTPS.
+    Audiobookshelf: HTTP from the Gateway, the smoke Job and the usage
+    exporter, egress to Keycloak and the metadata providers over HTTPS.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: audiobookshelf
@@ -41,6 +41,16 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: postsync-smoke
+      toPorts:
+        - ports:
+            - port: "13378"
+              protocol: TCP
+    # platform/usage-exporter/deployment.yaml -- AUDIOBOOKSHELF_URL; the
+    # exporter pod only, with its read-only API key.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: usage-exporter
       toPorts:
         - ports:
             - port: "13378"
@@ -74,8 +84,8 @@ metadata:
   namespace: books
 spec:
   description: >-
-    Calibre-Web Automated: HTTP from the Gateway and the smoke Job, egress to
-    Keycloak and the metadata providers over HTTPS.
+    Calibre-Web Automated: HTTP from the Gateway, the smoke Job and the usage
+    exporter, egress to Keycloak and the metadata providers over HTTPS.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: calibre-web
@@ -98,6 +108,16 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: postsync-smoke
+      toPorts:
+        - ports:
+            - port: "8083"
+              protocol: TCP
+    # platform/usage-exporter/deployment.yaml -- CALIBRE_WEB_URL (OPDS); the
+    # exporter pod only, with its Viewer-only account.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: usage-exporter
       toPorts:
         - ports:
             - port: "8083"

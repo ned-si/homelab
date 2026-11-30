@@ -14,8 +14,8 @@ metadata:
   name: audiobookshelf
   namespace: books
 spec:
-  description: 'Audiobookshelf: HTTP from the Gateway and the smoke Job, egress to
-    Keycloak and the metadata providers over HTTPS.'
+  description: 'Audiobookshelf: HTTP from the Gateway, the smoke Job and the usage
+    exporter, egress to Keycloak and the metadata providers over HTTPS.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -51,6 +51,14 @@ spec:
   - fromEndpoints:
     - matchLabels:
         app.kubernetes.io/name: postsync-smoke
+    toPorts:
+    - ports:
+      - port: "13378"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: usage-exporter
+        io.kubernetes.pod.namespace: monitoring
     toPorts:
     - ports:
       - port: "13378"

@@ -1,5 +1,6 @@
-# One replica, no state: the exporter reads Immich and Jellyfin every 5
-# minutes and keeps the last collection in memory.
+# One replica, no state: the exporter reads Immich, Jellyfin, Plex,
+# Audiobookshelf and Calibre-Web every 5 minutes and keeps the last
+# collection in memory.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -53,7 +54,15 @@ spec:
               value: http://immich-server.immich:2283
             - name: JELLYFIN_URL
               value: http://jellyfin.theater:8096
-          # IMMICH_API_KEY and JELLYFIN_API_KEY (platform/secrets/usage-exporter).
+            - name: PLEX_URL
+              value: http://plex.theater:32400
+            - name: AUDIOBOOKSHELF_URL
+              value: http://audiobookshelf.books:13378
+            - name: CALIBRE_WEB_URL
+              value: http://calibre-web.books:8083
+          # IMMICH_API_KEY, JELLYFIN_API_KEY, PLEX_TOKEN, AUDIOBOOKSHELF_API_KEY,
+          # CALIBRE_WEB_USER and CALIBRE_WEB_PASSWORD
+          # (platform/secrets/usage-exporter).
           envFrom:
             - secretRef:
                 name: usage-exporter

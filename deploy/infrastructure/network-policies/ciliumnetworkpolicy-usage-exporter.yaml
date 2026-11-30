@@ -14,7 +14,8 @@ metadata:
   name: usage-exporter
   namespace: monitoring
 spec:
-  description: usage-exporter reads the Immich and Jellyfin APIs.
+  description: usage-exporter reads the Immich, Jellyfin, Plex, Audiobookshelf and
+    Calibre-Web APIs.
   egress:
   - toEndpoints:
     - matchLabels:
@@ -30,6 +31,30 @@ spec:
     toPorts:
     - ports:
       - port: "8096"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: plex
+        io.kubernetes.pod.namespace: theater
+    toPorts:
+    - ports:
+      - port: "32400"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: audiobookshelf
+        io.kubernetes.pod.namespace: books
+    toPorts:
+    - ports:
+      - port: "13378"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: calibre-web
+        io.kubernetes.pod.namespace: books
+    toPorts:
+    - ports:
+      - port: "8083"
         protocol: TCP
   enableDefaultDeny:
     egress: false

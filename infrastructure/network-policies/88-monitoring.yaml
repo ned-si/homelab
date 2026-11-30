@@ -249,7 +249,8 @@ metadata:
   namespace: monitoring
 spec:
   description: >-
-    usage-exporter reads the Immich and Jellyfin APIs.
+    usage-exporter reads the Immich, Jellyfin, Plex, Audiobookshelf and
+    Calibre-Web APIs.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: usage-exporter
@@ -273,6 +274,33 @@ spec:
       toPorts:
         - ports:
             - port: "8096"
+              protocol: TCP
+    # platform/usage-exporter/deployment.yaml -- PLEX_URL.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: theater
+            app.kubernetes.io/name: plex
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+    # platform/usage-exporter/deployment.yaml -- AUDIOBOOKSHELF_URL.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: books
+            app.kubernetes.io/name: audiobookshelf
+      toPorts:
+        - ports:
+            - port: "13378"
+              protocol: TCP
+    # platform/usage-exporter/deployment.yaml -- CALIBRE_WEB_URL.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: books
+            app.kubernetes.io/name: calibre-web
+      toPorts:
+        - ports:
+            - port: "8083"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2

@@ -43,6 +43,12 @@ spec:
           value: http://immich-server.immich:2283
         - name: JELLYFIN_URL
           value: http://jellyfin.theater:8096
+        - name: PLEX_URL
+          value: http://plex.theater:32400
+        - name: AUDIOBOOKSHELF_URL
+          value: http://audiobookshelf.books:13378
+        - name: CALIBRE_WEB_URL
+          value: http://calibre-web.books:8083
         envFrom:
         - secretRef:
             name: usage-exporter
@@ -88,5 +94,5 @@ spec:
       serviceAccountName: usage-exporter
       volumes:
       - configMap:
-          name: usage-exporter-db8tctm527
+          name: usage-exporter-hchd77mt5g
         name: app
