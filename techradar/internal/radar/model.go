@@ -47,9 +47,9 @@ var Rings = []Category{
 
 var moves = map[string]bool{"up": true, "down": true, "new": true}
 
-// denied are terms the public pages never name: the download stack and
-// security devices (public-website Requirement 4.1).
-var denied = regexp.MustCompile(`(?i)\b(sonarr|radarr|lidarr|prowlarr|bazarr|recyclarr|qbittorrent|torrent|indexer|camera|nvr|frigate|scrypted|doorbell|alarm|lock)s?\b`)
+// denied are terms the public pages never name: the download stack, its
+// request app and security devices (public-website Requirement 4.1).
+var denied = regexp.MustCompile(`(?i)\b(sonarr|radarr|lidarr|prowlarr|bazarr|recyclarr|seerr|qbittorrent|torrent|indexer|camera|nvr|frigate|scrypted|doorbell|alarm|lock)s?\b`)
 
 var issueLink = regexp.MustCompile(`^#[0-9]+$`)
 

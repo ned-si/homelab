@@ -264,6 +264,14 @@ func TestValidateRefuses(t *testing.T) {
 			a := item(d, "availability", "apps", 0)
 			a["id"], a["name"] = "radarr", "Radarr"
 		}, true},
+		{"hidden live app seerr", func(d map[string]any) {
+			a := item(d, "availability", "apps", 0)
+			a["id"], a["name"] = "seerr", "Seerr"
+		}, true},
+		{"hidden live app wishlist", func(d map[string]any) {
+			a := item(d, "availability", "apps", 0)
+			a["id"], a["name"] = "wishlist", "Wishlist"
+		}, true},
 		{"live apps out of order", func(d map[string]any) {
 			as := obj(d, "availability")["apps"].([]any)
 			as[0], as[1] = as[1], as[0]
@@ -602,7 +610,7 @@ func TestProbes(t *testing.T) {
 }
 
 func TestHidden(t *testing.T) {
-	for _, s := range []string{"sonarr", "radarr", "qbittorrent", "prowlarr", "theater", "someotherarr"} {
+	for _, s := range []string{"sonarr", "radarr", "qbittorrent", "prowlarr", "theater", "seerr", "wishlist", "someotherarr"} {
 		if !Hidden(s) {
 			t.Errorf("Hidden(%q) = false, want true", s)
 		}
