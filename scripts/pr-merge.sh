@@ -29,6 +29,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/merge_lock.sh
 . "$HERE/lib/merge_lock.sh"
 export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
+# gh 2.106 prints agent hints on stderr when TERM_PROGRAM names an agent (#1968).
+unset TERM_PROGRAM TERM_PROGRAM_VERSION
 
 usage() { echo "usage: $0 [--dry-run] [--ff] <pr-number>" >&2; exit 64; }
 knob() { # <name> <value> <min> [max]: exit 64 unless an integer in range
