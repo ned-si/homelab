@@ -1,7 +1,8 @@
 ---
 kind: change
-status: active
+status: done
 created: 2026-11-30
+closed: 2026-11-30
 issue: 1939
 ---
 # Requirements: drum-charts-site-audio

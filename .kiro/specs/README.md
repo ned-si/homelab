@@ -67,7 +67,6 @@ Change specs, active:
 | [alert-triage](alert-triage/) | 2026-10-27 | #762 | task 5: the cluster objects and the route |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
-| [drum-charts-site-audio](drum-charts-site-audio/) | 2026-11-30 | #1939 | task 1: the site side, the audio list and the charts route |
 | [friends-media-requests](friends-media-requests/) | 2026-11-30 | #1949 | tasks 1-2: the invite script and the hidden names, then the Keycloak client and the app (tasks 3-5) |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | #1950 | tasks 29-31: the library credentials, the exporter sources, the Libraries section |
@@ -85,6 +84,7 @@ Change specs, done:
 | [dashboard-database-engines](dashboard-database-engines/) | 2026-11-26 | 2026-11-26 |
 | [drum-charts-per-song-releases](drum-charts-per-song-releases/) | 2026-11-27 | 2026-11-30 |
 | [drum-charts-site](drum-charts-site/) | 2026-11-26 | 2026-11-27 |
+| [drum-charts-site-audio](drum-charts-site-audio/) | 2026-11-30 | 2026-11-30 |
 | [drum-charts-song-cards](drum-charts-song-cards/) | 2026-11-27 | 2026-11-27, French with drum-charts-site task 7 |
 | [immich-v3-migration](immich-v3-migration/) | 2026-10-16 | 2026-10-16 |
 | [merge-through-github-queue](merge-through-github-queue/) | 2026-11-27 | 2026-11-27 |
