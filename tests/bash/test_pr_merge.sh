@@ -42,6 +42,11 @@ cat > "$tmp/bin/gh" <<'FAKE'
 #!/bin/bash
 d=$FAKE_GH_DIR
 key=$(printf '%s' "${2:-}" | tr '/?=&' '____')
+# Like gh 2.106: an agent TERM_PROGRAM adds the polling hint on stderr.
+if [ -n "${TERM_PROGRAM:-}" ]; then
+  echo "TERM_PROGRAM=$TERM_PROGRAM $*" >> "$d/term.log"
+  [ ! -f "$d/agent-hint" ] || cat "$d/agent-hint" >&2
+fi
 answer() { # <json>: as gh api --jq would
   echo "$*" >> "$d/calls.log"
   if [ -f "$d/stderr-hint" ]; then cat "$d/stderr-hint" >&2; fi
@@ -325,6 +330,19 @@ api_resp "$R/pulls/7" stderr 'gh: Not Found (HTTP 404)'
 rc=0; out=$(cd "$tmp/work" && PR_MERGE_READ_RETRIES=2 bash "$REPO_ROOT/scripts/pr-merge.sh" 7 2>&1) || rc=$?
 expect_eq "hint and 404 -> exit 1" 1 "$rc"
 expect_contains "hint and 404 -> the real error" "cannot read PR #7: gh: Not Found (HTTP 404)" "$out"
+setup hint-agent
+cat > "$FAKE_GH_DIR/agent-hint" <<'EOF'
+hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:
+    gh event listen --resource https://github.com/ned-si/homelab/pull/7 --event com.github.pull_request.state.changed.v1
+  - It prints the first event as a JSON line on stdout and exits; run it again to wait for the next one.
+EOF
+cp "$FAKE_GH_DIR/agent-hint" "$FAKE_GH_DIR/stderr-hint"
+pulls "" "" "am=on" "state=closed merged=true"
+TERM_PROGRAM=kiro TERM_PROGRAM_VERSION=1 run_merge 7
+expect_eq "gh 2.106 agent hint (#1968) -> merged" 0 "$rc"
+expect_contains "gh 2.106 agent hint -> merge sha" "merged PR #7 as $MERGE_SHA" "$out"
+no "gh 2.106 agent hint -> no hint in the output" "event listen" "$out"
+expect_eq "gh never sees TERM_PROGRAM" "" "$(cat "$FAKE_GH_DIR/term.log" 2>/dev/null || true)"
 
 echo "rebase"
 # main moves ahead: the PR head no longer contains origin/main.
