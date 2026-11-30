@@ -143,6 +143,12 @@ header charts.nedsi.io /pages/legend-1.svg content-type image/svg+xml -H 'Accept
 header charts.nedsi.io /pages/legend-1.svg content-encoding gzip -H 'Accept-Encoding: gzip'
 header charts.nedsi.io /pages/legend-1.svg vary Accept-Encoding -H 'Accept-Encoding: gzip'
 check 404 - 8080 charts.nedsi.io /does-not-exist
+# The MP3 of the listed fixture song; soad-toxicity's is in the data, not
+# listed (.kiro/specs/drum-charts-site-audio/design.md#checks).
+check 200 - 8080 charts.nedsi.io /audio/sum41-fat-lip.mp3
+header charts.nedsi.io /audio/sum41-fat-lip.mp3 content-type audio/mpeg
+check 206 - 8080 charts.nedsi.io /audio/sum41-fat-lip.mp3 -H 'Range: bytes=0-1'
+check 404 - 8080 charts.nedsi.io /audio/soad-toxicity.mp3
 check 405 - 8080 charts.nedsi.io / -X POST
 check 301 https://charts.nedsi.io/x 8081 charts.nedsi.io /x
 # The landing page links to the blog.

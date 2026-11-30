@@ -80,7 +80,8 @@ jobs:
           [ "$got" = "$want" ] || { echo "drumcharts/go.mod has '$got', dashboard/go.mod '$want'"; exit 1; }
           scripts/ci/drumcharts-data.sh "$RUNNER_TEMP/charts-data"
           cd drumcharts
-          go run ./cmd/drumcharts render -data "$RUNNER_TEMP/charts-data" -out "$GITHUB_WORKSPACE/site/charts-public"
+          go run ./cmd/drumcharts render -data "$RUNNER_TEMP/charts-data" -audio "$GITHUB_WORKSPACE/drumcharts/audio.json" \
+            -out "$GITHUB_WORKSPACE/site/charts-public"
 
       # The same Dockerfile for the runner's platform, run as the cluster runs
       # it (read-only root, /tmp writable, apps/website/nginx.conf and
@@ -110,6 +111,20 @@ jobs:
           charts -H 'Accept-Encoding: gzip' http://127.0.0.1:8080/pages/legend-1.svg | grep -ix 'content-encoding: gzip' >/dev/null \
             || { echo "charts legend-1.svg is not gzip"; rc=1; }
           charts -X POST http://127.0.0.1:8080/ | grep '^HTTP/1.1 405' >/dev/null || { echo "charts POST / is not 405"; rc=1; }
+          # Every MP3 in the image, the songs audio.json gives the player
+          # (.kiro/specs/drum-charts-site-audio/design.md#checks).
+          for f in "$GITHUB_WORKSPACE"/site/charts-public/audio/*.mp3; do
+            [ -e "$f" ] || continue
+            slug=$(basename "$f" .mp3)
+            p=/audio/$slug.mp3
+            charts "http://127.0.0.1:8080$p" | grep '^HTTP/1.1 200' >/dev/null || { echo "charts $p is not 200"; rc=1; }
+            charts "http://127.0.0.1:8080$p" | grep -ix 'content-type: audio/mpeg' >/dev/null || { echo "charts $p is not audio/mpeg"; rc=1; }
+            charts -H 'Range: bytes=0-1' "http://127.0.0.1:8080$p" | grep '^HTTP/1.1 206' >/dev/null || { echo "charts $p range is not 206"; rc=1; }
+            curl -s -m 5 -H 'Host: charts.nedsi.io' "http://127.0.0.1:8080/$slug/" | grep -F "src=\"$p\"" >/dev/null \
+              || { echo "charts /$slug/ has no player for $p"; rc=1; }
+            echo "charts $p ok"
+          done
+          charts http://127.0.0.1:8080/audio/legend.mp3 | grep '^HTTP/1.1 404' >/dev/null || { echo "charts /audio/legend.mp3 is not 404"; rc=1; }
           docker logs site
           docker rm -f site >/dev/null
           exit "$rc"

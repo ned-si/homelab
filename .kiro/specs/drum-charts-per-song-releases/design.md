@@ -531,7 +531,10 @@ output and exit codes; its source of truth changes:
    PDF's SHA-256 equals its release's `<slug>.pdf` digest, one `<img>`
    per page answering `200 image/svg+xml`, the page links
    `releases/tag/<tag>`, and the release's MP3 answers `404` at
-   `/pdf/<slug>.mp3` and `/<slug>.mp3`.
+   `/pdf/<slug>.mp3` and `/<slug>.mp3` (superseded by
+   [drum-charts-site-audio design, Checks](../drum-charts-site-audio/design.md#checks):
+   `404` only for songs without complete audio; a song listed in
+   `drumcharts/audio.json` serves it at `/audio/<slug>.mp3`).
 4. Prints `ok   /<slug>/ (<n> pages, <tag>)` per chart and ends with
    `charts-check: https://charts.nedsi.io matches the current release of
    each of <n> charts`.

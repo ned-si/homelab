@@ -1,9 +1,9 @@
 # nedsi.io (landing page), blog.nedsi.io (the blog), techradar.nedsi.io (the
-# tech radar), charts.nedsi.io (the drum charts) and www.nedsi.io, all to
-# the one nginx, which picks the site by Host and answers the redirects
-# (nginx.conf). Headers of Requirement 3.2 on every HTTPS response. Phase 1
-# CSP: no script-src or connect-src, so both fall back to 'none' until the
-# statistics script.
+# tech radar) and www.nedsi.io, all to the one nginx, which picks the site by
+# Host and answers the redirects (nginx.conf). Headers of Requirement 3.2 on
+# every HTTPS response. Phase 1 CSP: no script-src or connect-src, so both
+# fall back to 'none' until the statistics script. charts.nedsi.io has its
+# own route below.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -34,17 +34,11 @@ spec:
       name: shared
       namespace: gateway
       sectionName: https-nedsi-techradar
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: shared
-      namespace: gateway
-      sectionName: https-nedsi-charts
   hostnames:
     - nedsi.io
     - www.nedsi.io
     - blog.nedsi.io
     - techradar.nedsi.io
-    - charts.nedsi.io
   rules:
     - matches:
         - path:
@@ -58,6 +52,58 @@ spec:
                 value: >-
                   default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self';
                   base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: "nosniff"
+              - name: X-Frame-Options
+                value: "DENY"
+              - name: Referrer-Policy
+                value: "strict-origin-when-cross-origin"
+              - name: Permissions-Policy
+                value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+              - name: Cross-Origin-Opener-Policy
+                value: "same-origin"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: website
+          port: 8080
+          weight: 1
+---
+# charts.nedsi.io (the drum charts): the headers of the website route, its
+# CSP plus media-src 'self' for the player
+# (.kiro/specs/drum-charts-site-audio/design.md#serving). Gateway API sets
+# headers per rule and a rule cannot match a hostname, hence a route of its
+# own; tests/test_security_controls.py keeps the two header sets equal.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: website-charts
+  namespace: website
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shared
+      namespace: gateway
+      sectionName: https-nedsi-charts
+  hostnames:
+    - charts.nedsi.io
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Content-Security-Policy
+                value: >-
+                  default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self';
+                  font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';
+                  upgrade-insecure-requests
               - name: Strict-Transport-Security
                 value: "max-age=31536000; includeSubDomains"
               - name: X-Content-Type-Options

@@ -453,10 +453,42 @@ def test_charts_french_nav_fails(tmp_path):
     assert "site nav" in res.stdout
 
 
+PLAYER = '<audio controls preload="none" src="/audio/tool-schism.mp3" aria-labelledby="listen"></audio>'
+CHARTS_SONG_AUDIO = CHARTS_SONG.replace(
+    "Download the PDF</a>",
+    'Download the PDF</a> · <a href="/audio/tool-schism.mp3" download>Download the MP3</a>',
+).replace('<div class="sheets">', f'<div class="audio"><p id="listen">Listen to the chart (drums only)</p>\n{PLAYER}\n</div><div class="sheets">')
+
+
+def test_charts_player_passes(tmp_path):
+    """drum-charts-site-audio acceptance criterion 7: the player of Requirement 3.1."""
+    pages = {
+        "tool-schism/index.html": nav("Charts", CHARTS_NAV) + CHARTS_SONG_AUDIO,
+        "fr/tool-schism/index.html": nav("Partitions", CHARTS_FR_NAV) + CHARTS_SONG_AUDIO,
+    }
+    res = charts_run(tmp_path, pages)
+    assert res.returncode == 0, res.stdout
+
+
 @pytest.mark.parametrize(
     "body, msg",
     [
-        ('<audio controls src="/x.ogg"></audio>', "<audio> on charts.nedsi.io"),
+        (PLAYER.replace("controls", "controls autoplay"), "<audio> with ['autoplay']"),
+        (PLAYER.replace("controls", "controls loop"), "<audio> with ['loop']"),
+        (PLAYER.replace("controls", "controls muted"), "<audio> with ['muted']"),
+        (PLAYER.replace("controls ", ""), "<audio> without controls"),
+        (PLAYER.replace(' preload="none"', ""), "<audio> preload=None"),
+        (PLAYER.replace('preload="none"', 'preload="auto"'), "<audio> preload=auto"),
+        (PLAYER.replace("/audio/tool-schism.mp3", "/pdf/tool-schism.mp3"), "<audio> src=/pdf/tool-schism.mp3"),
+        (PLAYER.replace("/audio/tool-schism.mp3", "https://github.com/ned-si/drum-charts/releases/download/x/tool-schism.mp3"), "<audio> src=https://github.com"),
+        (PLAYER.replace("/audio/tool-schism.mp3", "/audio/tool-schism.ogg"), "audio on charts.nedsi.io"),
+        (PLAYER.replace("></audio>", '><a href="/audio/tool-schism.mp3">MP3</a></audio>'), "<a> inside <audio>"),
+        (PLAYER.replace("></audio>", ">Your browser cannot play this.</audio>"), "text inside <audio>"),
+        ('<audio controls src="/x.ogg"></audio>', "audio on charts.nedsi.io"),
+        ('<video controls src="/audio/tool-schism.mp3"></video>', "<video> on charts.nedsi.io"),
+        ('<a href="/audio/tool-schism.wav">WAV</a>', "audio on charts.nedsi.io"),
+        ('<a href="/audio/tool-schism.mid">MIDI</a>', "audio on charts.nedsi.io"),
+        ('<a href="https://charts.nedsi.io/audio/tool-schism.mp3">MP3</a>', "audio on charts.nedsi.io"),
         ('<a href="/pdf/tool-schism.mp3">MP3</a>', "audio on charts.nedsi.io"),
         ('<a href="https://github.com/ned-si/drum-charts/releases/download/x/tool-schism.MP3">MP3</a>', "audio on charts.nedsi.io"),
         ('<video><source src="/x.webm"></video>', "<source> on charts.nedsi.io"),
