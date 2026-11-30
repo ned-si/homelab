@@ -75,7 +75,9 @@ what a drum-charts release holds, without copying files by hand.
 1. THE drum-charts `build` workflow SHALL produce the site data on every
    push, from the same build as the release: the manifest, each song's
    PDF, one page image per PDF page, and the legend's PDF and page
-   images. It SHALL contain no audio file.
+   images, and each song's MP3 (superseded by
+   [drum-charts-site-audio](../drum-charts-site-audio/requirements.md)
+   Requirement 1).
 2. THE manifest SHALL hold, for each song, its slug, its artist (the
    `title` of the song's `\header`), its title (the `subtitle`) and its
    page count (from the PDF), and for the build its release tag and
@@ -283,11 +285,13 @@ standard as the tech radar's Go code.
    answering `200` as `image/svg+xml`; each `/pdf/<slug>.pdf` has the
    SHA-256 of the release asset; the same for the legend. It prints the
    release tag. [1.5, 2.3, 3.1-3.4]
-3. `/pdf/<slug>.mp3` and `/<slug>.mp3` answer `404` for every MP3 of the
-   release; `site_markup.py` fails a `charts.nedsi.io` page with an
-   `<audio>` element or a link to an `.mp3`, passes the rendered charts
-   site, and passes a `blog.nedsi.io` page with `<picture><source>`.
-   [3.9]
+3. Superseded by
+   [drum-charts-site-audio](../drum-charts-site-audio/requirements.md#acceptance-criteria)
+   criteria 4 and 7: `/audio/<slug>.mp3`, `/pdf/<slug>.mp3` and
+   `/<slug>.mp3` answer `404` for every song without complete audio;
+   `site_markup.py` allows on `charts.nedsi.io` only the native player of
+   an `/audio/` MP3, passes the rendered charts site, and passes a
+   `blog.nedsi.io` page with `<picture><source>`. [3.9]
 4. Unit tests: each rule of [design, Validation](design.md#validation)
    has a failing case (unknown schema, unknown key, duplicate or
    reserved slug, missing file, extra file such as an `.mp3`, page count

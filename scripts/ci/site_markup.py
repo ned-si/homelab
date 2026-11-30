@@ -41,10 +41,13 @@ never mention watches or photography, the landing page has no "Start
 here" and no "no cookies", and the About page's certification years are
 newest first.
 
-Media, on charts.nedsi.io only (drum-charts-site design, Navigation and
-links): no <audio>, <video>, <source>, <embed> or <object>, and no href= or
-src= to an audio or MIDI file (MEDIA). The other hosts keep their rules, so
-a blog article may hold <picture><source> or a <video>.
+Media, on charts.nedsi.io only (drum-charts-site-audio design, Checks): the
+one <audio> allowed is the native player, <audio controls preload="none"
+src="/audio/<slug>.mp3">, optionally aria-labelledby, with no autoplay,
+loop, muted or other attribute and no child content; an href= or src= to an
+.mp3 only at that path. No <video>, <source>, <embed> or <object>, and no
+href= or src= to another audio or MIDI file (MEDIA). The other hosts keep
+their rules, so a blog article may hold <picture><source> or a <video>.
 
 --css: the palette files (theme-*.css) are the only place a colour is
 written; the other stylesheets hold no #hex, rgb(), hsl() or named colour.
@@ -61,10 +64,13 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 STATS_SCRIPT = "/stats/s.js"
-# The charts site serves no audio (drum-charts-site Requirement 3.9).
+# The charts site serves audio only as the native player of its own MP3s
+# (drum-charts-site-audio Requirement 4.3).
 CHARTS = "charts.nedsi.io"
-MEDIA_TAGS = ("audio", "video", "source", "embed", "object")
+MEDIA_TAGS = ("video", "source", "embed", "object")
 MEDIA = (".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a", ".aac", ".opus", ".mid", ".midi")
+AUDIO_PATH = re.compile(r"^/audio/[a-z0-9]+(-[a-z0-9]+)*\.mp3$")
+AUDIO_ATTRS = {"controls", "preload", "src", "aria-labelledby"}
 REPO = "https://github.com/ned-si/homelab/"
 # The <a> targets allowed outside <article>: the ci runs' pull requests, the
 # source of the dashboard's DORA bands, the SLSA levels, the Scorecard report,
@@ -165,6 +171,7 @@ class Checker(HTMLParser):
         self.lang_items = []
         self.lang_item = None
         self.fallback = False
+        self.in_audio = False
 
     def bad(self, msg):
         self.problems.append((self.getpos()[0], msg))
@@ -228,10 +235,15 @@ class Checker(HTMLParser):
         if tag in ("form", "iframe", "style"):
             self.bad(f"<{tag}>")
         if self.host == CHARTS:
+            if self.in_audio:
+                self.bad(f"<{tag}> inside <audio> on {CHARTS}, want no child content")
             if tag in MEDIA_TAGS:
                 self.bad(f"<{tag}> on {CHARTS}")
+            if tag == "audio":
+                self.check_audio(a)
             for name in ("href", "src"):
-                if urlsplit(a.get(name) or "").path.lower().endswith(MEDIA):
+                value = a.get(name) or ""
+                if urlsplit(value).path.lower().endswith(MEDIA) and not AUDIO_PATH.match(value):
                     self.bad(f"{name}={a[name]}: audio on {CHARTS}")
         for name in a:
             if name == "style" or name.startswith("on"):
@@ -251,7 +263,22 @@ class Checker(HTMLParser):
             if url and self.foreign(url, SITE_HOSTS) and not canonical and not link:
                 self.bad(f"{name}={url} outside <article>")
 
+    def check_audio(self, a):
+        """The native player of drum-charts-site-audio Requirement 3.1."""
+        self.in_audio = True
+        extra = sorted(set(a) - AUDIO_ATTRS)
+        if extra:
+            self.bad(f"<audio> with {extra} on {CHARTS}, want only {sorted(AUDIO_ATTRS)}")
+        if "controls" not in a or a["controls"] not in (None, ""):
+            self.bad(f"<audio> without controls on {CHARTS}")
+        if a.get("preload") != "none":
+            self.bad(f'<audio> preload={a.get("preload")} on {CHARTS}, want "none"')
+        if not AUDIO_PATH.match(a.get("src") or ""):
+            self.bad(f"<audio> src={a.get('src')} on {CHARTS}, want /audio/<slug>.mp3")
+
     def handle_data(self, data):
+        if self.in_audio and data.strip():
+            self.bad(f"text inside <audio> on {CHARTS}, want no child content")
         self.text.append(data)
         if self.lang_item is not None:
             self.lang_item["text"] += data
@@ -265,6 +292,8 @@ class Checker(HTMLParser):
             self.item += data
 
     def handle_endtag(self, tag):
+        if tag == "audio":
+            self.in_audio = False
         if tag == "article" and self.article:
             self.article -= 1
         if tag == "a" and self.link is not None:

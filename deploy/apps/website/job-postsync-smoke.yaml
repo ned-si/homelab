@@ -121,6 +121,23 @@ spec:
           printf '%s\n' "$resp" | grep -qi '^content-disposition: attachment$' \
             || { echo "FAIL https://charts.nedsi.io/pdf/legend.pdf: no Content-Disposition: attachment"; fail=1; }
           expect 200 https://charts.nedsi.io/pages/legend-1.svg
+          # media-src 'self' on charts.nedsi.io only, from its own route
+          # (.kiro/specs/drum-charts-site-audio/design.md#checks).
+          # csp <url> <yes|no>: the CSP has media-src 'self', or no media-src.
+          csp() {
+            req "$1"
+            got=$(printf '%s\n' "$resp" | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')
+            case "$2:$got" in
+              "yes:"*"media-src 'self';"*) ;;
+              yes:*) echo "FAIL $1: CSP '$got' has no media-src 'self'"; fail=1 ;;
+              "no:"*media-src*) echo "FAIL $1: CSP '$got' has a media-src"; fail=1 ;;
+              no:) echo "FAIL $1: no CSP"; fail=1 ;;
+            esac
+          }
+          csp https://charts.nedsi.io/ yes
+          csp https://nedsi.io/ no
+          csp https://blog.nedsi.io/ no
+          expect 404 http://website:8080/audio/does-not-exist.mp3 -H "Host: charts.nedsi.io"
           expect 404 http://website:8080/does-not-exist -H "Host: charts.nedsi.io"
           expect 405 http://website:8080/ -X POST -H "Host: charts.nedsi.io"
           expect 301 http://charts.nedsi.io/x

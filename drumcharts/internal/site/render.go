@@ -74,12 +74,15 @@ type card struct {
 	Thumb                                image
 }
 
+// songView is a song or the legend page; Audio is the path of its MP3, empty
+// without the player.
 type songView struct {
 	layout
-	Slug, Heading, Lead       string
-	Download, All, LegendLink string
-	Version                   template.HTML
-	Images                    []image
+	Slug, Heading, Lead        string
+	Download, All, LegendLink  string
+	Audio, Listen, DownloadMP3 string
+	Version                    template.HTML
+	Images                     []image
 }
 
 type image struct {
@@ -88,8 +91,9 @@ type image struct {
 }
 
 // Render renders the pages of d in each language and copies its PDFs and
-// page images once, each image also gzipped for nginx's gzip_static.
-func Render(d *Data) (Files, error) {
+// page images once, each image also gzipped for nginx's gzip_static. The
+// songs in with (Audio.Decide) get the player and their MP3 under audio/.
+func Render(d *Data, with map[string]bool) (Files, error) {
 	songs := slices.Clone(d.Songs)
 	slices.SortStableFunc(songs, func(a, b Chart) int {
 		return cmp.Or(
@@ -100,12 +104,15 @@ func Render(d *Data) (Files, error) {
 	})
 	files := Files{}
 	for _, l := range langs {
-		if err := renderLang(files, d, songs, l); err != nil {
+		if err := renderLang(files, d, songs, with, l); err != nil {
 			return nil, err
 		}
 	}
 	for _, s := range songs {
 		addCopies(files, s)
+		if with[s.Slug] {
+			files[audioPath(s.Slug)] = s.MP3
+		}
 	}
 	addCopies(files, d.Legend)
 	for _, name := range stylesheets {
@@ -129,7 +136,7 @@ func Render(d *Data) (Files, error) {
 
 // renderLang renders the pages of one language under its Root, songs in
 // their order.
-func renderLang(files Files, d *Data, songs []Chart, l lang) error {
+func renderLang(files Files, d *Data, songs []Chart, with map[string]bool, l lang) error {
 	m := messages(catalogue[l.Code])
 	dir := strings.TrimPrefix(l.Root, "/")
 	home := homeView{
@@ -165,6 +172,11 @@ func renderLang(files Files, d *Data, songs []Chart, l lang) error {
 			All:        m.text("song.all", nil),
 			LegendLink: m.text("song.legend", nil),
 			Version:    version(m, l, s),
+		}
+		if with[s.Slug] {
+			v.Audio = "/" + audioPath(s.Slug)
+			v.Listen = m.text("song.listen", nil)
+			v.DownloadMP3 = m.text("song.download_mp3", nil)
 		}
 		v.Images = images(s, func(n int) string {
 			return m.text("song.page_alt", args{"title": s.Title, "artist": s.Artist, "n": strconv.Itoa(n), "total": strconv.Itoa(len(s.Pages))})
@@ -240,6 +252,8 @@ func images(c Chart, alt func(n int) string) []image {
 	}
 	return out
 }
+
+func audioPath(slug string) string { return "audio/" + slug + ".mp3" }
 
 func addCopies(files Files, c Chart) {
 	files["pdf/"+c.Slug+".pdf"] = c.PDF

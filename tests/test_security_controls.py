@@ -203,3 +203,23 @@ def test_tracing_policies_mapped():
         for hook, technique in entry.get("hooks", {}).items():
             assert hook in calls, f"{name}: no kprobe {hook}"
             assert MITRE.match(technique), f"{name}/{hook}: MITRE {technique}"
+
+
+def route_headers(name: str) -> dict[str, str]:
+    (route,) = [d for d in docs(REPO / "apps" / "website" / "httproute.yaml") if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == name]
+    (rule,) = route["spec"]["rules"]
+    (f,) = [f for f in rule["filters"] if f["type"] == "ResponseHeaderModifier"]
+    return {h["name"].lower(): h["value"] for h in f["responseHeaderModifier"]["set"]}
+
+
+def test_charts_route_headers_match_website():
+    """charts.nedsi.io has the website headers; its CSP adds media-src 'self' and nothing else (drum-charts-site-audio Requirement 4)."""
+    website, charts = route_headers("website"), route_headers("website-charts")
+    assert set(website) == set(charts)
+    for name, value in website.items():
+        if name != "content-security-policy":
+            assert charts[name] == value, f"{name}: charts {charts[name]!r}, website {value!r}"
+    csp = website["content-security-policy"]
+    assert "media-src" not in csp
+    assert "img-src 'self';" in csp
+    assert charts["content-security-policy"] == csp.replace("img-src 'self';", "img-src 'self'; media-src 'self';")

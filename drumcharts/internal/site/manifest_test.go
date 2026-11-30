@@ -92,6 +92,15 @@ func TestLoadClean(t *testing.T) {
 	if len(d.Songs) != 3 || len(d.Songs[0].Pages) != 1 || len(d.Songs[1].Pages) != 2 || len(d.Legend.Pages) != 1 {
 		t.Errorf("songs %+v, legend %d pages", d.Songs, len(d.Legend.Pages))
 	}
+	if string(d.Songs[1].MP3) != readFixture(t, "sum41-fat-lip.mp3") || d.Songs[0].MP3 == nil || d.Songs[2].MP3 != nil || d.Legend.MP3 != nil {
+		t.Errorf("MP3s: soad %d, sum41 %d, underschool %v, legend %v bytes", len(d.Songs[0].MP3), len(d.Songs[1].MP3), d.Songs[2].MP3 != nil, d.Legend.MP3 != nil)
+	}
+	// An MPEG frame sync without an ID3 tag is an MP3 too.
+	dir := copyFixture(t)
+	write("soad-toxicity.mp3", "\xff\xfb\x90\x00")(t, dir)
+	if _, err := Load(dir); err != nil {
+		t.Errorf("an MP3 starting with a frame sync: %v", err)
+	}
 }
 
 // TestLoadRules breaks one rule of design, Validation, per case on a copy of
@@ -146,7 +155,24 @@ func TestLoadRules(t *testing.T) {
 		{"missing page image", func(t *testing.T, dir string) { remove(t, dir, "sum41-fat-lip-2.svg") }, "sum41-fat-lip-2.svg: missing"},
 		{"missing PDF", func(t *testing.T, dir string) { remove(t, dir, "legend.pdf") }, "legend.pdf: missing"},
 		{"extra page image", write("soad-toxicity-2.svg", readFixture(t, "soad-toxicity-1.svg")), "soad-toxicity-2.svg: not part of the site data"},
-		{"an mp3", write("sum41-fat-lip.mp3", "ID3"), "sum41-fat-lip.mp3: not part of the site data"},
+		{"an MP3 for the legend", write("legend.mp3", "ID3"), "legend.mp3: not part of the site data"},
+		{"an MP3 of no song", write("tool-schism.mp3", "ID3"), "tool-schism.mp3: not part of the site data"},
+		{"a WAV", write("sum41-fat-lip.wav", "RIFF"), "sum41-fat-lip.wav: not part of the site data"},
+		{"an OGG", write("sum41-fat-lip.ogg", "OggS"), "sum41-fat-lip.ogg: not part of the site data"},
+		{"MP3 not an MP3", write("sum41-fat-lip.mp3", "<html>"), "sum41-fat-lip.mp3: starts with neither ID3 nor an MPEG frame sync"},
+		{"MP3 empty", write("soad-toxicity.mp3", ""), "soad-toxicity.mp3: empty"},
+		{"MP3 half a frame sync", write("soad-toxicity.mp3", "\xff\x1f"), "soad-toxicity.mp3: starts with neither ID3 nor an MPEG frame sync"},
+		{"MP3 too big", func(t *testing.T, dir string) {
+			if err := os.Truncate(filepath.Join(dir, "sum41-fat-lip.mp3"), MaxAudio+1); err != nil {
+				t.Fatal(err)
+			}
+		}, "sum41-fat-lip.mp3: more than 16777216 bytes"},
+		{"MP3 a link", func(t *testing.T, dir string) {
+			remove(t, dir, "sum41-fat-lip.mp3")
+			if err := os.Symlink("soad-toxicity.mp3", filepath.Join(dir, "sum41-fat-lip.mp3")); err != nil {
+				t.Fatal(err)
+			}
+		}, "sum41-fat-lip.mp3: not a regular file"},
 		{"a subdirectory", func(t *testing.T, dir string) { mkdir(t, filepath.Join(dir, "pdf")) }, "pdf: not a regular file"},
 		{"a link", func(t *testing.T, dir string) {
 			remove(t, dir, "legend.pdf")
@@ -194,7 +220,7 @@ func TestLoadEveryProblem(t *testing.T) {
 		m["schema"] = 1
 		song(m, 0)["artist"] = ""
 	})
-	write("sum41-fat-lip.mp3", "ID3")(t, dir)
+	write("legend.mp3", "ID3")(t, dir)
 	_, err := Load(dir)
 	var list Errors
 	if !errors.As(err, &list) || len(list) != 3 {

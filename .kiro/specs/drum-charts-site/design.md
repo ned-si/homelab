@@ -354,7 +354,7 @@ shows on its own pull request first.
 | `slug` | Required, `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 80 characters, unique, not `fr`, `pdf`, `pages`, `legend`, `set-theme` |
 | `artist`, `title` | Required, valid UTF-8, 1 to 100 characters, no leading or trailing space, no control character (Unicode `Cc`), no U+2028 or U+2029 |
 | `pages` | Required integer, 1 to 3 (the drum-charts limit) |
-| The directory | Regular files only, no subdirectory or link; exactly `charts.json`, `legend.pdf`, `legend-<1..n>.svg`, and per song `<slug>.pdf` and `<slug>-<1..pages>.svg`. Anything else (an `.mp3`, a stray file) is an error |
+| The directory | Regular files only, no subdirectory or link; exactly `charts.json`, `legend.pdf`, `legend-<1..n>.svg`, and per song `<slug>.pdf`, `<slug>-<1..pages>.svg` and an optional `<slug>.mp3` ([drum-charts-site-audio design, Validation](../drum-charts-site-audio/design.md#validation)). Anything else (`legend.mp3`, another audio file, a stray file) is an error |
 | A PDF | Starts with `%PDF-`; at most 4 MiB |
 | A page image | At most 4 MiB; the [allow-list](#page-images), read with `encoding/xml` in strict mode (it expands no entity but the five predefined, so no external entity can load); root `svg` with a `viewBox` matching `^0 0 ([0-9]+(\.[0-9]+)?) ([0-9]+(\.[0-9]+)?)$`, both values above 0 and at most 10000. `pdftocairo` writes `viewBox="0 0 595.28 841.89"` for A4; the `<img>` gets `width` and `height` as `int(math.Round(v))` (595 and 842), because HTML wants integers |
 | All files | At most 64 MiB together |
@@ -552,7 +552,10 @@ has it; a song can be renamed or removed.
   gains `https://github.com/ned-si/drum-charts` (the release and source
   links).
 - `site_markup.py` gains a media rule for the charts site only (when
-  `self.host == "charts.nedsi.io"`, said in its docstring): no `<audio>`,
+  `self.host == "charts.nedsi.io"`, said in its docstring; since
+  superseded by
+  [drum-charts-site-audio design, Checks](../drum-charts-site-audio/design.md#checks),
+  which allows the native player of an `/audio/<slug>.mp3`): no `<audio>`,
   `<video>`, `<source>`, `<embed>` or `<object>`, and no `href` or `src`
   whose path ends in `.mp3`, `.wav`, `.ogg`, `.oga`, `.flac`, `.m4a`,
   `.aac`, `.opus`, `.mid` or `.midi`. Other hosts keep their markup
@@ -700,7 +703,7 @@ Song titles and artists come from the manifest, untranslated.
 
 | Invariant | Owner | Why there |
 | --- | --- | --- |
-| No audio on the charts site | The generator's file allow-list; `site_markup.py`'s media rule as the second check | The generator is the last step before publishing; drum-charts never puts audio in the data, but this repository does not rely on it |
+| Only audited-complete audio on the charts site ([drum-charts-site-audio design, Invariants](../drum-charts-site-audio/design.md#invariants)) | The generator's file allow-list and `drumcharts/audio.json`; `site_markup.py`'s media rule as the second check | The generator is the last step before publishing, the one place that sees both the list and the data |
 | No active content in a page image | The generator's SVG allow-list; drum-charts checks the same list first | The data crosses a repository boundary; the CSP (`default-src 'none'`) is the defence behind it |
 | The data comes from drum-charts' `main` | `drumcharts-data.sh` (cosign identity), before any use | Verification before extraction; Kyverno does not see the data image, which never runs |
 | The site's PDFs are the release's | drum-charts' `site-data` job (digest comparison); `charts-check.sh` live | Both are built from one artifact; the comparison catches a broken workflow change |

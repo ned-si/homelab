@@ -242,6 +242,25 @@ The French text follows
   into `<em>`); everyday loanwords such as cluster stay upright.
   Product names, commands, code and paths do not change.
 
+## Security headers
+
+The Gateway sets the headers of
+[public-website](../.kiro/specs/public-website/requirements.md)
+Requirement 3.2 on every HTTPS response, from the HTTPRoutes in
+[`apps/website/httproute.yaml`](../apps/website/httproute.yaml):
+
+| Route | Hosts | CSP |
+| --- | --- | --- |
+| `website` | `nedsi.io`, `www.nedsi.io`, `blog.nedsi.io`, `techradar.nedsi.io` | `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests` |
+| `website-charts` | `charts.nedsi.io` | The same plus `media-src 'self'`, for the drum charts' player ([drum-charts.md](drum-charts.md#audio)) |
+
+Both routes send the same six other headers to the same Service.
+`test_charts_route_headers_match_website` in
+`tests/test_security_controls.py` fails when they differ, or when the
+charts CSP differs from the website CSP by more than `media-src 'self'`.
+The PostSync smoke checks live that only `charts.nedsi.io` has a
+`media-src`. A header change goes into both routes.
+
 ## Why it is like this
 
 - One copied file with a byte check: Hugo, the landing page's ConfigMap

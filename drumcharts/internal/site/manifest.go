@@ -24,7 +24,8 @@ import (
 const (
 	MaxManifest = 1 << 20
 	MaxFile     = 4 << 20
-	MaxTotal    = 64 << 20
+	MaxAudio    = 16 << 20
+	MaxTotal    = 128 << 20
 )
 
 // Schema is the version of the charts.json contract shared with drum-charts.
@@ -45,7 +46,7 @@ var (
 )
 
 // reserved are the paths of the site a song must not shadow.
-var reserved = []string{"fr", "pdf", "pages", "legend", "set-theme"}
+var reserved = []string{"fr", "pdf", "pages", "audio", "legend", "set-theme"}
 
 // Manifest is charts.json. Pointers tell a missing number from a zero.
 type Manifest struct {
@@ -80,11 +81,13 @@ type Page struct {
 }
 
 // Chart is a song or the legend with its PDF and page images; Date is the
-// date of its release tag.
+// date of its release tag. MP3 is nil when the data has none (always for
+// the legend).
 type Chart struct {
 	Slug, Artist, Title, Release string
 	Date                         time.Time
 	PDF                          []byte
+	MP3                          []byte
 	Pages                        []Page
 }
 
@@ -129,8 +132,13 @@ func Load(dir string) (*Data, error) {
 		return nil, p.err()
 	}
 	want := checkManifest(m, &p)
+	// One optional MP3 per song (drum-charts-site-audio design, Validation).
+	mp3s := map[string]bool{}
+	for _, s := range m.Songs {
+		mp3s[s.Slug+".mp3"] = true
+	}
 	for name := range sizes {
-		if _, ok := want[name]; !ok && name != "charts.json" {
+		if _, ok := want[name]; !ok && name != "charts.json" && !mp3s[name] {
 			p.add(name, "not part of the site data")
 		}
 	}
@@ -143,10 +151,11 @@ func Load(dir string) (*Data, error) {
 		return nil, p.err()
 	}
 	d := &Data{}
-	d.Legend = readChart(root, Chart{Slug: "legend", Release: m.Legend.Release, Date: versionDate("legend", m.Legend.Release)}, *m.Legend.Pages, &p)
+	d.Legend = readChart(root, Chart{Slug: "legend", Release: m.Legend.Release, Date: versionDate("legend", m.Legend.Release)}, *m.Legend.Pages, false, &p)
 	d.Updated = d.Legend.Date
 	for _, s := range m.Songs {
-		c := readChart(root, Chart{Slug: s.Slug, Artist: s.Artist, Title: s.Title, Release: s.Release, Date: versionDate(s.Slug, s.Release)}, *s.Pages, &p)
+		_, mp3 := sizes[s.Slug+".mp3"]
+		c := readChart(root, Chart{Slug: s.Slug, Artist: s.Artist, Title: s.Title, Release: s.Release, Date: versionDate(s.Slug, s.Release)}, *s.Pages, mp3, &p)
 		if c.Date.After(d.Updated) {
 			d.Updated = c.Date
 		}
@@ -329,7 +338,7 @@ func textRule(s string) string {
 	return ""
 }
 
-func readChart(root *os.Root, c Chart, pages int, p *problems) Chart {
+func readChart(root *os.Root, c Chart, pages int, mp3 bool, p *problems) Chart {
 	pdf := c.Slug + ".pdf"
 	b, err := readFile(root, pdf, MaxFile)
 	switch {
@@ -339,6 +348,20 @@ func readChart(root *os.Root, c Chart, pages int, p *problems) Chart {
 		p.add(pdf, "does not start with %%PDF-")
 	}
 	c.PDF = b
+	if mp3 {
+		name := c.Slug + ".mp3"
+		b, err := readFile(root, name, MaxAudio)
+		switch {
+		case err != nil:
+			p.add(name, "%v", err)
+		case len(b) == 0:
+			p.add(name, "empty")
+		case !isMP3(b):
+			p.add(name, "starts with neither ID3 nor an MPEG frame sync")
+		default:
+			c.MP3 = b
+		}
+	}
 	for n := 1; n <= pages; n++ {
 		name := pageName(c.Slug, n)
 		b, err := readFile(root, name, MaxFile)
@@ -354,6 +377,12 @@ func readChart(root *os.Root, c Chart, pages int, p *problems) Chart {
 		c.Pages = append(c.Pages, Page{Name: name, Width: w, Height: h, SVG: b})
 	}
 	return c
+}
+
+// isMP3: an ID3 tag, or an MPEG audio frame sync (0xFF, then the top three
+// bits set).
+func isMP3(b []byte) bool {
+	return bytes.HasPrefix(b, []byte("ID3")) || (len(b) >= 2 && b[0] == 0xFF && b[1]&0xE0 == 0xE0)
 }
 
 // readFile reads name, failing above limit bytes.

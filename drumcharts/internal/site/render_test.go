@@ -20,9 +20,15 @@ var update = flag.Bool("update", false, "rewrite testdata/golden")
 
 const golden = "testdata/golden"
 
+// render renders d with the songs testdata/audio.json gives the player.
 func render(t *testing.T, d *Data) Files {
 	t.Helper()
-	files, err := Render(d)
+	a, err := LoadAudio(audioFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, _ := a.Decide(d)
+	files, err := Render(d, with)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +94,7 @@ func TestGolden(t *testing.T) {
 		}
 	}
 	wantNames := []string{
+		"audio/sum41-fat-lip.mp3",
 		"charts.css",
 		"fr/index.html", "fr/legend/index.html", "fr/soad-toxicity/index.html",
 		"fr/sum41-fat-lip/index.html", "fr/underschool-element-petit-tom/index.html",
@@ -320,5 +327,60 @@ func TestCards(t *testing.T) {
 	}
 	if strings.Contains(home, "<table") {
 		t.Error("index.html still has a table")
+	}
+}
+
+// TestPlayer: the player and the MP3 download on the listed song's pages in
+// both languages, nothing on the others, and audio/ holds its MP3 alone, byte
+// for byte (drum-charts-site-audio Requirement 2.1, 3.1).
+func TestPlayer(t *testing.T) {
+	d := load(t)
+	files := render(t, d)
+	want := map[string][2]string{
+		"sum41-fat-lip/index.html":    {"Download the MP3", "Listen to the chart (drums only)"},
+		"fr/sum41-fat-lip/index.html": {"Télécharger le MP3", "Écouter la partition (batterie seule)"},
+	}
+	for name, s := range want {
+		page := string(files[name])
+		for _, part := range []string{
+			`<a class="button" href="/pdf/sum41-fat-lip.pdf" download>`,
+			` · <a href="/audio/sum41-fat-lip.mp3" download>` + s[0] + `</a> · `,
+			"</p>\n<div class=\"audio\">\n<p id=\"listen\">" + s[1] + "</p>\n" +
+				`<audio controls preload="none" src="/audio/sum41-fat-lip.mp3" aria-labelledby="listen"></audio>` +
+				"\n</div>\n<div class=\"sheets\">",
+		} {
+			if !strings.Contains(page, part) {
+				t.Errorf("%s has no %q", name, part)
+			}
+		}
+		if n := strings.Count(page, "<audio"); n != 1 {
+			t.Errorf("%s has %d <audio>, want 1", name, n)
+		}
+	}
+	for name, b := range files {
+		if _, ok := want[name]; !ok && strings.HasSuffix(name, ".html") && bytes.Contains(b, []byte(".mp3")) {
+			t.Errorf("%s mentions an MP3", name)
+		}
+	}
+	var mp3 []byte
+	for _, c := range d.Songs {
+		if c.Slug == "sum41-fat-lip" {
+			mp3 = c.MP3
+		}
+	}
+	if !bytes.Equal(files["audio/sum41-fat-lip.mp3"], mp3) || len(mp3) == 0 {
+		t.Error("audio/sum41-fat-lip.mp3 is not the data's MP3")
+	}
+	if _, ok := files["audio/soad-toxicity.mp3"]; ok {
+		t.Error("audio/soad-toxicity.mp3 rendered, but soad-toxicity is not listed")
+	}
+	plain, err := Render(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range plain {
+		if strings.HasPrefix(name, "audio/") || bytes.Contains(b, []byte("<audio")) {
+			t.Errorf("%s: audio without any song listed", name)
+		}
 	}
 }
