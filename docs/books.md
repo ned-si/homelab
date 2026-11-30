@@ -73,6 +73,34 @@ or column restriction). The local `admin` account stays as the break-glass
 login; its password is in the operator's password manager. A new image
 starts with `admin` / `admin123`: change it before anything else.
 
+### Usage exporter accounts
+
+`usage-exporter` (`platform/usage-exporter/`) reads the library counts for
+the public dashboard with one local account in each app, made by the
+operator:
+
+1. Audiobookshelf, Settings, Users: a user `usage-exporter`, type "user",
+   access to every library (a book library added later is then counted;
+   the exporter keeps only `mediaType` `book`), every permission off
+   (download, update, delete, upload). Settings, API Keys: a key for that
+   user, no expiry (the 180-day rotation of
+   [secrets.md](secrets.md#rotation-periods) applies).
+2. Calibre-Web, Admin, Add new user: `usage-exporter`, a generated
+   password, the Viewer role only (role 256; `default-role` rewrites only
+   role 0, so it stays), no download, upload or edit right.
+3. `sops edit platform/secrets/usage-exporter.sops.yaml`: the two
+   `PENDING-operator` values (`AUDIOBOOKSHELF_API_KEY`,
+   `CALIBRE_WEB_PASSWORD`), on a branch. An agent opens the pull request,
+   and the `restartedAt` bump of the deployment in a second one once
+   `secrets-platform` has synced.
+4. `secrets.local.env`: `USAGE_PLEX_TOKEN` (the `plex-token` value),
+   `USAGE_AUDIOBOOKSHELF_API_KEY` and `USAGE_CALIBRE_WEB_PASSWORD`, so a
+   later full re-seal finds `usage-exporter` complete.
+
+Until then the exporter leaves both sources out
+(`usage_source_configured` 0) and the dashboard's Books tiles read "No
+data".
+
 ## Acquisition
 
 LazyLibrarian (`apps/theater/lazylibrarian.yaml`, namespace `theater`) at
