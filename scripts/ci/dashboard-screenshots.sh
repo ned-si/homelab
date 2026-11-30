@@ -65,7 +65,7 @@ for shot in dashboard:dark:http://127.0.0.1:8080/ dashboard-light:light:http://1
   dashboard-fr:dark:http://127.0.0.1:8080/fr/; do
 name=${shot%%:*} rest=${shot#*:}
 theme=${rest%%:*} url=${rest#*:}
-for size in 390x13000 1024x8000 1440x8000 1920x8000 2560x8000; do
+for size in 390x13000 1024x10000 1440x8000 1920x8000 2560x8000; do
   png="$out/$name-${size%%x*}.png"
   rm -f "$png"
   # --no-sandbox: the runner's AppArmor profile blocks Chrome's user
