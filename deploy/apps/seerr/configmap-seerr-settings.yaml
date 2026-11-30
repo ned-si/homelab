@@ -1,0 +1,245 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/seerr
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/seerr and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  settings.py: |
+    # Standard library only. Errors print method, path and status, never a
+    # body or a header: both can hold a key.
+    import json, os, sys, time, urllib.error, urllib.request
+
+    BASE = "http://seerr.seerr.svc.cluster.local:5055/api/v1"
+    WAIT_SECONDS = 300
+    LIBRARIES = ("Movies", "TV Shows")
+    PROFILE = "HD-Original"
+    # REQUEST (32) | AUTO_APPROVE (128): no 4K, advanced, auto-request,
+    # issues or other users' requests.
+    PERMISSIONS = 160
+    QUOTA = {"quotaLimit": 3, "quotaDays": 7}
+    MAIN = {
+        "applicationUrl": "https://wishlist.lilalala.com",
+        "defaultPermissions": PERMISSIONS,
+        "defaultQuotas": {"movie": QUOTA, "tv": QUOTA},
+        # Plex sign-in only. mediaServerType 1 (Plex) is set here too: only
+        # the first Plex sign-in sets it, so a restored database would leave
+        # the Jellyfin login open.
+        "localLogin": False,
+        "mediaServerLogin": True,
+        "newPlexLogin": True,
+        "mediaServerType": 1,
+        "locale": "fr",
+        "discoverRegion": "CH",
+        "streamingRegion": "CH",
+        # The image proxy's cache stays off (GHSA-849x-56wc-5rrv).
+        "cacheImages": False,
+        "partialRequestsEnabled": True,
+    }
+    # Read by Seerr at start only. CSRF protection off: it blocks every
+    # API write from this Job and plain-HTTP break-glass access; Seerr's
+    # session cookie is SameSite=Lax.
+    NETWORK = {"trustProxy": True, "csrfProtection": False}
+    PLEX = {"ip": "plex.theater.svc.cluster.local", "port": 32400, "useSsl": False,
+            "webAppUrl": "https://watch.lilalala.com/web"}
+    MANAGERS = {
+        "radarr": {"name": "Films", "hostname": "radarr.theater.svc.cluster.local", "port": 7878,
+                   "baseUrl": "/arr/radarr", "key": "RADARR_API_KEY",
+                   "extra": {"minimumAvailability": "released"}},
+        "sonarr": {"name": "Séries", "hostname": "sonarr.theater.svc.cluster.local", "port": 8989,
+                   "baseUrl": "/arr/sonarr", "key": "SONARR_API_KEY",
+                   "extra": {"seriesType": "standard", "animeSeriesType": "standard",
+                             "animeTags": [], "enableSeasonFolders": True, "monitorNewItems": "all"}},
+    }
+    AGENTS = ("discord", "email", "gotify", "ntfy", "pushbullet", "pushover",
+              "slack", "telegram", "webhook", "webpush")
+    ENV = ("API_KEY", "PLEX_TOKEN", "RADARR_API_KEY", "SONARR_API_KEY")
+
+
+    class Fail(SystemExit):
+        pass
+
+
+    def urllib_transport(method, url, headers, data):
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+        except OSError:
+            return 0, b""
+
+
+    class Seerr:
+        def __init__(self, key, transport=urllib_transport, base=BASE):
+            self.key, self.transport, self.base = key, transport, base
+
+        def request(self, method, path, body=None, auth=True):
+            headers = {"Accept": "application/json"}
+            if auth:
+                headers["X-Api-Key"] = self.key
+            data = None
+            if body is not None:
+                data = json.dumps(body).encode()
+                headers["Content-Type"] = "application/json"
+            status, raw = self.transport(method, self.base + path, headers, data)
+            return status, (json.loads(raw) if raw else None)
+
+        def call(self, method, path, body=None, auth=True):
+            status, out = self.request(method, path, body, auth)
+            if not 200 <= status < 300:
+                raise Fail(f"{method} {path.lstrip('/')}: HTTP {status}")
+            return out
+
+
+    def report(section, changed, out):
+        out(f"seerr: {section} {'updated' if changed else 'ok'}")
+
+
+    def wait(api, clock, sleep):
+        deadline = clock() + WAIT_SECONDS
+        while api.request("GET", "/status", auth=False)[0] != 200:
+            if clock() >= deadline:
+                raise Fail(f"seerr: not ready after {WAIT_SECONDS} s")
+            sleep(5)
+
+
+    def bootstrap(api, token):
+        """403 on the main settings: no user 1, so the owner signs in first."""
+        status, _ = api.request("GET", "/settings/main")
+        if status == 200:
+            return False
+        if status != 403:
+            raise Fail(f"GET settings/main: HTTP {status}")
+        api.call("POST", "/auth/plex", {"authToken": token}, auth=False)
+        if api.request("GET", "/settings/main")[0] != 200:
+            raise Fail("seerr: bootstrap failed")
+        return True
+
+
+    def plex(api):
+        cur = api.call("GET", "/settings/plex")
+        if cur.get("machineId") and all(cur.get(k) == v for k, v in PLEX.items()):
+            return False
+        api.call("POST", "/settings/plex", PLEX)
+        return True
+
+
+    def libraries(api):
+        libs = api.call("POST", "/settings/plex/library/sync")
+        names = {lib["name"] for lib in libs}
+        for title in LIBRARIES:
+            if title not in names:
+                raise Fail(f"plex: no library {title}")
+        changed = False
+        for lib in libs:
+            want = lib["name"] in LIBRARIES
+            if lib.get("enabled") != want:
+                api.call("PUT", f"/settings/plex/library/{lib['id']}", {"enabled": want})
+                changed = True
+        return changed
+
+
+    def manager(api, app, key, out):
+        m = MANAGERS[app]
+        conn = {"hostname": m["hostname"], "port": m["port"], "apiKey": key,
+                "useSsl": False, "baseUrl": m["baseUrl"]}
+        found = api.call("POST", f"/settings/{app}/test", conn)
+        profile = next((p["id"] for p in found["profiles"] if p["name"] == PROFILE), None)
+        if profile is None:
+            raise Fail(f"{app}: no profile {PROFILE}")
+        if not found["rootFolders"]:
+            raise Fail(f"{app}: no root folder")
+        root = found["rootFolders"][0]["path"]
+        want = dict(conn, name=m["name"], activeProfileId=profile, activeProfileName=PROFILE,
+                    activeDirectory=root, tags=[], is4k=False, isDefault=True, externalUrl="",
+                    syncEnabled=False, preventSearch=False, tagRequests=False, overrideRule=[],
+                    **m["extra"])
+        if app == "sonarr":
+            want.update(activeAnimeProfileId=profile, activeAnimeProfileName=PROFILE,
+                        activeAnimeDirectory=root)
+        entries = api.call("GET", f"/settings/{app}")
+        old = None
+        for e in entries:
+            if e["name"] == m["name"]:
+                old = e
+            else:
+                out(f"{app}: extra entry {e['name']}, left")
+        if old is None:
+            api.call("POST", f"/settings/{app}", want)
+            return True
+        if {k: v for k, v in old.items() if k != "id"} == want:
+            return False
+        api.call("PUT", f"/settings/{app}/{old['id']}", want)
+        return True
+
+
+    def differs(cur, want):
+        return any(cur.get(k) != v for k, v in want.items())
+
+
+    def main_settings(api):
+        if not differs(api.call("GET", "/settings/main"), MAIN):
+            return False
+        api.call("POST", "/settings/main", MAIN)
+        return True
+
+
+    def network(api):
+        if not differs(api.call("GET", "/settings/network"), NETWORK):
+            return False
+        api.call("POST", "/settings/network", NETWORK)
+        return True
+
+
+    def notifications(api):
+        changed = False
+        for agent in AGENTS:
+            cur = api.call("GET", f"/settings/notifications/{agent}")
+            if cur.get("enabled"):
+                # The POST replaces the whole agent object.
+                api.call("POST", f"/settings/notifications/{agent}", dict(cur, enabled=False))
+                changed = True
+        return changed
+
+
+    def initialize(api):
+        if api.call("GET", "/settings/public", auth=False).get("initialized"):
+            return False
+        api.call("POST", "/settings/initialize")
+        return True
+
+
+    def run(env, transport=urllib_transport, out=print, clock=time.monotonic, sleep=time.sleep):
+        missing = [k for k in ENV if not env.get(k)]
+        if missing:
+            raise Fail(f"seerr: missing {', '.join(missing)}")
+        api = Seerr(env["API_KEY"], transport)
+        wait(api, clock, sleep)
+        report("bootstrap", bootstrap(api, env["PLEX_TOKEN"]), out)
+        report("plex", plex(api), out)
+        report("libraries", libraries(api), out)
+        for app, m in MANAGERS.items():
+            report(app, manager(api, app, env[m["key"]], out), out)
+        report("main", main_settings(api), out)
+        report("network", network(api), out)
+        report("notifications", notifications(api), out)
+        report("initialize", initialize(api), out)
+
+
+    if __name__ == "__main__":
+        try:
+            run(os.environ)
+        except Fail as e:
+            print(e, file=sys.stderr)
+            sys.exit(1)
+kind: ConfigMap
+metadata:
+  name: seerr-settings
+  namespace: seerr
