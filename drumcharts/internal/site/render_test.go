@@ -262,7 +262,7 @@ func TestVersion(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"sum41-fat-lip/index.html": `<p class="updated">Version of <time datetime="2026-11-26">26 November 2026</time>, release <a href="https://github.com/ned-si/drum-charts/releases/tag/sum41-fat-lip-2026-11-26-4215d23">sum41-fat-lip-2026-11-26-4215d23</a>.</p>`,
-		"fr/legend/index.html":     `<p class="updated">Version du <time datetime="2026-11-20">20 novembre 2026</time>, <em>release</em> <a href="https://github.com/ned-si/drum-charts/releases/tag/legend-2026-11-20-fe3a366">legend-2026-11-20-fe3a366</a>.</p>`,
+		"fr/legend/index.html":     `<p class="updated">Version du <time datetime="2026-11-20">20 novembre 2026</time>, release <a href="https://github.com/ned-si/drum-charts/releases/tag/legend-2026-11-20-fe3a366">legend-2026-11-20-fe3a366</a>.</p>`,
 	} {
 		if !strings.Contains(string(files[name]), want) {
 			t.Errorf("%s has no %s", name, want)
