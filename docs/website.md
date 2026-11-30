@@ -261,6 +261,17 @@ charts CSP differs from the website CSP by more than `media-src 'self'`.
 The PostSync smoke checks live that only `charts.nedsi.io` has a
 `media-src`. A header change goes into both routes.
 
+## Publishing
+`site-publish.yaml` builds the `homelab-site` image on every push to
+`main` that touches `site/`, `drumcharts/`, `scripts/ci/drumcharts-data.sh`
+or the workflow, and Renovate's digest pull request deploys it. A merge
+made with the workflow `GITHUB_TOKEN` (the `renovate-next` train's
+auto-merge, so the drum-charts pin pull requests) fires no `push`. The
+workflow's schedule at :20 and :50 runs `scripts/ci/publish-due.sh`,
+which publishes only when `main` has a commit on those paths newer than
+the last run that succeeded or failed in its publish job, so a missed
+trigger deploys within 30 minutes and a failed publish is not retried
+every 30 minutes (rerun it by hand).
 ## Why it is like this
 
 - One copied file with a byte check: Hugo, the landing page's ConfigMap
