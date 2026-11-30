@@ -68,10 +68,11 @@ each with the release tag that was audited.
 The generator gives a song the player when its slug is a key of
 `complete`, the value is the song's current release tag, and the data
 holds its MP3. Only those MP3s are copied into the image, at
-`/audio/<slug>.mp3`; every other `/audio/` path answers `404`. Today two
-songs have audio, `tool-schism` and `trivium-until-the-world-goes-cold`.
-The other 12 are incomplete; the measured gaps are in
-[the audit](../.kiro/specs/drum-charts-site-audio/requirements.md#the-audit).
+`/audio/<slug>.mp3`; every other `/audio/` path answers `404`. Today all
+15 songs are listed: `tool-schism` and `trivium-until-the-world-goes-cold`
+from [the audit](../.kiro/specs/drum-charts-site-audio/requirements.md#the-audit),
+the other 12 since their charts were written out so the MIDI plays the
+text sections, and `tool-the-pot`, added with complete audio.
 
 A listed song whose release changes (its chart or `lib/` changed) loses
 the player at the next deploy, without failing any build. The render
