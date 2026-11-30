@@ -7,7 +7,7 @@ weekdays 08:00-21:00Z; in ned-si/drum-charts, a squash merge on a green
 and no task changes a chart. Defaults:
 [requirements.md](requirements.md#decided-defaults).
 
-- [ ] 1. The site side (**ned-si/homelab**, live): `drumcharts/audio.json`
+- [x] 1. The site side (**ned-si/homelab**, live): `drumcharts/audio.json`
       with the two complete songs; the generator's `-audio` flag, MP3
       rules, `audio/` output, player markup, `charts.css` and the two
       strings in `en` and `fr` (as the operator approved them); the
@@ -29,7 +29,8 @@ and no task changes a chart. Defaults:
       until task 2 deploys); after the sync, `dig +short charts.nedsi.io`
       returns the same value as before and the external-dns logs show no
       error for `charts.nedsi.io`. [2, 3.5, 4]
-- [ ] 2. The MP3s in the site data (**ned-si/drum-charts**): the fetch of
+      Done: #1947.
+- [x] 2. The MP3s in the site data (**ned-si/drum-charts**): the fetch of
       every plan asset, `site-data.py` copying the MP3s, the digest loop
       over PDFs and MP3s, the `Makefile` (`site-data: pdf audio`),
       `tests/test_site_data.py`, the README
@@ -39,7 +40,8 @@ and no task changes a chart. Defaults:
       first runs on `main` (the pull request's run uses `--build-all`),
       and that first `main` run shows 2 assets downloaded per unbuilt
       song; acceptance criterion 10. [1.1, 1.2]
-- [ ] 3. The publish chain (**ned-si/homelab**): follow task 2's chain to
+      Done: ned-si/drum-charts#20.
+- [x] 3. The publish chain (**ned-si/homelab**): follow task 2's chain to
       the deploy and record, per step, the pull request, its
       `mergedBy` and each workflow run's event
       ([design, The publish chain](design.md#the-publish-chain)). The
@@ -50,7 +52,8 @@ and no task changes a chart. Defaults:
       still needed a person, and states that #1909 merged (it did not
       autoclose). Then, on the deployed site: acceptance criteria 2-5
       and 9 live, in English and French. [3, 5]
-- [ ] 4. Docs and the superseded lines (**ned-si/homelab**):
+      Done: #1948; chain #1953, #1959, #1954, no step by hand.
+- [x] 4. Docs and the superseded lines (**ned-si/homelab**):
       `docs/drum-charts.md` (the MP3s in the data, `audio.json` and its
       meaning, how a written-out chart gets its player back: a new audit
       by the method of [the audit](requirements.md#the-audit), then the
@@ -61,6 +64,7 @@ and no task changes a chart. Defaults:
       [Supersedes](requirements.md#supersedes) for task 4. Check: links
       resolve; a newcomer can tell from the docs which songs have audio
       and why. [all]
+      Done: #1947, #1948.
 
 The last task ticked sets `status: done`, `closed:`, and closes #1939.
 The chain report and the incomplete-audio list
