@@ -1,5 +1,6 @@
 # usage-exporter: Immich and Jellyfin library and usage figures for the
-# Homelab / Usage dashboard (platform/usage-exporter).
+# Homelab / Usage dashboard, and the Plex, Audiobookshelf and Calibre-Web
+# counts of the public dashboard (platform/usage-exporter).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

@@ -1,6 +1,6 @@
 # Metrics paths into theater: Prometheus to the exportarr sidecars (9707) and
 # the subtitle exporter (9173, which reads Bazarr on 6767); the usage exporter
-# to Jellyfin's API (8096).
+# to Jellyfin's API (8096) and Plex's (32400).
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -49,6 +49,31 @@ spec:
       toPorts:
         - ports:
             - port: "8096"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: plex-usage
+  namespace: theater
+spec:
+  description: The usage exporter reads Plex's API.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: plex
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # The exporter pod only, not all of monitoring: it holds the Plex
+    # account token (docs/secrets.md).
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: usage-exporter
+      toPorts:
+        - ports:
+            - port: "32400"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2
