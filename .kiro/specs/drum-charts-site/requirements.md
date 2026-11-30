@@ -22,8 +22,11 @@ under the public `nedsi.io` identity like the tech radar (operator,
 charts.nedsi.io? If so, don't forget to add it to the navigation bar.
 And let's have not only a possibility to dl the charts, but also display
 them directly."). Each song can be read in the browser and downloaded
-as a PDF. No audio is published. The pages follow the other public
-sites: no JavaScript, the shared layout and navigation bar, the theme
+as a PDF. No audio is published (superseded by
+[drum-charts-site-audio](../drum-charts-site-audio/requirements.md),
+which adds the MP3 of the charts whose audio is complete). The pages
+follow the other public sites: no JavaScript, the shared layout and
+navigation bar, the theme
 endpoint and the English and French structure of
 [site-theme-language](../site-theme-language/requirements.md), the CSP
 and headers of [public-website](../public-website/requirements.md)
@@ -150,6 +153,9 @@ or my screen, and download it to print or keep.
    `<source>`, `<embed>` or `<object>` element or a link to an audio
    file, and the charts site SHALL serve no audio file. The rule covers
    `charts.nedsi.io` only; the other hosts keep their own markup rules.
+   Superseded by
+   [drum-charts-site-audio](../drum-charts-site-audio/requirements.md)
+   Requirements 2-4: the player and the MP3 for complete audio only.
 10. EVERY user-visible string SHALL come from the generator's message
     catalogue. Song titles and artists come from the manifest and are
     never translated.
@@ -345,7 +351,9 @@ standard as the tech radar's Go code.
 
 ## Out of scope
 
-- Audio of any kind, and the drum-charts `drafts/` and `archive/`.
+- Audio of any kind (now in
+  [drum-charts-site-audio](../drum-charts-site-audio/requirements.md)),
+  and the drum-charts `drafts/` and `archive/`.
 - Search, filters, tags or a per-song history: one list, history in the
   drum-charts releases.
 - A print stylesheet: the PDF is the printable form.
