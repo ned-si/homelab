@@ -11,8 +11,9 @@
 apiVersion: v1
 data:
   recyclarr.yml: |
-    # Base URLs are in-cluster Service addresses. They are not credentials, so
-    # they live here in plaintext; the API keys come from the
+    # Base URLs are in-cluster Service addresses with each app's URLBASE
+    # (/arr/<app>): recyclarr 9 fails on the redirect a bare root gets. They
+    # are not credentials, so they live here in plaintext; the API keys come from the
     # `recyclarr-api-keys` Secret via envFrom. See
     # apps/secrets/recyclarr-api-keys.sops.yaml.example.
     #
@@ -22,7 +23,7 @@ data:
     # is one less thing that differs between two places.
     sonarr:
       series:
-        base_url: http://sonarr.theater.svc.cluster.local:8989
+        base_url: http://sonarr.theater.svc.cluster.local:8989/arr/sonarr
         api_key: !env_var SONARR_API_KEY
 
         # Quality definitions: the size limits per resolution.
@@ -71,7 +72,7 @@ data:
 
     radarr:
       movies:
-        base_url: http://radarr.theater.svc.cluster.local:7878
+        base_url: http://radarr.theater.svc.cluster.local:7878/arr/radarr
         api_key: !env_var RADARR_API_KEY
 
         quality_definition:
