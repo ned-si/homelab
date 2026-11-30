@@ -77,6 +77,6 @@ Defaults: [requirements.md](requirements.md#decided-defaults).
       (`ned-si/drum-charts#<n>` for tasks 1 and 3), the header
       `status: done` and `closed:`, the index row moved to the done
       table in [README.md](../README.md), and close #1865.
-      #PRNUM.
+      #1937.
 
 The last task ticked sets `status: done`, `closed:`, and closes #1865.
