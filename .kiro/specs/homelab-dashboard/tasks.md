@@ -498,3 +498,71 @@ deploy and a live check.
       the sentence (approved 2026-11-26) lands with #1763 when it rebases.
 
 The last task ticked sets `status: done`, `closed:`, and closes #1775.
+
+#1775 closed with task 28. The operator's decision of 2026-11-30
+(#1950) reopens the spec with tasks 29-31, the Libraries section with
+its Plex and Books groups, in order. Tasks 29 and 30 are **not
+visible**, task 31 is. Each merges after its review round with no
+preview approval and is followed by a live check, task 31 by the
+image deploy first. Task 30 changes network policies on household
+apps, so it merges on a weekday between 08:00 and 21:00Z. Task 31
+also waits for the operator's corrected French: its pull request
+stays open, everything else ready, until he has corrected the
+side-by-side table (operator, 2026-11-30).
+
+- [ ] 29. Library credentials (**not visible**), as in
+      [design.md, Credentials](design.md#credentials-task-29):
+      `PLEX_TOKEN` copied with sops from `plex-token` (never printed,
+      checked with `cmp`), `CALIBRE_WEB_USER`, and
+      `AUDIOBOOKSHELF_API_KEY` and `CALIBRE_WEB_PASSWORD` as
+      `PENDING-operator` in `platform/secrets/usage-exporter.sops.yaml`
+      and its `.example`; the three placeholders
+      (`PUT_THE_PLEX_TOKEN_HERE`, `PUT_THE_AUDIOBOOKSHELF_API_KEY_HERE`,
+      `PUT_THE_CALIBRE_WEB_PASSWORD_HERE`) in the template and
+      `scripts/seal-secrets-from-env.sh`; `docs/secrets.md` (the
+      `api-token` class row and the "Usage exporter keys" row) and
+      `docs/books.md`, Login (the two `usage-exporter` accounts and
+      the `secrets.local.env` step). Opens the `type/operator` issue
+      with the four steps of the design on the board. The PR body says `Spec:
+      homelab-dashboard#29` and `Part of #1950`. Check: locally,
+      `sops -d platform/secrets/usage-exporter.sops.yaml | yq
+      '.stringData | keys'` lists the six keys (names only); live,
+      once `secrets-platform` has synced, Secret `usage-exporter` has
+      them (`kubectl -n monitoring --request-timeout=10s get secret
+      usage-exporter -o json | jq '.data | keys'`, no value printed). [15.5, 15.6]
+- [ ] 30. Exporter sources and policies (**not visible**), as in
+      [design.md, Exporter](design.md#exporter-task-30): `plex`,
+      `audiobookshelf` and `calibre_web` in
+      `platform/usage-exporter/exporter.py`, one `Out()` per source
+      merged only on success, the class-only error field, the URL variables in `deployment.yaml`, the comments;
+      the three policy changes in `infrastructure/network-policies/`;
+      `tests/test_usage_exporter.py` with the cases of acceptance
+      criterion 34; `docs/observability.md`; `task render`. Starts
+      after task 29 is live. The PR body says `Spec:
+      homelab-dashboard#30` and `Part of #1950`. Check: acceptance
+      criteria 34 and 35; live, `usage_source_up{source="plex"}` 1
+      and `plex_library_items` next to `jellyfin_items` in the PR
+      (any gap stated), `usage_source_configured` 0 for the two book
+      sources until the operator's issue is done. [15.2-15.6, 15.9]
+- [ ] 31. Libraries section (**visible**), as in
+      [design.md, Collector and page](design.md#collector-and-page-task-31):
+      snapshot version 12 (`libraries`, numbers only) in
+      `snapshot.go`, `snapshot.schema.json` and `Validate`;
+      `internal/collector/libraries.go` with its queries and the
+      clamp, `refreshLibraries` and `Collect`; `libraries` in
+      `metrics.Blocks`, `LiveBlocks` and `Sources`; `libraryTiles`,
+      the section in `page.html` before Cluster, the widened
+      `.tile-group h3, .tile-group h4` selector, the catalogue keys in
+      English and French (the French proposed side by side, English |
+      French, and replaced by the operator's correction before the
+      merge); the fixtures and golden pages (`full`, `fr-full`,
+      `since`);
+      `TestSectionOrder`; the screenshots at the five widths in the
+      PR; `docs/homelab-dashboard.md` (Cards, Privacy rules, Status
+      colours). Starts after task 30 is merged. The PR body says
+      `Closes #1950`. Check: acceptance criteria 36-38; live, after
+      the digest bump, the panel on `/` and `/fr/` equal to the
+      queries in Grafana at the same minute, no string in
+      `libraries` of `snapshot.json`. [3.10, 15.1-15.11]
+
+The last task ticked sets `status: done`, `closed:`, and closes #1950.

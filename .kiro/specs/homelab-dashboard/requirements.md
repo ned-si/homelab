@@ -1,9 +1,8 @@
 ---
 kind: change
-status: done
+status: active
 created: 2026-11-20
-closed: 2026-11-26
-issue: 1775
+issue: 1950
 ---
 # Requirements: homelab-dashboard
 
@@ -150,6 +149,20 @@ status turns where the alert for it fires; every window is rolling and
 the page says so
 ([Requirement 14](#requirement-14-databases-and-backups)).
 
+The operator's decisions of 2026-11-30 (tasks 29-31, #1950), which
+reopen the spec: a Plex card with the streams playing now and the size
+of the library, and a Books card for the ebook and audiobook libraries
+(Calibre-Web and Audiobookshelf). Counts are fine to show ("I don't
+care about showing the number"); titles, users and who is watching are
+not. The standing rules hold: no JavaScript, the collector reads
+metrics and the web role stays credential-less, every window is
+rolling and says so, nothing personal, the download apps never appear,
+percentages with two decimals. The French strings are proposed side by
+side and corrected by the operator before the visible task merges. The
+place on the page, the figures and the sources are the orchestrator's
+defaults within those rules
+([Requirement 15](#requirement-15-libraries-plex-and-books)).
+
 Non-goals are listed under [Out of scope](#out-of-scope).
 
 ## Glossary
@@ -173,7 +186,8 @@ Non-goals are listed under [Out of scope](#out-of-scope).
   redesign are listed in [design, The snapshot](design.md#the-snapshot).
 - **Card**: one panel of the page grid. An **availability card** shows
   one shown app; the **certificates**, **cluster**, **security** and
-  **project** cards are the other panels.
+  **project** cards are the other panels, and from task 31 the
+  **libraries** panel with its Plex and Books groups.
 - **Security signal**: one count on the security card, from the compiled
   list of [design, Security signals](design.md#security-signals-task-16),
   each a sum over the whole cluster.
@@ -195,6 +209,12 @@ Non-goals are listed under [Out of scope](#out-of-scope).
   `cnpg_collector_up` series in the rolling 24 h; the hidden apps'
   databases are databases like the others
   ([design, Databases](design.md#databases-tasks-25-and-26)).
+- **Library figures**: the counts of the Libraries section
+  (Requirement 15): Plex's streams now, films, series and episodes;
+  the ebooks and their authors in Calibre-Web; the audiobooks and their
+  hours in Audiobookshelf. Each is one number summed over the app's
+  libraries, read by `usage-exporter`
+  ([design, Libraries](design.md#libraries-tasks-29-to-31)).
 - **Publisher**: today's implementation, `apps/website/publisher/` and the
   `/homelab/` server-side include in `apps/website/nginx.conf`.
 - **Status**: how a figure compares with its threshold: `ok`, `warn`,
@@ -327,9 +347,11 @@ in the look of the rest of the site.
    the reader's choice ([site-theme-language](../site-theme-language/design.md#palette)), and SHALL read without
    horizontal scrolling from 320 px wide up to a desktop screen.
 10. THE page SHALL show its sections in this order: the intro,
-    Availability, Cluster, the project card with "DORA metrics", Supply
-    chain, Security, Certificates, Coming later (operator, 2026-11-24;
-    Supply chain placed on 2026-11-25).
+    Availability, Libraries (from task 31), Cluster, the project card
+    with "DORA metrics", Supply chain, Security, Certificates, Coming
+    later (operator, 2026-11-24; Supply chain placed on 2026-11-25,
+    Libraries on 2026-11-30 by the orchestrator: the household apps
+    and what they hold, then the platform under them).
 11. EVERY percentage on the page, in text, labels and titles, SHALL have
     two decimals ("99.50%", "1.30%"); the SLO, the thresholds and the
     error-budget maths stay on the raw values (operator, 2026-11-24).
@@ -708,6 +730,71 @@ without learning which databases there are.
    the cluster block and read from recording rules evaluated at least
    every 2 minutes (2.8).
 
+## Requirement 15: Libraries, Plex and Books
+
+**User story:** As a reader, I want to see what the media and book
+apps hold and that Plex is in use, without learning what anyone
+watches or reads, or who.
+
+1. THE page SHALL have a "Libraries" section after Availability and
+   before Cluster (3.10): one panel spanning the row, a short paragraph
+   saying the figures are counts only, and two tile groups, "Plex" and
+   "Books", each figure a stat tile as in 3.12, in the node and NAS
+   group style.
+2. THE Plex group SHALL show three tiles: the streams now (the
+   sessions the Plex server is playing, paused or buffering, every
+   user and device counted alike); the films; the series, with their
+   episodes as the detail line. Films, series and episodes SHALL count
+   the Plex libraries of type movie and show, without the libraries of
+   personal media: the libraries that have no metadata agent (Plex's
+   Personal Media agent, the "Other videos" libraries such as home
+   videos).
+3. THE Books group SHALL show two tiles: the ebooks in Calibre-Web,
+   with their authors as the detail line; the audiobooks in
+   Audiobookshelf's book libraries, with their total listening time in
+   whole hours as the detail line. Podcast libraries SHALL be left out.
+4. EVERY library figure SHALL be one integer, summed over all the
+   app's libraries and users. NO figure, word, title or detail line
+   SHALL name a title, an author, a series, a library, a user, a
+   device, a player, a place, or whether a stream is local, remote or
+   transcoded. THE exporter SHALL write none of these into a metric
+   label, a metric value other than the counts, or a log line, and the
+   snapshot's `libraries` block SHALL hold numbers only.
+5. THE collector SHALL read the library figures from Prometheus only:
+   it gains no egress, no credential and no source, and the web role
+   stays as Requirement 1 has it. THE app credentials SHALL live only
+   in the Secret of `usage-exporter`, which reads the three apps.
+6. EACH credential SHALL be the least the app offers: for Plex the
+   account token (Plex has no read-only token), sent only in the
+   `X-Plex-Token` header, never in a URL; for Audiobookshelf the API
+   key of a dedicated local user that can read the book libraries and
+   has no download, upload, update or delete right; for Calibre-Web a
+   dedicated local user with no role but viewer, for OPDS basic
+   authentication. THE only new ingress rule on each app SHALL admit
+   the exporter pod alone, and no other `monitoring` pod (acceptance
+   criterion 35).
+7. THE library figures SHALL have no time window: the library counts
+   are the latest value read in the last hour, so an app or exporter
+   restart changes nothing; the streams are the latest value read in
+   the last 10 minutes. THE streams tile SHALL say "Now, read every 5
+   minutes"; the count tiles name no window. No small text in the
+   section SHALL describe a window that is not rolling (3.14).
+8. THE library tiles SHALL carry no status colour (they are not health
+   signals): the value in the neutral text colour, no status word. A
+   figure without a value in its look-back reads "No data" (`none`); a
+   detail line without a value is left out.
+9. THE section SHALL never query, write or render the download or
+   indexer apps (2.3): Plex, Calibre-Web and Audiobookshelf are the
+   only sources; LazyLibrarian is not one.
+10. THE `libraries` block SHALL be refreshed every collector cycle
+    (60 s) with its own `as_of` and the 5-minute staleness rule of 3.5;
+    the exporter reads the apps every 5 minutes, as it reads Immich and
+    Jellyfin.
+11. EVERY new string SHALL exist in English and French. THE French
+    SHALL be the coder's proposal corrected by the operator, shown to
+    him side by side (English | French), and the visible task SHALL
+    merge only with his corrected French.
+
 ## Non-functional requirements
 
 - Platform: arm64 required (amd64 also built, for CI and kind); one
@@ -901,6 +988,44 @@ without learning which databases there are.
     rolling 24 h" (the database count), "rolling 24 h", "rolling 26 h",
     "rolling 8 days" and "rolling 30 days" in its text. [3.12, 3.14,
     14.4, 14.5]
+34. `tests/test_usage_exporter.py` covers the three new sources against
+    fake servers: Plex sections of type movie and show summed, a
+    personal-media section and a photo section left out, the episodes
+    per show section, the streams from `/status/sessions`; the
+    Audiobookshelf book libraries summed and a podcast library left
+    out; Calibre-Web's `/opds/stats` with basic authentication. With
+    fake answers holding a title, an author, a user, a device and a
+    library name, none of them appears in `/metrics` or in the log
+    lines; no request URL holds a credential; one source failing keeps
+    the others and sets its `usage_source_up` to 0; a Plex fake that
+    fails on `/status/sessions` leaves no `plex_*` series; a `PENDING`
+    credential leaves its source out with `usage_source_configured` 0.
+    [15.2-15.4, 15.6]
+35. The rendered `CiliumNetworkPolicy` objects allow the exporter pod,
+    and no other `monitoring` pod, to Plex on 32400, Audiobookshelf on
+    13378 and Calibre-Web on 8083, and the exporter's egress to those
+    three; live, Hubble shows the exporter's flows to them `FORWARDED`
+    with no `AUDIT` verdict, and `usage_source_up` is 1 for `plex`
+    (after task 30) and for `audiobookshelf` and `calibre_web` (after
+    the operator's credentials). [15.5, 15.6]
+36. A collector test with a fake Prometheus pins every query of
+    [design, Collector and page](design.md#collector-and-page-task-31)
+    and the look-backs; `snapshot` tests refuse a `libraries` object
+    with a string, an unknown key or a value out of range; the golden
+    pages (`full` and `fr-full` with every figure, `since` with every
+    figure `null`) show the Libraries section after Availability and
+    before Cluster, every figure as a tile with no status class and
+    no status word, "No data" where `null`; `TestSectionOrder`
+    holds the new order; the hidden-name test passes over the new
+    fixtures. [3.10, 15.1-15.4, 15.7-15.10]
+37. `collect --once --dry-run` prints a `libraries` block of numbers
+    only, each equal to its query run in Grafana at the same instant;
+    the live `/` and `/fr/` show the section with the same figures,
+    and `snapshot.json` holds no string in `libraries`. [15.4, 15.5,
+    15.10]
+38. The French strings of task 31 in `internal/web/i18n.go` equal the
+    operator's corrected column of the side-by-side table, and the
+    pull request merged only after his correction. [15.11]
 
 ## Out of scope
 
@@ -934,6 +1059,18 @@ without learning which databases there are.
   other backups can get their own change.
 - New alerts: the existing CNPG, backup-verify and backup-freshness
   alerts already page; the card reports (14.4).
+- On the Libraries section (15.4): what is watched or read, plays per
+  day, top titles, watch history, per-user, per-library or per-device
+  figures, local or remote and transcoded streams, bandwidth; library
+  sizes in bytes; Plex music (the `artist` libraries are left out by
+  type), Audiobookshelf
+  podcasts; Jellyfin's library (Plex is the card the operator asked
+  for); request figures from the request app.
+- Availability cards for Audiobookshelf and Calibre-Web: their probes
+  and SLOs exist (`audiobooks`, `ebooks`), but adding them to the shown
+  apps is its own decision (8.5's rule).
+- Alerts on the new exporter sources: `usage_source_up` stays an INFO
+  figure, as for Immich and Jellyfin; the dashboard reads "No data".
 
 ## Decided defaults
 
@@ -971,6 +1108,11 @@ Each default holds until the operator says otherwise.
 | Databases | One "Databases and backups" group in the Cluster card, after State: databases (count, up, data size), WAL archiving, base backups, point-in-time recovery, restore tests, backup freshness; every figure summed over all databases, no per-database row (orchestrator, 2026-11-25) | The hidden apps' databases stay unidentifiable without a per-figure exception; the Argo CD and Volumes tiles already count the hidden apps the same way |
 | Database thresholds | Those of the alerts: base backup stale at 26 h or failed since the last good one; WAL archiving failing, or behind at more than 5 files waiting; restore test failed, or overdue with no pass in the rolling 8 days; backup freshness `ok` from the SLO's 99% over the rolling 30 days | A tile turns where its alert fires, and a scrape gap shorter than the alerts' 10-minute `for:` (a pod restart) changes nothing; no warning band where the alert has none, so the daily backup cycle never turns a tile amber |
 | Database source | PrometheusRule `homelab-databases` (`platform/kube-prometheus-stack/routes/databases.yaml`): per-database rules, then label-free aggregates the collector reads; evaluated every minute, the restore-test rules every 2 minutes | Names never leave Prometheus, and promtool tests the PromQL; rejected: the joins in the collector's queries (tested only against a fake Prometheus) |
+| Libraries place | One "Libraries" section after Availability, before Cluster, with a "Plex" and a "Books" tile group (orchestrator, 2026-11-30, within the operator's order) | The household apps, then what they hold, then the platform under them; one panel with two groups reuses the node and NAS group pattern, so no new layout |
+| Library figures | Plex: streams now, films, series with episodes; Books: ebooks with authors, audiobooks with hours; every figure a sum, no status colour (orchestrator, 2026-11-30) | What "active streams and library size" means in counts that name nothing; a library count is not a health signal, so no threshold to invent |
+| Library sources | `usage-exporter` (`platform/usage-exporter/exporter.py`) gains `plex`, `audiobookshelf` and `calibre_web` next to `immich` and `jellyfin`; the collector reads `max(last_over_time(...))` of its gauges from Prometheus (`max`, not `sum`, so an exporter restart does not count a library twice) | The collector keeps Prometheus as its only cluster source and gains no credential; the exporter already reads app APIs with keys for the usage dashboard; rejected: the collector calling the apps (credentials and egress in the dashboard), reading `metadata.db` over NFS (a lock on the live library, Calibre's schema), a sidecar in each app pod (two app restarts, two new scrape targets) |
+| Library credentials | Plex: the existing account token, copied by sops into the exporter's Secret; Audiobookshelf: an API key of a local user `usage-exporter` with read access only; Calibre-Web: a local user `usage-exporter`, role viewer (256), for OPDS; the last two created by the operator, `PENDING` until then | Plex has no scoped token; the other two apps offer a read-only user, so the exporter gets that and nothing more |
+| Library windows | Counts: `last_over_time(...[1h])`; streams: `last_over_time(...[10m])`; no window named for the counts, "Now, read every 5 minutes" for the streams | A restart of Plex, an app or the exporter must not blank a count that changes once a day; a stream count older than two reads is no longer "now" |
 | Rendering | The web role renders on every request, `Cache-Control: no-cache`, no automatic page refresh | Never older than the last push; automatic reloads disturb screen readers (WCAG 2.2.1); the operator can overrule it with a 60 s refresh |
 | Cluster figures | From Prometheus | One source; no ClusterRole; the same numbers as the publisher for the comparison |
 | GitHub | A fine-grained read-only token for public repositories, no expiry (operator, 2026-11-20), reviewed yearly, created in task 3; on `401` no anonymous fallback | #1551, and an expired token stays visible |
@@ -982,4 +1124,4 @@ Each default holds until the operator says otherwise.
 | Theme | Dark by default, light on the reader's choice: the palette of [site-theme-language](../site-theme-language/design.md#palette), served as `/theme.css` | One palette for every public page; dark stays the default |
 | Screenshot check | Chrome for Testing's `chrome-headless-shell`, pinned with its checksum; screenshots as an artefact, no pixel diff | A pixel diff breaks on every browser update; the check catches CSP and layout breakage, the artefact shows the look in each PR |
 | Switch-over gate | Waived (operator, 2026-11-23): tasks 4-6 go live without the three equal comparisons of 6.2 and acceptance criterion 10, and the publisher is deleted without waiting a daily block (6.4); the security checks of requirement 1 and acceptance criteria 1-3, 5 and 13 still hold | The page is a low-stakes showcase; the only bar is no security hole on a public host |
-| Order | Tasks 1-3 right after this amendment; tasks 4 and 5 in the next weekday daytime run, with the operator (operator, 2026-11-20). Redesign tasks 8-15 in order; the tasks that change the rendered page merge only after the operator approves a preview (operator, 2026-11-23). Task 16, the Security card, after task 15, in the same preview as tasks 12-15 when that one has not been shown yet (operator, 2026-11-24). Task 17, the DORA labels and overall level with the section order and two-decimal percentages, merges after its review round, without a preview approval (operator, 2026-11-24). Tasks 18-23 in order, each merged after its review round and checked live, no preview approval (operator, 2026-11-24 and 2026-11-25). Tasks 25 and 26 in order, the same way. Task 28 the same way, after the French dashboard (#1763) | The public host and the redirect are the steps that can break a public page; the look is the operator's call |
+| Order | Tasks 1-3 right after this amendment; tasks 4 and 5 in the next weekday daytime run, with the operator (operator, 2026-11-20). Redesign tasks 8-15 in order; the tasks that change the rendered page merge only after the operator approves a preview (operator, 2026-11-23). Task 16, the Security card, after task 15, in the same preview as tasks 12-15 when that one has not been shown yet (operator, 2026-11-24). Task 17, the DORA labels and overall level with the section order and two-decimal percentages, merges after its review round, without a preview approval (operator, 2026-11-24). Tasks 18-23 in order, each merged after its review round and checked live, no preview approval (operator, 2026-11-24 and 2026-11-25). Tasks 25 and 26 in order, the same way. Task 28 the same way, after the French dashboard (#1763). Tasks 29-31 in order, each after its review round; task 31 also waits for the operator's corrected French (2026-11-30), and task 30 changes network policies, so it merges in the weekday daytime window | The public host and the redirect are the steps that can break a public page; the look is the operator's call |

@@ -88,6 +88,7 @@ availability covered finished days only):
 | `certificates` | Every cycle | The latest probes |
 | `cluster` | Every cycle | Now, or the last 5 minutes for rates; restarts over 24 h; from task 26 the databases over the rolling 24 h, 26 h, 8 days and 30 days of [Databases](#databases-tasks-25-and-26) |
 | `project` | Every 15 min with the GitHub token, hourly without | The rolling 30 days ending at the fetch |
+| `libraries` (task 31) | Every cycle, from gauges `usage-exporter` refreshes every 5 min | No window: the latest read, looked back 10 minutes for the streams and an hour for the counts ([Libraries](#libraries-tasks-29-to-31)) |
 
 Every window is rolling, the daily bars excepted
 ([Time windows](#time-windows-2026-11-25)).
@@ -130,6 +131,8 @@ window the page shows:
 | Databases: backup freshness | `min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})` at `t` | New | Rolling 30 days ending at the rule's last evaluation (every 2 minutes) |
 | Databases: up, data size | `cluster:cnpg_databases_up:count`, `cluster:cnpg_data:bytes` | New | The last 10 minutes ending at the rule's last evaluation, so a pod restart's gap is bridged; the page names no window: 10 minutes is the grace before a database counts as down |
 | Databases: WAL archiving now, oldest base backup, point-in-time recovery | The other `cluster:cnpg_*` aggregates | New | No window: the state at the rule's last evaluation, the Barman timestamps the latest of the rolling 26 h |
+| Libraries (task 31): streams now | `max(last_over_time(plex_streams[10m]))`, read by `libraries`, `internal/collector/libraries.go` | New | No window: the latest exporter read in the last 10 minutes (two reads); the tile says "Now, read every 5 minutes" |
+| Libraries: films, series, episodes, ebooks, authors, audiobooks, hours | `max(last_over_time(<gauge>[1h]))` ([Collector and page](#collector-and-page-task-31)) | New | No window: the latest read in the last hour, so a restart of an app or of the exporter changes nothing; the page names no window |
 | Overall DORA level, the last five `ci` runs, Supply chain (tasks 21 and 24) | `overallBand`, `internal/web/status.go`; `ciRuns`, `github.go`; `supply.go` | No window of their own: the bands above, the last five runs, the latest Scorecard result and Kyverno report | Unchanged |
 
 The page's own words for the windows ("over 30 days" in the target
@@ -404,6 +407,29 @@ has no string, so no name can travel in it.
 `Validate` gains: `up`, `base_fresh` at most `count`;
 `wal_archiving + wal_behind` and `restore_passed + restore_failed` at
 most `count`. The rollout rule of version 3 applies.
+
+### Version 12 (task 31)
+
+Version 11 is version 10 plus the other engines' counts in
+`cluster.databases` ([dashboard-database-engines](../dashboard-database-engines/design.md), #1792).
+Version 12 is version 11 plus a top-level `libraries` block, built
+every cycle ([Libraries](#libraries-tasks-29-to-31)). Numbers only,
+like `cluster.databases`: no string but `as_of`, so no title or name
+can travel in it.
+
+| Key | Value |
+| --- | --- |
+| `libraries.as_of` | RFC 3339, the Prometheus evaluation time |
+| `libraries.plex.streams` | Sessions playing, paused or buffering now, integer 0-1000, `null` without a read in the last 10 minutes |
+| `libraries.plex.films` | Items in Plex's movie libraries, personal media left out, integer 0-10,000,000, `null` without a read in the last hour |
+| `libraries.plex.series`, `libraries.plex.episodes` | Shows and episodes in Plex's show libraries, the same bounds and `null` rule |
+| `libraries.books.ebooks`, `libraries.books.ebook_authors` | Books and authors in the Calibre library, the same bounds and `null` rule |
+| `libraries.books.audiobooks` | Items in Audiobookshelf's book libraries, the same bounds and `null` rule |
+| `libraries.books.audiobook_hours` | Their total duration in whole hours, rounded down, the same bounds and `null` rule |
+
+`Validate` gains: `libraries.as_of` not after `generated_at`. The
+schema gives every other rule (`additionalProperties: false`, integer
+or `null`, the bounds). The rollout rule of version 3 applies.
 
 ## Collector
 
@@ -707,6 +733,9 @@ to bottom:
      dashed line at 99.5%, `none` bars at a fixed small height for
      days without probes. From task 12 the last bar is today so far,
      outlined (class `today`) and titled "<date> (today so far): <n>%", `<n>` with two decimals.
+   From task 31 the **Libraries** panel follows, the first panel of
+   the panel grid and before Cluster: its paragraph and two tile
+   groups, Plex and Books ([Collector and page](#collector-and-page-task-31)).
 3. **Cluster**: from task 14 three groups of tiles. USE: one row per
    node and one for the NAS, each with CPU, memory and disk (pool for the
    NAS) as meters with their percentage, the pressures (load per core for
@@ -2140,6 +2169,317 @@ with `count` 0); the hidden-name test of acceptance criterion 19 over
 the new fixture. Integration: the promtool test of task 25 and the
 live comparison of acceptance criterion 32.
 
+## Libraries (tasks 29 to 31)
+
+Operator, 2026-11-30 (#1950): a Plex card with the streams now and
+the library size, and a Books card for the ebook and audiobook
+libraries. The operator's standing rules that bear on it (personal
+media stays out, the French is his to correct) are restated in
+Requirement 15 and below. The place, the figures and the sources are
+the orchestrator's defaults
+([requirements, Decided defaults](requirements.md#decided-defaults)).
+
+### What exists
+
+Checked on 2026-11-30 (repository at `1ef4ea4a`, Grafana's Prometheus
+datasource, read-only):
+
+- No metric of Plex, Audiobookshelf or Calibre-Web exists. Plex is
+  probed (`watch`) and is a shown app; `audiobooks` and `ebooks` are
+  probed and have SLOs, but no card.
+- `usage-exporter` (`platform/usage-exporter/`, namespace `monitoring`,
+  stdlib Python, one replica, scraped every minute) reads Immich and
+  Jellyfin every 5 minutes with keys from Secret `usage-exporter`
+  (`platform/secrets/usage-exporter.sops.yaml`); a missing or
+  `PENDING` key leaves its source out with
+  `usage_source_configured{source}` 0, and a failed read sets
+  `usage_source_up{source}` 0 and keeps the other sources. Its Cilium
+  policy (`infrastructure/network-policies/88-monitoring.yaml`) allows
+  egress to Immich and Jellyfin only; `jellyfin-usage`
+  (`15-theater-metrics.yaml`) admits only the exporter pod to Jellyfin.
+- Jellyfin reads the same media share as Plex: 564 movies, 91 series,
+  2,739 episodes and no music on 2026-11-30 (`jellyfin_items`), a
+  yardstick for Plex's counts.
+- The Plex account token is in `apps/secrets/plex-token.sops.yaml`
+  (`PLEX_TOKEN`, namespace `theater`, used by the Sonarr and Radarr
+  watchlist import lists).
+- Audiobookshelf 2.38.0 has API keys (Settings, API Keys, each bound
+  to a user, `Authorization: Bearer`), `GET /api/libraries` and `GET
+  /api/libraries/<id>/stats` (`totalItems`, `totalDuration` in seconds;
+  the answer also holds author and title lists, which the exporter
+  drops). Calibre-Web Automated v4.0.8 has `GET /opds/stats` (JSON
+  `books`, `authors`, `categories`, `series`) behind OPDS basic
+  authentication with a local Calibre-Web user; Keycloak accounts have
+  no usable password there.
+- Plex marks personal media (home videos) as a movie library with no
+  metadata agent (`com.plexapp.agents.none` or `tv.plex.agents.none`).
+  Home videos are therefore left out by agent, never by a library
+  name.
+
+### Credentials (task 29)
+
+Secret `usage-exporter` gains four keys, in
+`platform/secrets/usage-exporter.sops.yaml` and its `.example`:
+
+| Key | Value | Set by |
+| --- | --- | --- |
+| `PLEX_TOKEN` | A copy of `PLEX_TOKEN` of `apps/secrets/plex-token.sops.yaml` | The agent, with sops, the value never printed |
+| `AUDIOBOOKSHELF_API_KEY` | `PENDING-operator`, then the API key of the Audiobookshelf user `usage-exporter` | The operator |
+| `CALIBRE_WEB_USER` | `usage-exporter` | The agent |
+| `CALIBRE_WEB_PASSWORD` | `PENDING-operator`, then the password of the Calibre-Web user `usage-exporter` | The operator |
+
+The copy, so no value reaches a terminal, a file outside sops or a
+process listing: `sops -d --extract '["stringData"]["PLEX_TOKEN"]'
+apps/secrets/plex-token.sops.yaml | jq -Rs 'rtrimstr("\n")' | sops set
+--value-stdin platform/secrets/usage-exporter.sops.yaml
+'["stringData"]["PLEX_TOKEN"]'` (`set` reads its value as JSON, so
+`jq -Rs` quotes it), then `cmp` of the two `--extract` outputs through
+process substitution, which prints nothing when they match. Plex has
+no scoped or read-only token, so the account token is the least it
+offers; the exporter's egress allows only the Plex pod, and the token
+goes only in a header.
+
+The `.example` template gains the placeholders
+`PUT_THE_PLEX_TOKEN_HERE`, `PUT_THE_AUDIOBOOKSHELF_API_KEY_HERE` and
+`PUT_THE_CALIBRE_WEB_PASSWORD_HERE` (the user name is not secret and
+stays a literal in the template), and the `usage-exporter` line of
+`scripts/seal-secrets-from-env.sh` maps them to `USAGE_PLEX_TOKEN`,
+`USAGE_AUDIOBOOKSHELF_API_KEY` and `USAGE_CALIBRE_WEB_PASSWORD`. None
+of the three is in `secrets.local.env` until the operator's step 4:
+until then a `--force` re-seal reports `usage-exporter` incomplete and
+leaves the sealed file as it is.
+
+`docs/secrets.md`, two rows:
+
+- The `api-token` row of the class table (whose text names
+  `usage-exporter` and its admin-level Jellyfin key) gains "and the
+  Plex account token".
+- The "Usage exporter keys" row of the rotation table gets the three
+  new keys and their `secrets.local.env` names (180 days, `api-token`
+  in `ci/secret-rotation.tsv` unchanged), says that `PLEX_TOKEN` is a
+  copy and rotates with `plex-token`, and how the two book accounts
+  are made.
+
+Task 29 changes no running pod: the exporter reads its environment at
+start, and task 30 rolls it.
+
+The operator's part is a `type/operator` issue the task-29 agent
+opens on the board, with these steps (also in `docs/books.md`,
+Login):
+
+1. Audiobookshelf, Settings, Users: a user `usage-exporter`, type
+   "user", access to every library (so a book library added later is
+   counted; the exporter keeps only `mediaType` `book`), every
+   permission off (download, update, delete, upload). Settings, API Keys: a key for
+   that user, no expiry (the 180-day rotation applies).
+2. Calibre-Web, Admin, Add new user: `usage-exporter`, a generated
+   password, the Viewer role only (role 256; the `default-role` init
+   container rewrites only role 0, so it stays), no download, upload
+   or edit right.
+3. `sops edit platform/secrets/usage-exporter.sops.yaml`: the two
+   `PENDING-operator` values, on a branch; an agent opens the pull
+   request, and the `restartedAt` bump of the deployment in a second
+   one once `secrets-platform` has synced, as `docs/secrets.md` says
+   for this Secret.
+4. `secrets.local.env`: `USAGE_PLEX_TOKEN` (the `plex-token` value),
+   `USAGE_AUDIOBOOKSHELF_API_KEY` and `USAGE_CALIBRE_WEB_PASSWORD`, so
+   a later full re-seal finds `usage-exporter` complete.
+
+Until steps 1-3 are done the Books tiles read "No data" and `usage_source_configured`
+is 0 for both sources: nothing fails and nothing pages.
+
+### Exporter (task 30)
+
+`platform/usage-exporter/exporter.py` gains three sources in
+`SOURCES`, each with the credentials it needs (a source runs only when
+all are set and none is `PENDING`), its URL from the environment and
+the existing per-source `usage_source_configured` and
+`usage_source_up`. Every id taken from an answer is checked before it
+goes into a URL (Plex section `key` `^\d{1,9}$`, Audiobookshelf library
+`id` `^[A-Za-z0-9_-]{1,64}$`); every count must be an `int` that is
+not a `bool`, at least 0, and a duration a number (not a `bool`) of
+at least 0, or the source fails for that read.
+
+Each source writes into its own `Out()`, merged into the main one only
+when the source finishes without an exception. Today `collect()`
+writes every source into one shared `Out`, so a Plex read that fails
+partway would still publish the counts of the sections read so far;
+from task 30 a failed source publishes none of its gauges, for every
+source, Immich and Jellyfin included.
+
+| Source | Calls | Gauges |
+| --- | --- | --- |
+| `plex`: `PLEX_TOKEN`, `PLEX_URL` (default `http://plex.theater:32400`) | Headers `X-Plex-Token` and `Accept: application/json`. `GET /library/sections`: the `Directory` entries with `type` `movie` or `show` and an `agent` other than `com.plexapp.agents.none` and `tv.plex.agents.none`. For each: `GET /library/sections/<key>/all?type=<t>&X-Plex-Container-Start=0&X-Plex-Container-Size=0`, `MediaContainer.totalSize`, with `t` 1 (movies) for a movie section, 2 (shows) and 4 (episodes) for a show section. `GET /status/sessions`: `MediaContainer.size` | `plex_library_items{type="movie"\|"show"\|"episode"}`, each summed over the sections; `plex_streams` |
+| `audiobookshelf`: `AUDIOBOOKSHELF_API_KEY`, `AUDIOBOOKSHELF_URL` (default `http://audiobookshelf.books:13378`) | Header `Authorization: Bearer <key>`. `GET /api/libraries`: the `libraries` with `mediaType` `book`. For each: `GET /api/libraries/<id>/stats`, `totalItems` and `totalDuration` | `audiobookshelf_items`, `audiobookshelf_duration_seconds` (rounded down), summed over the book libraries |
+| `calibre_web`: `CALIBRE_WEB_USER` and `CALIBRE_WEB_PASSWORD`, `CALIBRE_WEB_URL` (default `http://calibre-web.books:8083`) | Basic authentication. `GET /opds/stats`: `books`, `authors` | `calibre_web_books`, `calibre_web_authors` |
+
+No new gauge has a label other than `type` (Plex's three fixed
+values), so no title, author, library, user or device can reach
+Prometheus. The sessions answer lists users, players and titles; the
+exporter reads its `size` only. A section's `title` is never read.
+If Plex's answer has no `totalSize`, the source fails rather than
+count the items of a full listing: task 30's live check compares the
+three counts with Jellyfin's and states any gap in the pull request.
+
+Logging: today's error line is `f"{type(e).__name__}: {e}"`, and
+`str()` of a `ValueError` on a bad answer can quote the answer (a
+title). From task 30 the `error` field is the exception's class name,
+plus the status code for an `HTTPError` (`HTTPError 401`), for every
+source; the URL and the answer are never logged. No credential is in
+a URL, so none is in an exception either.
+
+Kubernetes, same task: `deployment.yaml` gains the three URL variables
+and the comment on the keys; the ConfigMap's content hash rolls the
+pod, which then reads task 29's Secret. The comments of
+`platform/usage-exporter/kustomization.yaml`,
+`clusters/homelab/platform/usage-exporter.yaml` and the module
+docstring name the five sources. `task render`.
+
+Network policies, same task:
+
+| File | Change |
+| --- | --- |
+| `infrastructure/network-policies/88-monitoring.yaml`, `usage-exporter` | Egress to `theater` `app.kubernetes.io/name: plex` on 32400, `books` `audiobookshelf` on 13378 and `books` `calibre-web` on 8083, each with its `deployment.yaml -- <VAR>` comment; the description names the five apps |
+| `infrastructure/network-policies/15-theater-metrics.yaml` | `plex-usage`, the twin of `jellyfin-usage`: Plex admits `monitoring` `usage-exporter` on 32400, with the comment that the exporter holds the Plex account token; the file's header comment names it |
+| `infrastructure/network-policies/40-books.yaml`, `audiobookshelf` and `calibre-web` | One ingress rule each from `monitoring` `usage-exporter`, on 13378 and on 8083 |
+
+Task 30 merges in the weekday daytime window (a policy change on
+household apps). `docs/observability.md` (the usage exporter
+paragraph) names the new sources and gauges.
+
+Tests, `tests/test_usage_exporter.py` (acceptance criterion 34): fake
+HTTP servers answering like each app, including answers that hold a
+title, an author, a user, a device and a library name, which must not
+appear in the metrics text or the captured log lines; a personal-media
+section, a photo section and a podcast library left out; a bad
+section key or library id failing the source; one source failing with
+the others up; a Plex fake that fails on `/status/sessions` after the
+sections answered leaving no `plex_*` series; `PENDING` and a missing `CALIBRE_WEB_PASSWORD` leaving
+their source out; every request's URL free of credentials.
+
+### Collector and page (task 31)
+
+`internal/collector/libraries.go`, `libraries(ctx, q, at)
+(snapshot.Libraries, error)`, called by `refreshLibraries` every cycle
+and by `Collect`; `Cycle` pushes only once `c.libraries` is set, like
+the other blocks, and the block is observed as `block="libraries"`.
+Instant queries at `t` through `optional` and `integer` of `use.go`
+(rounded down):
+
+| Key | Query |
+| --- | --- |
+| `plex.streams` | `max(last_over_time(plex_streams[10m]))` |
+| `plex.films`, `plex.series`, `plex.episodes` | `max(last_over_time(plex_library_items{type="movie"}[1h]))`, the same with `type="show"` and `type="episode"` |
+| `books.ebooks`, `books.ebook_authors` | `max(last_over_time(calibre_web_books[1h]))`, `max(last_over_time(calibre_web_authors[1h]))` |
+| `books.audiobooks` | `max(last_over_time(audiobookshelf_items[1h]))` |
+| `books.audiobook_hours` | `floor(max(last_over_time(audiobookshelf_duration_seconds[1h])) / 3600)` |
+
+`max`, not `sum`: a new exporter pod is a new series, and for up to an
+hour the old pod's series is still in the look-back, so a sum would
+count the library twice. After a deletion the old pod's higher count
+can show for up to an hour. A value above the schema's bound is
+clamped to it and counted in `collect_errors_total{source="libraries"}`
+with a log line naming the key (an exporter bug, not a reader's
+problem). No series in the look-back gives `null`, not an error. A
+Prometheus error fails
+the block, which keeps its last value, as every Prometheus block does.
+The queries name metrics only, so no namespace or hidden name is in
+them or in their answers.
+
+`internal/metrics/metrics.go`: `libraries` joins `Blocks` and
+`LiveBlocks` (its age and staleness like the other live blocks), and
+`Sources`, for `collect_errors_total{source="libraries"}`.
+
+The page, `internal/web`, on the Cluster pattern: `figures` gains
+`Libraries block` (the block's `as_of` and staleness, set in the
+block loop next to `&f.Cluster`), `Plex []tile` and `Books []tile`,
+from `libraryTiles(l, lib) (plex, books []tile)` in `render.go`;
+`page.html` gains, as the first panel of the `div.cards` that holds
+the panels, before Cluster:
+
+```html
+<section class="panel stats" aria-labelledby="libraries">
+<h2 id="libraries">{{index $.T "libraries"}}</h2>
+<p class="meta">{{em (index $.T "libraries.intro")}}</p>
+<div class="tile-groups">
+<div class="tile-group">
+<h3>{{index $.T "libraries.plex"}}</h3>
+<div class="tiles compact">{{range .Plex}}{{template "tile" .}}{{end}}</div>
+</div>
+<div class="tile-group">
+<h3>{{index $.T "libraries.books"}}</h3>
+<div class="tiles compact">{{range .Books}}{{template "tile" .}}{{end}}</div>
+</div>
+</div>
+{{- template "asof" $.At .Libraries}}
+</section>
+```
+
+The groups are the node and NAS groups of
+[Stat tiles](#stat-tiles-task-18). Their names are `<h3>`, so the
+headings do not skip from `<h2>` to `<h4>` (Cluster has its `<h3>`
+group names in between); the one CSS change widens the existing
+selector to `.tile-group h3, .tile-group h4` in `dashboard.css`, so
+the Plex and Books names look like the node names. The tiles, in this order, with no
+status class and no word (the value in `--fg`, as the Point-in-time
+recovery tile); a `null` value is `noDataTile(label)`, a `null`
+detail figure leaves its line out; numbers through `thousands`, units
+and detail lines through `plural` (French counts 0 and 1 as one):
+
+| Group | Label key | Value, unit | Detail line |
+| --- | --- | --- | --- |
+| Plex | `lib.streams` | `streams`, `unit.stream` / `unit.streams` | `lib.streams.detail` |
+| Plex | `lib.films` | `films`, `unit.film` / `unit.films` | none |
+| Plex | `lib.series` | `series`, `unit.serie` / `unit.series` | `lib.episodes.one` / `lib.episodes` with `episodes` |
+| Books | `lib.ebooks` | `ebooks`, `unit.book` / `unit.books` | `lib.authors.one` / `lib.authors` with `ebook_authors` |
+| Books | `lib.audiobooks` | `audiobooks`, `unit.book` / `unit.books` | `lib.hours.one` / `lib.hours` with `audiobook_hours` |
+
+The English strings; the French is proposed in the side-by-side table
+of task 31 and corrected by the operator before the merge:
+
+| Key | English |
+| --- | --- |
+| `libraries` | Libraries |
+| `libraries.intro` | What Plex and the book apps hold, and how many streams Plex is playing now. Counts only: never a title, a name or who is watching. |
+| `libraries.plex` | Plex |
+| `libraries.books` | Books |
+| `lib.streams` | Streaming now |
+| `lib.streams.detail` | Now, read every 5 minutes |
+| `lib.films` | Films |
+| `lib.series` | Series |
+| `lib.episodes.one`, `lib.episodes` | %s episode; %s episodes |
+| `lib.ebooks` | Ebooks |
+| `lib.authors.one`, `lib.authors` | %s author, in Calibre-Web; %s authors, in Calibre-Web |
+| `lib.audiobooks` | Audiobooks |
+| `lib.hours.one`, `lib.hours` | %s hour of listening, in Audiobookshelf; %s hours of listening, in Audiobookshelf |
+| `unit.stream`, `unit.streams` | stream; streams |
+| `unit.film`, `unit.films` | film; films |
+| `unit.serie`, `unit.series` | series; series |
+| `unit.book`, `unit.books` | book; books |
+
+On 2026-11-30 the Plex group would read about 0 streams, 564 films and
+91 series with 2,739 episodes (Jellyfin's counts of the same share);
+the Books figures once the operator's credentials are in.
+
+`docs/homelab-dashboard.md` gains the section in Cards, its sources
+and the counts-only rule in Privacy rules, and "no status colour" in
+Status colours.
+
+Tests: `libraryTiles` (a `null` value, a `null` detail, singular and
+plural in both languages); a collector test with a fake Prometheus
+pinning the seven query strings, the clamp and `null`; `snapshot`
+tests refusing a string, an unknown key, a negative or too large
+value in `libraries`; the golden pages in `internal/web/testdata/`:
+`full.golden.html` and `fr-full.golden.html` with every figure,
+`since.golden.html` with every figure `null` (no new `fr-since`: the
+`libraryTiles` test covers the French "No data" and the left-out
+detail lines);
+`TestSectionOrder` with `id="libraries"` between `id="availability"`
+and `id="cluster"`; the hidden-name test over the new fixtures;
+`TestCatalogue` for the new keys in both catalogues; the screenshots
+at the five widths in the PR. Integration: the dry run and the live
+comparison of acceptance criterion 37.
+
 ## Address
 
 The dashboard is its own origin, `homelab.nedsi.io`, set up by task 4
@@ -2241,6 +2581,11 @@ of the blog, the landing page and the app equal.
 | Publish | Build, smoke, sign, verify | Nothing tagged `main`, nothing deployed | ntfy, low priority |
 | Kyverno | Unsigned or wrong identity | Audit report `fail` | Security dashboard |
 | Database rules (task 26) | A `cluster:cnpg_*` rule missing or renamed | No error: a missing count rule reads 0 and its tile falls short of all; a missing figure rule reads `null` and its detail line is left out; without `cluster:cnpg_databases:count` every tile is "No data" | The dry run of acceptance criterion 32; a Prometheus error fails the cluster block like any cluster query |
+| Exporter read of Plex, Audiobookshelf or Calibre-Web (task 30) | Connection, timeout (20 s), `401`/`403` (a revoked key or password), a non-JSON answer, a missing field, a bad id, a negative or `bool` count | Recoverable: the source read into its own `Out()`, which is dropped, so none of its gauges is published from this read, not even those read before the failure; `usage_source_up{source}` 0, the other sources unchanged; retried at the next read in 5 minutes | One `error` log line with the source and the exception class (plus the HTTP status), never the URL or the answer; INFO only, no alert (the dashboard tile reads "No data" after its look-back) |
+| Exporter credential missing or `PENDING` (task 29 until the operator's step) | — | The source is skipped, `usage_source_configured{source}` 0 | The start-up log lists the configured sources |
+| Library queries (task 31) | No series in the look-back | Not an error: the figure is `null`, the tile "No data", a `null` detail line left out | — |
+| Library queries | A value above the schema's bound | The value clamped to the bound | `collect_errors_total{source="libraries"}`, a log line with the key |
+| Library queries | Prometheus error | The `libraries` block keeps its last value, retried next cycle; after 5 minutes the panel says from when | `collect_errors_total{source="prometheus"}`, as every block |
 
 ## Why it is like this
 
@@ -2305,6 +2650,22 @@ of the blog, the landing page and the app equal.
   (names in the collector's answers, tested only against a fake
   Prometheus); new alerts (the CNPG and `backup-verify` alerts already
   page).
+- **Library figures through `usage-exporter`.** The exporter already
+  turns app APIs into gauges for the usage dashboard with keys only it
+  holds and a Cilium policy that admits only it; three more sources
+  keep that one place, and the collector keeps Prometheus as its one
+  cluster source with no new credential or egress. Counts summed over
+  every library and user name nothing, and personal media is left out
+  by Plex's agent, not by a name list. Rejected: the collector calling
+  the apps (credentials and egress in the dashboard's namespace);
+  reading Calibre's `metadata.db` over NFS (a lock on the live
+  library's SQLite file and Calibre's internal schema); a metrics
+  sidecar in each app pod (two household apps restarted and two new
+  scrape targets for five integers); Jellyfin's counts for the Plex
+  card (the operator asked for Plex, whose libraries can differ).
+- **No status on the library tiles.** A library's size and the streams
+  playing say nothing about health; a threshold would be invented.
+  Plex's health is its availability card.
 - **Its own host, `homelab.nedsi.io`.** A separate origin gets its own
   HTTPRoute, certificate and CSP, serves from `/`, and shares no path
   space with nginx: the route is a plain backend route and the app never
