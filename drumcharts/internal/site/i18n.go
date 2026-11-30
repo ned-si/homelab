@@ -83,7 +83,7 @@ var catalogue = map[string]map[string]string{
 		"song.all":           "Toutes les partitions",
 		"song.legend":        "Légende",
 		"song.page_alt":      "{title} par {artist}, page {n} sur {total}",
-		"song.version":       "Version du {date}, *release* {release}.",
+		"song.version":       "Version du {date}, release {release}.",
 		"legend.title":       "Légende · Partitions de batterie · nedsi",
 		"legend.description": "Ce que signifie chaque tête de note sur les partitions de batterie.",
 		"legend.heading":     "Légende",
