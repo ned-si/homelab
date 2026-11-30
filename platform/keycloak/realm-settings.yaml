@@ -57,6 +57,12 @@ spec:
                   name: keycloak-proxy-clients
                   key: THEATER_SSO_CLIENT_SECRET
                   optional: true
+            - name: SEERR_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-proxy-clients
+                  key: SEERR_CLIENT_SECRET
+                  optional: true
             # platform/secrets/headlamp-sso.sops.yaml.
             - name: HEADLAMP_CLIENT_SECRET
               valueFrom:

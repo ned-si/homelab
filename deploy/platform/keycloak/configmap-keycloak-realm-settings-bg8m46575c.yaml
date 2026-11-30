@@ -25,8 +25,8 @@ data:
     # Users and their group membership stay in the admin console: a new user gets
     # no app until they are added to a group.
     #   household            the household members: the household apps
-    #   relatives            relatives: photos, recipes and books
-    #   friends              friends: photos, recipes and books
+    #   relatives            relatives: photos, recipes, books and the request app
+    #   friends              friends: photos, recipes, books and the request app
     #   admins               the operator: every app
     #   ArgoCDAdmins         Argo CD administrators (OTP)
     #   TheaterAdmins        the theater admin UIs (OTP)
@@ -45,6 +45,7 @@ data:
     calibre-web=admins household relatives friends
     mealie=admins household relatives friends
     paperless=admins household
+    seerr=admins household relatives friends
   apply.sh: |
     #!/bin/bash
     # Apply sessions.conf, platform.conf, clients.conf and access.conf to the
@@ -1235,6 +1236,10 @@ data:
     theater-sso.redirectUris=https://theater.lilalala.com/oauth2/callback
     theater-sso.webOrigins=https://theater.lilalala.com
 
+    # oauth2-proxy in front of the request app (apps/seerr/sso.yaml).
+    seerr.redirectUris=https://wishlist.lilalala.com/oauth2/callback
+    seerr.webOrigins=https://wishlist.lilalala.com
+
     # oauth2-proxy in front of Headlamp (platform/headlamp).
     headlamp.redirectUris=https://headlamp.lilalala.com/oauth2/callback
     headlamp.webOrigins=https://headlamp.lilalala.com
@@ -1358,7 +1363,7 @@ data:
     # group, and sets the client secret from the environment variable
     # <CLIENT_ID>_CLIENT_SECRET (upper case, `-` as `_`). Group members stay in
     # the admin console. Redirect URIs are in clients.conf.
-    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins
+    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins seerr:friends
 
     # The pentest test user and its setup client (docs/pentest/README.md, Setup
     # credentials). apply.sh creates pentest_user and keeps it disabled between
@@ -1438,5 +1443,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-47kcc8t58h
+  name: keycloak-realm-settings-bg8m46575c
   namespace: keycloak
