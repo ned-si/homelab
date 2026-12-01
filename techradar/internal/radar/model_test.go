@@ -106,6 +106,7 @@ func TestParseErrors(t *testing.T) {
 		{"escaping link path", entry("link", "../etc/passwd"), "not a repository path"},
 		{"issue not a number", entry("link", `"#12a"`), "an issue is #<number>"},
 		{"download stack", entry("name", "Sonarr"), `names "Sonarr"`},
+		{"request app", entry("reason", "Friends ask through Seerr."), `names "Seerr"`},
 		{"security device", entry("reason", "Records the cameras."), `names "cameras"`},
 		{"bad date", strings.Replace(clean, "2026-11-25", "25.11.2026", 1), `updated "25.11.2026"`},
 		{"no entries", "updated: 2026-11-25\nentries: []\n", "no entries"},

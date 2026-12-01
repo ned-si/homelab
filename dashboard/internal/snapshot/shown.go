@@ -209,11 +209,11 @@ var shownSignals = []ShownSignal{
 		Query: `count(max_over_time(ALERTS{alertname=~"Runtime.+", alertstate="firing"}[` + Window + `])) or vector(0)`},
 }
 
-// hidden and the "arr" suffix match the download and indexer tooling, as the
-// publisher's pattern does: its uptime says when the downloads run, so it is
+// hidden and the "arr" suffix match the download and indexer tooling and the
+// request app in front of it, as the publisher's pattern does: its uptime says when the downloads run, so it is
 // never queried, written or rendered.
 var hidden = regexp.MustCompile(`sonarr|radarr|lidarr|readarr|prowlarr|bazarr|recyclarr|lazylibrarian|` +
-	`qbittorrent|torrent|jackett|flaresolverr|theater`)
+	`qbittorrent|torrent|jackett|flaresolverr|theater|seerr|wishlist`)
 
 // Shown returns the shown apps, in page order.
 func Shown() []ShownApp {
