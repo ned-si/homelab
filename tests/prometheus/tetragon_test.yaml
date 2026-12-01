@@ -277,7 +277,7 @@ tests:
       - series: 'tetragon_policy_events_total{policy="homelab-block-userns",hook="kprobe:create_user_ns",namespace="theater",workload="radarr",binary="/tmp/x",node="homelab-w-1"}'
         values: '_x2 1+0x10'
       - series: 'tetragon_policy_events_total{policy="homelab-block-module-load",hook="kprobe:security_kernel_read_file",namespace="home",workload="home-assistant",binary="/usr/bin/insmod",node="homelab-w-1"}'
-        values: '0 0 1 1 1 1 1 1 1 1 1 1 1'
+        values: '_x2 1+0x10'
       - series: 'tetragon_policy_events_total{policy="privileges-raise",hook="kprobe:create_user_ns",namespace="books",workload="calibre-web",binary="/usr/bin/unshare",node="homelab-cp-1"}'
         values: '_x2 1+0x10'
     alert_rule_test:
