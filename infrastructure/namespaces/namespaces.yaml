@@ -114,6 +114,18 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
 ---
+# apps/portal, the household portal at lilalala.com.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: portal
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
 # infrastructure/kubelet-serving-cert-approver.
 apiVersion: v1
 kind: Namespace
