@@ -510,7 +510,7 @@ also waits for the operator's corrected French: its pull request
 stays open, everything else ready, until he has corrected the
 side-by-side table (operator, 2026-11-30).
 
-- [ ] 29. Library credentials (**not visible**), as in
+- [x] 29. Library credentials (**not visible**), as in
       [design.md, Credentials](design.md#credentials-task-29):
       `PLEX_TOKEN` copied with sops from `plex-token` (never printed,
       checked with `cmp`), `CALIBRE_WEB_USER`, and
@@ -530,7 +530,9 @@ side-by-side table (operator, 2026-11-30).
       once `secrets-platform` has synced, Secret `usage-exporter` has
       them (`kubectl -n monitoring --request-timeout=10s get secret
       usage-exporter -o json | jq '.data | keys'`, no value printed). [15.5, 15.6]
-- [ ] 30. Exporter sources and policies (**not visible**), as in
+      #1961
+      #1961
+- [x] 30. Exporter sources and policies (**not visible**), as in
       [design.md, Exporter](design.md#exporter-task-30): `plex`,
       `audiobookshelf` and `calibre_web` in
       `platform/usage-exporter/exporter.py`, one `Out()` per source
@@ -544,7 +546,8 @@ side-by-side table (operator, 2026-11-30).
       and `plex_library_items` next to `jellyfin_items` in the PR
       (any gap stated), `usage_source_configured` 0 for the two book
       sources until the operator's issue is done. [15.2-15.6, 15.9]
-- [ ] 31. Libraries section (**visible**), as in
+      #1962
+- [x] 31. Libraries section (**visible**), as in
       [design.md, Collector and page](design.md#collector-and-page-task-31):
       snapshot version 12 (`libraries`, numbers only) in
       `snapshot.go`, `snapshot.schema.json` and `Validate`;
@@ -564,5 +567,7 @@ side-by-side table (operator, 2026-11-30).
       the digest bump, the panel on `/` and `/fr/` equal to the
       queries in Grafana at the same minute, no string in
       `libraries` of `snapshot.json`. [3.10, 15.1-15.11]
+      #1963, with the French as proposed (the operator's rule of
+      2026-12-01: dashboard translations ship without his review).
 
 The last task ticked sets `status: done`, `closed:`, and closes #1950.

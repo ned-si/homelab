@@ -60,6 +60,7 @@ type Collector struct {
 	security     *snapshot.Security
 	supplyChain  *snapshot.SupplyChain
 	scorecard    *snapshot.Scorecard
+	libraries    *snapshot.Libraries
 	nextProject  time.Time
 	// nextScorecard is when the Scorecard result is due; one attempt an
 	// hour, a failed one included.
@@ -106,8 +107,9 @@ func (c *Collector) Cycle(ctx context.Context) bool {
 	c.refreshSecurity(ctx, now)
 	c.refreshSupplyChain(ctx, now)
 	c.refreshScorecard(ctx, now)
+	c.refreshLibraries(ctx, now)
 	if c.availability == nil || c.certificates == nil || c.cluster == nil || c.project == nil || c.security == nil ||
-		c.supplyChain == nil {
+		c.supplyChain == nil || c.libraries == nil {
 		return false
 	}
 	s := &snapshot.Snapshot{
@@ -119,6 +121,7 @@ func (c *Collector) Cycle(ctx context.Context) bool {
 		Project:       *c.project,
 		Security:      *c.security,
 		SupplyChain:   *c.supplyChain,
+		Libraries:     *c.libraries,
 	}
 	s.SupplyChain.Scorecard = noScorecard()
 	if c.scorecard != nil {
@@ -360,6 +363,10 @@ func (c *Collector) Collect(ctx context.Context, at time.Time) (*snapshot.Snapsh
 			return nil, nil, fmt.Errorf("scorecard: %w", err)
 		}
 	}
+	lib, err := c.readLibraries(ctx, at)
+	if err != nil {
+		return nil, nil, fmt.Errorf("libraries: %w", err)
+	}
 	s := &snapshot.Snapshot{
 		SchemaVersion: snapshot.Version,
 		GeneratedAt:   snapshot.FormatTime(at),
@@ -369,6 +376,7 @@ func (c *Collector) Collect(ctx context.Context, at time.Time) (*snapshot.Snapsh
 		Project:       p,
 		Security:      sec,
 		SupplyChain:   sc,
+		Libraries:     lib,
 	}
 	body, err := c.validate(s)
 	if err != nil {

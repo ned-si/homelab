@@ -128,7 +128,7 @@ h3 { font-size: 1.0625rem; margin: 0 0 0.5rem; }
   border-radius: 0.5rem;
   padding: 0.5rem;
 }
-.tile-group h4 { font-size: 0.9375rem; margin: 0 0 0.5rem; }
+.tile-group h3, .tile-group h4 { font-size: 0.9375rem; margin: 0 0 0.5rem; }
 .tiles.compact { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
 .tiles.compact .tile { padding: 0.5rem; }
 .tiles.compact .tile-value { font-size: 1.25rem; }
