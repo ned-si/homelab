@@ -1,0 +1,40 @@
+# create_user_ns of the vendored privileges-raise, with Sigkill: Override
+# cannot attach to a function that is neither a system call nor a security
+# check (spec tetragon-enforcement, design).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: homelab-block-userns
+  annotations:
+    description: Kill a pod process creating a user namespace without CAP_SYS_ADMIN
+spec:
+  options:
+    - name: policy-mode
+      value: monitor # enforce after the gate (.kiro/specs/tetragon-enforcement/tasks.md)
+  podSelector: # excludes the exceptions in exceptions.yaml
+    matchExpressions:
+      - key: app
+        operator: NotIn
+        values: [barman-cloud]
+      - key: app.kubernetes.io/name
+        operator: NotIn
+        values: [cloudnative-pg, democratic-csi]
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: NotIn
+        values: [kube-system, tetragon]
+      - key: cnpg.io/cluster
+        operator: DoesNotExist
+  kprobes:
+    - call: create_user_ns
+      syscall: false
+      message: Unprivileged process created a user namespace where it will be privileged
+      args:
+        - index: 0
+          type: nop
+      selectors:
+        - matchCapabilities:
+            - type: Effective
+              operator: NotIn
+              values: ["CAP_SYS_ADMIN"]
+          matchActions:
+            - action: Sigkill

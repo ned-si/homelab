@@ -75,7 +75,7 @@ Requirement numbers in brackets.
       its tests and golden files, merged before task 6 so that a would-be
       block in monitor mode counts once. Check: `ci` green (dashboard
       job). [8.4] #2030.
-- [ ] 6. **live** `feat(security): Tetragon enforcing policies in monitor mode`:
+- [x] 6. **live** `feat(security): Tetragon enforcing policies in monitor mode`:
       `platform/tetragon/enforce/block-userns.yaml` (`Sigkill`) and
       `block-module-load.yaml` (`Override`, `argError: -1`, as sketched in
       [design, The enforcing policies](design.md#the-enforcing-policies)),
@@ -89,7 +89,7 @@ Requirement numbers in brackets.
       `scripts/tetragon-observe.sh` run once (a rehearsal of the runtime
       step on policies already in `monitor`) reports `monitor` on every
       node and opens no PR when git already says `monitor`. [1.1, 1.5,
-      2.1, 2.2, 2.4, 4.1, 6.3, 9.1]
+      2.1, 2.2, 2.4, 4.1, 6.3, 9.1] #2034.
 - [ ] 7. **live** `feat(security): Tetragon blocks kernel module loads`:
       `homelab-block-module-load` `policy-mode: enforce` (**Override**)
       and its `deploy/` file, no earlier than 08:00Z on the weekday after

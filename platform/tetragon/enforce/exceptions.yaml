@@ -15,4 +15,88 @@
 # hostSelector, so it never applies outside a pod: runc on every container
 # start, the kubelet's mount and umount for iSCSI volumes, mount.nfs for the
 # media share, udevadm at boot and the kernel's own module loads keep running.
-policies: {}
+policies:
+  homelab-block-userns:
+    file: block-userns.yaml
+    hook: kprobe:create_user_ns
+    action: Sigkill
+    page: human
+    mitre: T1611
+    exceptions:
+      - label: cnpg.io/cluster
+        metric: # instance pods and their Jobs, then the backup-verify recovery clusters
+          - 'namespace="immich", workload=~"immich-db-[0-9]+(-.+)?"'
+          - 'namespace="keycloak", workload=~"keycloak-db-[0-9]+(-.+)?"'
+          - 'namespace="mealie", workload=~"mealie-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="home", workload=~"home-assistant-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="seerr", workload=~"seerr-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="theater", workload=~"(sonarr|radarr|prowlarr|lidarr)-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="backup-verify", workload=~"bv-.+-[0-9]+(-.+)?"'
+        reason: >-
+          CloudNativePG instance pods, their Jobs and the Barman sidecar: a
+          killed database is an outage and risks its data.
+      - label: app.kubernetes.io/name
+        values: [cloudnative-pg]
+        metric: ['namespace="immich", workload="cnpg-cloudnative-pg"']
+        reason: The CloudNativePG operator; failover, backups and WAL archiving depend on it.
+      - label: app.kubernetes.io/name
+        values: [democratic-csi]
+        metric: ['namespace="democratic-csi", workload=~"iscsi-democratic-csi-(controller|node)"']
+        reason: >-
+          The iSCSI controller and node plugins: every iSCSI volume attach and
+          mount; the node plugin may load iscsi_tcp.
+      - label: app
+        values: [barman-cloud]
+        metric: ['namespace="immich", workload="barman-cloud"']
+        reason: The Barman Cloud plugin; base backups and WAL to S3.
+      - namespace: kube-system
+        metric: ['namespace="kube-system"']
+        reason: >-
+          Cilium, CoreDNS and the control plane static pods: a kill is a
+          cluster-wide outage; Cilium runs with no seccomp profile and loads
+          modules.
+      - namespace: tetragon
+        metric: ['namespace="tetragon"']
+        reason: The Tetragon agent and operator, the enforcer itself.
+  homelab-block-module-load:
+    file: block-module-load.yaml
+    hook: kprobe:security_kernel_read_file
+    action: Override
+    page: human
+    mitre: T1547.006
+    exceptions:
+      - label: cnpg.io/cluster
+        metric: # instance pods and their Jobs, then the backup-verify recovery clusters
+          - 'namespace="immich", workload=~"immich-db-[0-9]+(-.+)?"'
+          - 'namespace="keycloak", workload=~"keycloak-db-[0-9]+(-.+)?"'
+          - 'namespace="mealie", workload=~"mealie-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="home", workload=~"home-assistant-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="seerr", workload=~"seerr-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="theater", workload=~"(sonarr|radarr|prowlarr|lidarr)-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="backup-verify", workload=~"bv-.+-[0-9]+(-.+)?"'
+        reason: >-
+          CloudNativePG instance pods, their Jobs and the Barman sidecar: a
+          killed database is an outage and risks its data.
+      - label: app.kubernetes.io/name
+        values: [cloudnative-pg]
+        metric: ['namespace="immich", workload="cnpg-cloudnative-pg"']
+        reason: The CloudNativePG operator; failover, backups and WAL archiving depend on it.
+      - label: app.kubernetes.io/name
+        values: [democratic-csi]
+        metric: ['namespace="democratic-csi", workload=~"iscsi-democratic-csi-(controller|node)"']
+        reason: >-
+          The iSCSI controller and node plugins: every iSCSI volume attach and
+          mount; the node plugin may load iscsi_tcp.
+      - label: app
+        values: [barman-cloud]
+        metric: ['namespace="immich", workload="barman-cloud"']
+        reason: The Barman Cloud plugin; base backups and WAL to S3.
+      - namespace: kube-system
+        metric: ['namespace="kube-system"']
+        reason: >-
+          Cilium, CoreDNS and the control plane static pods: a kill is a
+          cluster-wide outage; Cilium runs with no seccomp profile and loads
+          modules.
+      - namespace: tetragon
+        metric: ['namespace="tetragon"']
+        reason: The Tetragon agent and operator, the enforcer itself.

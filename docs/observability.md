@@ -304,9 +304,10 @@ Tetragon (`platform/tetragon`, chart `tetragon` 1.7.1, Argo CD app
 node and records process exec and exit, plus the events of the vendored
 upstream TracingPolicies in `platform/tetragon/policies/` (list, commit and
 what is left out in its `SOURCE`; MITRE ATT&CK mapping in `controls.yaml`).
-Observe only: no policy has an enforcement action. Enforcing policies go in
-`platform/tetragon/enforce/` (CI checks their exceptions, alert and tests);
-their rollback to monitor mode, gate, flip and watch:
+The vendored policies only record. Enforcing policies go in
+`platform/tetragon/enforce/` (CI checks their exceptions, alert and tests),
+each with its pod exceptions in `exceptions.yaml`; their rollback to monitor
+mode, gate, flip and watch:
 [runbooks/tetragon-enforcement.md](runbooks/tetragon-enforcement.md).
 
 | Policy | Records | MITRE ATT&CK |
@@ -315,6 +316,14 @@ their rollback to monitor mode, gate, flip and watch:
 | `monitor-kernel-modules` | kernel module requests and loads | T1547.006 |
 | `bpf-library-policy` | BPF program loads, map creation, BPF filesystem access | T1014 |
 | `loader` | shared libraries mapped at exec | T1574.006 |
+
+| Enforcing policy | Action | Mode | MITRE ATT&CK |
+| --- | --- | --- | --- |
+| `homelab-block-userns` | `Sigkill` a pod process creating a user namespace without `CAP_SYS_ADMIN` | `monitor` | T1611 |
+| `homelab-block-module-load` | `Override` (`EPERM`) a kernel module load from a file (`finit_module`) in a pod | `monitor` | T1547.006 |
+
+In `monitor` mode a match is a would-be block: it is counted and pages
+`RuntimeBlocked`, nothing is killed or refused.
 
 - Events: JSON on the `export-stdout` container's stdout, which Vector
   collects. Exported: every policy event and process exec outside the host and
@@ -331,7 +340,8 @@ kubectl --request-timeout=10s get tracingpolicies
 kubectl --request-timeout=10s -n tetragon exec ds/tetragon -c tetragon -- tetra tracingpolicy list
 ```
 
-Expected: 4/4 ready, four policies, each `enabled` in the agent.
+Expected: 4/4 ready, six policies, each `enabled` in the agent; the two
+`homelab-block-*` in their mode above.
 
 ## SigNoz
 
