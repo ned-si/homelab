@@ -9,9 +9,8 @@ metadata:
   namespace: gateway
 spec:
   secretName: wildcard-lilalala-tls
-  # Wildcard only: no listener serves the apex, and an apex SAN needs a
-  # second DNS-01 challenge on the same TXT name, which never completes on
-  # Cloudflare before cert-manager v1.16.4 (cert-manager#7540).
+  # Wildcard only: the apex has its own certificate
+  # (certificate-lilalala-apex.yaml), so adding it reissues nothing here.
   commonName: "*.lilalala.com"
   dnsNames:
     - "*.lilalala.com"

@@ -10,5 +10,6 @@ resources:
   - certificate-homelab-nedsi.yaml
   - certificate-techradar-nedsi.yaml
   - certificate-charts-nedsi.yaml
+  - certificate-lilalala-apex.yaml
   - http-redirect.yaml
   - argocd-route.yaml
