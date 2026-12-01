@@ -81,9 +81,18 @@ Two options were weighed.
 The chosen option keeps the rule "UIs are public behind Keycloak SSO and
 group gating". It breaks the rule "an app behind SSO should not ask for its
 own login", because Seerr can neither trust a proxy header nor speak OIDC;
-that exception is recorded in `docs/seerr.md` and in a `deferred` issue,
+the operator accepted that exception on 2026-12-01
+([decisions](../../../docs/decisions.md#seerr-two-logins-an-accepted-exception)).
+It is also recorded in `docs/seerr.md` and in a `deferred` issue,
 "Seerr: Keycloak as the only login", to revisit when upstream #2715 or
 #1564 merges.
+
+Two ways to a single login were rejected with it. A Plex-to-OIDC bridge,
+a small service that would turn the Plex sign-in into OIDC for Keycloak,
+is security-sensitive code to write and maintain, and it would change the
+login of everyone who uses Plex. A local fork of Seerr gains nothing on
+security: the known advisories are fixed upstream, a fork cannot fix the
+bugs nobody has found yet, and it adds a rebase on every release.
 
 Until the settings Job has created user 1, the gate admits only
 `admins`. Seerr makes the first account that signs in with Plex its

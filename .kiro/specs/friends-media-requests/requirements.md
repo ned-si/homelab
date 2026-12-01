@@ -35,9 +35,10 @@ his list, the child account's label rule, the hostname rule, indexer limits
 unchanged); every requirement below keeps them, except the rule that an app
 behind Keycloak SSO asks for no login of its own afterwards. Seerr can
 neither trust a proxy header nor speak OIDC in v3.5.2, so Requirement 1
-asks for a Plex sign-in after the gate. The operator confirms this
-exception in the spec PR; a `deferred` issue tracks its removal
-([design, Sign-in](design.md#sign-in)).
+asks for a Plex sign-in after the gate. The operator accepted this
+exception on 2026-12-01
+([decisions](../../../docs/decisions.md#seerr-two-logins-an-accepted-exception));
+a `deferred` issue tracks its removal ([design, Sign-in](design.md#sign-in)).
 
 Non-goals are listed under [Out of scope](#out-of-scope).
 
@@ -272,11 +273,11 @@ the others, so that it does not become the weak spot.
 | --- | --- | --- |
 | Request app | Seerr v3.5.2, `ghcr.io/seerr-team/seerr`, by digest | MIT, maintained (release 2026-11-12, commits on 2026-11-30), arm64 in the image index, cosign-signed releases, PostgreSQL support; Overseerr is archived ([design](design.md#why-731-was-blocked)) |
 | Sign-in | Keycloak gate (`admins household relatives friends`), then Seerr's "Sign in with Plex" | Seerr had four unauthenticated or pre-auth advisories in 2026, one of them path traversal to RCE; the gate keeps strangers off those endpoints. The TV-app reason that keeps Plex off SSO does not apply to a web app ([design, Sign-in](design.md#sign-in)) |
-| Second login | Accepted, recorded as an exception to "no app login after SSO", confirmed by the operator in the spec PR | Seerr cannot trust a proxy header or OIDC yet; its session lasts 30 days and the Plex step is one click when plex.tv is signed in |
-| Approval | Auto-approve for everyone | CI-like rule: quotas decide, not a person ([design, Approval and quotas](design.md#approval-and-quotas)) |
-| Quotas | 3 films and 3 seasons per 7 days per user; the owner exempt | Bounds NAS growth and public-indexer load; the operator can override per user |
-| Libraries for invitees | `Movies` and `TV Shows`; others only when the list names them | Home Videos are the household's own videos; Music is not requested |
-| Plex share settings | Downloads (sync), camera upload, channels off | Files stay on the server; no upload into the owner's server |
+| Second login | Accepted by the operator on 2026-12-01 as an exception to "no app login after SSO"; a Plex-to-OIDC bridge and a local fork of Seerr rejected ([decisions](../../../docs/decisions.md#seerr-two-logins-an-accepted-exception)) | Seerr cannot trust a proxy header or OIDC yet; its session lasts 30 days and the Plex step is one click when plex.tv is signed in |
+| Approval | Auto-approve for everyone (operator, 2026-12-01) | CI-like rule: quotas decide, not a person ([design, Approval and quotas](design.md#approval-and-quotas)) |
+| Quotas | 3 films and 3 seasons per 7 days per user; only the owner exempt (operator, 2026-12-01) | Bounds NAS growth and public-indexer load; the operator can override per user |
+| Libraries for invitees | `Movies` and `TV Shows`; `Home Videos` only for the people the operator names; no `Music` (operator, 2026-12-01) | Home Videos are the household's own videos; Music is not requested |
+| Plex share settings | Downloads (sync), camera upload, channels off; downloads off for good (operator, 2026-12-01, [decisions](../../../docs/decisions.md#no-plex-downloads-for-invitees)) | Files stay on the server; the operator is not sure copies on friends' devices would be legal; no upload into the owner's server |
 | Remote streams | 2 per user | The RK3588 has no hardware transcoding for Plex; one friend cannot take the CPU |
 | Hostname | `wishlist.lilalala.com` | An everyday word, next to `watch` (Plex) |
 | App and namespace | `seerr` | A friend-facing app apart from the download apps, with its own Pod Security level and policy |

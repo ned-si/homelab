@@ -532,3 +532,42 @@ collector (the public pod would need egress); HMAC or mTLS on the push (a
 forging secret on the public pod, or certificates for one in-cluster
 hop); a dashboard product such as a public Grafana (JavaScript, a login
 surface, and live availability).
+
+## Seerr: two logins, an accepted exception
+
+Seerr, the request app at `wishlist.lilalala.com`, sits behind the Keycloak
+gate like every UI (oauth2-proxy `seerr-sso`, groups `admins`, `household`,
+`relatives`, `friends`), then asks for its own "Sign in with Plex". This is
+an accepted exception to the rule that an app behind SSO asks for no login
+of its own (operator, 2026-12-01). It ends when Seerr ships OIDC or proxy
+authentication (upstream seerr-team/seerr#2715, #1564), tracked by a
+`deferred` issue.
+
+Why: Seerr v3.5.2 can neither trust a proxy header nor speak OIDC, and it
+needs the plex.tv account to check the Plex share and count each person's
+quota. Seerr had four advisories in 2026 reachable without a login, one a
+path to remote code execution, and it holds the API keys of the film and
+series managers, so its pre-login surface stays off the internet. A friend
+signs in twice the first time; the gate's session then lasts up to a year
+while used every 30 days, Seerr's 30 days.
+
+Rejected: Seerr public with only its Plex sign-in (its pre-login surface on
+the internet); a Plex-to-OIDC bridge, a small service that would turn the
+Plex sign-in into OIDC for Keycloak (security-sensitive code to write and
+maintain, and it changes the login of everyone who uses Plex); a local fork
+of Seerr (the known advisories are fixed upstream, and a fork cannot fix the
+bugs nobody has found yet, while it adds a rebase on every release).
+Details: [spec friends-media-requests, Sign-in](../.kiro/specs/friends-media-requests/design.md#sign-in).
+
+## No Plex downloads for invitees
+
+Plex invitations (`scripts/plex-invite.py`) turn off downloads (sync),
+camera upload and channels, for every invitee and for good (operator,
+2026-12-01). Files stay on the server.
+
+Why: shared films and series are streamed, not copied to devices outside
+the household, and the operator is not sure such copies would be legal.
+Camera upload would write into the owner's server.
+
+Rejected: downloads to friends' phones for offline viewing, per person or
+for everyone.
