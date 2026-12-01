@@ -16,8 +16,14 @@ on:
       - scripts/ci/drumcharts-data.sh
       - .github/workflows/site-publish.yaml
   workflow_dispatch:
-  # Catches up a merge made with GITHUB_TOKEN, which fires no push
-  # (.kiro/specs/drum-charts-site-audio/design.md#the-publish-chain).
+  # Catch up a merge made with GITHUB_TOKEN, which fires no push: after
+  # every renovate-next run (each push to main by a person or Renovate, and
+  # its schedule) and on a schedule GitHub mostly drops. The `due` job
+  # decides (docs/website.md#publishing).
+  workflow_run:
+    workflows: [renovate-next]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: "20,50 * * * *"
 

@@ -1,14 +1,15 @@
 #!/bin/bash
 # publish-due.sh <workflow file> <path>...
 #
-# Prints due=true or due=false for a publish workflow's scheduled catch-up
-# (.kiro/specs/drum-charts-site-audio/design.md#the-publish-chain): a merge
-# made with GITHUB_TOKEN starts no push workflow, so the schedule publishes
-# what such a merge left behind.
+# Prints due=true or due=false for a publish workflow's catch-up
+# (docs/website.md#publishing): a merge made with GITHUB_TOKEN starts no push
+# workflow, so a workflow_run or scheduled run publishes what such a merge
+# left behind (#1964).
 #
-# On push and workflow_dispatch: due=true. On schedule: due=false when the
-# newest commit of HEAD touching <path>... is already in the newest counted
-# run of <workflow file> on main; due=true otherwise or with no counted run.
+# On push and workflow_dispatch: due=true. On workflow_run and schedule:
+# due=false when the newest commit of HEAD touching <path>... is already in
+# the newest counted run of <workflow file> on main; due=true otherwise or
+# with no counted run.
 # A run counts when it succeeded, or failed in its publish job: a failed
 # publish is retried by hand, not every 30 minutes, while a failed `due`
 # job published nothing.
@@ -23,7 +24,7 @@ fi
 workflow=$1
 shift
 case "${GITHUB_EVENT_NAME:-}" in
-  schedule) ;;
+  schedule | workflow_run) ;;
   *) echo "due=true"; exit 0 ;;
 esac
 repo=${GITHUB_REPOSITORY:?}

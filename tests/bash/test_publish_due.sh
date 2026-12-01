@@ -40,6 +40,7 @@ expect_eq "workflow_dispatch -> due" due=true "$(due workflow_dispatch)"
 setup uptodate
 api_resp "$RUNS" 200 "$(runs_body 2 success "$other" 1 success "$published")"
 expect_eq "site inputs already published -> not due" due=false "$(due)"
+expect_eq "workflow_run, site inputs already published -> not due" due=false "$(due workflow_run)"
 setup cancelled
 api_resp "$RUNS" 200 "$(runs_body 3 cancelled "$other" 1 success "$published")"
 expect_eq "cancelled run skipped, older success -> not due" due=false "$(due)"
@@ -47,6 +48,8 @@ new=$(commit drumcharts/source.yaml)
 setup behind
 api_resp "$RUNS" 200 "$(runs_body 2 success "$other" 1 success "$published")"
 expect_eq "site input newer than the last run -> due" due=true "$(due)"
+# #1964: GitHub drops most scheduled runs; renovate-next's runs catch up.
+expect_eq "workflow_run, site input newer than the last run -> due" due=true "$(due workflow_run)"
 setup failedpublish
 api_resp "$RUNS" 200 "$(runs_body 4 failure "$new" 1 success "$published")"
 api_resp repos/ned-si/homelab/actions/runs/4/jobs 200 '{"jobs":[{"name":"due","conclusion":"success"},{"name":"publish","conclusion":"failure"}]}'
