@@ -205,8 +205,10 @@ var shownSignals = []ShownSignal{
 		Query: "(" + counter(kyvernoDeny) + " or vector(0)) + (" + counter(podSecDeny) + " or vector(0))"},
 	{ID: "ingress_world", Name: "Ingress packets dropped from the internet",
 		Query: counter(worldDropped) + orZero("hubble_drop_total")},
+	// RuntimeBlocked fires beside the technique alert of the same event
+	// (inhibition does not change ALERTS): leaving it out counts a block once.
 	{ID: "runtime_detections", Name: "Runtime detections", ExpectedZero: true,
-		Query: `count(max_over_time(ALERTS{alertname=~"Runtime.+", alertstate="firing"}[` + Window + `])) or vector(0)`},
+		Query: `count(max_over_time(ALERTS{alertname=~"Runtime.+", alertname!="RuntimeBlocked", alertstate="firing"}[` + Window + `])) or vector(0)`},
 }
 
 // hidden and the "arr" suffix match the download and indexer tooling and the
