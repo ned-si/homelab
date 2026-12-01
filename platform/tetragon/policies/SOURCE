@@ -4,7 +4,8 @@
 # lines. Renovate moves `ref:` and `commit:` together with the chart (group
 # tetragon) and the renovate-render workflow re-vendors.
 #
-# None has an enforcement action (tests/test_security_controls.py).
+# None has an enforcement action (tests/test_security_controls.py); blocks
+# are in ../enforce/, homelab policies that copy one hook each.
 #
 # Not vendored:
 #   sshd.yaml                       no SSH on Talos or in the images

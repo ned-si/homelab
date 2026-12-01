@@ -4,8 +4,10 @@ policies/kyverno/upstream/controls.yaml maps each Kyverno policy (the vendored
 set and the homelab ones in policies/kyverno/) to CIS Kubernetes Benchmark
 section 5, NIST SP 800-190 section 4, the NSA/CISA Kubernetes Hardening Guide
 and NIST CSF 2.0. platform/tetragon/policies/controls.yaml, once it exists,
-maps each TracingPolicy to one MITRE ATT&CK technique and to DE.CM-09; no
-TracingPolicy may carry an enforcement action (observe only).
+maps each TracingPolicy to one MITRE ATT&CK technique and to DE.CM-09. Only
+the policies in platform/tetragon/enforce/ may carry an enforcement action,
+each with its exceptions, RuntimeBlocked rule and promtool case (spec
+tetragon-enforcement, Requirement 7).
 """
 from __future__ import annotations
 
@@ -145,15 +147,52 @@ def test_dashboard_route_and_server_headers_match():
         assert golden.get(name) == value, f"{name}: route {value!r}, server {golden.get(name)!r}"
 
 
-def tracing_policies() -> dict[str, dict]:
+ENFORCE = TETRAGON.parent / "enforce"
+EXCEPTIONS = ENFORCE / "exceptions.yaml"
+ALERTS = REPO / "platform" / "kube-prometheus-stack" / "routes" / "tetragon-alerts.yaml"
+PROMTOOL_TESTS = REPO / "tests" / "prometheus" / "tetragon_test.yaml"
+NAMESPACE_KEY = "k8s:io.kubernetes.pod.namespace"
+ENFORCING_ACTIONS = {"Sigkill", "Override"}
+ENTRY_KEYS = ("file", "hook", "action", "page", "mitre")
+# The pods every enforcing policy leaves alone (spec tetragon-enforcement,
+# Requirement 2.2), as (key, operator, value). Written here, not read from
+# exceptions.yaml, so deleting an exception there fails CI.
+BASELINE = {
+    ("namespace", "In", "kube-system"),
+    ("namespace", "In", "tetragon"),
+    ("cnpg.io/cluster", "Exists", ""),
+    ("app.kubernetes.io/name", "In", "cloudnative-pg"),
+    ("app.kubernetes.io/name", "In", "democratic-csi"),
+    ("app", "In", "barman-cloud"),
+}
+
+
+def policies_in(root: Path) -> dict[str, dict]:
     out = {}
-    for f in sorted(TETRAGON.rglob("*.yaml")) if TETRAGON.is_dir() else []:
-        if f.name == "controls.yaml":
+    for f in sorted(root.rglob("*.yaml")) if root.is_dir() else []:
+        if f.name in ("controls.yaml", "exceptions.yaml"):
             continue
+        for d in docs(f):
+            if d.get("kind") in ("TracingPolicy", "TracingPolicyNamespaced"):
+                out[d["metadata"]["name"]] = d | {"_file": f.name}
+    return out
+
+
+def tracing_policies() -> dict[str, dict]:
+    return policies_in(TETRAGON) | policies_in(ENFORCE)
+
+
+def deployed_policies() -> dict[str, dict]:
+    out = {}
+    for f in sorted((REPO / "deploy").rglob("tracingpolicy*.yaml")):
         for d in docs(f):
             if d.get("kind") in ("TracingPolicy", "TracingPolicyNamespaced"):
                 out[d["metadata"]["name"]] = d
     return out
+
+
+def exception_entries() -> dict[str, dict]:
+    return (docs(EXCEPTIONS)[0].get("policies") or {}) if EXCEPTIONS.is_file() else {}
 
 
 def actions(node) -> set[str]:
@@ -169,24 +208,284 @@ def actions(node) -> set[str]:
     return found
 
 
+def atoms(exceptions: list[dict]) -> set[tuple[str, str, str]]:
+    """The exceptions as (key, operator, value): `values` means In, none means Exists."""
+    out = set()
+    for e in exceptions:
+        if "namespace" in e:
+            out.add(("namespace", "In", e["namespace"]))
+        elif e.get("values"):
+            out |= {(e["label"], "In", v) for v in e["values"]}
+        elif "label" in e:
+            out.add((e["label"], "Exists", ""))
+    return out
+
+
+def selector_for(exceptions: list[dict]) -> dict:
+    """The podSelector that excludes exactly these exceptions (design, Exceptions)."""
+    not_in: dict[str, set[str]] = {}
+    absent = set()
+    for key, op, value in atoms(exceptions):
+        if op == "Exists":
+            absent.add(key)
+        else:
+            not_in.setdefault(NAMESPACE_KEY if key == "namespace" else key, set()).add(value)
+    exprs = [{"key": k, "operator": "NotIn", "values": sorted(v)} for k, v in sorted(not_in.items())]
+    exprs += [{"key": k, "operator": "DoesNotExist"} for k in sorted(absent)]
+    return {"matchExpressions": exprs}
+
+
+def normal_selector(sel) -> list:
+    if not isinstance(sel, dict) or set(sel) - {"matchExpressions"}:
+        return [sel]
+    return sorted(
+        (e.get("key"), e.get("operator"), tuple(sorted(e.get("values") or []))) for e in sel.get("matchExpressions") or []
+    )
+
+
+def check_placement(deployed: dict[str, dict], vendored: dict[str, dict], enforcing: dict[str, dict], entries: dict) -> list[str]:
+    """Enforcement only in platform/tetragon/enforce/, each policy there with an entry, each entry a policy."""
+    msgs = []
+    for name, policy in sorted(deployed.items()):
+        bad = actions(policy) & ENFORCEMENT
+        if bad and name not in enforcing:
+            msgs.append(f"TracingPolicy {name} has enforcement actions {sorted(bad)} outside platform/tetragon/enforce/")
+    for name, policy in sorted(vendored.items()):
+        bad = actions(policy) & ENFORCEMENT
+        if bad:
+            msgs.append(f"vendored TracingPolicy {name} has enforcement actions {sorted(bad)}")
+    for name in sorted(set(enforcing) - set(entries)):
+        msgs.append(f"{name}: no entry in platform/tetragon/enforce/exceptions.yaml")
+    for name in sorted(set(entries) - set(enforcing)):
+        msgs.append(f"exceptions.yaml: {name} is not a TracingPolicy in platform/tetragon/enforce/")
+    return msgs
+
+
+def check_entry(name: str, entry: dict, policy: dict) -> list[str]:
+    """One enforcing policy against its exceptions.yaml entry (Requirement 7.2, 7.3)."""
+    msgs = [f"{name}: exceptions.yaml entry has no {k}" for k in ENTRY_KEYS if not entry.get(k)]
+    action, page, mitre = entry.get("action"), entry.get("page"), entry.get("mitre")
+    if action and action not in ENFORCING_ACTIONS:
+        msgs.append(f"{name}: action {action!r}, want Sigkill or Override")
+    if page and page != "human":
+        msgs.append(f"{name}: page {page!r}, want human (a review-class block needs its own alert, RuntimeBlockedReview)")
+    if mitre and not MITRE.match(str(mitre)):
+        msgs.append(f"{name}: MITRE {mitre}")
+    exceptions = entry.get("exceptions") or []
+    for i, e in enumerate(exceptions):
+        what = e.get("namespace") or e.get("label") or f"#{i}"
+        if ("namespace" in e) == ("label" in e):
+            msgs.append(f"{name}: exception {what} needs exactly one of label or namespace")
+        if not str(e.get("reason") or "").strip():
+            msgs.append(f"{name}: exception {what} has no reason")
+        metric = e.get("metric")
+        if not isinstance(metric, list) or not metric or not all(isinstance(m, str) and m.strip() for m in metric):
+            msgs.append(f"{name}: exception {what} has no metric matchers")
+    for key, op, value in sorted(BASELINE - atoms(exceptions)):
+        msgs.append(f"{name}: missing baseline exception {key} {op} {value}".rstrip())
+    if entry.get("file") and policy.get("_file") != entry["file"]:
+        msgs.append(f"{name}: defined in {policy.get('_file')}, exceptions.yaml says {entry['file']}")
+    if policy.get("kind") != "TracingPolicy":
+        msgs.append(f"{name}: kind {policy.get('kind')}, want TracingPolicy")
+    spec = policy.get("spec") or {}
+    if "hostSelector" in spec:
+        msgs.append(f"{name}: has a hostSelector; an enforcing policy applies to pods only")
+    modes = [o.get("value") for o in spec.get("options") or [] if o.get("name") == "policy-mode"]
+    if modes not in (["monitor"], ["enforce"]):
+        msgs.append(f"{name}: spec.options policy-mode is {modes}, want monitor or enforce")
+    want = selector_for(exceptions)
+    if normal_selector(spec.get("podSelector")) != normal_selector(want):
+        msgs.append(f"{name}: podSelector differs from its exceptions, want {json.dumps(want)}")
+    hooks = {f"kprobe:{k.get('call')}" for k in spec.get("kprobes") or []}
+    hooks |= {f"lsm:{h.get('hook')}" for h in spec.get("lsmhooks") or []}
+    if entry.get("hook") and entry["hook"] not in hooks:
+        msgs.append(f"{name}: hook {entry['hook']} not in the policy ({sorted(hooks)})")
+    found = actions(spec)
+    if action and found - {"Post"} != {action}:
+        msgs.append(f"{name}: actions {sorted(found)}, want {action} (and Post at most)")
+    return msgs
+
+
+def check_alert(name: str, entry: dict, rules: list[dict], tests: list[dict]) -> list[str]:
+    """A RuntimeBlocked rule and a promtool case for one enforcing policy (Requirement 7.4)."""
+    msgs = []
+    mine = [r for r in rules if r.get("alert") == "RuntimeBlocked" and f'policy="{name}"' in r.get("expr", "")]
+    if not mine:
+        msgs.append(f'{name}: no RuntimeBlocked rule selecting policy="{name}"')
+    for r in mine:
+        labels = r.get("labels") or {}
+        if labels.get("action") != entry.get("page"):
+            msgs.append(f"{name}: RuntimeBlocked action {labels.get('action')!r}, exceptions.yaml page {entry.get('page')!r}")
+        if labels.get("mitre_technique") != entry.get("mitre"):
+            msgs.append(f"{name}: RuntimeBlocked mitre_technique {labels.get('mitre_technique')!r}, exceptions.yaml mitre {entry.get('mitre')!r}")
+    cases = [
+        a
+        for t in tests
+        for c in t.get("tests") or []
+        for rt in c.get("alert_rule_test") or []
+        if rt.get("alertname") == "RuntimeBlocked"
+        for a in rt.get("exp_alerts") or []
+        if (a.get("exp_labels") or {}).get("policy") == name
+    ]
+    if not cases:
+        msgs.append(f"{name}: no promtool case in tests/prometheus/tetragon_test.yaml expecting RuntimeBlocked")
+    return msgs
+
+
+def alert_rules() -> list[dict]:
+    return [r for d in docs(ALERTS) if d.get("kind") == "PrometheusRule" for g in d["spec"]["groups"] for r in g["rules"]]
+
+
 def test_actions_finds_nested_enforcement():
     policy = {"spec": {"kprobes": [{"selectors": [{"matchActions": [{"action": "Post"}, {"action": "Sigkill"}]}]}]}}
     assert actions(policy) & ENFORCEMENT == {"Sigkill"}
 
 
-def test_tracing_policies_observe_only():
-    for name, policy in tracing_policies().items():
-        bad = actions(policy) & ENFORCEMENT
-        assert not bad, f"TracingPolicy {name} has enforcement actions {sorted(bad)}"
+def test_enforcement_only_in_enforce_dir():
+    msgs = check_placement(deployed_policies(), policies_in(TETRAGON), policies_in(ENFORCE), exception_entries())
+    assert not msgs, "\n".join(msgs)
+
+
+def test_exceptions_file_has_policies():
+    (doc,) = docs(EXCEPTIONS)
+    assert "policies" in doc, "platform/tetragon/enforce/exceptions.yaml: no `policies` key"
+
+
+def test_enforcing_policies_checked():
+    enforcing, rules, tests = policies_in(ENFORCE), alert_rules(), docs(PROMTOOL_TESTS)
+    msgs = []
+    for name, entry in sorted(exception_entries().items()):
+        if name in enforcing:
+            msgs += check_entry(name, entry, enforcing[name]) + check_alert(name, entry, rules, tests)
+    assert not msgs, "\n".join(msgs)
+
+
+# Unit tests of the checks: a valid enforcing policy, then one break each.
+def good_exceptions() -> list[dict]:
+    def exc(**kw):
+        return kw | {"metric": ['namespace="x"'], "reason": "r"}
+
+    return [
+        exc(namespace="kube-system"),
+        exc(namespace="tetragon"),
+        exc(label="cnpg.io/cluster"),
+        exc(label="app.kubernetes.io/name", values=["cloudnative-pg"]),
+        exc(label="app.kubernetes.io/name", values=["democratic-csi"]),
+        exc(label="app", values=["barman-cloud"]),
+    ]
+
+
+def good_fixture() -> tuple[dict, dict, list[dict], list[dict]]:
+    entry = {
+        "file": "block-userns.yaml",
+        "hook": "kprobe:create_user_ns",
+        "action": "Sigkill",
+        "page": "human",
+        "mitre": "T1611",
+        "exceptions": good_exceptions(),
+    }
+    policy = {
+        "kind": "TracingPolicy",
+        "_file": "block-userns.yaml",
+        "metadata": {"name": "homelab-block-userns"},
+        "spec": {
+            "options": [{"name": "policy-mode", "value": "monitor"}],
+            "podSelector": selector_for(entry["exceptions"]),
+            "kprobes": [{"call": "create_user_ns", "selectors": [{"matchActions": [{"action": "Sigkill"}]}]}],
+        },
+    }
+    rules = [
+        {
+            "alert": "RuntimeBlocked",
+            "expr": 'tetragon:policy_events:increase5m{policy="homelab-block-userns"}',
+            "labels": {"action": "human", "mitre_technique": "T1611"},
+        }
+    ]
+    tests = [{"tests": [{"alert_rule_test": [{"alertname": "RuntimeBlocked", "exp_alerts": [{"exp_labels": {"policy": "homelab-block-userns"}}]}]}]}]
+    return entry, policy, rules, tests
+
+
+def test_selector_for_renders_the_design_example():
+    assert normal_selector(selector_for(good_exceptions())) == [
+        ("app", "NotIn", ("barman-cloud",)),
+        ("app.kubernetes.io/name", "NotIn", ("cloudnative-pg", "democratic-csi")),
+        ("cnpg.io/cluster", "DoesNotExist", ()),
+        (NAMESPACE_KEY, "NotIn", ("kube-system", "tetragon")),
+    ]
+
+
+def test_good_fixture_passes():
+    entry, policy, rules, tests = good_fixture()
+    assert check_entry("homelab-block-userns", entry, policy) == []
+    assert check_alert("homelab-block-userns", entry, rules, tests) == []
+
+
+def drop_cnpg(entry, policy):
+    entry["exceptions"] = [x for x in entry["exceptions"] if x.get("label") != "cnpg.io/cluster"]
+    policy["spec"]["podSelector"] = selector_for(entry["exceptions"])
+
+
+BROKEN_ENTRY = {
+    "no CNPG exception": (drop_cnpg, "missing baseline exception cnpg.io/cluster Exists"),
+    "no reason": (lambda e, p: e["exceptions"][0].pop("reason"), "exception kube-system has no reason"),
+    "no metric": (lambda e, p: e["exceptions"][1].update(metric=[]), "exception tetragon has no metric matchers"),
+    "page review": (lambda e, p: e.update(page="review"), "page 'review', want human"),
+    "no page": (lambda e, p: e.pop("page"), "entry has no page"),
+    "action Signal": (lambda e, p: e.update(action="Signal"), "action 'Signal', want Sigkill or Override"),
+    "other action": (lambda e, p: e.update(action="Override"), "actions ['Sigkill'], want Override"),
+    "selector differs": (lambda e, p: p["spec"]["podSelector"]["matchExpressions"].pop(), "podSelector differs from its exceptions"),
+    "hostSelector": (lambda e, p: p["spec"].update(hostSelector={}), "has a hostSelector"),
+    "no policy-mode": (lambda e, p: p["spec"].pop("options"), "policy-mode is [], want monitor or enforce"),
+    "other hook": (lambda e, p: e.update(hook="kprobe:security_capset"), "hook kprobe:security_capset not in the policy"),
+    "other file": (lambda e, p: e.update(file="other.yaml"), "exceptions.yaml says other.yaml"),
+    "namespaced": (lambda e, p: p.update(kind="TracingPolicyNamespaced"), "want TracingPolicy"),
+}
+
+BROKEN_ALERT = {
+    "no rule": (lambda r, t: r.clear(), 'no RuntimeBlocked rule selecting policy="homelab-block-userns"'),
+    "rule action review": (lambda r, t: r[0]["labels"].update(action="review"), "RuntimeBlocked action 'review'"),
+    "rule technique": (lambda r, t: r[0]["labels"].update(mitre_technique="T1068"), "RuntimeBlocked mitre_technique 'T1068'"),
+    "no promtool case": (lambda r, t: t.clear(), "no promtool case"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BROKEN_ENTRY))
+def test_check_entry_messages(case):
+    entry, policy, _, _ = good_fixture()
+    breaker, want = BROKEN_ENTRY[case]
+    breaker(entry, policy)
+    msgs = check_entry("homelab-block-userns", entry, policy)
+    assert any(want in m for m in msgs), msgs
+
+
+@pytest.mark.parametrize("case", sorted(BROKEN_ALERT))
+def test_check_alert_messages(case):
+    entry, _, rules, tests = good_fixture()
+    breaker, want = BROKEN_ALERT[case]
+    breaker(rules, tests)
+    msgs = check_alert("homelab-block-userns", entry, rules, tests)
+    assert any(want in m for m in msgs), msgs
+
+
+def test_check_placement_messages():
+    _, policy, _, _ = good_fixture()
+    vendored = {"privileges-raise": {"spec": {"kprobes": [{"selectors": [{"matchActions": [{"action": "Override"}]}]}]}}}
+    msgs = check_placement({"homelab-block-userns": policy, "x": policy}, vendored, {"homelab-block-userns": policy}, {"y": {}})
+    assert msgs == [
+        "TracingPolicy x has enforcement actions ['Sigkill'] outside platform/tetragon/enforce/",
+        "vendored TracingPolicy privileges-raise has enforcement actions ['Override']",
+        "homelab-block-userns: no entry in platform/tetragon/enforce/exceptions.yaml",
+        "exceptions.yaml: y is not a TracingPolicy in platform/tetragon/enforce/",
+    ]
 
 
 def test_cluster_runs_every_tracing_policy():
     if not tracing_policies():
         pytest.skip("no TracingPolicy yet")
     root = TETRAGON.parent
-    listed = {(root / r).resolve() for r in docs(root / "kustomization.yaml")[0]["resources"] if r.startswith("policies/")}
-    files = {p.resolve() for p in TETRAGON.rglob("*.yaml") if p.name != "controls.yaml"}
-    assert listed == files, f"platform/tetragon/kustomization.yaml vs policies/: {sorted(str(p) for p in listed ^ files)}"
+    listed = {(root / r).resolve() for r in docs(root / "kustomization.yaml")[0]["resources"] if r.startswith(("policies/", "enforce/"))}
+    files = {p.resolve() for d in (TETRAGON, ENFORCE) for p in d.rglob("*.yaml") if p.name not in ("controls.yaml", "exceptions.yaml")}
+    assert listed == files, f"platform/tetragon/kustomization.yaml vs policies/ and enforce/: {sorted(str(p) for p in listed ^ files)}"
 
 
 def test_tracing_policies_mapped():

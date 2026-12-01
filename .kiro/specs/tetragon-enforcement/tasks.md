@@ -49,7 +49,7 @@ Requirement numbers in brackets.
       RuntimeEscapeToHost and RuntimeKernelModuleLoad runbooks; the PAGE
       row of `docs/sre.md`. Check: `ci` green; after the sync, both rules
       loaded (`/api/v1/rules`) and nothing firing. [3]
-- [ ] 3. `test(security): check every enforcing TracingPolicy`: the checks
+- [x] 3. `test(security): check every enforcing TracingPolicy`: the checks
       of [design, The CI check](design.md#the-ci-check) in
       `tests/test_security_controls.py`, replacing
       `test_tracing_policies_observe_only`, with the hard-coded `BASELINE`
@@ -58,7 +58,7 @@ Requirement numbers in brackets.
       with its header (the host processes and why they are not exceptions)
       and no policy yet; the `SOURCE` and kustomization comments. Check:
       `ci` green; the fixtures fail with the expected messages. [1.2, 2.3,
-      7]
+      7] #2028.
 - [ ] 4. `feat(security): one-command Tetragon rollback to monitor`:
       `scripts/tetragon-observe.sh` ([design, Rollback](design.md#rollback)),
       `tests/bash/test_tetragon_observe.sh` (`--status`, `--dry-run`, one
