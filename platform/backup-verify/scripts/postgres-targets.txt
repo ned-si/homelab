@@ -9,3 +9,4 @@ theater sonarr-postgresql
 theater radarr-postgresql
 theater lidarr-postgresql
 theater prowlarr-postgresql
+seerr seerr-postgresql

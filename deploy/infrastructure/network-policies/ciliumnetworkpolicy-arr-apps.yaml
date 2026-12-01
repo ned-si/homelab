@@ -126,3 +126,13 @@ spec:
         protocol: TCP
       - port: "7878"
         protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: seerr
+        io.kubernetes.pod.namespace: seerr
+    toPorts:
+    - ports:
+      - port: "8989"
+        protocol: TCP
+      - port: "7878"
+        protocol: TCP

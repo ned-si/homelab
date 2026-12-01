@@ -195,7 +195,7 @@ the NAS:
 
 | UTC | Job |
 |---|---|
-| 00:00–01:10 | CNPG base backups (ScheduledBackup `<cluster>-daily`): immich-db 00:00, keycloak-db 00:10, mealie-postgresql 00:20, sonarr 00:30, radarr 00:40, lidarr 00:50, prowlarr 01:00, home-assistant-postgresql 01:10 |
+| 00:00–01:20 | CNPG base backups (ScheduledBackup `<cluster>-daily`): immich-db 00:00, keycloak-db 00:10, mealie-postgresql 00:20, sonarr 00:30, radarr 00:40, lidarr 00:50, prowlarr 01:00, home-assistant-postgresql 01:10, seerr-postgresql 01:20 |
 | 01:30 | `immich/immich-library-backup-local` (NAS) |
 | 02:00 | `syncthing/syncthing-backup` |
 | 02:30 | `paperless/paperless-backup` |

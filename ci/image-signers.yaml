@@ -102,6 +102,9 @@
   unsigned: no signature published (inventory 2026-11-18)
 - repository: ghcr.io/recyclarr/recyclarr
   unsigned: no signature published (inventory 2026-11-18)
+- repository: ghcr.io/seerr-team/seerr
+  issuer: https://token.actions.githubusercontent.com
+  subjectRegExp: '^https://github\.com/seerr-team/seerr/\.github/workflows/release\.yml@refs/tags/v.+$'
 - repository: ghcr.io/tensorchord/cloudnative-vectorchord
   unsigned: no signature published (inventory 2026-11-18)
 - repository: grafana/grafana

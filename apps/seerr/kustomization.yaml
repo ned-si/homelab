@@ -1,0 +1,44 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: seerr
+
+# Seerr, the request app for friends (docs/seerr.md, spec
+# friends-media-requests): Seerr with its own Plex sign-in, no Keycloak gate
+# (docs/decisions.md), and its CloudNativePG database backed up to S3.
+resources:
+  - database.yaml
+  # WAL archiving and daily base backups to S3 (Barman Cloud plugin).
+  - cnpg-backup.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+
+# Before every sync: a base backup of seerr-postgresql, unless one is < 24 h
+# old. After every sync: Seerr answers.
+components:
+  - ../../components/presync-backup
+  - ../../components/postsync-smoke
+replacements:
+  - source: { kind: Cluster, name: seerr-postgresql, fieldPath: spec.imageName }
+    targets:
+      - select: { kind: ConfigMap, name: presync-backup-desired }
+        fieldPaths: [data.seerr-postgresql]
+        options: { create: true }
+patches:
+  - target: { kind: Job, name: presync-backup }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: MODE, value: cnpg }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: CLUSTERS, value: seerr-postgresql }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: IMAGE_CHECKS, value: clusters.postgresql.cnpg.io/seerr-postgresql }
+  - target: { kind: Job, name: postsync-smoke }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - http://seerr:5055/api/v1/status

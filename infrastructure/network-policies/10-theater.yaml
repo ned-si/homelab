@@ -179,6 +179,19 @@ spec:
               protocol: TCP
             - port: "7878"
               protocol: TCP
+
+    # Approved requests from Seerr (infrastructure/network-policies/57-seerr.yaml),
+    # the app pod only: its settings Job calls Seerr, not these.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: seerr
+            app.kubernetes.io/name: seerr
+      toPorts:
+        - ports:
+            - port: "8989"
+              protocol: TCP
+            - port: "7878"
+              protocol: TCP
   egress:
     # Cluster DNS.
     - toEndpoints:
@@ -733,6 +746,15 @@ spec:
             - key: app.kubernetes.io/name
               operator: In
               values: [sonarr, radarr, arr-import-lists]
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+    # Library sync and sign-in checks from Seerr (57-seerr.yaml).
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: seerr
+            app.kubernetes.io/name: seerr
       toPorts:
         - ports:
             - port: "32400"

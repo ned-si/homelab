@@ -1,0 +1,335 @@
+# seerr: the request app, the `seerr-postgresql` cluster and the hook Jobs
+# (spec friends-media-requests, design.md "Network").
+---
+# ---------------------------------------------------------------------------
+# Seerr
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seerr
+  namespace: seerr
+spec:
+  description: >-
+    Seerr: HTTP from the Gateway, its settings Job and the smoke Job; egress
+    to its Postgres, the film and series managers and Plex in theater, and
+    plex.tv and TMDB on the internet.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: seerr
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # wishlist.lilalala.com -> seerr :5055 (apps/seerr/httproute.yaml).
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP
+    - fromEndpoints:
+        - matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: In
+              values: [seerr-settings, postsync-smoke]
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP
+    # Kubelet probes.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+
+    # The database, via `seerr-postgresql-rw` (DB_HOST).
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: seerr-postgresql
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+
+    # Approved requests to the film and series managers, library sync from
+    # Plex. Their side: 10-theater.yaml.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: theater
+            app.kubernetes.io/name: radarr
+      toPorts:
+        - ports:
+            - port: "7878"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: theater
+            app.kubernetes.io/name: sonarr
+      toPorts:
+        - ports:
+            - port: "8989"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: theater
+            app.kubernetes.io/name: plex
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+
+    # plex.tv (sign-in, server access check), api.themoviedb.org and
+    # image.tmdb.org, and the GitHub version check.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# The settings Job (apps/seerr/settings.yaml)
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seerr-settings
+  namespace: seerr
+spec:
+  description: >-
+    The PostSync settings Job: DNS and Seerr's API, nothing else.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: seerr-settings
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: seerr
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# seerr-postgresql (CloudNativePG)
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seerr-postgres
+  namespace: seerr
+spec:
+  description: >-
+    seerr-postgresql instances: reachable by Seerr and the operator, egress to
+    the Kubernetes API.
+  endpointSelector:
+    matchExpressions:
+      - key: cnpg.io/cluster
+        operator: Exists
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # The application.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: seerr
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+
+    # The CloudNativePG operator: instance-manager API on 8000, plus 5432.
+    # The operator Deployment runs in namespace immich
+    # (clusters/homelab/platform/cnpg.yaml).
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: immich
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
+
+    # Peer instances. `instances: 1` today (apps/seerr/database.yaml).
+    - fromEndpoints:
+        - matchExpressions:
+            - key: cnpg.io/cluster
+              operator: Exists
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+
+    # Prometheus scrape of the CloudNativePG exporter.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+
+    # The Kubernetes API, watched by the instance manager.
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+
+    # Peer instances, counterpart of the ingress rule above.
+    - toEndpoints:
+        - matchExpressions:
+            - key: cnpg.io/cluster
+              operator: Exists
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seerr-postgres-backups
+  namespace: seerr
+spec:
+  description: >-
+    The Seerr database: WAL and base backups to S3, and the weekly backup-verify reads.
+  endpointSelector:
+    matchExpressions:
+      - key: cnpg.io/cluster
+        operator: Exists
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # backup-verify-postgres (platform/backup-verify/scripts/postgres-targets.txt).
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+  egress:
+    # The Barman Cloud plugin sidecar to S3.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hook-jobs
+  namespace: seerr
+spec:
+  description: >-
+    presync-backup starts and reads base backups through the Kubernetes API.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: presync-backup
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postsync-smoke
+  namespace: seerr
+spec:
+  description: >-
+    The PostSync smoke Job calls seerr:5055/api/v1/status after every sync.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: postsync-smoke
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: seerr
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP

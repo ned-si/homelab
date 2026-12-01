@@ -1,0 +1,34 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: seerr-postgresql
+  namespace: seerr
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  # As mealie-postgresql; resized from 14-day figures later (#726).
+  resources:
+    requests:
+      cpu: 30m
+      memory: 112Mi
+    limits:
+      memory: 512Mi
+  instances: 1
+  # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:84dec7a9ef8f378ce785742f66dd5659ebcae8674c062298e74d8d3672dfebab
+  storage:
+    size: 5Gi
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+  # WAL archiving and base backups to S3 (cnpg-backup.yaml).
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      # The webhook defaults this; stating it keeps Argo CD's diff clean.
+      enabled: true
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: cnpg-backup
+        serverName: seerr-postgresql

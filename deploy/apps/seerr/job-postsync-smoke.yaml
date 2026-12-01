@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/seerr
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/seerr and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "10"
+  labels:
+    app.kubernetes.io/name: postsync-smoke
+  name: postsync-smoke
+  namespace: seerr
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postsync-smoke
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - http://seerr:5055/api/v1/status
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Up to 6 tries per URL, 5 s apart, 5 s timeout each.
+          fail=0
+          check() { # check <label> <url> [curl options...]
+            label=$1 url=$2
+            shift 2
+            code=000
+            for try in 1 2 3 4 5 6; do
+              code=$(curl "$@" -s -o /dev/null -w '%{http_code}' --max-time 5 "$url") || code=000
+              case "$code" in 2??|3??) break ;; esac
+              [ "$try" -lt 6 ] && sleep 5
+            done
+            case "$code" in
+              2??|3??) echo "ok   $code $url$label" ;;
+              *) echo "FAIL $code $url$label"; fail=1 ;;
+            esac
+          }
+          for url in "$@"; do
+            # shellcheck disable=SC2086 # options split on purpose
+            check "" "$url" ${SMOKE_CURL_OPTS:-}
+          done
+          # SMOKE_COOKIE_URLS: also requested with an 8 KB Cookie header,
+          # the size the SSO session cookies reach on a shared host;
+          # SMOKE_COOKIE_CURL_OPTS adds curl options for them.
+          if [ -n "${SMOKE_COOKIE_URLS:-}" ]; then
+            cookie="Cookie: smoke=$(head -c 8192 /dev/zero | tr '\0' x)"
+            for url in $SMOKE_COOKIE_URLS; do
+              # shellcheck disable=SC2086 # options split on purpose
+              check " (8 KB cookie)" "$url" ${SMOKE_COOKIE_CURL_OPTS:-} -H "$cookie"
+            done
+          fi
+          exit "$fail"
+        - postsync-smoke
+        image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+        name: smoke
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      restartPolicy: Never
+      securityContext:
+        runAsGroup: 101
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
