@@ -23,6 +23,7 @@ spec:
     - mealie
     - theater
     - home
+    - seerr
   podMetricsEndpoints:
   - port: metrics
   selector:

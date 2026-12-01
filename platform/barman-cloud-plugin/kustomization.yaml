@@ -127,3 +127,10 @@ transformers:
       name: plugin-barman-cloud-backup-verify
     target: { name: plugin-barman-cloud-backup-verify }
     patch: '[{"op": "replace", "path": "/metadata/namespace", "value": "backup-verify"}]'
+  - |-
+    apiVersion: builtin
+    kind: PatchTransformer
+    metadata:
+      name: plugin-barman-cloud-seerr
+    target: { name: plugin-barman-cloud-seerr }
+    patch: '[{"op": "replace", "path": "/metadata/namespace", "value": "seerr"}]'
