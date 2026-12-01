@@ -112,3 +112,24 @@ def test_policy_allows_exactly_the_boards():
     addresses = {f"{load(ESPHOME / f'{b}.yaml')['substitutions']['address']}/32" for b in BOARDS}
     assert set(rules[0]["toCIDR"]) == addresses and len(rules[0]["toCIDR"]) == 2
     assert rules[0]["toPorts"] == [{"ports": [{"port": "6053", "protocol": "TCP"}]}]
+
+
+RULE = REPO / "deploy" / "platform" / "kube-prometheus-stack" / "routes" / "prometheusrule-homelab-home-energy.yaml"
+SELECTOR = re.compile(r'entity="([^"]+)"')
+
+
+def rule_groups() -> list[dict]:
+    out = subprocess.run(["yq", "-o=json", ".", str(RULE)], check=True, capture_output=True, text=True)
+    return json.loads(out.stdout)["spec"]["groups"]
+
+
+def test_rule_selectors_come_from_the_firmware():
+    exprs = [r["expr"] for g in rule_groups() for r in g["rules"]]
+    found = {e for x in exprs for e in SELECTOR.findall(x)}
+    assert found and found <= IDS
+
+
+def test_no_recording_rule_reads_the_grid():
+    recorded = [r for g in rule_groups() for r in g["rules"] if "record" in r]
+    assert {r["record"] for r in recorded} == {"home:solar_power_watts:max", "home:solar_energy_today_kwh:max"}
+    assert all("reseau_" not in r["expr"] for r in recorded)
