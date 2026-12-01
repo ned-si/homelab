@@ -96,6 +96,12 @@ spec:
               key: SYNCTHING_CLIENT_SECRET
               name: keycloak-syncthing-client
               optional: true
+        - name: PORTAL_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: PORTAL_CLIENT_SECRET
+              name: keycloak-portal-client
+              optional: true
         image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
         name: kcadm
         resources:
@@ -125,7 +131,7 @@ spec:
           type: RuntimeDefault
       volumes:
       - configMap:
-          name: keycloak-realm-settings-47kcc8t58h
+          name: keycloak-realm-settings-h4t487bh9f
         name: realm
       - emptyDir: {}
         name: tmp

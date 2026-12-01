@@ -116,6 +116,13 @@ spec:
                   name: keycloak-syncthing-client
                   key: SYNCTHING_CLIENT_SECRET
                   optional: true
+            # platform/secrets/portal-sso.sops.yaml.
+            - name: PORTAL_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-portal-client
+                  key: PORTAL_CLIENT_SECRET
+                  optional: true
           resources:
             requests:
               cpu: 50m
