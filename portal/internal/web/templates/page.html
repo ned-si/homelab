@@ -1,0 +1,20 @@
+{{template "top" .}}
+<h1 id="apps">{{.Title}}</h1>
+<p class="hello">{{if .Name}}{{index .T "hello.before"}}{{.Name}}{{index .T "hello.after"}}{{else}}{{index .T "hello.anon"}}{{end}}</p>
+{{- if .Tiles}}
+<ul class="tiles" aria-labelledby="apps">
+{{- range .Tiles}}
+<li class="{{.ID}}"><a href="{{.URL}}"><span class="name">{{.Name}}</span><span class="desc">{{.Desc}}</span><span class="host">{{.Host}}</span></a></li>
+{{- end}}
+</ul>
+{{- else}}
+<p class="none">{{index .T "tiles.none"}}</p>
+{{- end}}
+<h2 id="faq">{{index .T "faq.heading"}}</h2>
+{{- range .FAQ}}
+<section class="faq">
+<h3>{{.Q}}</h3>
+<p>{{.A}}{{if .Href}}<a href="{{.Href}}">{{.Link}}</a>{{.After}}{{end}}</p>
+</section>
+{{- end}}
+{{template "bottom" . -}}

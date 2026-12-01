@@ -1,0 +1,4 @@
+{{template "top" .}}
+<h1>{{.Title}}</h1>
+<p>{{index .T "notfound.before"}}<a href="/">{{index .T "notfound.link"}}</a>{{index .T "notfound.after"}}</p>
+{{template "bottom" . -}}

@@ -1,8 +1,9 @@
 # Our own images are signed keyless on main by site-publish,
-# dashboard-publish and jamulus-publish
+# dashboard-publish, jamulus-publish and portal-publish
 # (.kiro/specs/image-provenance/design.md#the-own-image-policy-task-2,
 # .kiro/specs/homelab-dashboard/design.md#signature-verification-in-the-cluster,
-# .kiro/specs/self-hosted-jamulus/design.md#ci-signing-and-renovate).
+# .kiro/specs/self-hosted-jamulus/design.md#ci-signing-and-renovate,
+# .kiro/specs/household-portal/design.md).
 # Each needs its signature and its SLSA provenance. Audit only, fail-open;
 # each identity equals the ghcr.io/ned-si entry of ci/image-signers.yaml for
 # that image. Not in policies/kyverno: verification needs
@@ -61,6 +62,14 @@ spec:
               subject: https://github.com/ned-si/homelab/.github/workflows/jamulus-publish.yaml@refs/heads/main
         ctlog:
           url: https://rekor.sigstore.dev
+    - name: portal
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/ned-si/homelab/.github/workflows/portal-publish.yaml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
   # The SLSA v1 provenance GitHub's attest action pushes as a Sigstore bundle,
   # which Kyverno reads as is
   # (.kiro/specs/homelab-dashboard/design.md#provenance-task-20).
@@ -78,6 +87,9 @@ spec:
     - expression: >-
         images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-jamulus')).all(i, verifyImageSignatures(i, [attestors.jamulus]) > 0)
       message: ghcr.io/ned-si/homelab-jamulus must be signed by jamulus-publish on main.
+    - expression: >-
+        images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-portal')).all(i, verifyImageSignatures(i, [attestors.portal]) > 0)
+      message: ghcr.io/ned-si/homelab-portal must be signed by portal-publish on main.
     # Signed by the same workflow, built on a GitHub-hosted runner: SLSA
     # Build L2, as the dashboard states.
     - expression: >-
@@ -95,3 +107,8 @@ spec:
         verifyAttestationSignatures(i, attestations.provenance, [attestors.jamulus]) > 0 &&
         extractPayload(i, attestations.provenance).predicate.buildDefinition.internalParameters.github.runner_environment == 'github-hosted')
       message: ghcr.io/ned-si/homelab-jamulus must carry a SLSA provenance signed by jamulus-publish on main, built on a GitHub-hosted runner.
+    - expression: >-
+        images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-portal')).all(i,
+        verifyAttestationSignatures(i, attestations.provenance, [attestors.portal]) > 0 &&
+        extractPayload(i, attestations.provenance).predicate.buildDefinition.internalParameters.github.runner_environment == 'github-hosted')
+      message: ghcr.io/ned-si/homelab-portal must carry a SLSA provenance signed by portal-publish on main, built on a GitHub-hosted runner.
