@@ -4,7 +4,7 @@
 # characters), reason_fr (the reason in Swiss French, the same rules),
 # optional link (#<issue> or a repository path) and moved (up, down, new).
 # After a change: task techradar:render.
-updated: 2026-11-25
+updated: 2026-12-01
 entries:
   # Techniques
   - name: GitOps, main is production
@@ -479,6 +479,13 @@ entries:
     reason: "Zigbee devices on MQTT, no vendor hub."
     reason_fr: "Les appareils Zigbee sur MQTT, sans hub de fabricant."
     link: "apps/home/zigbee2mqtt.yaml"
+  - name: ESPHome
+    quadrant: platform
+    ring: trial
+    reason: "Firmware as code for the energy boards: a local encrypted API to Home Assistant, no cloud."
+    reason_fr: "Le *firmware* des boîtiers d'énergie en code : une API locale chiffrée vers Home Assistant, sans cloud."
+    link: "docs/home-automation.md#energy"
+    moved: new
   - name: healthchecks.io
     quadrant: platform
     ring: adopt

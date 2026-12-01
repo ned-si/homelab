@@ -9,6 +9,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Mosquitto | Service `mosquitto.home:1883`, in-cluster only | MQTT broker for Zigbee2MQTT and ESPHome/MQTT devices |
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
+| Energy boards | ESPHome, `192.168.1.21` and `.22`, firmware in `esphome/` | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
 
 ```mermaid
 flowchart LR
@@ -17,6 +18,8 @@ flowchart LR
   ha <--> mq[Mosquitto] <--> z2m[Zigbee2MQTT]
   z2m -- "TCP 20108" --> pi[Raspberry Pi .20, ser2net] -- USB --> coord[Zigbee coordinator]
   ha -- LAN --> lan[Hue bridge, Wall Connector, cameras, ESPHome proxy]
+  ha -- "ESPHome API, TCP 6053" --> boards[Energy boards .21, .22]
+  boards -- "classic Bluetooth, DSMR P1" --> energy[Solar inverter, utility smart meter]
   ha -- internet --> cloud[Honeywell, hOn, Tesla Fleet API]
   prom[Prometheus] -- /api/prometheus --> ha
 ```
@@ -165,15 +168,68 @@ removes the Pi but costs a new device.
 | Fridge (hOn app) | hOn, community (HACS) integration | Cloud | hOn account login; no local API |
 | Tesla Wall Connector (Gen 3) | Tesla Wall Connector | Local | Fixed IP on the connector, add by IP; read-only (power, energy, vehicle connected) |
 | Tesla car | Tesla Fleet | Cloud | Fleet API app registration (developer.tesla.com) with a public key on a domain; or Teslemetry as a paid relay |
+| Solar inverter | ESPHome, through the solar bridge (classic Bluetooth) | Local | [Energy](#energy); hardware and go-live in #2005 |
+| Utility smart meter | ESPHome `dsmr`, through the grid reader (DSMR P1 customer interface) | Local | [Energy](#energy); the utility enables the interface; hardware and go-live in #2006 |
 
 Local devices added by IP need an egress rule first: the `home` namespace
 enforces egress default-deny, so add the device's address and port as a
 `toCIDR` rule to `home-assistant` in
-`infrastructure/network-policies/70-home.yaml`. Cloud integrations on 443
-need nothing.
+`infrastructure/network-policies/70-home.yaml`. `world:443` also matches LAN
+hosts, so a LAN device on 443 needs no rule; any other port needs a `toCIDR`
+rule (#2007).
 
 Custom (HACS) integrations go in like `auth_oidc`: a pinned release installed
 by the `custom-components` init container, not through the HACS UI.
+
+## Energy
+
+Two ESPHome boards on the 2.4 GHz Wi-Fi bring the energy data to Home
+Assistant through its core ESPHome integration, from local interfaces only:
+
+| Board | Address | Reads | Home Assistant device |
+| --- | --- | --- | --- |
+| Solar bridge (`esphome/solar-bridge.yaml`) | `192.168.1.21` | The solar inverter over classic Bluetooth, every 30 s while the sun is up | `Solaire` |
+| Grid reader (`esphome/grid-reader.yaml`) | `192.168.1.22` | The utility smart meter's DSMR P1 customer interface (RJ12); power averaged over 10 s, energy every 60 s | `Réseau` |
+
+- Both boards are original ESP32s (only that variant has classic
+  Bluetooth). Their addresses are fixed in the firmware, outside the
+  router's DHCP pool. They have no gateway and no DNS server, so they have
+  no route off the subnet. They also have no web server, hotspot, mDNS or
+  MQTT. The native API needs a per-board encryption key, and OTA needs a
+  per-board password.
+- The solar bridge only reads: its firmware has no button, switch, number
+  or select. The inverter package (the community component, pinned by SHA)
+  is inside the build secrets, so the repo names no device.
+- Entities, in French:
+  - `sensor.solaire_puissance` (W) and `sensor.solaire_production_totale`
+    (kWh, which ignores zeros and decreases);
+  - `sensor.reseau_puissance` (net, import minus export);
+  - `sensor.reseau_soutirage_total` and `sensor.reseau_injection_total`;
+  - the per-tariff counters `_tarif_1` and `_tarif_2`.
+
+  The full list is in
+  [design, Entities](../.kiro/specs/ha-solar-energy/design.md#entities),
+  and `tests/test_home_energy.py` holds the mapping.
+- Energy dashboard: `apps/home/config/energy-store.json` is written over
+  `/config/.storage/energy` by the `config` init container on every start.
+  It has one solar source and one grid source, with no costs. A change made
+  in the UI is lost at the next start; change the file in a PR instead.
+- Egress: one `toCIDR` rule in `home-assistant`
+  (`infrastructure/network-policies/70-home.yaml`), TCP 6053 to the two
+  addresses. Home Assistant connects out, and nothing on the LAN connects
+  in.
+- Alerts, both `action: review`:
+  - [EnergyReaderDown](runbooks/alerts/EnergyReaderDown.md): a board has
+    been offline for 1 hour.
+  - [EnergyReadingsMissing](runbooks/alerts/EnergyReadingsMissing.md): no
+    grid power for 1 hour, or no solar power above 0 W for 2 days.
+- Recording rules: `home:solar_power_watts:max` and
+  `home:solar_energy_today_kwh:max` are the only house values the public
+  dashboard may read. No rule reads a grid entity.
+- Build, flash, logs, key rotation and the grid reader's wiring are in
+  [runbooks/esphome-devices.md](runbooks/esphome-devices.md). The hardware
+  and its go-live checks are in #2005 (solar bridge) and #2006 (grid
+  reader).
 
 ## Backups
 

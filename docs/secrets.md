@@ -30,15 +30,18 @@ Expected: the same `age1...` public key three times, and nothing else.
 | `infrastructure/secrets/` | `cloudflare-cert-manager`, `cloudflare-external-dns`, `democratic-csi-iscsi` | `secrets-infrastructure` (wave -25) |
 | `platform/secrets/` | `keycloak-admin`, `grafana-oidc`, `grafana-admin`, `s3-backup`, `alertmanager-notify`, `argocd-notifications`, `argocd-oidc`, `cnpg-backup-s3`, `usage-exporter`, `aws-exporter`, `keycloak-proxy-clients`, `tailscale-operator`, `headlamp-sso`, `hubble-sso`, `keycloak-automation`, `keycloak-pentest`, `keycloak-smtp`, `signoz-sso`, `syncthing-sso`, `paperless-export` | `secrets-platform` (wave -25) |
 | `apps/secrets/` | `immich-config`, `mealie-oidc`, `paperless-secrets`, `paperless-automation`, `paperless-canary`, `paperless-export`, `paperless-config`, `plex-claim`, `recyclarr-api-keys`, `theater-sso`, `homelab-dashboard-push`, `homelab-dashboard-github`, `seerr` | `secrets-apps` (wave -25) |
+| `esphome/secrets/` | `esphome` (build secrets of the energy boards, decrypted only by `scripts/esphome.sh`) | none, not applied |
 
 Each file is a Kubernetes Secret with its own `metadata.namespace`; only
 `data`/`stringData` values are encrypted (`.sops.yaml`), so names and namespaces
 stay readable in a diff. Each has a `.example` template next to it that says
-what the value is and how to generate it. Each directory's
-`secret-generator.yaml` lists the files KSOPS decrypts.
+what the value is and how to generate it. Each Application's directory has
+a `secret-generator.yaml` that lists the files KSOPS decrypts.
+`esphome/secrets/` has no generator, and Argo CD never reads it.
 
-These three directories are the only ones Argo CD builds with kustomize, and
-the only ones not rendered into `deploy/`: rendering them would write plaintext.
+The three Application directories are the only ones Argo CD builds with
+kustomize, and the only ones not rendered into `deploy/`: rendering them
+would write plaintext.
 
 Not here, on purpose: PostgreSQL passwords. CloudNativePG generates them into
 `<cluster>-app` Secrets, so they never exist in git in any form.

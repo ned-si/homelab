@@ -190,6 +190,13 @@ remote players; without it, only the LAN reaches the server.
   (`infrastructure/network-policies/95-nas-egress.yaml`): pod traffic leaves
   with the node's address, so the export allow-lists alone would admit any
   pod (pentest 2026-11-10, P1).
+- Control (the energy boards, `esphome/`): the solar bridge and the grid
+  reader only read their device. Their firmware has no web server, hotspot,
+  mDNS, MQTT or internet client, and no route off the subnet. The native API
+  needs a per-board encryption key and OTA a per-board password. Only
+  `home-assistant` reaches them from the cluster, on TCP 6053
+  ([home-automation.md](home-automation.md#energy)). Residual: anything on
+  the LAN can reach their two ports and still needs the keys.
 - Planned: the NAS clients off the deprecated REST API (#1490); Kubernetes API login
   through Keycloak OIDC with the admin certificate kept as break-glass;
   central logs including the audit log; SELinux enforcing on Talos, which
