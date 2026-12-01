@@ -71,6 +71,7 @@ Change specs, active:
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | #1950 | tasks 29-31: the library credentials, the exporter sources, the Libraries section |
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
+| [household-portal](household-portal/) | 2026-12-01 | #1980 | task 1: the module, image and pipeline, then the Keycloak client, the apex Gateway listener and the app (tasks 2-4) |
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |

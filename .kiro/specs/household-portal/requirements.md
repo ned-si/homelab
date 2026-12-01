@@ -1,0 +1,285 @@
+---
+kind: change
+status: active
+created: 2026-12-01
+issue: 1980
+---
+# Requirements: household-portal
+
+## Introduction
+
+The household reaches each app by typing its name
+(`media.lilalala.com`, `cook.lilalala.com`, ...). There is no single page
+that says which apps a person has and where to find them. The operator
+wants one at the apex `https://lilalala.com`: a signed-in person sees one
+tile per app they can actually open, plus a short FAQ for the everyday
+questions (how to sign in, how to reset a password, the TV apps for Plex,
+who to ask).
+
+This spec adds a new app, `portal`, a small Go web page held to the
+practices of the other first-party code: a hardened pod under Pod Security
+`restricted`, its own CI-built and signed image, an enforced network
+policy, strict response headers, no JavaScript, and a public name. The page
+sits behind the shared Keycloak SSO proxy (`oauth2-proxy`), as the
+Syncthing, Headlamp and SigNoz UIs do. It never handles a password: it
+reads the identity the proxy forwards (the user's groups and locale) and
+renders from it.
+
+Who sees which tile follows the realm's access map
+(`platform/keycloak/realm/access.conf`). The download apps (the theater
+admin UIs) and the request app (Seerr) must never appear to a person who
+does not have them: the download apps are left out of the portal's app list
+entirely, and the request app joins the list only once the realm grants it
+to groups, gated to exactly those groups.
+
+Text is French by default, Spanish for a user whose Keycloak locale is `es`
+(the Peruvian side of the household, set per user), English for `en`. Light
+and dark themes, chosen by a cookie with no JavaScript, as on the dashboard
+and the blog.
+
+Non-goals are listed under [Out of scope](#out-of-scope).
+
+## Glossary
+
+- **Portal**: the web page at `https://lilalala.com`, served by the app
+  `portal` in namespace `portal`.
+- **Gate**: the `oauth2-proxy` `portal-sso` in front of the portal, Keycloak
+  client `portal`. The only login in front of the page; the portal's HTTP
+  port admits only the gate and the PostSync smoke Job.
+- **Forwarded identity**: the request headers the gate injects from the
+  Keycloak session after a successful login: the user's groups, locale and a
+  display name. The portal trusts these and holds no session of its own.
+- **Group**: a Keycloak realm group that grants access to apps
+  (`household`, `relatives`, `friends`, `admins`, ...), as listed in
+  `access.conf`.
+- **Tile**: one entry on the portal: an app's name, a one-line description
+  and a link to its public address.
+- **App catalogue**: the portal's static table of apps, each with its
+  `access.conf` client, its address, its descriptions per language and the
+  groups that may see it.
+- **FAQ**: the fixed list of questions and answers under the tiles
+  (Requirement 8).
+- **Own image**: `ghcr.io/ned-si/homelab-portal`, built by
+  `.github/workflows/portal-publish.yaml`.
+- **Apex**: the bare domain `lilalala.com`, with no host prefix.
+
+## Requirement 1: The page behind the gate
+
+**User story:** As a household member, I want one signed-in page that shows
+my apps, so I do not have to remember each address.
+
+1. THE portal SHALL be served at `https://lilalala.com` on the shared
+   Gateway, behind the gate `portal-sso`; its HTTP port SHALL admit only the
+   gate and the PostSync smoke Job.
+2. WHEN a browser with no gate session opens `https://lilalala.com` THEN the
+   gate SHALL send the user to Keycloak to sign in, and back to the portal
+   afterwards, asking for no further login.
+3. WHEN a signed-in user opens the portal THEN the page SHALL render on the
+   server with no JavaScript and return the response headers of
+   Requirement 5.
+4. THE portal SHALL hold no credential, keep no session and make no outbound
+   network connection; it reads only the request and renders.
+5. WHEN the request method is not GET or HEAD THEN the portal SHALL answer
+   `405` with an `Allow: GET, HEAD` header; an unknown path SHALL answer
+   `404`. Both SHALL carry the headers of Requirement 5.
+6. THE portal SHALL accept request headers up to 32 KiB, so the gate's
+   split session cookies and one header line per group never cause a `431`.
+
+## Requirement 2: Tiles from the forwarded identity
+
+**User story:** As a household member, I want to see only the apps I can
+actually open, so the page is not a list of locked doors.
+
+1. THE gate SHALL inject the signed-in user's groups, locale and display
+   name as request headers, taken from the Keycloak session, and SHALL strip
+   any copy of those headers that arrived from the client.
+2. THE portal SHALL read every line of the forwarded groups header, each
+   line possibly comma-separated, and SHALL show a tile for an app only when
+   one of the user's groups is in that app's allowed groups in the
+   catalogue. Group names in no catalogue entry (`role:*` entries included)
+   SHALL be ignored.
+3. FOR every catalogue app that has an `access.conf` client, the allowed
+   groups SHALL equal that client's `access.conf` line exactly. Plex and
+   Jellyfin, which have no `access.conf` line, SHALL have fixed groups
+   (Requirement 7).
+4. THE download apps (the theater admin UIs) SHALL NOT be in the catalogue
+   at all. THE request app (Seerr) SHALL be in the catalogue only once it
+   is live and its gate admits its `access.conf` groups, gated to exactly
+   those groups; while its `seerr=` line exists before that, it SHALL be
+   listed as not a tile.
+5. WHEN the forwarded groups header is missing or empty THEN the portal SHALL
+   show no tiles and still render the FAQ (fail closed).
+6. THE portal's tile filter is a display convenience, not the authorization
+   boundary: each linked app enforces its own access through its own gate or
+   SSO.
+
+## Requirement 3: Language
+
+**User story:** As a Spanish-speaking member, I want the page in my
+language, chosen the same way the apps choose it.
+
+1. THE portal SHALL read the user's locale from the forwarded header, lower
+   case it and keep the part before the first `-` or `_`.
+2. WHEN that value is `es` THEN the page SHALL be in Spanish; WHEN it is
+   `en` THEN English; otherwise French.
+3. WHEN no locale is forwarded THEN the page SHALL be French.
+4. THE French and Spanish text SHALL be shown to the operator as one table,
+   English | French | Spanish, and corrected by him before the portal goes
+   live. The French SHALL follow the operator's style rules: anglicised
+   words (merge, pull request, release, logs) upright, italics only for
+   English expressions, "le CI". No text SHALL say "family homelab".
+
+## Requirement 4: Theme
+
+**User story:** As a member, I want a light or dark page that matches my
+device, without JavaScript.
+
+1. THE portal SHALL offer a light and a dark theme.
+2. WHEN no theme cookie is set THEN the page SHALL follow the browser's
+   `prefers-color-scheme`.
+3. THE theme SHALL be switchable with a plain link that sets a cookie on the
+   user's own click, with no JavaScript, as on the dashboard. The cookie
+   SHALL be host-only on `lilalala.com` (no `Domain`), so no household app
+   receives it.
+
+## Requirement 5: Response headers
+
+**User story:** As the operator, I want the portal as locked down as the
+dashboard.
+
+1. Every response SHALL carry a strict `Content-Security-Policy` that allows
+   only same-origin styles and images and no scripts, plus
+   `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
+   `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and
+   `Cross-Origin-Opener-Policy`.
+2. THE portal SHALL set these headers itself, and the HTTPRoute SHALL set the
+   same values, so a change to either still leaves them present.
+3. THE portal SHALL NOT log the user's identity (name, email, groups) nor any
+   client address, in line with the dashboard's access log.
+
+## Requirement 6: The image and its pipeline
+
+**User story:** As the operator, I want the portal built, signed and
+verified like the dashboard and Jamulus images.
+
+1. THE image SHALL be `ghcr.io/ned-si/homelab-portal`, built for
+   `linux/arm64` and `linux/amd64` by
+   `.github/workflows/portal-publish.yaml`, with an SBOM and provenance,
+   signed keyless with cosign, the signed digest tagged `:main`.
+2. A push that fails SHALL deploy nothing; the running image stays.
+3. THE image SHALL be in the CI image-signer list and verified in the
+   cluster by `verify-own-images`, as the dashboard and Jamulus images are.
+4. Renovate SHALL open the pull request that bumps the deployed digest when
+   `:main` moves, as for the other own images.
+5. THE portal's CI job SHALL run when `portal/`, `access.conf`, its check
+   script or its publish workflow change, so a new `access.conf` client
+   fails CI until the catalogue lists it or names it as not a tile.
+
+## Requirement 7: Off-SSO apps (Plex, Jellyfin)
+
+**User story:** As a member, I want the portal to point me at Plex, which
+my friends use too.
+
+1. THE portal SHALL show a Plex tile to `admins`, `household`, `relatives`
+   and `friends`, linking to Plex, since Plex access is granted on plex.tv
+   and not through a Keycloak group.
+2. THE portal SHALL show a Jellyfin tile to `admins` and `household` only,
+   until browser SSO for Jellyfin is decided (#1817).
+3. THE FAQ SHALL explain that Plex and Jellyfin use their own accounts on the
+   TV apps, not the homelab sign-in.
+
+## Requirement 8: FAQ
+
+**User story:** As a member, I want the everyday questions answered on the
+same page, so I do not have to ask for each one.
+
+1. THE portal SHALL render, under the tiles, a fixed FAQ in the page's
+   language with these entries, in this order: signing in; changing your
+   password or language; a forgotten password; Plex on a TV; Jellyfin;
+   "Access denied"; who to ask.
+2. THE Plex entry SHALL show only when the Plex tile shows, and the Jellyfin
+   entry only when the Jellyfin tile shows; the other entries SHALL always
+   show, also with no tiles.
+3. THE answers SHALL match the realm: no self-service reset link on the
+   sign-in page (a reset is an e-mail sent on request, its link valid 72
+   hours), the account console for a password or language change, and the
+   brute-force lockout after 10 failures.
+4. THE "who to ask" entry SHALL say "the person who created your account"
+   and SHALL name no person, e-mail address or phone number, in the page or
+   in the repository.
+
+## Non-Functional Requirements
+
+- **Platform**: arm64 pod, single replica, Pod Security `restricted`,
+  read-only root filesystem, non-root, no capabilities, distroless image.
+- **No new secret in git**: the gate's cookie secret and client secret live
+  in SOPS, as for the other `*-sso` proxies.
+- **Go style**: Google Go Style Guide, the dashboard's `.golangci.yaml`
+  checks (golangci-lint, vet, govulncheck, tests) applied to the new module.
+- **Change window**: the tasks that change Keycloak, the shared Gateway or
+  add the app merge only Monday to Friday, inside both 08:00-21:00Z and
+  08:00-21:00 Zurich (in winter, 09:00-21:00 Zurich; in summer,
+  10:00-21:00 Zurich).
+
+## Acceptance Criteria
+
+1. `https://lilalala.com` with no session redirects to Keycloak and back,
+   and asks for no second login.
+2. A `household` user sees tiles for Immich, Mealie, Audiobookshelf,
+   Calibre-Web, Paperless, Home Assistant, Plex and Jellyfin, each linking to
+   its public address.
+3. A `relatives` or `friends` user sees tiles for Immich, Mealie,
+   Audiobookshelf, Calibre-Web and Plex, and does **not** see Paperless,
+   Home Assistant or Jellyfin.
+4. No user, in any group, sees a tile for a theater admin UI (the download
+   apps); grepping the rendered pages for the theater hostname or the *arr
+   names returns nothing.
+5. A user whose Keycloak locale is `es` (or `es-PE`) gets the page in
+   Spanish; `en` gets English; a user with no locale, or `de`, gets French.
+6. With no theme cookie, `/theme.css` carries both palettes under
+   `prefers-color-scheme`; the no-JS toggle link answers `303` to `/` and
+   sets a host-only `theme` cookie; the page carries no `<script>`.
+7. `GET /` returns `200` with every header of Requirement 5; an unknown path
+   returns `404` and `POST /` returns `405`, both with the headers.
+8. The portal's access log for a request shows the method, path, status,
+   size and duration, and no name, email, group or client address.
+9. A unit test reads `access.conf` and the catalogue and fails when an SSO
+   entry's groups differ from its `access.conf` line, or when an
+   `access.conf` client is neither a tile nor in the not-a-tile list. So a
+   new `seerr=` line fails the portal's CI job until Seerr is named as not
+   a tile or has a catalogue entry with exactly those groups.
+10. Two `X-Forwarded-Groups` header lines and one comma-joined line give the
+    same tiles; a request with a 16 KiB `Cookie` header returns `200`.
+11. The FAQ shows its fixed entries in the page's language; the Plex and
+    Jellyfin entries follow their tiles; no page or repository file names
+    who to ask beyond "the person who created your account".
+12. `portal-publish` is green after merge: its log shows the cosign verify,
+    `gh attestation verify oci://ghcr.io/ned-si/homelab-portal@<digest>
+    --owner ned-si` passes, and the `:main` index lists `linux/amd64` and
+    `linux/arm64`.
+13. Application `portal` is Synced and Healthy; the pod is Running 1/1 with
+    0 restarts; the PostSync smoke Job is Complete; `verify-own-images` is
+    `pass` and the `portal` policy report has no `fail`.
+14. `dig +short lilalala.com @1.1.1.1` equals `dig +short auth.lilalala.com
+    @1.1.1.1` (a DNS-only CNAME, not a Cloudflare proxy address), and the
+    apex MX records (`mail.protonmail.ch`, `mailsec.protonmail.ch`) and both
+    TXT records (`protonmail-verification`, SPF) are unchanged.
+15. `http://lilalala.com/` answers `301` to `https://lilalala.com/`.
+
+## Out of scope
+
+- Any change to how an app authenticates or authorizes a user. The portal
+  only links to apps; each keeps its own gate.
+- Plex and Jellyfin invitations and their account setup (spec
+  friends-media-requests, #1949; #1817 for Jellyfin browser SSO).
+- Admin and operator UIs as tiles (Argo CD, Grafana, Headlamp, Hubble,
+  SigNoz, Syncthing, the theater admin UIs): the portal is household-facing
+  and lists none of them.
+- Editing a user's groups or locale: those stay in the Keycloak admin
+  console and the account console.
+- A self-service password reset on the Keycloak sign-in page.
+- A public (signed-out) landing page at the apex: the portal is only for
+  signed-in members.
+- An SLO for the portal: it is a convenience page whose loss blocks no app.
+  The exemption is recorded in `product.md` and `docs/sre.md`, next to Argo
+  CD and Grafana (task 5).

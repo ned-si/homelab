@@ -1,0 +1,135 @@
+# Tasks: household-portal
+
+One PR per task, in order. Each task merges after its review round; a task
+that changes the cluster is checked live, read-only, after the merge. The
+image is built and its `:main` digest published in task 1, before any
+PostSync smoke (task 4) expects it. Tasks 2, 3 and 4 change Keycloak, the
+shared Gateway or add an app: they merge only Monday to Friday, inside both
+08:00-21:00Z and 08:00-21:00 Zurich (in winter 09:00-21:00 Zurich, in
+summer 10:00-21:00 Zurich), with the operator reachable. "No new alerts"
+means `ALERTS{alertstate="firing"}` holds the same alerts 15 minutes after
+the sync as before the merge. Requirements:
+[requirements.md](requirements.md); design: [design.md](design.md).
+
+- [ ] 1. The module, the image and its pipeline (**live**: the
+      `verify-own-images` Audit policy only): the new module `portal/`
+      (`go.mod`, `go.sum`, `.golangci.yaml`, `.dockerignore`, `Dockerfile`,
+      `cmd/portal/main.go`, `internal/metrics/`, `internal/web/*` with the
+      catalogue and `catalogue_test.go`, the `fr`/`es`/`en` catalogues and
+      the FAQ, the identity parsing, the theme endpoint, the templates and
+      the CSS, and the golden tests); `scripts/ci/portal-check.sh`; the
+      `portal` job in `ci.yaml` (and in `ci`'s `needs` and loop);
+      `.github/workflows/portal-publish.yaml`; the Renovate custom manager
+      and deploy rule for `homelab-portal`; the `ci/image-signers.yaml`
+      entry; the `portal` attestor and validation in
+      `infrastructure/kyverno-policies/verify-own-images.yaml`;
+      `task render`. Before the merge, the French and Spanish strings, the
+      FAQ included, are shown to the operator as one table, English |
+      French | Spanish, and corrected by him. The French follows his style
+      rules (anglicised words such as merge, pull request, release and logs
+      upright; italics only for English expressions; "le CI"); no string
+      says "family homelab". If friends-media-requests task 3 has merged,
+      `seerr` starts in `notTiles`; if its task 5 has merged, Seerr starts
+      as a catalogue entry ([design, catalogue](design.md#the-app-catalogue-and-tile-filter)).
+      Check: the `portal` job and the golden tests pass on the PR; after
+      the merge the `portal-publish` run is green and its log shows
+      the cosign verify; `gh attestation verify
+      oci://ghcr.io/ned-si/homelab-portal@<digest> --owner ned-si` passes;
+      the `:main` index lists `linux/amd64` and `linux/arm64`; the
+      `verify-own-images` policy is Ready in the cluster. Then the
+      operator's GHCR package-visibility step, checked with `curl -s -o
+      /dev/null -w '%{http_code}\n'
+      'https://ghcr.io/token?scope=repository:ned-si/homelab-portal:pull'`
+      printing `200`. [1, 2, 3, 4, 5, 6, 7, 8]
+
+- [ ] 2. The Keycloak client, its secrets and the namespace (**live**, in
+      the window: the realm settings Job): `portal:household` appended to
+      `proxy_clients` in `platform/keycloak/realm/platform.conf`;
+      `portal=admins household relatives friends` in `access.conf`;
+      `portal.redirectUris` and `portal.webOrigins` in `clients.conf`;
+      `platform/secrets/portal-sso.sops.yaml` and its `.example` (Secrets
+      `portal-sso` in `portal` and `keycloak-portal-client` in `keycloak`,
+      the client secret the same in both), generated with the template's
+      commands and sealed with `task secrets:seal`, no value printed; the
+      file in `platform/secrets/secret-generator.yaml`; the
+      `PORTAL_CLIENT_SECRET` env entry in
+      `platform/keycloak/realm-settings.yaml`; namespace `portal` in
+      `infrastructure/namespaces/namespaces.yaml` (three `restricted` PSA
+      labels, `Delete=false,Prune=false`); `task render`. Done before the
+      app so the login works on the first sync.
+      Check: on the PR, the `portal` job ran its checks (not "skipped",
+      because `access.conf` changed) and passed (`portal` is in
+      `notTiles`); after the merge, the realm Job log has the check `client
+      portal secret (PORTAL_CLIENT_SECRET)` at `matches`, no `WARN client
+      portal` line and no wildcard redirect warning; the
+      `homelab` realm has a confidential `portal` client (standard flow,
+      PKCE S256) with the `access` role mapped to the four groups;
+      namespace `portal` exists with the three PSA labels `restricted` and
+      Secret `portal/portal-sso` has the keys `client-secret` and
+      `cookie-secret`; in the admin console, Clients, `portal`, Client
+      scopes, Evaluate, for a user whose `locale` is `es`, the generated ID
+      token has `"locale": "es"`; no new alerts. [2.1, 2.3]
+
+- [ ] 3. The apex on the shared Gateway (**live**, in the window): the
+      `http-apex` and `https-apex` listeners for `lilalala.com` in
+      `infrastructure/gateway/gateway.yaml` (`https-apex` terminating with
+      `lilalala-apex-tls`); `certificate-lilalala-apex.yaml` and its
+      `kustomization.yaml` line; only the apex comment changed in
+      `certificate.yaml`; the `http-apex` parentRef and the `lilalala.com`
+      hostname in `http-redirect.yaml`; `task render`.
+      Check: Certificate `lilalala-apex` is Ready with SAN `lilalala.com`;
+      `wildcard-lilalala` keeps the same `notAfter` as before the merge;
+      the `shared` Gateway shows the two apex listeners Programmed;
+      `https-redirect` is `Accepted` for both parents;
+      `dig +short media.lilalala.com @1.1.1.1` is unchanged; no new alerts.
+      Then the operator replaces the proxied apex A records with
+      `lilalala.com CNAME auth.lilalala.com`, DNS only, in the Cloudflare
+      dashboard ([design, DNS](design.md#dns-for-the-apex)); after that,
+      `dig +short lilalala.com @1.1.1.1` equals `dig +short
+      auth.lilalala.com @1.1.1.1`, `dig +short MX lilalala.com @1.1.1.1`
+      lists `mail.protonmail.ch` and `mailsec.protonmail.ch`, and `curl -sI
+      -m 10 http://lilalala.com/` returns `301` with `Location:
+      https://lilalala.com/`. [1.1, AC 14, AC 15]
+
+- [ ] 4. The app (**live**, in the window). Starts only when the GHCR check
+      of task 1 prints `200` and task 3 is live. Files: the `portal`
+      destination in `clusters/homelab/bootstrap/project-apps.yaml`,
+      `clusters/homelab/apps/portal.yaml`, `"portal"` in `APP_NAMESPACES`
+      of `scripts/ci/repo_policy.py`, `apps/portal/` (ServiceAccount, the
+      portal Deployment with the digest of task 1's run, Service,
+      `portal-sso` Deployment and Service and its `sso-alpha-config.yaml`,
+      HTTPRoute on the `https-apex` listener, `network-policy.yaml`,
+      `podmonitor.yaml`, the PostSync smoke patch),
+      `infrastructure/network-policies/57-portal.yaml` and its
+      `kustomization.yaml` line, the `portal` switch in `90-enforcement.yaml`,
+      the portal's ServiceAccount, Deployment and Service in
+      `ci/kind-workloads.txt`, `task render`.
+      Check: Application `portal` Synced and Healthy; the portal and
+      `portal-sso` pods Running 1/1, 0 restarts; the PostSync smoke Job
+      Complete, its log showing `ok` for both URLs and the 8 KB cookie
+      line; the `portal` policy report has no `fail` and `verify-own-images`
+      is `pass`; the PodMonitor target is up; no `DROPPED` flows for the
+      gate's Keycloak egress or the probes in `hubble observe -n portal
+      --verdict DROPPED` during the sync; `vector_log_events_total{namespace="portal"}`
+      increases; a browser login to `https://lilalala.com` redirects
+      through Keycloak and back, showing the signed-in user's tiles and FAQ
+      in their language (one `household` user, one `relatives` or `friends`
+      user, one `es` user); the theater hostname and the *arr names appear
+      in no rendered page; no new alerts. [1, 2, 3, 4, 5, 7, 8]
+
+- [ ] 5. Docs and done (**not live**): `docs/networking.md` (the apex
+      listeners and `lilalala-apex` certificate, the apex CNAME in the DNS
+      section with its `dig` check, `portal` in the network-policy table
+      and namespace list); `docs/runbooks/wan-ip-change.md` (`lilalala.com`
+      in the post-change loop and in the "keeps the old address" bullet);
+      `docs/sre.md` and `product.md` (the portal with no SLO, next to Argo
+      CD and Grafana, and why); the README services and address rows;
+      `structure.md` (the `portal/` first-party dir) and `product.md` (the
+      portal in the services table); the `media-home` area spec updated if
+      the portal changes how the area works. Then this spec's header
+      `status: done`, `closed:`, its row moved to "Change specs, done" in
+      `.kiro/specs/README.md`, and #1980 closed.
+      Check: links resolve in `ci`; a newcomer can find and sign in to the
+      portal from the docs alone. [all]
+
+The last task ticked sets `status: done`, `closed:`, and closes #1980.

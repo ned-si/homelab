@@ -38,8 +38,10 @@ When this spec merges, #731 is closed as superseded by #1949 and loses its
       `clients.conf`, `realm-settings.yaml` env, `SEERR_CLIENT_SECRET` in
       `platform/secrets/keycloak-proxy-clients.sops.yaml` (and its
       `.example` header), the plaintext copy in `secrets.local.env`,
-      `ci/secret-rotation.tsv` date, `task render`
-      ([design, Keycloak](design.md#keycloak)). Check: the
+      `ci/secret-rotation.tsv` date, `seerr` in the portal's `notTiles` if
+      `portal/` exists
+      ([household-portal design](../household-portal/design.md#the-app-catalogue-and-tile-filter)),
+      `task render` ([design, Keycloak](design.md#keycloak)). Check: the
       `keycloak-realm-settings` log shows `ok   client seerr access
       groups=admins friends household relatives` and still the `ok` line
       of client `mealie`; the Keycloak admin console lists client `seerr`
@@ -73,7 +75,10 @@ When this spec merges, #731 is closed as superseded by #1949 and loses its
 - [ ] 5. Settings as code and the open gate (**live**):
       `apps/seerr/settings.yaml`, its resource line,
       `tests/test_seerr_settings.py`, the gate's `allowedGroups` widened to
-      `[admins, household, relatives, friends]`, `task render` ([design,
+      `[admins, household, relatives, friends]`, `seerr` moved from the
+      portal's `notTiles` to its catalogue entry if `portal/` exists
+      ([household-portal design](../household-portal/design.md#the-app-catalogue-and-tile-filter)),
+      `task render` ([design,
       Settings Job](design.md#settings-job), [Sign-in](design.md#sign-in)).
       Check: the Job log ends with `seerr: initialize updated` on the first
       run and only `ok` lines on a second sync; Seerr's user 1 is the
