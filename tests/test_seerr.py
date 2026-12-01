@@ -60,6 +60,16 @@ def test_no_gate():
     assert not list(DEPLOY.glob("*seerr-sso*"))
 
 
+def test_settings_job_is_a_postsync_hook():
+    job = doc(DEPLOY / "job-seerr-settings.yaml")
+    assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"] == "PostSync"
+    spec = job["spec"]["template"]["spec"]
+    assert spec["automountServiceAccountToken"] is False
+    (c,) = spec["containers"]
+    assert c["envFrom"] == [{"secretRef": {"name": "seerr"}}]
+    assert c["securityContext"]["readOnlyRootFilesystem"] is True
+
+
 def test_no_public_route_without_the_settings_job():
     # Seerr makes the first Plex sign-in its admin.
     if (DEPLOY / "httproute-seerr.yaml").exists():

@@ -12,6 +12,9 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
+  # PostSync: Seerr's settings from git (and its owner on a new database).
+  - settings.yaml
+
 
 # Before every sync: a base backup of seerr-postgresql, unless one is < 24 h
 # old. After every sync: Seerr answers.
