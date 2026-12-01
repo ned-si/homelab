@@ -584,7 +584,7 @@ func TestSignalQueries(t *testing.T) {
 		{"ingress_world", "query", got["ingress_world"].Query,
 			c(`hubble_drop_total{reason="POLICY_DENIED", source="reserved:world"}`) + " or on() (0 * sum(hubble_drop_total))"},
 		{"runtime_detections", "query", got["runtime_detections"].Query,
-			`count(max_over_time(ALERTS{alertname=~"Runtime.+", alertstate="firing"}[<w>])) or vector(0)`},
+			`count(max_over_time(ALERTS{alertname=~"Runtime.+", alertname!="RuntimeBlocked", alertstate="firing"}[<w>])) or vector(0)`},
 		{"gateway_unknown", "unattributed", UnattributedQuery, "clamp_min(" +
 			c(`envoy_http_downstream_rq_xx{envoy_response_code_class="4", `+p+`}`) + " - " + c(`envoy_http_no_route{`+p+`}`) +
 			" - (" + c(up+`~"4.."}`) + gw + "), 0)"},
