@@ -1,0 +1,45 @@
+# security_kernel_read_file (READING_MODULE) of the vendored
+# monitor-kernel-modules, with Override: the read is refused, so the module
+# never loads and nothing is killed. Covers finit_module only; init_module
+# is #2024. On this kernel Override runs through fmod_ret (spec
+# tetragon-enforcement, design).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: homelab-block-module-load
+  annotations:
+    description: Refuse a kernel module load from a file in a pod
+spec:
+  options:
+    - name: policy-mode
+      value: monitor # enforce after the gate (.kiro/specs/tetragon-enforcement/tasks.md)
+  podSelector: # excludes the exceptions in exceptions.yaml
+    matchExpressions:
+      - key: app
+        operator: NotIn
+        values: [barman-cloud]
+      - key: app.kubernetes.io/name
+        operator: NotIn
+        values: [cloudnative-pg, democratic-csi]
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: NotIn
+        values: [kube-system, tetragon]
+      - key: cnpg.io/cluster
+        operator: DoesNotExist
+  kprobes:
+    - call: security_kernel_read_file
+      syscall: false
+      message: Kernel module load from a file in a pod
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchArgs:
+            - index: 1
+              operator: Equal
+              values: ["2"] # READING_MODULE
+          matchActions:
+            - action: Override
+              argError: -1

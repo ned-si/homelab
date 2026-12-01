@@ -1,0 +1,53 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/tetragon
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/tetragon and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  annotations:
+    description: Kill a pod process creating a user namespace without CAP_SYS_ADMIN
+  name: homelab-block-userns
+spec:
+  kprobes:
+  - args:
+    - index: 0
+      type: nop
+    call: create_user_ns
+    message: Unprivileged process created a user namespace where it will be privileged
+    selectors:
+    - matchActions:
+      - action: Sigkill
+      matchCapabilities:
+      - operator: NotIn
+        type: Effective
+        values:
+        - CAP_SYS_ADMIN
+    syscall: false
+  options:
+  - name: policy-mode
+    value: monitor
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: NotIn
+      values:
+      - barman-cloud
+    - key: app.kubernetes.io/name
+      operator: NotIn
+      values:
+      - cloudnative-pg
+      - democratic-csi
+    - key: k8s:io.kubernetes.pod.namespace
+      operator: NotIn
+      values:
+      - kube-system
+      - tetragon
+    - key: cnpg.io/cluster
+      operator: DoesNotExist

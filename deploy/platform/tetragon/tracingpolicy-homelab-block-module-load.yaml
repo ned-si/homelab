@@ -1,0 +1,56 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/tetragon
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/tetragon and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  annotations:
+    description: Refuse a kernel module load from a file in a pod
+  name: homelab-block-module-load
+spec:
+  kprobes:
+  - args:
+    - index: 0
+      type: file
+    - index: 1
+      type: int
+    call: security_kernel_read_file
+    message: Kernel module load from a file in a pod
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 1
+        operator: Equal
+        values:
+        - "2"
+    syscall: false
+  options:
+  - name: policy-mode
+    value: monitor
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: NotIn
+      values:
+      - barman-cloud
+    - key: app.kubernetes.io/name
+      operator: NotIn
+      values:
+      - cloudnative-pg
+      - democratic-csi
+    - key: k8s:io.kubernetes.pod.namespace
+      operator: NotIn
+      values:
+      - kube-system
+      - tetragon
+    - key: cnpg.io/cluster
+      operator: DoesNotExist

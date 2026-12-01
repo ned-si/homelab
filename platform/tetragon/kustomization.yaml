@@ -10,3 +10,5 @@ resources:
   - policies/modules.yaml
   - policies/bpf.yaml
   - policies/library.yaml
+  - enforce/block-userns.yaml
+  - enforce/block-module-load.yaml
