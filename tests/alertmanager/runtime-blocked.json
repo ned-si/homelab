@@ -1,0 +1,12 @@
+{
+  "description": "Tetragon blocks a user namespace in theater/radarr and a module load in home/home-assistant; the vendored policies see the same events. One page, RuntimeBlocked; a capset escape from the same binary still pages on its own.",
+  "alerts": [
+    {"alertname": "RuntimeBlocked", "severity": "critical", "category": "security", "mitre_technique": "T1611", "policy": "homelab-block-userns", "hook": "kprobe:create_user_ns", "namespace": "theater", "workload": "radarr", "binary": "/tmp/x", "node": "homelab-w-1"},
+    {"alertname": "RuntimeEscapeToHost", "severity": "critical", "category": "security", "mitre_technique": "T1611", "policy": "privileges-raise", "hook": "kprobe:create_user_ns", "namespace": "theater", "workload": "radarr", "binary": "/tmp/x", "node": "homelab-w-1"},
+    {"alertname": "RuntimeEscapeToHost", "severity": "critical", "category": "security", "mitre_technique": "T1611", "policy": "privileges-raise", "hook": "kprobe:security_capset", "namespace": "theater", "workload": "radarr", "binary": "/tmp/x", "node": "homelab-w-1"},
+    {"alertname": "RuntimeBlocked", "severity": "critical", "category": "security", "mitre_technique": "T1547.006", "policy": "homelab-block-module-load", "hook": "kprobe:security_kernel_read_file", "namespace": "home", "workload": "home-assistant", "binary": "/usr/bin/insmod", "node": "homelab-w-1"},
+    {"alertname": "RuntimeKernelModuleLoad", "severity": "critical", "category": "security", "mitre_technique": "T1547.006", "policy": "monitor-kernel-modules", "hook": "kprobe:security_kernel_read_file", "namespace": "home", "workload": "home-assistant", "binary": "/usr/bin/insmod", "node": "homelab-w-1"}
+  ],
+  "notifications": ["ntfy RuntimeBlocked", "ntfy RuntimeEscapeToHost"],
+  "uninhibited": ["RuntimeBlocked", "RuntimeBlocked", "RuntimeEscapeToHost"]
+}

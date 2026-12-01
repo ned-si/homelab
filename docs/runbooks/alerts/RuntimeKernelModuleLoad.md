@@ -23,6 +23,13 @@ kubectl -n tetragon logs -l app.kubernetes.io/name=tetragon -c export-stdout --s
 Read `process.binary`, `process.arguments`, `parent.binary` and
 `process.pod` (absent for a host process).
 
+Was it blocked: when the enforcing policy `homelab-block-module-load` saw the same event in a
+pod, `RuntimeBlocked` fires and inhibits this alert, so this alert alone
+means nothing was blocked (a host process, or a pod in its exceptions). The
+proof is the enforcing policy's series for the same pod:
+`tetragon_policy_events_total{policy="homelab-block-module-load", namespace="<namespace>", workload="<workload>"}`;
+then follow [RuntimeBlocked](RuntimeBlocked.md).
+
 ## Fix
 
 - Known-good (a new image version doing what its predecessor did not, a new

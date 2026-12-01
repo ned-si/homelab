@@ -99,6 +99,34 @@ spec:
         category: security
         mitre_technique: T1014
         severity: critical
+    - alert: RuntimeBlocked
+      annotations:
+        description: '{{ $labels.policy }}: {{ $labels.hook }} by {{ $labels.binary
+          }} in {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node
+          }}.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+        summary: An enforcing Tetragon policy matched a process in a pod
+      expr: |
+        tetragon:policy_events:increase5m{policy="homelab-block-userns"}
+      labels:
+        action: human
+        category: security
+        mitre_technique: T1611
+        severity: critical
+    - alert: RuntimeBlocked
+      annotations:
+        description: '{{ $labels.policy }}: {{ $labels.hook }} by {{ $labels.binary
+          }} in {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node
+          }}.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+        summary: An enforcing Tetragon policy matched a process in a pod
+      expr: |
+        tetragon:policy_events:increase5m{policy="homelab-block-module-load"}
+      labels:
+        action: human
+        category: security
+        mitre_technique: T1547.006
+        severity: critical
     - alert: TetragonAgentMissing
       annotations:
         description: 'Runtime detection is blind on {{ $labels.node }}: no runtime

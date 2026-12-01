@@ -459,6 +459,13 @@ alertmanager:
         target_matchers:
           - alertname =~ "ServiceHasNoReadyBackend|StatefulSetHasNoReadyReplica"
         equal: [namespace]
+      # One page per Tetragon block: the vendored policy sees the same
+      # event. `hook` keeps a capset escape of the same binary paging.
+      - source_matchers:
+          - alertname = "RuntimeBlocked"
+        target_matchers:
+          - alertname =~ "RuntimeEscapeToHost|RuntimeKernelModuleLoad"
+        equal: [hook, namespace, workload, binary, node]
       # The worse alert of the same object hides the milder one.
       - source_matchers:
           - alertname = "CertificateExpiringVerySoon"
