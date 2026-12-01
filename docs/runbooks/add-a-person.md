@@ -228,16 +228,38 @@ at `https://app.plex.tv`. The server publishes itself at
 
 Pick one:
 
-- A friend or relative with their own Plex account: Settings, Manage Library
-  Access, Grant Library Access, their email or Plex username, the server,
-  the libraries, and restrictions if any. They accept the invitation at
-  plex.tv.
+- A friend or relative with their own Plex account: a line in the
+  invitation list, then `scripts/plex-invite.py` (below). They accept the
+  invitation at plex.tv.
 - A child: Settings, Plex Home, add a managed user: a name, a restriction
   profile (Younger Kid, Older Kid or Teen), the libraries, and optionally a
   PIN. A managed user has no email and no password; the home's apps switch
   to it with Switch User. Inviting an existing regular account into the Plex
   Home needs Plex Pass, and so do custom restrictions
   ([Plex Home](https://support.plex.tv/articles/204234313-example-plex-home-setup/)).
+
+Invitations go through `scripts/plex-invite.py`, from the list
+`plex-invites.local.tsv` in the root of the main checkout (git-ignored by
+`*.local.*`). One person per line: their plex.tv email or Plex username,
+then optionally a tab and the libraries, comma-separated; `#` starts a
+comment. Without libraries the person gets `Movies` and `TV Shows`; `Home
+Videos` and `Music` only when the line names them. The full format is in
+`scripts/plex-invite.py --help`.
+
+```sh
+export PLEX_TOKEN=$(sops -d --extract '["stringData"]["PLEX_TOKEN"]' apps/secrets/plex-token.sops.yaml)
+scripts/plex-invite.py plex-invites.local.tsv           # dry run: prints "would invite"
+scripts/plex-invite.py --apply plex-invites.local.tsv   # sends the invitations
+unset PLEX_TOKEN
+```
+
+The script turns off downloads (sync), camera upload and channels for each
+invitation, and skips anyone plex.tv already knows for the server (a
+friend, a shared user, a Plex Home user) or with a pending invitation: it
+never changes or removes an existing share, so the managed child account's
+label filter stays as it is. A rerun after a failed invitation sends only
+the missing ones. Its output names people: keep it on the Mac, out of
+issues and pull requests.
 
 Remote playback: since 2025-04-29, playing personal videos away from the
 server's network needs a Plex Pass on the server owner's account or a Remote
