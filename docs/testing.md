@@ -287,6 +287,15 @@ syncs and runs the hook again. If that also fails, nothing more is reverted,
 because a revert is never reverted; the `ArgoCDSyncFailed` alert reports it.
 A failing check therefore cannot loop.
 
+A smoke check for content that comes from one of our images (`homelab-site`,
+`homelab-dashboard`, `homelab-jamulus`) merges with or after the digest bump
+that deploys that content. The image is built only after the source change
+merges, so a check in the same PR runs against the old image and fails the
+sync (#1894, reverted by #1896). Repo-policy rule `smoke-after-image` fails a
+PR that adds to such an app's PostSync Job while the image's sources (the
+`on.push.paths` of its publish workflow) change in the PR, or have changed
+on `main` since the last digest bump and the PR does not bump the digest.
+
 Read a failure:
 
 ```sh

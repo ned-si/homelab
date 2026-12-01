@@ -195,6 +195,10 @@ Regression rules, each failing on a bug that reached main (the PR is in its mess
   auth-route-timeout    no route to Keycloak has an unlimited request timeout
   no-lscr               no image is pulled from lscr.io
   restic-readonly-root  every restic CronJob container has a read-only root filesystem
+  smoke-after-image     (--base only, reverts exempt) no PostSync Job next to a ghcr.io/ned-si image in
+                        deploy/ gains a command, args or env line while the sources of that image (its
+                        publish workflow's on.push.paths) change in the PR, or changed on the base after
+                        the image's last digest bump and the PR bumps no digest of it
 
 Every image rule accepts a line that carries `# image-policy: allow <reason>`.
 """
@@ -205,6 +209,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -338,6 +343,8 @@ K8S_MINOR = re.compile(r"^v?(\d+)\.(\d+)(?:\.\d+)?$")
 IMAGE_DIRS = ("apps/", "components/", "platform/", "infrastructure/", "bootstrap/", "clusters/", "talos/")
 IMAGE_LINE = re.compile(r"^\s*-?\s*(?:image|imageName|reference):\s*['\"]?(?P<ref>[^\s'\"#]+)['\"]?\s*(?:#(?P<comment>.*))?$")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+PUBLISH_PREFIX = "ghcr.io/ned-si/"
+POSTSYNC_ANN = "argocd.argoproj.io/hook"
 IMAGE_ALLOW = re.compile(r"image-policy:\s*allow\s+\S")
 # Tag tokens (digits stripped) that name an image variant.
 VARIANT_WORDS = {"alpine", "slim", "distroless", "bookworm", "bullseye", "buster", "trixie",
@@ -1882,6 +1889,104 @@ class Policy:
                                         f"{c.get('name')} must set readOnlyRootFilesystem: true; restic writes only "
                                         "to its cache and /tmp volumes (#973)")
 
+    def git(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
+
+    def publishers(self) -> list[tuple[str, list[str]]]:
+        """(image, on.push.paths) of every workflow that publishes a PUBLISH_PREFIX image from main."""
+        out = []
+        for rel in self.tracked():
+            if not (rel.startswith(".github/workflows/") and rel.endswith((".yaml", ".yml"))):
+                continue
+            for d in yaml_file_docs(self.root / rel):
+                image = str((d.get("env") or {}).get("IMAGE", ""))
+                paths = ((d.get("on") or {}).get("push") or {}).get("paths") if isinstance(d.get("on"), dict) else None
+                if image.startswith(PUBLISH_PREFIX) and isinstance(paths, list):
+                    out.append((image, [str(p) for p in paths]))
+        return out
+
+    def rule_smoke_after_image(self) -> None:
+        rule = "smoke-after-image"
+        if not self.base:
+            return
+        if self.pr_title.lower().startswith("revert") or self.pr_branch.startswith("auto-revert/"):
+            print(f"{rule}: skipped, the pull request is a revert")
+            return
+        if self.git("cat-file", "-e", f"{self.base}^{{commit}}").returncode != 0:
+            return  # image-variant reports a base missing from the checkout
+        changed = set(self.git("diff", "--name-only", "-z", self.base).stdout.split("\0"))
+        changed |= set(self.git("ls-files", "-z", "--others", "--exclude-standard").stdout.split("\0"))
+        changed.discard("")
+        deploy = {rel: (self.root / rel).read_text(errors="replace") for rel in self.tracked()
+                  if rel.startswith("deploy/") and rel.endswith(".yaml") and (self.root / rel).is_file()}
+        for image, paths in self.publishers():
+            self.on(rule)
+            dirs = {str(Path(rel).parent) for rel, text in deploy.items() if f"{image}:" in text or f"{image}@" in text}
+            smoke = [rel for rel in sorted(changed) if str(Path(rel).parent) in dirs and self.smoke_added(rel)]
+            if not smoke:
+                continue
+            sources = [p for p in sorted(changed) if any(path_filter_match(p, f) for f in paths)]
+            if sources:
+                for rel in smoke:
+                    self.fail(rule, f"{rel}: adds to a PostSync smoke in the PR that changes the sources of "
+                                    f"{image} ({sources[0]}); its image is built after the merge, so the smoke "
+                                    "would run against the old one. Move the smoke change to the digest bump "
+                                    "that deploys it (#1894, #1896)")
+                continue
+            if self.image_lines(image) != self.image_lines(image, self.base):
+                continue
+            pending = self.undeployed_source(image, paths)
+            for rel in smoke:
+                if pending is None:
+                    self.fail(rule, f"{rel}: cannot read the history of {self.base} to find the last digest "
+                                    f"bump of {image}")
+                elif pending:
+                    self.fail(rule, f"{rel}: adds to a PostSync smoke while {pending[:12]} on the base changed the "
+                                    f"sources of {image} after its last digest bump; merge it with or after the "
+                                    "digest bump that deploys that image (#1894, #1896)")
+
+    def smoke_added(self, rel: str) -> bool:
+        """True when a PostSync hook Job in `rel` gains a command, args or env line over the base."""
+        path = self.root / rel
+        head = yaml_file_docs(path) if path.is_file() else []
+        shown = self.git("show", f"{self.base}:{rel}")
+        before = {self.name_of(d): smoke_lines(d) for d in
+                  (yaml_text_docs(shown.stdout) if shown.returncode == 0 else []) if is_postsync_job(d)}
+        return any(smoke_lines(d) - before.get(self.name_of(d), Counter()) for d in head if is_postsync_job(d))
+
+    def image_lines(self, image: str, rev: str | None = None) -> set[str]:
+        """The image references of `image` under IMAGE_DIRS, in the checkout or at `rev`."""
+        if rev is None:
+            lines = [line for rel in self.tracked() if rel.startswith(IMAGE_DIRS) and rel.endswith((".yaml", ".yml"))
+                     for _, line in self.lines(rel)]
+        else:
+            lines = self.git("grep", "-h", "-F", image, rev, "--", *IMAGE_DIRS).stdout.splitlines()
+        refs = set()
+        for line in lines:
+            m = IMAGE_LINE.match(line)
+            if m and m.group("ref").startswith((f"{image}:", f"{image}@")):
+                refs.add(m.group("ref"))
+        return refs
+
+    def undeployed_source(self, image: str, paths: list[str]) -> str | None:
+        """The last base commit changing the sources of `image` when no digest bump of `image` follows it,
+        "" when one does, None when the history cannot be read."""
+        if self.git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+            if self.git("fetch", "-q", "--unshallow", "origin", self.base).returncode != 0:
+                return None
+        specs = [p[:-2] if p.endswith("/**") else p for p in paths]
+        src = self.git("log", "-1", "--format=%H", self.base, "--", *specs)
+        bump = self.git("log", "-1", "--format=%H", "-G", image.replace(".", "[.]") + "[:@]", self.base,
+                        "--", *IMAGE_DIRS)
+        if src.returncode or bump.returncode:
+            return None
+        src_sha, bump_sha = src.stdout.strip(), bump.stdout.strip()
+        if not src_sha:
+            return ""
+        if bump_sha and self.git("merge-base", "--is-ancestor", src_sha, bump_sha).returncode == 0:
+            return ""
+        return src_sha
+
     def run(self) -> int:
         for rule in (self.rule_lan, self.rule_wan, self.rule_immich_db, self.rule_finalizer, self.rule_pvc,
                      self.rule_exclude_annotation, self.rule_wildcard_routes, self.rule_route_headers,
@@ -1903,7 +2008,8 @@ class Policy:
                      self.rule_sso_proxy_unverified_email, self.rule_https_redirect_scheme,
                      self.rule_tailscale_ingress_backend, self.rule_bootstrap_tracks_main,
                      self.rule_paperless_env, self.rule_grafana_admin_secret, self.rule_argo_stated_defaults,
-                     self.rule_auth_route_timeout, self.rule_no_lscr, self.rule_restic_readonly_root):
+                     self.rule_auth_route_timeout, self.rule_no_lscr, self.rule_restic_readonly_root,
+                     self.rule_smoke_after_image):
             rule()
         for f in self.fails:
             print(f)
@@ -2140,6 +2246,37 @@ def wal_archiver(cluster: dict) -> dict | None:
         if p.get("name") == CNPG_PLUGIN and p.get("isWALArchiver") is True:
             return p
     return None
+
+
+def path_filter_match(path: str, pattern: str) -> bool:
+    """A GitHub `on.push.paths` filter as the publish workflows write them: `dir/**` or a glob."""
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    return fnmatchcase(path, pattern)
+
+
+def is_postsync_job(doc: dict) -> bool:
+    ann = (doc.get("metadata") or {}).get("annotations") or {}
+    return doc.get("kind") == "Job" and "PostSync" in str(ann.get(POSTSYNC_ANN, ""))
+
+
+def smoke_lines(job: dict) -> Counter:
+    """The command, args and env lines of a Job's containers; images are left out, so a Renovate bump of
+    the smoke's own image is no smoke change."""
+    pod = pod_spec_of(job) or {}
+    out: list[str] = []
+    for c in (pod.get("initContainers") or []) + (pod.get("containers") or []):
+        for part in (c.get("command") or []) + (c.get("args") or []):
+            out.extend(ln.strip() for ln in str(part).splitlines() if ln.strip())
+        out.extend(f"{x.get('name')}={x.get('value', '')}" for x in c.get("env") or [])
+    return Counter(out)
+
+
+def yaml_text_docs(text: str) -> list[dict]:
+    out = subprocess.run(["yq", "-o=json", "-I=0", ".", "-"], input=text, capture_output=True, text=True)
+    if out.returncode != 0:
+        return []
+    return [d for d in (json.loads(ln) for ln in out.stdout.splitlines() if ln.strip()) if isinstance(d, dict)]
 
 
 def yaml_file_docs(path: Path) -> list[dict]:
