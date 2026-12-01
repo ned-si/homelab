@@ -68,6 +68,7 @@ Change specs, active:
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [friends-media-requests](friends-media-requests/) | 2026-11-30 | #1949 | tasks 1-2: the invite script and the hidden names, then the Keycloak client and the app (tasks 3-5) |
+| [ha-solar-energy](ha-solar-energy/) | 2026-12-01 | #1987 | task 1: the firmware of the energy boards and its build, then Home Assistant, the alerts and the docs (tasks 2-4) |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
 | [household-portal](household-portal/) | 2026-12-01 | #1980 | task 1: the module, image and pipeline, then the Keycloak client, the apex Gateway listener and the app (tasks 2-4) |
