@@ -19,7 +19,7 @@ This spec adds the request app [Seerr](https://github.com/seerr-team/seerr)
 `seerr`, at `https://wishlist.lilalala.com`, and the flow that shares Plex
 libraries with friends through plex.tv invitations. The app is held to the
 practices of the other apps: a CloudNativePG database with WAL and base
-backups to S3, a hardened pod, a network policy, Keycloak in front, a
+backups to S3, a hardened pod, a network policy, a
 public probe with the 99.5% SLO, its settings as code, a pentest scope
 entry and documentation.
 
@@ -32,12 +32,12 @@ closed as superseded by #1949 when this spec merges.
 Binding operator decisions are copied in the run's operator context (the
 access model, Plex sign-in by plex.tv accounts only, invitations only from
 his list, the child account's label rule, the hostname rule, indexer limits
-unchanged); every requirement below keeps them, except the rule that an app
-behind Keycloak SSO asks for no login of its own afterwards. Seerr can
-neither trust a proxy header nor speak OIDC in v3.5.2, so Requirement 1
-asks for a Plex sign-in after the gate. The operator confirms this
-exception in the spec PR; a `deferred` issue tracks its removal
-([design, Sign-in](design.md#sign-in)).
+unchanged); every requirement below keeps them, except the rule that UIs
+are public behind Keycloak SSO. Seerr is public with its own "Sign in with
+Plex" only, one login for a friend: an accepted risk the operator chose on
+2026-12-01, after a first design with a Keycloak gate in front
+([decisions](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk),
+[design, Sign-in](design.md#sign-in)).
 
 Non-goals are listed under [Out of scope](#out-of-scope).
 
@@ -51,10 +51,7 @@ Non-goals are listed under [Out of scope](#out-of-scope).
 - **Download apps**: the film, series, music, indexer, subtitle and torrent
   apps of `theater`. They stay off every public surface (the dashboard, the
   websites) and are named in public issues and PRs only when unavoidable.
-- **Gate**: the oauth2-proxy `seerr-sso` in front of Seerr, Keycloak client
-  `seerr`, groups `admins`, `household`, `relatives`, `friends`.
-- **Seerr sign-in**: Seerr's own login, after the gate: "Sign in with Plex"
-  only.
+- **Seerr sign-in**: Seerr's own login, the only one: "Sign in with Plex".
 - **Invitee**: a person on the operator's invitation list, identified by a
   plex.tv email or username.
 - **Shared libraries**: the Plex libraries an invitee receives: `Movies` and
@@ -68,11 +65,11 @@ Non-goals are listed under [Out of scope](#out-of-scope).
 **User story:** As a friend, I want to sign in to the request app with
 accounts I already have, so that asking for a film takes a minute.
 
-1. WHEN a browser without a gate session opens `https://wishlist.lilalala.com`
-   THEN the gate SHALL send it to the Keycloak login of realm `homelab`.
-2. WHEN a Keycloak user outside `admins`, `household`, `relatives` and
-   `friends` signs in THEN Keycloak SHALL show "Access denied" and Seerr SHALL
-   receive no request from that browser.
+1. WHEN a browser opens `https://wishlist.lilalala.com` THEN the shared
+   Gateway SHALL send it straight to Seerr, with no Keycloak gate, and
+   Seerr SHALL show its sign-in page.
+2. Seerr SHALL have no Keycloak client: a Keycloak account plays no part in
+   signing in to it.
 3. Seerr's sign-in SHALL offer "Sign in with Plex" only: local (email and
    password) sign-in SHALL be off, and so SHALL the Jellyfin and Emby
    sign-ins.
@@ -81,12 +78,13 @@ accounts I already have, so that asking for a film takes a minute.
 5. WHEN a plex.tv account with access to the Plex server signs in to Seerr
    for the first time THEN Seerr SHALL create its user with the default
    permissions and quotas of Requirement 2.
-6. Seerr's port SHALL be reachable only from the gate, its own namespace's
-   Jobs and the kubelet.
-7. The gate SHALL let one path through without a session: `GET
-   /api/v1/status`, for the public probe.
-8. Until the settings Job has created Seerr's user 1 from the owner token,
-   the gate SHALL admit only `admins`.
+6. Seerr's port SHALL be reachable only from the Gateway, its own
+   namespace's Jobs and the kubelet.
+7. `GET /api/v1/status` SHALL answer without a session, for the public
+   probe (Seerr's own behaviour).
+8. No HTTPRoute SHALL publish Seerr before the settings Job has created
+   Seerr's user 1 from the owner token: Seerr makes the first Plex sign-in
+   its admin.
 
 ## Requirement 2: Requests, approval and quotas
 
@@ -208,12 +206,13 @@ the others, so that it does not become the weak spot.
 ## Acceptance criteria
 
 1. Without a session, `curl -s -o /dev/null -w '%{http_code}'
-   https://wishlist.lilalala.com/` prints `302` with a `Location` on
-   `auth.lilalala.com`; `curl -s https://wishlist.lilalala.com/api/v1/status`
-   prints Seerr's JSON with `"version"`. [1.1, 1.7]
-2. `platform/keycloak/realm/access.conf` has `seerr=admins household
-   relatives friends`, and the `keycloak-realm-settings` log shows `ok
-   client seerr access groups=admins friends household relatives`. [1.2]
+   https://wishlist.lilalala.com/login` prints `200` from Seerr (no
+   redirect to `auth.lilalala.com`), with the route's security headers;
+   `curl -s https://wishlist.lilalala.com/api/v1/status` prints Seerr's
+   JSON with `"version"`. [1.1, 1.7]
+2. `tests/test_seerr.py` passes: no `seerr-sso` object renders, and an
+   HTTPRoute renders only with the settings Job; `platform/keycloak/` has
+   no client `seerr`. [1.2, 1.8]
 3. `GET /api/v1/settings/public` shows `localLogin: false`,
    `mediaServerLogin: true`, `newPlexLogin: true`, `mediaServerType: 1`
    (Plex),
@@ -251,9 +250,10 @@ the others, so that it does not become the weak spot.
 
 ## Out of scope
 
-- A Keycloak-only single login to Seerr: Seerr has no OIDC and no proxy
-  authentication in v3.5.2 (upstream PR seerr-team/seerr#2715 and #1564 are
-  open). A `deferred` issue tracks it.
+- Keycloak in front of or inside Seerr: rejected for one login
+  ([decisions](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk)).
+- A review alert for a Seerr security release not yet deployed: #1995
+  (needs a GitHub token).
 - Jellyfin in Seerr, and Jellyfin for friends (#1817 stays backlog).
 - Music requests: Seerr requests films and series only, and the music
   library is not shared by default.
@@ -261,8 +261,10 @@ the others, so that it does not become the weak spot.
   permission stays off); the owner's watchlist import is unchanged.
 - Operator approval of requests and request notifications.
 - Indexer manager limits and freeleech settings (later, per the operator).
-- Keycloak accounts for invitees: created by the operator through
-  [add-a-person](../../../docs/runbooks/add-a-person.md), step 1.
+- Keycloak accounts for invitees: not needed for Plex or Seerr; the
+  operator adds one through
+  [add-a-person](../../../docs/runbooks/add-a-person.md), step 1, only for
+  the other apps.
 - A household portal tile for the request app (the portal is its own
   work).
 
@@ -271,12 +273,11 @@ the others, so that it does not become the weak spot.
 | Topic | Default | Reason |
 | --- | --- | --- |
 | Request app | Seerr v3.5.2, `ghcr.io/seerr-team/seerr`, by digest | MIT, maintained (release 2026-11-12, commits on 2026-11-30), arm64 in the image index, cosign-signed releases, PostgreSQL support; Overseerr is archived ([design](design.md#why-731-was-blocked)) |
-| Sign-in | Keycloak gate (`admins household relatives friends`), then Seerr's "Sign in with Plex" | Seerr had four unauthenticated or pre-auth advisories in 2026, one of them path traversal to RCE; the gate keeps strangers off those endpoints. The TV-app reason that keeps Plex off SSO does not apply to a web app ([design, Sign-in](design.md#sign-in)) |
-| Second login | Accepted, recorded as an exception to "no app login after SSO", confirmed by the operator in the spec PR | Seerr cannot trust a proxy header or OIDC yet; its session lasts 30 days and the Plex step is one click when plex.tv is signed in |
-| Approval | Auto-approve for everyone | CI-like rule: quotas decide, not a person ([design, Approval and quotas](design.md#approval-and-quotas)) |
-| Quotas | 3 films and 3 seasons per 7 days per user; the owner exempt | Bounds NAS growth and public-indexer load; the operator can override per user |
-| Libraries for invitees | `Movies` and `TV Shows`; others only when the list names them | Home Videos are the household's own videos; Music is not requested |
-| Plex share settings | Downloads (sync), camera upload, channels off | Files stay on the server; no upload into the owner's server |
+| Sign-in | Seerr public with its own "Sign in with Plex" only, no Keycloak gate (operator, 2026-12-01) | One account and one login per friend; Seerr's 2026 advisories are fixed upstream and Renovate keeps it current; an accepted risk, with the Keycloak gate, a Plex-to-OIDC bridge and a fork rejected ([decisions](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk), [design, Sign-in](design.md#sign-in)) |
+| Approval | Auto-approve for everyone (operator, 2026-12-01) | CI-like rule: quotas decide, not a person ([design, Approval and quotas](design.md#approval-and-quotas)) |
+| Quotas | 3 films and 3 seasons per 7 days per user; only the owner exempt (operator, 2026-12-01) | Bounds NAS growth and public-indexer load; the operator can override per user |
+| Libraries for invitees | `Movies` and `TV Shows`; `Home Videos` only for the people the operator names; no `Music` (operator, 2026-12-01) | Home Videos are the household's own videos; Music is not requested |
+| Plex share settings | Downloads (sync), camera upload, channels off; downloads off for good (operator, 2026-12-01, [decisions](../../../docs/decisions.md#no-plex-downloads-for-invitees)) | Files stay on the server; the operator is not sure copies on friends' devices would be legal; no upload into the owner's server |
 | Remote streams | 2 per user | The RK3588 has no hardware transcoding for Plex; one friend cannot take the CPU |
 | Hostname | `wishlist.lilalala.com` | An everyday word, next to `watch` (Plex) |
 | App and namespace | `seerr` | A friend-facing app apart from the download apps, with its own Pod Security level and policy |
@@ -287,4 +288,4 @@ the others, so that it does not become the weak spot.
 | Dashboard and radar | Seerr hidden | It reveals the download stack |
 | SLO | 99.5%, tier 2 (`wishlist`) | Like the other user-facing apps of tier 2 |
 | Network policy | Audit at creation, enforced after one clean night | The operator's netpol rule (2026-11-05) |
-| Merge | Live tasks in the weekday window 08:00-21:00Z only; a new app, Keycloak and Plex changes in the daytime | Run conventions |
+| Merge | Live tasks in the weekday window 08:00-21:00Z only; a new app and Plex changes in the daytime | Run conventions |
