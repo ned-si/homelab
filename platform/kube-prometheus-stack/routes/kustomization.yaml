@@ -48,3 +48,5 @@ resources:
   - databases.yaml
   # The Jamulus probe: JamulusDown.
   - jamulus-alerts.yaml
+  # The energy boards: EnergyReaderDown, EnergyReadingsMissing, the solar rules.
+  - home-energy.yaml

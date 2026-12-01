@@ -187,6 +187,11 @@ a link to their page.
 
 - [JamulusDown](JamulusDown.md): the Jamulus server has not answered a protocol ping for 15 minutes
 
+### Home energy
+
+- [EnergyReaderDown](EnergyReaderDown.md): an energy board has been offline in Home Assistant for 1 hour
+- [EnergyReadingsMissing](EnergyReadingsMissing.md): an energy board is online but its readings stopped
+
 ## Chart rules that page
 
 These come from the kube-prometheus-stack and tuppr charts, carry no

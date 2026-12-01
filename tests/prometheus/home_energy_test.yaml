@@ -1,0 +1,206 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/home-energy.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job). Multi-day cases use a
+# 2-minute interval: wider gaps than the 5-minute lookback would reset `for`.
+rule_files:
+  - homelab-home-energy.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # The solar bridge offline, its status sensor still available: down after
+  # 1 hour, and no readings alert while it is offline.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '0x150'
+      - series: 'hass_entity_available{entity="binary_sensor.solaire_statut"}'
+        values: '1x150'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: EnergyReaderDown
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: EnergyReaderDown
+        exp_alerts:
+          - exp_labels:
+              entity: binary_sensor.solaire_statut
+              severity: warning
+              action: review
+              reader: solar
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
+              summary: "The solar bridge has been offline in Home Assistant for 1 hour"
+              description: >-
+                Home Assistant has no connection to the solar bridge (192.168.1.21).
+                Solar production is not recorded meanwhile; nothing else is affected.
+      - eval_time: 150m
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # The grid reader offline: the same.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
+        values: '0x150'
+      - series: 'hass_entity_available{entity="binary_sensor.reseau_statut"}'
+        values: '1x150'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: EnergyReaderDown
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: EnergyReaderDown
+        exp_alerts:
+          - exp_labels:
+              entity: binary_sensor.reseau_statut
+              severity: warning
+              action: review
+              reader: grid
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
+              summary: "The grid reader has been offline in Home Assistant for 1 hour"
+              description: >-
+                Home Assistant has no connection to the grid reader (192.168.1.22). Grid
+                import and export are not recorded meanwhile; nothing else is affected.
+      - eval_time: 150m
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # The grid reader online, its power stops at 30 min: missing after 1 hour
+  # without a reading and 10 minutes pending.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
+        values: '1x200'
+      - series: 'hass_sensor_power_w{entity="sensor.reseau_puissance"}'
+        values: '500x30 _x170'
+    alert_rule_test:
+      - eval_time: 95m
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 105m
+        alertname: EnergyReadingsMissing
+        exp_alerts:
+          - exp_labels:
+              entity: sensor.reseau_puissance
+              severity: warning
+              action: review
+              reader: grid
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
+              summary: "The grid reader is online but has read no grid power for 1 hour"
+              description: >-
+                The grid reader answers Home Assistant, but no meter telegram came
+                through for 1 hour: the interface is off, the cable is loose, or the
+                telegrams no longer parse.
+      - eval_time: 105m
+        alertname: EnergyReaderDown
+        exp_alerts: []
+
+  # The solar bridge online for 3 days, power at 0 throughout: missing once
+  # its status is 2 days old (and 10 minutes pending), not before.
+  - interval: 2m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '1x2200'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance"}'
+        values: '0x2200'
+    alert_rule_test:
+      - eval_time: 47h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 49h
+        alertname: EnergyReadingsMissing
+        exp_alerts:
+          - exp_labels:
+              entity: sensor.solaire_puissance
+              severity: warning
+              action: review
+              reader: solar
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
+              summary: "The solar bridge is online but has read no solar power above 0 W for 2 days"
+              description: >-
+                The solar bridge answers Home Assistant, but no inverter power above 0 W
+                came through for 2 days: a broken Bluetooth link, or an inverter that
+                produces nothing.
+
+  # Nightly zeros, daytime production, for 4 days: quiet.
+  - interval: 2m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '1x2879'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance"}'
+        values: '0x239 1000x239 0x239 0x239 1000x239 0x239 0x239 1000x239 0x239 0x239 1000x239 0x239'
+    alert_rule_test:
+      - eval_time: 50h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 90h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # The solar bridge added at 20:00, no power series until sunrise: quiet.
+  - interval: 2m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '1x720'
+    alert_rule_test:
+      - eval_time: 12h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 23h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # No board series at all (no board added yet): quiet.
+  - interval: 1m
+    input_series:
+      - series: 'hass_sensor_power_w{entity="sensor.other"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: EnergyReaderDown
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # Home Assistant down at 30 min: every hass_* series goes stale, quiet.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '1x30 _x300'
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
+        values: '1x30 _x300'
+      - series: 'hass_sensor_power_w{entity="sensor.reseau_puissance"}'
+        values: '500x30 _x300'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: EnergyReaderDown
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
+  # The recording rules read the solar entities.
+  - interval: 1m
+    input_series:
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance",instance="a"}'
+        values: '1500x10'
+      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_du_jour",instance="a"}'
+        values: '3.5x10'
+    promql_expr_test:
+      - expr: home:solar_power_watts:max
+        eval_time: 5m
+        exp_samples:
+          - labels: 'home:solar_power_watts:max'
+            value: 1500
+      - expr: home:solar_energy_today_kwh:max
+        eval_time: 5m
+        exp_samples:
+          - labels: 'home:solar_energy_today_kwh:max'
+            value: 3.5

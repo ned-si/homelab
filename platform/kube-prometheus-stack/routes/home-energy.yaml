@@ -1,0 +1,91 @@
+# The energy boards (esphome/): the solar bridge and the grid reader, read
+# through Home Assistant's /api/prometheus. Review only: the house runs the
+# same with a board off, so nothing pages (docs/sre.md). Every expression
+# needs a board's status series, so all stay silent before a board exists.
+# The two solar recording rules are the only house values the public
+# dashboard may read; no rule reads a grid entity (spec ha-solar-energy, R9).
+# Tests: tests/prometheus/home_energy_test.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-home-energy
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.home-energy.recording
+      rules:
+        - record: home:solar_power_watts:max
+          expr: max(hass_sensor_power_w{entity="sensor.solaire_puissance"})
+        - record: home:solar_energy_today_kwh:max
+          expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_du_jour"})
+    - name: homelab.home-energy
+      rules:
+        # The status sensor stays available while the board is offline; its
+        # state is the connection, so the state, not availability, is read.
+        - alert: EnergyReaderDown
+          expr: hass_binary_sensor_state{entity="binary_sensor.solaire_statut"} == 0
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+            reader: solar
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
+            summary: "The solar bridge has been offline in Home Assistant for 1 hour"
+            description: >-
+              Home Assistant has no connection to the solar bridge (192.168.1.21).
+              Solar production is not recorded meanwhile; nothing else is affected.
+        - alert: EnergyReaderDown
+          expr: hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 0
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+            reader: grid
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
+            summary: "The grid reader has been offline in Home Assistant for 1 hour"
+            description: >-
+              Home Assistant has no connection to the grid reader (192.168.1.22). Grid
+              import and export are not recorded meanwhile; nothing else is affected.
+        # 2 days: a snowy or very dark winter day can stay at 0 W. The offset
+        # term keeps it silent for a board added less than 2 days ago.
+        - alert: EnergyReadingsMissing
+          expr: |
+            (
+              max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d]) <= 0
+              or on () absent_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])
+            )
+            and on () hass_binary_sensor_state{entity="binary_sensor.solaire_statut"} == 1
+            and on () count_over_time(hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}[1h] offset 2d) > 0
+          for: 10m
+          labels:
+            severity: warning
+            action: review
+            reader: solar
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
+            summary: "The solar bridge is online but has read no solar power above 0 W for 2 days"
+            description: >-
+              The solar bridge answers Home Assistant, but no inverter power above 0 W
+              came through for 2 days: a broken Bluetooth link, or an inverter that
+              produces nothing.
+        # The meter sends every second: an hour without grid power means the
+        # interface is off, the cable is loose or the telegrams do not parse.
+        - alert: EnergyReadingsMissing
+          expr: |
+            absent_over_time(hass_sensor_power_w{entity="sensor.reseau_puissance"}[1h])
+            and on () hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 1
+          for: 10m
+          labels:
+            severity: warning
+            action: review
+            reader: grid
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
+            summary: "The grid reader is online but has read no grid power for 1 hour"
+            description: >-
+              The grid reader answers Home Assistant, but no meter telegram came
+              through for 1 hour: the interface is off, the cable is loose, or the
+              telegrams no longer parse.

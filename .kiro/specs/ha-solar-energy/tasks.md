@@ -53,7 +53,7 @@ with acceptance criteria 10-15 as their checks.
       network-policies Application Synced and Healthy; the Home Assistant
       pod Running with 0 restarts; Job `postsync-smoke` Complete; no new
       alerts. [1.5, 3.1, 3.2, 4, 5.1, 5.2] (#2015)
-- [ ] 3. Rules and alerts (**live**, Prometheus rules only):
+- [x] 3. Rules and alerts (**live**, Prometheus rules only):
       `platform/kube-prometheus-stack/routes/home-energy.yaml` and its
       line in the routes `kustomization.yaml`,
       `tests/prometheus/home_energy_test.yaml`, the two
@@ -64,7 +64,7 @@ with acceptance criteria 10-15 as their checks.
       [design, Alerts](design.md#alerts-and-recording-rules)), the rule checks in `tests/test_home_energy.py`,
       `task render` ([design, Alerts and recording rules](design.md#alerts-and-recording-rules)).
       Check: acceptance criteria 7 and 8; the `promtool` and
-      `alertmanager` jobs green; no new alerts. [6, 9.1]
+      `alertmanager` jobs green; no new alerts. [6, 9.1] (#2018)
 - [ ] 4. Docs and done (**live** for the radar):
       `docs/runbooks/esphome-devices.md` (build, first USB flash, OTA,
       logs, adding a board to Home Assistant, rotating its keys, updating
