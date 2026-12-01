@@ -59,7 +59,7 @@ Requirement numbers in brackets.
       and no policy yet; the `SOURCE` and kustomization comments. Check:
       `ci` green; the fixtures fail with the expected messages. [1.2, 2.3,
       7] #2028.
-- [ ] 4. `feat(security): one-command Tetragon rollback to monitor`:
+- [x] 4. `feat(security): one-command Tetragon rollback to monitor`:
       `scripts/tetragon-observe.sh` ([design, Rollback](design.md#rollback)),
       `tests/bash/test_tetragon_observe.sh` (`--status`, `--dry-run`, one
       policy, all policies, an `exceptions.yaml` with no policy or missing
@@ -68,7 +68,7 @@ Requirement numbers in brackets.
       queries, the flip, the watch table, the timing rule, the rollback,
       the revert) linked from `docs/observability.md`. Check: `ci` green;
       `--status` against the live cluster prints the four agents and "no
-      enforcing policy" (none exists yet). [6]
+      enforcing policy" (none exists yet). [6] #2031.
 - [x] 5. `fix(dashboard): runtime detections leave out RuntimeBlocked`:
       `runtime_detections` in `dashboard/internal/snapshot/shown.go`
       queries `alertname=~"Runtime.+", alertname!="RuntimeBlocked"`, with
