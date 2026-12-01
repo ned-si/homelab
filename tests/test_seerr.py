@@ -74,3 +74,13 @@ def test_no_public_route_without_the_settings_job():
     # Seerr makes the first Plex sign-in its admin.
     if (DEPLOY / "httproute-seerr.yaml").exists():
         assert (DEPLOY / "job-seerr-settings.yaml").exists()
+
+
+def test_route_goes_straight_to_seerr():
+    route = doc(DEPLOY / "httproute-seerr.yaml")["spec"]
+    assert route["hostnames"] == ["wishlist.lilalala.com"]
+    backends = [b for r in route["rules"] for b in r["backendRefs"]]
+    assert [(b["name"], b["port"]) for b in backends] == [("seerr", 5055)]
+    headers = {h["name"] for r in route["rules"] for f in r["filters"]
+               for h in f["responseHeaderModifier"]["set"]}
+    assert {"Strict-Transport-Security", "Content-Security-Policy", "X-Frame-Options"} <= headers
