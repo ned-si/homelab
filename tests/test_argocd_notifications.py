@@ -2,8 +2,8 @@
 
 A sync that ends Healthy sets the commit status `argocd/<application>` on the
 deployed revision of this repository (the homelab dashboard's lead time and
-time to restore), next to the two rollback triggers. Every Application
-gets all three through the default subscription.
+time to restore), next to the three rollback triggers. Every Application
+gets all four through the default subscription.
 """
 from __future__ import annotations
 
@@ -33,11 +33,12 @@ def template() -> dict:
     return yaml_json(notifications()["templates"]["template.argocd-commit-status"])["webhook"]["github-dispatch"]
 
 
-def test_every_application_gets_the_three_triggers():
+def test_every_application_gets_every_trigger():
     subs = notifications()["subscriptions"]
     assert len(subs) == 1 and "selector" not in subs[0]
     assert subs[0]["recipients"] == ["github-dispatch"]
-    assert set(subs[0]["triggers"]) == {"on-sync-failed", "on-health-degraded", "on-deployed"}
+    assert set(subs[0]["triggers"]) == {
+        "on-sync-failed", "on-health-degraded", "on-health-progressing", "on-deployed"}
 
 
 def test_on_deployed_fires_once_per_revision_on_a_healthy_sync():
@@ -50,9 +51,26 @@ def test_on_deployed_fires_once_per_revision_on_a_healthy_sync():
 
 def test_rollback_triggers_are_unchanged():
     for name, template_name in (("on-sync-failed", "argo-degraded-sync-failed"),
-                                ("on-health-degraded", "argo-degraded-health")):
+                                ("on-health-degraded", "argo-degraded-health"),
+                                ("on-health-progressing", "argo-degraded-progressing")):
         (cond,) = trigger(name)
         assert cond["send"] == [template_name]
+        body = yaml_json(notifications()["templates"][f"template.{template_name}"])["webhook"]["github-dispatch"]["body"]
+        assert f'"trigger": "{name}"' in body
+
+
+def test_a_rollout_stuck_in_progressing_after_a_sync_dispatches():
+    # #1825: a DaemonSet rollout that never finishes is Progressing, never
+    # Degraded, so only this trigger reaches the rollback.
+    (cond,) = trigger("on-health-progressing")
+    when = cond["when"]
+    assert "app.status?.health?.status == 'Progressing'" in when
+    since_sync = ("time.Parse(app.status.health.lastTransitionTime)"
+                  ".Sub(time.Parse(app.status.operationState.startedAt)).Minutes()")
+    assert ".After(time.Parse(app.status.operationState.startedAt))" in when
+    assert f"{since_sync} < 15" in when
+    assert "time.Now().Sub(time.Parse(app.status.health.lastTransitionTime)).Minutes() >= 20" in when
+    assert cond["oncePer"] == trigger("on-health-degraded")[0]["oncePer"]
 
 
 def test_commit_status_goes_to_this_repository_revision():

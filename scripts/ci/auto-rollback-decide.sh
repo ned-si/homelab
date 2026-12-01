@@ -2,8 +2,8 @@
 # auto-rollback-decide.sh -- decide what to do about an Argo CD failure report.
 #
 # Argo CD Notifications sends a `repository_dispatch` (event type
-# `argo-degraded`) when an Application's sync fails or its health turns
-# Degraded (bootstrap/argocd-values.yaml). .github/workflows/auto-rollback.yaml
+# `argo-degraded`) when an Application's sync fails, its health turns
+# Degraded, or it stays Progressing after a sync (bootstrap/argocd-values.yaml). .github/workflows/auto-rollback.yaml
 # runs this script on a full checkout of main. It picks one action:
 #
 #   revert  an auto-merged revert pull request (label `auto-rollback`)
@@ -43,7 +43,8 @@
 # Anything else is a skip, with the reason. Apps in STATEFUL_APPS get a note
 # in the revert pull request that a revert does not undo a schema migration.
 #
-# Environment: APP, TRIGGER (on-sync-failed | on-health-degraded), REVISION
+# Environment: APP, TRIGGER (on-sync-failed | on-health-degraded |
+# on-health-progressing), REVISION
 # (tokens separated by spaces or commas; only 40-hex SHAs of this repository
 # count, chart versions are ignored), DRY_RUN (true = report only), MAIN_REF
 # (default origin/main), NOW (epoch seconds, default now), MAX_AGE,
@@ -72,7 +73,7 @@ die() { echo "auto-rollback-decide: $*" >&2; exit 1; }
 # Application name and the two triggers can be.
 [[ "$APP" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "invalid app name: '$APP'"
 case "$TRIGGER" in
-  on-sync-failed | on-health-degraded) ;;
+  on-sync-failed | on-health-degraded | on-health-progressing) ;;
   *) die "invalid trigger: '$TRIGGER'" ;;
 esac
 [ "$DRY_RUN" = true ] || DRY_RUN=false
