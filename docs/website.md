@@ -268,12 +268,24 @@ The PostSync smoke checks live that only `charts.nedsi.io` has a
 `main` that touches `site/`, `drumcharts/`, `scripts/ci/drumcharts-data.sh`
 or the workflow, and Renovate's digest pull request deploys it. A merge
 made with the workflow `GITHUB_TOKEN` (the `renovate-next` train's
-auto-merge, so the drum-charts pin pull requests) fires no `push`. The
-workflow's schedule at :20 and :50 runs `scripts/ci/publish-due.sh`,
-which publishes only when `main` has a commit on those paths newer than
-the last run that succeeded or failed in its publish job, so a missed
-trigger deploys within 30 minutes and a failed publish is not retried
-every 30 minutes (rerun it by hand).
+auto-merge, so the drum-charts pin pull requests) fires no `push`. Two
+triggers catch it up: the end of every `renovate-next` run
+(`workflow_run`), and a schedule at :20 and :50. Both run
+`scripts/ci/publish-due.sh`, which publishes only when `main` has a
+commit on those paths newer than the last run that succeeded or failed
+in its publish job, so a failed publish is not retried on every trigger
+(rerun it by hand).
+
+The bound is the next `renovate-next` run, which follows every push to
+`main` made by a person or by Renovate itself, or its own schedule.
+GitHub may delay or drop scheduled runs under load
+([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)),
+and on this repository it drops most of them: `renovate-next`'s
+`*/30` schedule ran 4 times in the 24 h to 2026-11-30T17:00Z, and daily
+schedules start 7 to 12 hours late (#1964). Between 2026-11-12 and
+2026-12-01 the longest gap between two `renovate-next` runs was 16 hours.
+When that is too slow, `gh workflow run site-publish.yaml` publishes at
+once.
 ## Why it is like this
 
 - One copied file with a byte check: Hugo, the landing page's ConfigMap
