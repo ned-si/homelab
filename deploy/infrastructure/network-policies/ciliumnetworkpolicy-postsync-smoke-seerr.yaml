@@ -14,8 +14,7 @@ metadata:
   name: postsync-smoke
   namespace: seerr
 spec:
-  description: The PostSync smoke Job calls seerr:5055/api/v1/status and seerr-sso:4180/ping
-    after every sync.
+  description: The PostSync smoke Job calls seerr:5055/api/v1/status after every sync.
   egress:
   - toEndpoints:
     - matchLabels:
@@ -33,13 +32,6 @@ spec:
     toPorts:
     - ports:
       - port: "5055"
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
-        app.kubernetes.io/name: seerr-sso
-    toPorts:
-    - ports:
-      - port: "4180"
         protocol: TCP
   enableDefaultDeny:
     egress: false

@@ -3,8 +3,8 @@ kind: Kustomization
 namespace: seerr
 
 # Seerr, the request app for friends (docs/seerr.md, spec
-# friends-media-requests): wishlist.lilalala.com -> seerr-sso (Keycloak) ->
-# seerr, with its CloudNativePG database backed up to S3.
+# friends-media-requests): Seerr with its own Plex sign-in, no Keycloak gate
+# (docs/decisions.md), and its CloudNativePG database backed up to S3.
 resources:
   - database.yaml
   # WAL archiving and daily base backups to S3 (Barman Cloud plugin).
@@ -12,18 +12,9 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
-  - sso.yaml
-  - httproute.yaml
-
-# oauth2-proxy config of seerr-sso (sso.yaml). The name hash makes a change
-# here a new ConfigMap, which rolls the Deployment.
-configMapGenerator:
-  - name: seerr-sso
-    files:
-      - alpha-config.yaml=sso-alpha-config.yaml
 
 # Before every sync: a base backup of seerr-postgresql, unless one is < 24 h
-# old. After every sync: Seerr and its gate answer.
+# old. After every sync: Seerr answers.
 components:
   - ../../components/presync-backup
   - ../../components/postsync-smoke
@@ -51,4 +42,3 @@ patches:
         path: /spec/template/spec/containers/0/args
         value:
           - http://seerr:5055/api/v1/status
-          - http://seerr-sso:4180/ping

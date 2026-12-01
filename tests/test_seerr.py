@@ -1,8 +1,8 @@
 """The rendered Seerr app keeps its invariants.
 
-Seerr is reached only through its Keycloak gate, which admits only `admins`
-until the settings Job exists and lets one path through for the probe; the
-pod runs hardened under Pod Security `restricted`
+Seerr has no Keycloak gate (its own Plex sign-in only) and no public route
+before its settings Job, which makes the owner user 1; the pod runs hardened
+under Pod Security `restricted`
 (.kiro/specs/friends-media-requests/design.md#invariants).
 """
 from __future__ import annotations
@@ -56,25 +56,11 @@ def test_namespace_restricted():
         assert labels[f"pod-security.kubernetes.io/{mode}"] == "restricted"
 
 
-def test_gate_admits_only_admins_before_the_settings_job():
-    (cm,) = DEPLOY.glob("configmap-seerr-sso-*.yaml")
-    config = doc(cm)["data"]["alpha-config.yaml"]
-    providers = json.loads(subprocess.run(["yq", "-o=json", "-I=0", ".providers", "-"], input=config,
-                                          check=True, capture_output=True, text=True).stdout)
-    (provider,) = providers
-    assert provider["clientID"] == "seerr"
-    assert provider["allowedGroups"] == ["admins"]
+def test_no_gate():
+    assert not list(DEPLOY.glob("*seerr-sso*"))
 
 
-def test_gate_skips_only_the_status_path():
-    (c,) = pod("seerr-sso")["containers"]
-    skips = [a for a in c["args"] if a.startswith("--skip-auth")]
-    assert skips == ["--skip-auth-route=GET=^/api/v1/status$"]
-    assert "--redirect-url=https://wishlist.lilalala.com/oauth2/callback" in c["args"]
-
-
-def test_route_goes_through_the_gate():
-    route = doc(DEPLOY / "httproute-seerr.yaml")["spec"]
-    assert route["hostnames"] == ["wishlist.lilalala.com"]
-    backends = [b for r in route["rules"] for b in r["backendRefs"]]
-    assert [(b["name"], b["port"]) for b in backends] == [("seerr-sso", 4180)]
+def test_no_public_route_without_the_settings_job():
+    # Seerr makes the first Plex sign-in its admin.
+    if (DEPLOY / "httproute-seerr.yaml").exists():
+        assert (DEPLOY / "job-seerr-settings.yaml").exists()

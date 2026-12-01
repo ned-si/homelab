@@ -1,5 +1,5 @@
-# seerr: the request app, its gate seerr-sso, the `seerr-postgresql` cluster
-# and the hook Jobs (spec friends-media-requests, design.md "Network").
+# seerr: the request app, the `seerr-postgresql` cluster and the hook Jobs
+# (spec friends-media-requests, design.md "Network").
 ---
 # ---------------------------------------------------------------------------
 # Seerr
@@ -11,7 +11,7 @@ metadata:
   namespace: seerr
 spec:
   description: >-
-    Seerr: HTTP only from its gate, its settings Job and the smoke Job; egress
+    Seerr: HTTP from the Gateway, its settings Job and the smoke Job; egress
     to its Postgres, the film and series managers and Plex in theater, and
     plex.tv and TMDB on the internet.
   endpointSelector:
@@ -21,13 +21,20 @@ spec:
     ingress: false
     egress: false
   ingress:
-    # Nothing from the Gateway: Seerr cannot tell a proxied request from a
-    # direct one (apps/seerr/deployment.yaml).
+    # wishlist.lilalala.com -> seerr :5055 (apps/seerr/httproute.yaml).
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "5055"
+              protocol: TCP
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [seerr-sso, seerr-settings, postsync-smoke]
+              values: [seerr-settings, postsync-smoke]
       toPorts:
         - ports:
             - port: "5055"
@@ -92,69 +99,6 @@ spec:
     # image.tmdb.org, and the GitHub version check.
     - toEntities:
         - world
-      toPorts:
-        - ports:
-            - port: "443"
-              protocol: TCP
----
-# ---------------------------------------------------------------------------
-# seerr-sso (oauth2-proxy, apps/seerr/sso.yaml)
-# ---------------------------------------------------------------------------
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: seerr-sso
-  namespace: seerr
-spec:
-  description: >-
-    The Seerr gate: HTTP from the Gateway and the smoke Job; egress to Seerr
-    and Keycloak (auth.lilalala.com, the WAN address, so `world`; the
-    Gateway if DNS answers with it).
-  endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: seerr-sso
-  enableDefaultDeny:
-    ingress: false
-    egress: false
-  ingress:
-    # wishlist.lilalala.com -> seerr-sso :4180 (apps/seerr/httproute.yaml).
-    - fromEntities:
-        - ingress
-        - host
-        - remote-node
-      toPorts:
-        - ports:
-            - port: "4180"
-              protocol: TCP
-    # The PostSync smoke Job: http://seerr-sso:4180/ping.
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: postsync-smoke
-      toPorts:
-        - ports:
-            - port: "4180"
-              protocol: TCP
-  egress:
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: kube-system
-            k8s-app: kube-dns
-      toPorts:
-        - ports:
-            - port: "53"
-              protocol: UDP
-            - port: "53"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: seerr
-      toPorts:
-        - ports:
-            - port: "5055"
-              protocol: TCP
-    - toEntities:
-        - world
-        - ingress
       toPorts:
         - ports:
             - port: "443"
@@ -364,8 +308,7 @@ metadata:
   namespace: seerr
 spec:
   description: >-
-    The PostSync smoke Job calls seerr:5055/api/v1/status and seerr-sso:4180/ping
-    after every sync.
+    The PostSync smoke Job calls seerr:5055/api/v1/status after every sync.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: postsync-smoke
@@ -389,11 +332,4 @@ spec:
       toPorts:
         - ports:
             - port: "5055"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: seerr-sso
-      toPorts:
-        - ports:
-            - port: "4180"
               protocol: TCP

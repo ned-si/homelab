@@ -1,6 +1,5 @@
-# Seerr, reached only through seerr-sso (sso.yaml): it cannot tell a proxied
-# request from a direct one, so :5055 admits only the gate, its Jobs and the
-# kubelet (infrastructure/network-policies/57-seerr.yaml).
+# Seerr, public at wishlist.lilalala.com with its own Plex sign-in and no
+# Keycloak gate (docs/decisions.md, "Seerr: one Plex login").
 ---
 apiVersion: apps/v1
 kind: Deployment

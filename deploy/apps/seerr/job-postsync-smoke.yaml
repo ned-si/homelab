@@ -31,7 +31,6 @@ spec:
       containers:
       - args:
         - http://seerr:5055/api/v1/status
-        - http://seerr-sso:4180/ping
         command:
         - /bin/sh
         - -c

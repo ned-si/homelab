@@ -14,7 +14,7 @@ metadata:
   name: seerr
   namespace: seerr
 spec:
-  description: 'Seerr: HTTP only from its gate, its settings Job and the smoke Job;
+  description: 'Seerr: HTTP from the Gateway, its settings Job and the smoke Job;
     egress to its Postgres, the film and series managers and Plex in theater, and
     plex.tv and TMDB on the internet.'
   egress:
@@ -72,12 +72,19 @@ spec:
     matchLabels:
       app.kubernetes.io/name: seerr
   ingress:
+  - fromEntities:
+    - ingress
+    - host
+    - remote-node
+    toPorts:
+    - ports:
+      - port: "5055"
+        protocol: TCP
   - fromEndpoints:
     - matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
         values:
-        - seerr-sso
         - seerr-settings
         - postsync-smoke
     toPorts:
