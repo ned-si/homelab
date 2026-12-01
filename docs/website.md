@@ -101,7 +101,9 @@ light;`; `location: /about/` and the `set-cookie` line above. The same
 works on the other three hosts. CI runs these cases against the real
 nginx config (`scripts/ci/site-serve-check.sh`) and the dashboard's
 handler tests; the website's PostSync smoke runs them through the
-Gateway after every sync.
+Gateway after every sync. A smoke case for pages that come from the
+`homelab-site` image merges with or after the digest bump that deploys
+them ([testing](testing.md#4-deploy-time-smoke-tests)).
 
 ## Palette
 

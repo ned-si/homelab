@@ -1012,6 +1012,98 @@ def test_image_variant_unknown_base(tmp_path):
     assert fails(r) == [f"FAIL image-variant: base {'0' * 40} is not in the checkout"], r.stdout
 
 
+SITE_IMAGE = "ghcr.io/ned-si/homelab-site"
+SITE_WORKFLOW = f"""\
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - .github/workflows/site-publish.yaml
+env:
+  IMAGE: {SITE_IMAGE}
+"""
+
+
+def smoke_job(checks, curl="b"):
+    script = "fail=0\n" + "".join(f"{c}\n" for c in checks) + 'exit "$fail"\n'
+    return json.dumps({"apiVersion": "batch/v1", "kind": "Job",
+                       "metadata": {"name": "postsync-smoke", "annotations": {"argocd.argoproj.io/hook": "PostSync"}},
+                       "spec": {"template": {"spec": {"containers": [
+                           {"name": "smoke", "image": f"curlimages/curl:8.23.0@sha256:{curl * 64}",
+                            "command": ["/bin/sh", "-c", script, "postsync-smoke"]}]}}}}) + "\n"
+
+
+def site_files(digest="a", checks=("expect 200 https://charts.nedsi.io/",), curl="b", page="hello\n"):
+    image = f"image: {SITE_IMAGE}:main@sha256:{digest * 64}\n"
+    return {".github/workflows/site-publish.yaml": SITE_WORKFLOW,
+            "apps/website/deployment.yaml": image,
+            "deploy/apps/website/deployment-website.yaml": image,
+            "deploy/apps/website/job-postsync-smoke.yaml": smoke_job(checks, curl),
+            "site/content/index.md": page}
+
+
+def smoke_policy(tmp_path, commits, after, *extra):
+    """Commit each tree of `commits` in turn (the last is the base), write `after`, run with --base HEAD."""
+    root = tmp_path / "repo"
+    r = policy(tmp_path, files=commits[0])
+    assert r.returncode == 0, r.stdout
+    for files in commits:
+        for rel, text in files.items():
+            write(root, rel, text)
+        subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org",
+                        "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    for rel, text in after.items():
+        write(root, rel, text)
+    return subprocess.run([sys.executable, str(SCRIPTS / "repo_policy.py"), "--render", str(tmp_path / "render"),
+                           "--repo-root", str(root), "--base", "HEAD", *extra], capture_output=True, text=True)
+
+
+FR = "expect 200 https://charts.nedsi.io/fr/"
+SMOKE = "deploy/apps/website/job-postsync-smoke.yaml"
+
+
+def test_smoke_after_image_same_pr_as_sources(tmp_path):
+    """#1894: the French pages (image sources) and their smoke case in one PR; auto-rollback reverted it (#1896)."""
+    after = site_files(checks=("expect 200 https://charts.nedsi.io/", FR), page="bonjour\n")
+    r = smoke_policy(tmp_path, [site_files()], after)
+    got = [f for f in fails(r) if "smoke-after-image" in f]
+    assert len(got) == 1 and got[0].startswith(f"FAIL smoke-after-image: {SMOKE}: ")
+    assert "site/content/index.md" in got[0], r.stdout
+
+
+@pytest.mark.parametrize("history,after,bad", [
+    # The sources are deployed (a digest bump follows them): a new smoke case is free.
+    ([site_files(), site_files(page="bonjour\n"), site_files(digest="c", page="bonjour\n")],
+     site_files(digest="c", checks=("expect 200 https://charts.nedsi.io/", FR), page="bonjour\n"), False),
+    # The sources changed after the last bump: the smoke waits for the next one.
+    ([site_files(), site_files(page="bonjour\n")],
+     site_files(checks=("expect 200 https://charts.nedsi.io/", FR), page="bonjour\n"), True),
+    # ... or comes with it (#1901).
+    ([site_files(), site_files(page="bonjour\n")],
+     site_files(digest="c", checks=("expect 200 https://charts.nedsi.io/", FR), page="bonjour\n"), False),
+    # A Renovate bump of the smoke's own curl image adds no check.
+    ([site_files(), site_files(page="bonjour\n")], site_files(curl="d", page="bonjour\n"), False),
+])
+def test_smoke_after_image_waits_for_the_digest_bump(tmp_path, history, after, bad):
+    r = smoke_policy(tmp_path, history, after)
+    got = [f for f in fails(r) if "smoke-after-image" in f]
+    assert bool(got) == bad, r.stdout
+    assert "smoke-after-image" in r.stdout
+    if bad:
+        assert "after its last digest bump" in got[0]
+
+
+def test_smoke_after_image_removal_and_reverts(tmp_path):
+    before = site_files(checks=("expect 200 https://charts.nedsi.io/", FR))
+    removed = site_files(page="bonjour\n")
+    assert smoke_policy(tmp_path / "a", [before], removed).returncode == 0
+    added = site_files(checks=("expect 200 https://charts.nedsi.io/", FR), page="bonjour\n")
+    r = smoke_policy(tmp_path / "b", [site_files()], added, "--pr-branch", "auto-revert/9127b89c")
+    assert r.returncode == 0 and "smoke-after-image: skipped" in r.stdout, r.stdout
+
+
 def test_k8s_version_missing_in_talconfig_fails(tmp_path):
     files = k8s_tree()
     files["talos/talconfig.yaml"] = "clusterName: x\n"
