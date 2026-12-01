@@ -38,7 +38,7 @@ spec:
       containers:
         - name: collector
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-dashboard
-          image: ghcr.io/ned-si/homelab-dashboard:main@sha256:d2575cf383f4313b392af17434aa48763a74868e7da1af4c921f8bc55c982067
+          image: ghcr.io/ned-si/homelab-dashboard:main@sha256:8897b2de76d1ec78e3c7ffd8f870152f22cc5e8dbaf077b9e6a95ddeacbdf096
           args: ["collect"]
           env:
             - name: GOMEMLIMIT
