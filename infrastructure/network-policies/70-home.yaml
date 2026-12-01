@@ -6,11 +6,12 @@
 # Hubble had no verdicts to read. The 7-day audit of spec
 # netpol-default-deny starts with this file; what it misses shows up as
 # would-be drops (`match="all"`). Home Assistant reaches devices on the LAN
-# by address on their own ports (docs/home-automation.md). None is set up
-# yet: before the egress flip (2026-11-12) Home Assistant sent only SSDP and
-# mDNS discovery outside these rules (about 7 packets an hour to
-# 224.0.0.251, 239.255.255.250, 255.255.255.255), which a pod cannot use
-# anyway, so they are dropped. A device added by IP needs a `toCIDR` rule
+# by address on their own ports (docs/home-automation.md). The energy boards
+# (`192.168.1.21`-`.22`, TCP 6053) are the first LAN devices in
+# `home-assistant`'s egress. Before the egress flip (2026-11-12) Home
+# Assistant sent only SSDP and mDNS discovery outside these rules (about 7
+# packets an hour to 224.0.0.251, 239.255.255.250, 255.255.255.255), which a
+# pod cannot use anyway, so they are dropped. A device added by IP needs a `toCIDR` rule
 # with its address and port in `home-assistant` below, or the integration
 # cannot reach it.
 #
@@ -24,7 +25,7 @@ metadata:
 spec:
   description: >-
     Home Assistant: HTTP from the Gateway, Prometheus and the smoke Job;
-    egress to its Postgres, Mosquitto and HTTPS.
+    egress to its Postgres, Mosquitto, the energy boards and HTTPS.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: home-assistant
@@ -86,6 +87,15 @@ spec:
       toPorts:
         - ports:
             - port: "1883"
+              protocol: TCP
+    # ESPHome native API of the energy boards (esphome/, docs/home-automation.md#energy):
+    # the solar bridge and the grid reader, fixed addresses set in their firmware.
+    - toCIDR:
+        - 192.168.1.21/32
+        - 192.168.1.22/32
+      toPorts:
+        - ports:
+            - port: "6053"
               protocol: TCP
     # OIDC at https://auth.lilalala.com (the WAN address, so `world`;
     # auth_oidc in config/configuration.yaml), the `custom-components` init

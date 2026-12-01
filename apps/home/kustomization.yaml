@@ -23,6 +23,7 @@ configMapGenerator:
     files:
       - config/configuration.yaml
       - http-store.json=config/http-store.json
+      - energy-store.json=config/energy-store.json
   - name: mosquitto-config
     files:
       - config/mosquitto/mosquitto.conf

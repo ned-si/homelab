@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "minor_version": 3,
+  "key": "energy",
+  "data": {
+    "energy_sources": [
+      {
+        "type": "solar",
+        "stat_energy_from": "sensor.solaire_production_totale",
+        "stat_rate": "sensor.solaire_puissance",
+        "config_entry_solar_forecast": null
+      },
+      {
+        "type": "grid",
+        "stat_energy_from": "sensor.reseau_soutirage_total",
+        "stat_energy_to": "sensor.reseau_injection_total",
+        "stat_rate": "sensor.reseau_puissance",
+        "stat_cost": null,
+        "entity_energy_price": null,
+        "number_energy_price": null,
+        "stat_compensation": null,
+        "entity_energy_price_export": null,
+        "number_energy_price_export": null,
+        "cost_adjustment_day": 0
+      }
+    ],
+    "device_consumption": []
+  }
+}

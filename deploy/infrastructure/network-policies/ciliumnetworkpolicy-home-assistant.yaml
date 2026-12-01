@@ -15,7 +15,7 @@ metadata:
   namespace: home
 spec:
   description: 'Home Assistant: HTTP from the Gateway, Prometheus and the smoke Job;
-    egress to its Postgres, Mosquitto and HTTPS.'
+    egress to its Postgres, Mosquitto, the energy boards and HTTPS.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -40,6 +40,13 @@ spec:
     toPorts:
     - ports:
       - port: "1883"
+        protocol: TCP
+  - toCIDR:
+    - 192.168.1.21/32
+    - 192.168.1.22/32
+    toPorts:
+    - ports:
+      - port: "6053"
         protocol: TCP
   - toEntities:
     - world
