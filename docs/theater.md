@@ -240,7 +240,7 @@ Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
 
 | Indexer | Privacy | State |
 |---|---|---|
-| BT.etree, LimeTorrents, The Pirate Bay | public | enabled, profile `Standard`, tag `books` |
+| BT.etree, Internet Archive, Knaben, LimeTorrents, The Pirate Bay, TorrentDownload, World-torrent | public | enabled, profile `Standard`, tag `books` |
 | EBookBay, Torrent9 | public | disabled (see below) |
 | C411 | private | enabled, profile `Manual only` |
 | IPTorrents | private | disabled (see below) |

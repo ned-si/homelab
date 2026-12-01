@@ -41,8 +41,9 @@ MUST_BE_DISABLED = {"ebookbay", "iptorrents", "torrent9"}
 # The indexers Prowlarr should have (docs/theater.md, "Indexers"). Add one here
 # when you add it in Prowlarr; remove one whose definition Prowlarr no longer
 # ships (Prowlarr -> System -> Status, "Indexers have no definition").
-EXPECTED = {"bt.etree", "c411", "ebookbay", "iptorrents", "limetorrents",
-            "the pirate bay", "torrent9"}
+EXPECTED = {"bt.etree", "c411", "ebookbay", "internet archive", "iptorrents",
+            "knaben", "limetorrents", "the pirate bay", "torrent9",
+            "torrentdownload", "world-torrent"}
 bad = 0
 names = {i["name"].lower() for i in indexers}
 for n in sorted(EXPECTED - names):
