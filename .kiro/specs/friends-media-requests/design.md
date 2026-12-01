@@ -6,10 +6,9 @@ Friends get two things: Plex libraries shared with their own plex.tv
 account, and a request page at `https://wishlist.lilalala.com` where they
 ask for films and series. The request page is Seerr v3.5.2 in a new app
 `seerr` (directory `apps/seerr/`, Application `seerr`, namespace `seerr`).
-A browser reaches it through the shared Gateway and an oauth2-proxy,
-`seerr-sso`, that admits the Keycloak groups `admins`, `household`,
-`relatives` and `friends`; Seerr then signs the person in with Plex, and
-only plex.tv accounts the Plex server is shared with get in. Requests are
+A browser reaches it through the shared Gateway, with no Keycloak gate;
+Seerr signs the person in with Plex, and only plex.tv accounts the Plex
+server is shared with get in. Requests are
 approved automatically within a quota and go to the film and series
 managers in `theater`, which download them as they do the owner's
 watchlist today.
@@ -21,7 +20,7 @@ that matters. Plex invitations are sent by `scripts/plex-invite.py`, run by
 an agent on the Mac from the operator's local list.
 
 Technology stack, locked by this design: Seerr `ghcr.io/seerr-team/seerr`
-v3.5.2 by digest; oauth2-proxy (the image and version of `theater-sso`);
+v3.5.2 by digest;
 CloudNativePG with the Barman Cloud plugin; Python 3 standard library for
 the settings Job (the `python` image of `arr-import-lists`) and for the
 invite script; Kustomize, Argo CD, Cilium network policies, promtool and
@@ -57,47 +56,40 @@ Checked on 2026-11-30 for a technical blocker, none found:
 
 ## Sign-in
 
-Two options were weighed.
+Three options were weighed; the operator chose the first on 2026-12-01
+([decisions](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk)).
 
-- **Plex sign-in only, Seerr public.** One account for a friend (the
-  plex.tv account they already need for Plex) and one login. Seerr admits
-  only plex.tv accounts the server is shared with. But Seerr's whole
-  unauthenticated surface would face the internet: four of its 2026
-  advisories were reachable before any login, one of them a path to code
-  execution, and Seerr holds the API keys of the film and series managers.
-  The only apps off Keycloak today are Plex and Jellyfin, because their TV
-  apps cannot do a browser login; Seerr is a web page and has no such
-  reason.
-- **Keycloak gate, then Plex sign-in (chosen).** `seerr-sso` admits only
-  signed-in members of `admins`, `household`, `relatives` and `friends`;
-  Seerr's own login sees only them. A friend needs a Keycloak account (the
-  `friends` group exists, and several friends already use Immich, Mealie
-  and the book apps through it) and signs in twice the first time. The
-  gate's session lasts up to a year while used at least once every 30
-  days (`--cookie-expire=8760h`, `--cookie-refresh=1h` against Keycloak,
-  whose SSO session idles out after 30 days) and Seerr's 30 days; Seerr's
-  Plex step is one click when the browser is signed in to plex.tv.
+- **Plex sign-in only, Seerr public (chosen).** One account for a friend
+  (the plex.tv account they already need for Plex) and one login. Seerr
+  admits only plex.tv accounts the server is shared with. Seerr's
+  pre-login surface faces the internet: four of its 2026 advisories were
+  reachable before any login, one a path to code execution, all fixed
+  upstream. The operator accepts that risk as for any maintained app;
+  Renovate keeps the image current, the pod is hardened and the network
+  policy bounds what Seerr reaches. A review alert for a security release
+  not yet deployed is #1995.
+- **Keycloak gate, then Plex sign-in (the first design, rejected).** An
+  oauth2-proxy admitting the Keycloak groups, then Seerr's own login: a
+  second login for every friend, because Seerr can neither trust a proxy
+  header nor speak OIDC in v3.5.2.
+- **One Keycloak login (rejected).** A Plex-to-OIDC bridge, a small
+  service that would turn the Plex sign-in into OIDC, is
+  security-sensitive code to write and maintain and changes the login of
+  everyone who uses Plex. A local fork of Seerr with OIDC or proxy auth
+  gains nothing on security: the known advisories are fixed upstream, a
+  fork cannot fix the bugs nobody has found yet, and it adds a rebase on
+  every release.
 
-The chosen option keeps the rule "UIs are public behind Keycloak SSO and
-group gating". It breaks the rule "an app behind SSO should not ask for its
-own login", because Seerr can neither trust a proxy header nor speak OIDC;
-that exception is recorded in `docs/seerr.md` and in a `deferred` issue,
-"Seerr: Keycloak as the only login", to revisit when upstream #2715 or
-#1564 merges.
+Until the settings Job has created user 1, Seerr is not published. Seerr
+makes the first account that signs in with Plex its admin, and leaves the
+Jellyfin login open while no media server is set, so a public Seerr before
+the Job would let anyone take user 1. Task 4 ships the app without an
+HTTPRoute; task 5 adds the Job, which signs the owner in from the owner
+token; task 9 adds the HTTPRoute after task 5 has run, and
+`tests/test_seerr.py` fails if a route renders without the Job.
 
-Until the settings Job has created user 1, the gate admits only
-`admins`. Seerr makes the first account that signs in with Plex its
-admin, and leaves the Jellyfin login open while no media server is set,
-so an open gate before the Job would let any group member take user 1.
-Task 4 ships the gate with `allowedGroups: [admins]`; task 5 widens it to
-the four groups in the same PR as the settings Job, and its check
-confirms that user 1 is the owner. `access.conf` holds the four groups
-from task 3; the proxy alone keeps the gate narrow.
-
-Two gates then intersect: Keycloak membership (the operator's groups) and
-the Plex share (the operator's invitation list). A Keycloak friend without
-a share gets Seerr's "Access denied"; a shared plex.tv account without a
-Keycloak account never reaches Seerr.
+A plex.tv account then needs only the Plex share (the operator's
+invitation list) to get in; a Keycloak account plays no part.
 
 Seerr's settings: `localLogin: false` (no password users, so no
 password-reset or registration path), `mediaServerLogin: true`,
@@ -221,14 +213,13 @@ Files under `apps/seerr/`:
 
 | File | Objects |
 | --- | --- |
-| `kustomization.yaml` | namespace `seerr`; resources below; components `presync-backup` (`MODE=cnpg`, `CLUSTERS=seerr-postgresql`, `IMAGE_CHECKS=clusters.postgresql.cnpg.io/seerr-postgresql`, the image replacement as in `apps/mealie/`) and `postsync-smoke` (`http://seerr:5055/api/v1/status`, `http://seerr-sso:4180/ping`); a `configMapGenerator` for `seerr-sso` from `sso-alpha-config.yaml`, as `apps/syncthing/` |
+| `kustomization.yaml` | namespace `seerr`; resources below; components `presync-backup` (`MODE=cnpg`, `CLUSTERS=seerr-postgresql`, `IMAGE_CHECKS=clusters.postgresql.cnpg.io/seerr-postgresql`, the image replacement as in `apps/mealie/`) and `postsync-smoke` (`http://seerr:5055/api/v1/status`) |
 | `database.yaml` | `Cluster seerr-postgresql`: 1 instance, the image of `mealie-postgresql` (`ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:84dec7a9…`, same Renovate comment), 5 GiB, `bootstrap.initdb` (database `app`, owner `app`), plugin `barman-cloud.cloudnative-pg.io` with `serverName: seerr-postgresql`, resources as `mealie-postgresql`, `Delete=false,Prune=false` |
 | `cnpg-backup.yaml` | `ObjectStore cnpg-backup` (as `apps/mealie/cnpg-backup.yaml`, wave -1) and `ScheduledBackup seerr-postgresql-daily` at `0 20 1 * * *` (01:20 UTC, after the last base backup of the staggered window, 01:10) |
 | `pvc.yaml` | `seerr-config`, 1 GiB, `iscsi-retain`, `ReadWriteOnce` |
 | `deployment.yaml` | `seerr`, 1 replica, `Recreate` |
 | `service.yaml` | `seerr` ClusterIP 5055 |
-| `sso.yaml`, `sso-alpha-config.yaml` | Deployment and Service `seerr-sso`, as `apps/syncthing/sso.yaml` with `--redirect-url=https://wishlist.lilalala.com/oauth2/callback`, `--whitelist-domain=wishlist.lilalala.com`, `--cookie-expire=8760h` (as `theater-sso`, not syncthing's 12h), `--cookie-refresh=1h`, `--skip-auth-route=GET=^/api/v1/status$` (task 4, part of the gate), upstream `http://seerr.seerr.svc.cluster.local:5055`; `allowedGroups: [admins]` in task 4, `[admins, household, relatives, friends]` from task 5 ([Sign-in](#sign-in)). Client `seerr` is a proxy client only, not in `platform_clients` |
-| `httproute.yaml` | `wishlist.lilalala.com` on Gateway `shared`, section `https`, `/` to `seerr-sso:4180`, the standard response headers of `apps/mealie/httproute.yaml`; the default route timeout (Seerr has no long-lived requests) |
+| `httproute.yaml` | `wishlist.lilalala.com` on Gateway `shared`, section `https`, `/` to `seerr:5055`, the standard response headers of `apps/mealie/httproute.yaml`; the default route timeout (Seerr has no long-lived requests); task 9, after the settings Job has run ([Sign-in](#sign-in)) |
 | `settings.yaml` | ConfigMap `seerr-settings` (the script) and the PostSync Job `seerr-settings` |
 
 ### Deployment
@@ -305,10 +296,10 @@ pod hardening; `backoffLimit: 2`, `activeDeadlineSeconds: 900`. Script
    `csrfProtection: false`: Seerr's CSRF option blocks every external API
    call that changes data, which includes this Job's, and plain-HTTP
    access, which the port-forward break-glass uses. Seerr's session cookie
-   is `SameSite=Lax` and the gate's too, which stops cross-site form
+   is `SameSite=Lax`, which stops cross-site form
    posts. Seerr reads both network options only at start, so they apply
    from the next pod start (the next image bump or node rollout); until
-   then Seerr sees the gate's address as the client, which changes no
+   then Seerr sees the Gateway's address as the client, which changes no
    access decision. `docs/seerr.md` says so.
 6. Notification agents: `GET /settings/notifications/<agent>` for every
    agent, `webpush` included; an enabled one is turned off by POSTing the
@@ -326,9 +317,7 @@ request (it can hold a key) and never a header.
 - `apps/secrets/seerr.sops.yaml` (and `.example`): Secret `seerr` (`API_KEY`
   48 random characters; `PLEX_TOKEN` the same value as
   `apps/secrets/plex-token.sops.yaml`; `RADARR_API_KEY`, `SONARR_API_KEY`
-  the same values as `apps/secrets/recyclarr-api-keys.sops.yaml`) and Secret
-  `seerr-sso` (`client-secret`, equal to `SEERR_CLIENT_SECRET` in
-  `platform/secrets/keycloak-proxy-clients.sops.yaml`; `cookie-secret`),
+  the same values as `apps/secrets/recyclarr-api-keys.sops.yaml`),
   listed as `- ./seerr.sops.yaml` in `apps/secrets/secret-generator.yaml`
   so that KSOPS renders it. The `.example` header names each "must equal"
   pair; `docs/secrets.md`
@@ -337,19 +326,10 @@ request (it can hold a key) and never a header.
 - `platform/secrets/cnpg-backup-s3.sops.yaml`: one more document for
   namespace `seerr`, the same values as the others (edited with `sops`,
   values never printed).
-- The client secret is generated in task 3 and kept in `secrets.local.env`
-  (`SEERR_CLIENT_SECRET`) until task 4 seals the app's copy.
 
 ### Keycloak
 
-- `platform/keycloak/realm/platform.conf`: `seerr:friends` appended to
-  `proxy_clients` (the group exists, so nothing is created).
-- `access.conf`: `seerr=admins household relatives friends`, and the header
-  lines for `relatives` and `friends` gain "the request app".
-- `clients.conf`: `seerr.redirectUris=https://wishlist.lilalala.com/oauth2/callback`,
-  `seerr.webOrigins=https://wishlist.lilalala.com`.
-- `realm-settings.yaml`: env `SEERR_CLIENT_SECRET` from
-  `keycloak-proxy-clients`.
+Nothing: Seerr has no Keycloak client ([Sign-in](#sign-in)).
 
 ### Namespace, project and CI lists
 
@@ -391,13 +371,11 @@ New file `infrastructure/network-policies/57-seerr.yaml` (in
 `kustomization.yaml`), in audit (`enableDefaultDeny: false`) until task 6:
 
 - `seerr` (`app.kubernetes.io/name: seerr`): ingress 5055 from
-  `seerr-sso`, `seerr-settings` and `postsync-smoke`, and from `host`;
+  `ingress` (the Gateway), `seerr-settings` and `postsync-smoke`, and from
+  `host`;
   egress DNS, `seerr-postgresql` 5432, `theater` pods `radarr` 7878,
   `sonarr` 8989, `plex` 32400, and `world` 443 (plex.tv,
   api.themoviedb.org, image.tmdb.org, the GitHub version check).
-- `seerr-sso`: ingress 4180 from `ingress` (the Gateway) and
-  `postsync-smoke`; egress DNS, `seerr` 5055, `world` and `ingress` 443
-  (Keycloak by its public name), as `syncthing-sso-egress`.
 - `seerr-settings`: egress DNS and `seerr` 5055.
 - The database, backup and hook policies: copies of `mealie-postgres`,
   `mealie-postgres-backups`, `hook-jobs` and `postsync-smoke` of
@@ -417,9 +395,7 @@ flow, else no flip and the missing rule is added.
 
 - `platform/blackbox-exporter/probes/probes.yaml`, `public-https`:
   `https://wishlist.lilalala.com/api/v1/status` (the relabeling gives
-  `app="wishlist"`). The gate already skips this one path from task 4
-  (`--skip-auth-route=GET=^/api/v1/status$`). The endpoint is already
-  unauthenticated in Seerr; it shows the version, which is public in the
+  `app="wishlist"`). The endpoint is unauthenticated in Seerr; it shows the version, which is public in the
   image tag anyway.
 - `platform/kube-prometheus-stack/routes/slo.yaml`: `wishlist` in every
   `app=~` list (nine today, including `slo:sli_coverage:ratio_rate30d`) and an `slo:app:info{app: wishlist, namespace: seerr}`.
@@ -435,10 +411,10 @@ flow, else no flip and the missing rule is added.
 - `techradar/internal/radar/model.go`: `seerr` added to `denied`, with a
   case in `model_test.go`.
 - `docs/pentest/scope.yaml`: `wishlist.lilalala.com` in `public_hostnames`,
-  in task 4 with the HTTPRoute: `scripts/published-hostnames.sh` prints it
+  in task 9 with the HTTPRoute: `scripts/published-hostnames.sh` prints it
   once the route renders, and repo-policy fails while the two differ.
 - `docs/threat-model.md`: a boundary "request app": spoofing (a friend's
-  Keycloak account; the Plex share as the second gate), tampering (a
+  plex.tv account; only shared accounts get a Seerr user), tampering (a
   request is a download on the public indexers, bounded by quota),
   information disclosure (Seerr's database holds each user's Plex token and
   email; backups in S3 with SSE-S3), denial of service (quota; the image
@@ -452,11 +428,10 @@ flow, else no flip and the missing rule is added.
 `docs/seerr.md` (what it is, sign-in, quotas and how to override one user,
 the settings Job and its check, network options applying from the next
 pod start, break-glass `kubectl -n seerr port-forward
-svc/seerr 5055:5055` which still needs a Plex sign-in, the double-login
-exception, backups and restore); `docs/runbooks/add-a-person.md` (the
-friend path: Keycloak user in `friends`, a line in the invitation list, the
-invite run, then the Seerr address; removal: Keycloak groups, Plex share,
-Seerr user delete); `docs/theater.md` (Plex for friends, remote-stream cap,
+svc/seerr 5055:5055` which still needs a Plex sign-in, the one-login
+accepted risk, backups and restore); `docs/runbooks/add-a-person.md` (the
+friend path: a line in the invitation list, the invite run, then the
+Seerr address; removal: Plex share, Seerr user delete); `docs/theater.md` (Plex for friends, remote-stream cap,
 requests arrive from Seerr); `.kiro/steering/product.md` and
 `structure.md` (the services table, the app); area specs `media-home` and
 `access-identity`.
@@ -465,9 +440,8 @@ requests arrive from Seerr); `.kiro/steering/product.md` and
 
 None is needed to build or run the app. To invite people the operator
 gives his list: for each person the plex.tv email or username, relative or
-friend, and the libraries if not `Movies` and `TV Shows`, and creates (or
-lets an agent create) their Keycloak user in `friends` or `relatives`
-([add-a-person](../../../docs/runbooks/add-a-person.md), step 1). Without
+friend, and the libraries if not `Movies` and `TV Shows`. No Keycloak
+account is needed for Plex or Seerr. Without
 the list, task 8 opens a `blocked` issue "Send the Plex invitations from
 the operator's list" and the spec still closes.
 
@@ -475,7 +449,7 @@ the operator's list" and the spec still closes.
 
 | Operation | Failure | Recoverable? | Caller gets | Logged |
 | --- | --- | --- | --- | --- |
-| Seerr start | Database unreachable | Yes, pod restarts | Readiness fails; the gate answers 502 | Seerr error log, SigNoz |
+| Seerr start | Database unreachable | Yes, pod restarts | Readiness fails; the Gateway answers 503 | Seerr error log, SigNoz |
 | Seerr start | PVC not writable | No, fix the manifest | CrashLoop | Seerr error log; `KubePodCrashLooping` |
 | Settings Job, bootstrap | `GET /settings/main` not 200 after `POST /auth/plex` | No | Job fails, sync fails | `seerr: bootstrap failed` |
 | Settings Job, wait | Seerr not up in 5 min | Retried twice (`backoffLimit`) | Sync failed, auto-rollback after the guard | `seerr: not ready after 300 s` |
@@ -483,7 +457,6 @@ the operator's list" and the spec still closes.
 | Settings Job, any call | HTTP 4xx/5xx | No for 4xx (a setting is wrong); 5xx retried by `backoffLimit` | Job fails | method, path, status; no body |
 | Settings Job, libraries | `Movies` or `TV Shows` missing | No | Job fails | `plex: no library <title>` |
 | Settings Job, managers | Profile `HD-Original` missing | No | Job fails | `radarr: no profile HD-Original` |
-| Gate | Keycloak down | Yes, when it returns | Existing sessions work; new logins fail | oauth2-proxy log |
 | Seerr sign-in | plex.tv down | Yes | Existing Seerr sessions work; new sign-ins fail with Seerr's error | Seerr warn log |
 | Request | Manager unreachable | Seerr retries on its schedule | The request stays "approved", not sent | Seerr error log |
 | Invite script | Invalid list | No, fix the list | Exit 2, nothing sent | stderr, line number |
@@ -505,16 +478,14 @@ the operator's list" and the spec still closes.
   before any call.
 - Seerr requests from users: validated by Seerr (TMDB ids, quota); the
   quota is enforced by Seerr's request route.
-- Gate: groups from the Keycloak token; email unverified allowed, as on
-  every proxy here, because access is the group.
 
 ## Invariants
 
 | Invariant | Owner | Why there |
 | --- | --- | --- |
-| Only the four groups reach Seerr | oauth2-proxy `allowedGroups` and the Keycloak client's access role | Two layers: Keycloak denies at login, the proxy at each request |
 | Only shared plex.tv accounts get a Seerr user | Seerr (`checkUserAccess` against the owner's server) | Seerr is the only place that knows the plex.tv share |
-| Seerr's port only from the gate and its Jobs | Cilium policy (enforced from task 6) | The app cannot tell proxied from direct requests |
+| Seerr's port only from the Gateway and its Jobs | Cilium policy (enforced from task 6) | Nothing else in the cluster needs Seerr |
+| No public route before user 1 | Task order and `tests/test_seerr.py` | Seerr makes the first Plex sign-in its admin |
 | Settings match git | The PostSync Job, every sync | Argo CD cannot diff `settings.json` |
 | `Home Videos` never in Seerr | The Job's library step | Seerr shows enabled libraries to all users |
 | Existing Plex shares untouched | `plex-invite.py` (GET/POST only, skip known and pending) | The child account's label share has no API to restore its restriction profile |
@@ -536,8 +507,9 @@ the operator's list" and the spec still closes.
   `Home Videos`, full manager entries, every agent off, `mediaServerType`
   restored, no secret in output.
 - Static: `tests/test_seerr.py` over `deploy/apps/seerr/`: image by
-  digest, `API_KEY` from the Secret, the gate's groups, the one skip-auth
-  route, the HTTPRoute backend is `seerr-sso`, `readOnlyRootFilesystem`,
+  digest, `API_KEY` from the Secret, no `seerr-sso` object, an HTTPRoute
+  only with the settings Job and its backend `seerr:5055`,
+  `readOnlyRootFilesystem`,
   PSA labels; Kyverno, kubeconform and repo policy in `ci`.
 - Rules: promtool `slo_test.yaml` case for `wishlist`.
 - Dashboard and radar: Go tests for the new hidden and denied terms.
@@ -550,11 +522,8 @@ the operator's list" and the spec still closes.
 
 ## Edge cases
 
-- A friend whose plex.tv email differs from their Keycloak email: no
-  problem, the two gates never compare emails.
 - A friend removed from Plex but with a live Seerr session: Seerr does not
-  recheck the share; removal deletes the Seerr user (runbook), and the
-  Keycloak group removal stops the gate within the hourly refresh.
+  recheck the share; removal deletes the Seerr user (runbook).
 - The owner token resealed after a Plex re-claim: update both
   `plex-token.sops.yaml` and `seerr.sops.yaml`; Seerr's stored owner token
   updates at the owner's next Plex sign-in.
@@ -566,7 +535,7 @@ the operator's list" and the spec still closes.
 - A household member in `household` only, without a Plex share: refused by
   Seerr until shared; the household already has Plex access.
 - The child account: a managed Home user has no plex.tv login of its own,
-  so it cannot sign in to Seerr; it is in no Keycloak group of the gate.
+  so it cannot sign in to Seerr.
 
 ## Found on the way
 

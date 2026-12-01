@@ -545,3 +545,42 @@ collector (the public pod would need egress); HMAC or mTLS on the push (a
 forging secret on the public pod, or certificates for one in-cluster
 hop); a dashboard product such as a public Grafana (JavaScript, a login
 surface, and live availability).
+
+## Seerr: one Plex login, an accepted risk
+
+Seerr, the request app at `wishlist.lilalala.com`, is public on the shared
+Gateway with its own "Sign in with Plex" only, and no Keycloak gate. Seerr
+admits only plex.tv accounts the Plex server is shared with; local,
+Jellyfin and Emby sign-ins are off. This is an accepted exception to "UIs
+are public behind Keycloak SSO" (operator, 2026-12-01). Renovate keeps the
+image current; a review alert for a security release not yet deployed is
+#1995.
+
+Why: one account and one login for a friend, the plex.tv account they
+already need for Plex. Seerr's 2026 advisories are fixed upstream, and the
+remaining risk is the normal one of any maintained app on the internet.
+The pod stays hardened (Pod Security `restricted`, read-only root, no
+service account token), the route keeps the security headers, and the
+network policy limits what Seerr can reach.
+
+Rejected: the Keycloak gate in front of Seerr (a second login for every
+friend, because Seerr cannot trust a proxy header or speak OIDC); a
+Plex-to-OIDC bridge, a small service that would turn the Plex sign-in into
+OIDC (security-sensitive code to write and maintain, and it changes the
+login of everyone who uses Plex); a local fork of Seerr (the known
+advisories are fixed upstream, a fork cannot fix the bugs nobody has found
+yet, and it adds a rebase on every release).
+Details: [spec friends-media-requests, Sign-in](../.kiro/specs/friends-media-requests/design.md#sign-in).
+
+## No Plex downloads for invitees
+
+Plex invitations (`scripts/plex-invite.py`) turn off downloads (sync),
+camera upload and channels, for every invitee and for good (operator,
+2026-12-01). Files stay on the server.
+
+Why: shared films and series are streamed, not copied to devices outside
+the household, and the operator is not sure such copies would be legal.
+Camera upload would write into the owner's server.
+
+Rejected: downloads to friends' phones for offline viewing, per person or
+for everyone.
