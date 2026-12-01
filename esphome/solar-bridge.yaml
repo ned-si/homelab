@@ -1,0 +1,19 @@
+# The solar bridge: reads the solar inverter over classic Bluetooth (only
+# the original ESP32 has it). The inverter package is in the build secrets
+# (key inverter.yaml); scripts/esphome.sh writes it next to this file.
+substitutions:
+  name: solar-bridge
+  friendly_name: Solaire
+  address: 192.168.1.21
+
+packages:
+  common: !include common.yaml
+  inverter: !include inverter.yaml
+
+api:
+  encryption:
+    key: !secret solar_bridge_api_key
+
+ota:
+  - platform: esphome
+    password: !secret solar_bridge_ota_password

@@ -98,12 +98,20 @@
     // ci/requirements-ci.txt and ci/requirements-fuzz.txt, hashes refreshed by
     // Renovate. Without it the pins went stale and Scorecard Vulnerabilities fell to 0.
     'pip_requirements',
+    // esphome/requirements.txt: reruns the `uv pip compile` command of its
+    // header, so the lock keeps every transitive pin and hash in step.
+    'pip-compile',
   ],
 
   // The pre-commit manager is opt-in even when listed above, so both settings
   // are required. Renovate documents it as disabled by default.
   'pre-commit': {
     enabled: true,
+  },
+
+  // pip-compile matches no file by default; it reads the lock, not the .in.
+  'pip-compile': {
+    managerFilePatterns: ['/^esphome/requirements\\.txt$/'],
   },
 
   customManagers: [
@@ -559,6 +567,14 @@
       description: 'Hold mini-racer at the last real musl aarch64 wheel',
       matchPackageNames: ['mini-racer'],
       allowedVersions: '<0.13.0',
+    },
+    {
+      // pip-compile owns this lock; pip_requirements' default file pattern
+      // matches it too and would update pins without re-locking.
+      description: 'esphome/requirements.txt belongs to pip-compile',
+      matchManagers: ['pip_requirements'],
+      matchFileNames: ['esphome/requirements.txt'],
+      enabled: false,
     },
     {
       // The custom-components init container installs these with uv, and the

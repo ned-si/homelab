@@ -1,0 +1,35 @@
+# Shared by the energy boards (docs/home-automation.md#energy). No web UI,
+# no fallback hotspot, no mDNS, no internet client: Home Assistant connects
+# to the native API by address. !secret values come from the build secrets.
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  manual_ip:
+    static_ip: ${address}
+    gateway: 0.0.0.0
+    subnet: 255.255.255.0
+
+mdns:
+  disabled: true
+
+logger:
+  level: INFO
+
+binary_sensor:
+  - platform: status
+    name: Statut
+
+sensor:
+  - platform: wifi_signal
+    name: Signal Wi-Fi
+    update_interval: 60s
+    entity_category: diagnostic
