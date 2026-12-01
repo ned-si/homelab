@@ -118,6 +118,13 @@ and its history kept.
    (`apps/home/zigbee2mqtt.yaml`)
 5. Prometheus SHALL scrape Home Assistant's `/api/prometheus` every 60 s for
    the "Home" dashboard. (ServiceMonitor `home/home-assistant`)
+6. THE Energy dashboard SHALL come from git
+   (`apps/home/config/energy-store.json`, written over `.storage/energy` on
+   every start). It SHALL read the two ESPHome energy boards (`esphome/`)
+   over their native API, through the `home-assistant` egress rule to
+   `192.168.1.21` and `.22` on TCP 6053. `EnergyReaderDown` and
+   `EnergyReadingsMissing` SHALL report them for review. (Spec
+   [ha-solar-energy](../ha-solar-energy/))
 
 ### Requirement 6: Subtitles for the whole library
 

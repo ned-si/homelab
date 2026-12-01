@@ -65,7 +65,7 @@ with acceptance criteria 10-15 as their checks.
       `task render` ([design, Alerts and recording rules](design.md#alerts-and-recording-rules)).
       Check: acceptance criteria 7 and 8; the `promtool` and
       `alertmanager` jobs green; no new alerts. [6, 9.1] (#2018)
-- [ ] 4. Docs and done (**live** for the radar):
+- [x] 4. Docs and done (**live** for the radar):
       `docs/runbooks/esphome-devices.md` (build, first USB flash, OTA,
       logs, adding a board to Home Assistant, rotating its keys, updating
       the inverter component's SHA, wiring the grid reader with data to
@@ -88,6 +88,6 @@ with acceptance criteria 10-15 as their checks.
       #1987 closed with links to them.
       Check: links resolve in `ci`; acceptance criterion 9; the runbook
       alone lets a newcomer reflash a board over OTA.
-      [9.2, 9.3, 10]
+      [9.2, 9.3, 10] (#2020)
 
 The last task ticked sets `status: done`, `closed:`, and closes #1987.

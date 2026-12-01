@@ -1,7 +1,8 @@
 ---
 kind: change
-status: active
+status: done
 created: 2026-12-01
+closed: 2026-12-01
 issue: 1987
 ---
 # Requirements: ha-solar-energy
