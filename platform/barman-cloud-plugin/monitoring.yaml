@@ -12,7 +12,7 @@ metadata:
     release: kube-prometheus-stack
 spec:
   namespaceSelector:
-    matchNames: [immich, keycloak, mealie, theater, home]
+    matchNames: [immich, keycloak, mealie, theater, home, seerr]
   selector:
     matchLabels:
       cnpg.io/podRole: instance
