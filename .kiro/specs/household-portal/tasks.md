@@ -42,7 +42,7 @@ the sync as before the merge. Requirements:
       'https://ghcr.io/token?scope=repository:ned-si/homelab-portal:pull'`
       printing `200`. [1, 2, 3, 4, 5, 6, 7, 8]
 
-- [ ] 2. The Keycloak client, its secrets and the namespace (**live**, in
+- [x] 2. The Keycloak client, its secrets and the namespace (**live**, in
       the window: the realm settings Job): `portal:household` appended to
       `proxy_clients` in `platform/keycloak/realm/platform.conf`;
       `portal=admins household relatives friends` in `access.conf`;
@@ -68,9 +68,9 @@ the sync as before the merge. Requirements:
       Secret `portal/portal-sso` has the keys `client-secret` and
       `cookie-secret`; in the admin console, Clients, `portal`, Client
       scopes, Evaluate, for a user whose `locale` is `es`, the generated ID
-      token has `"locale": "es"`; no new alerts. [2.1, 2.3]
+      token has `"locale": "es"`; no new alerts. [2.1, 2.3] #1993.
 
-- [ ] 3. The apex on the shared Gateway (**live**, in the window): the
+- [x] 3. The apex on the shared Gateway (**live**, in the window): the
       `http-apex` and `https-apex` listeners for `lilalala.com` in
       `infrastructure/gateway/gateway.yaml` (`https-apex` terminating with
       `lilalala-apex-tls`); `certificate-lilalala-apex.yaml` and its
@@ -89,7 +89,7 @@ the sync as before the merge. Requirements:
       auth.lilalala.com @1.1.1.1`, `dig +short MX lilalala.com @1.1.1.1`
       lists `mail.protonmail.ch` and `mailsec.protonmail.ch`, and `curl -sI
       -m 10 http://lilalala.com/` returns `301` with `Location:
-      https://lilalala.com/`. [1.1, AC 14, AC 15]
+      https://lilalala.com/`. [1.1, AC 14, AC 15] #1994.
 
 - [ ] 4. The app (**live**, in the window). Starts only when the GHCR check
       of task 1 prints `200` and task 3 is live. Files: the `portal`
