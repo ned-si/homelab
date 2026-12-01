@@ -20,12 +20,10 @@ Blocked or only seen: the action counters, per policy and node (Grafana Explore)
 sum by (policy, node, action) (increase(tetragon_tracingpolicy_selector_actions_total{policy=~"homelab-block-.+", action!="post"}[1h]))
 ```
 
-The mode on each node (`MODE` column, `enforce` or `monitor`):
+The mode on each node (column `mode`, `enforce` or `monitor`):
 
 ```sh
-for p in $(kubectl -n tetragon get pods -l app.kubernetes.io/name=tetragon -o name); do
-  kubectl -n tetragon exec "$p" -c tetragon -- tetra tracingpolicy list | grep homelab-block
-done
+scripts/tetragon-observe.sh --status
 ```
 
 The event, with the parent process and arguments, in Tetragon's export:
@@ -41,4 +39,4 @@ Read `process.binary`, `process.arguments`, `parent.binary` and `process.pod`.
 
 - Not explained: treat the pod and its node as compromised. Cordon the node (`kubectl cordon <node>`), keep the pod for evidence (copy the export lines above before you scale its workload to 0), find how the code got in (the image, an exposed port, a dependency), rotate the secrets mounted in that namespace, and rebuild the node from its Talos config (`talosctl reset` then re-join) before uncordoning.
 - A wrong block (a known workload with a documented need): the workload gets an exception, one PR that changes `platform/tetragon/enforce/exceptions.yaml`, the policy's `podSelector` and the tests together. Never a manual change in the cluster.
-- A wrong block that breaks a workload now: put the enforcing policies back in `monitor` mode at once ([design, Rollback](../../../.kiro/specs/tetragon-enforcement/design.md#rollback)), then add the exception.
+- A wrong block that breaks a workload now: put the enforcing policies back in `monitor` mode at once, `scripts/tetragon-observe.sh` ([tetragon-enforcement](../tetragon-enforcement.md#rollback-a-block-broke-a-workload)), then add the exception.

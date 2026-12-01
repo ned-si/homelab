@@ -304,7 +304,10 @@ Tetragon (`platform/tetragon`, chart `tetragon` 1.7.1, Argo CD app
 node and records process exec and exit, plus the events of the vendored
 upstream TracingPolicies in `platform/tetragon/policies/` (list, commit and
 what is left out in its `SOURCE`; MITRE ATT&CK mapping in `controls.yaml`).
-Observe only: no policy has an enforcement action, and CI fails if one does.
+Observe only: no policy has an enforcement action. Enforcing policies go in
+`platform/tetragon/enforce/` (CI checks their exceptions, alert and tests);
+their rollback to monitor mode, gate, flip and watch:
+[runbooks/tetragon-enforcement.md](runbooks/tetragon-enforcement.md).
 
 | Policy | Records | MITRE ATT&CK |
 | --- | --- | --- |
