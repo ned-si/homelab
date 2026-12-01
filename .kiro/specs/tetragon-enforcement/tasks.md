@@ -69,12 +69,12 @@ Requirement numbers in brackets.
       the revert) linked from `docs/observability.md`. Check: `ci` green;
       `--status` against the live cluster prints the four agents and "no
       enforcing policy" (none exists yet). [6]
-- [ ] 5. `fix(dashboard): runtime detections leave out RuntimeBlocked`:
+- [x] 5. `fix(dashboard): runtime detections leave out RuntimeBlocked`:
       `runtime_detections` in `dashboard/internal/snapshot/shown.go`
       queries `alertname=~"Runtime.+", alertname!="RuntimeBlocked"`, with
       its tests and golden files, merged before task 6 so that a would-be
       block in monitor mode counts once. Check: `ci` green (dashboard
-      job). [8.4]
+      job). [8.4] #2030.
 - [ ] 6. **live** `feat(security): Tetragon enforcing policies in monitor mode`:
       `platform/tetragon/enforce/block-userns.yaml` (`Sigkill`) and
       `block-module-load.yaml` (`Override`, `argError: -1`, as sketched in
