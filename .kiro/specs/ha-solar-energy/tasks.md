@@ -33,10 +33,14 @@ with acceptance criteria 10-15 as their checks.
       criteria 1-4; on the Mac `ESPHOME_STUB=1 scripts/esphome.sh compile
       grid-reader` and `ESPHOME_STUB=secrets scripts/esphome.sh compile
       solar-bridge` exit 0; after each run no `tmp.*` directory of the
-      script is left under `$TMPDIR`; the three issues are on the board.
+      script is left under `$TMPDIR`; the three issues are on the board;
+      after merge, the Renovate dependency dashboard lists `esphome` under
+      `pip-compile` and its log has no "unsupported option" warning for
+      the lock's header.
       [1.2-1.5, 2.1-2.3, 2.5, 3.3-3.5, 7, 8]
 - [ ] 2. Home Assistant side (**live**, restarts Home Assistant): the
-      `toCIDR` rule and the header sentence in
+      `toCIDR` rule and the header sentence (text in
+      [design, Reaching the boards](design.md#reaching-the-boards-from-the-cluster)) in
       `infrastructure/network-policies/70-home.yaml`,
       `apps/home/config/energy-store.json`, its line in the
       `home-assistant-config` generator, the `cp` and the log line in the
@@ -55,21 +59,27 @@ with acceptance criteria 10-15 as their checks.
       `tests/prometheus/home_energy_test.yaml`, the two
       `tests/alertmanager/routes.txt` lines,
       `docs/runbooks/alerts/EnergyReaderDown.md` and
-      `EnergyReadingsMissing.md` with their index rows, the review table
-      of `docs/sre.md`, the rule checks in `tests/test_home_energy.py`,
+      `EnergyReadingsMissing.md` with their index rows, the new row in the
+      review table of `docs/sre.md` (text in
+      [design, Alerts](design.md#alerts-and-recording-rules)), the rule checks in `tests/test_home_energy.py`,
       `task render` ([design, Alerts and recording rules](design.md#alerts-and-recording-rules)).
       Check: acceptance criteria 7 and 8; the `promtool` and
       `alertmanager` jobs green; no new alerts. [6, 9.1]
 - [ ] 4. Docs and done (**live** for the radar):
       `docs/runbooks/esphome-devices.md` (build, first USB flash, OTA,
       logs, adding a board to Home Assistant, rotating its keys, updating
-      the inverter component's SHA, wiring the grid reader, a meter swap,
-      the inverter fallback), the Energy section, the generic device rows,
-      the mermaid and the corrected LAN egress sentence of
-      `docs/home-automation.md`, the energy boards under The LAN in
+      the inverter component's SHA, wiring the grid reader with data to
+      GPIO25 and a 470-1000 µF capacitor across 5 V and GND, USB power as
+      the brownout fallback, a meter swap, the inverter fallback), the Energy section, the generic device rows,
+      the mermaid and the corrected LAN egress sentence (text in
+      [design, Found on the way](design.md#found-on-the-way)) of
+      `docs/home-automation.md`, the `docs/secrets.md` Layout row
+      `esphome/secrets/` | `esphome` (build secrets of the energy boards,
+      decrypted only by `scripts/esphome.sh`) | none, not applied, the energy boards under The LAN in
       `docs/threat-model.md`, the `esphome/` row of the README layout and
       of `.kiro/steering/structure.md`, the ESPHome radar entry
-      (`trial`, `moved: new`, `reason` and `reason_fr`, link
+      (`quadrant: platform`, `trial`, `moved: new`, `reason` and
+      `reason_fr`, link
       `docs/home-automation.md#energy`) and the re-rendered radar, the
       energy part of the area spec `media-home`, a pointer to this spec in
       home-automation task 5 (inverter and meter). Then this spec's header

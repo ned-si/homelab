@@ -140,7 +140,8 @@ without the boards reaching the internet.
    changes, and Mosquitto stays in-cluster.
 3. EACH board SHALL have its fixed address set in its firmware
    (`192.168.1.21`, `192.168.1.22`, outside the router's DHCP pool
-   `.50`-`.199`), so no router reservation is needed.
+   `.50`-`.199`), so no router reservation is needed, with gateway
+   `0.0.0.0` and no DNS server, so it has no route off the subnet.
 4. EACH board's native API SHALL require its own encryption key, and its
    OTA update its own password; both are generated, sealed in the build
    secrets, and never printed.
@@ -185,13 +186,15 @@ or its readings stop, and never to be paged for it.
 
 1. Nothing in this spec SHALL page: the house has power whatever the
    boards do, so no alert carries `action: human`.
-2. `EnergyReaderDown` (`action: review`) SHALL fire when a board has been
-   offline in Home Assistant for 1 hour.
+2. `EnergyReaderDown` (`action: review`) SHALL fire when a board's status
+   sensor has been off in Home Assistant for 1 hour.
 3. `EnergyReadingsMissing` (`action: review`) SHALL fire when a board is
    online but its main reading is missing: no grid power for 1 hour, or no
    solar power above 0 W for 2 days.
-4. Both SHALL stay silent while a board does not exist yet, and while Home
-   Assistant itself is down (that already pages).
+4. Both SHALL stay silent while a board does not exist yet, while Home
+   Assistant itself is down (that already pages), and the solar readings
+   alert for a board added less than 2 days ago. `EnergyReadingsMissing`
+   SHALL stay silent while its board is offline.
 5. Each SHALL have a runbook in `docs/runbooks/alerts/`, a promtool test
    and a line in `tests/alertmanager/routes.txt` routing it to `null`.
 
@@ -225,8 +228,9 @@ and protocols, never the household's brands, models, counts or rooms.
    utility smart meter", "the solar bridge", "the grid reader". Standard
    protocols (DSMR P1, classic Bluetooth, ESPHome) are named; vendor
    protocols, products and the utility are not.
-2. THE inverter package SHALL exist only inside the build secrets; no
-   committed file outside them contains `external_components`.
+2. THE inverter package SHALL exist only inside the build secrets. No
+   YAML file under `esphome/` (the boards, `common.yaml`, `ci/`) has an
+   `external_components` key; prose in docs may name the key.
 3. Device-specific facts (models, the inverter's Bluetooth address, the
    utility's answers) SHALL stay in the operator's local inventory file
    or the build secrets.
@@ -280,13 +284,15 @@ Criteria 1-9 are checked by this spec's tasks; 10-15 need the hardware and
 are checked in the hardware issues.
 
 1. `ci` runs the `esphome` job on a pull request touching `esphome/`, and
-   `esphome config` passes for `solar-bridge` and `grid-reader`; the job
-   is skipped otherwise. [7.4]
+   `esphome config` passes for `solar-bridge` and `grid-reader`;
+   otherwise the job succeeds with `checked=false`. [7.4]
 2. `tests/test_esphome.py` passes: no forbidden component in either board
    (3.5), no `button`, `switch`, `number` or `select` on the solar bridge
-   (1.3), no `external_components` outside the build secrets (8.2), API key
-   and OTA password from `!secret` on both (3.4), static addresses
-   `192.168.1.21` and `192.168.1.22` (3.3). [1.3, 3.3-3.5, 8.2]
+   (1.3), no `external_components` key in any YAML under `esphome/` (8.2),
+   API key and OTA password from `!secret` on both (3.4), static addresses
+   `192.168.1.21` and `192.168.1.22` with gateway `0.0.0.0` and no DNS
+   server (3.3); `ESPHOME_STUB=1 scripts/esphome.sh config` passes with
+   `sops` off `PATH` (7.4). [1.3, 3.3-3.5, 7.4, 8.2]
 3. `scripts/esphome.sh config grid-reader` on the Mac exits 0;
    with a `<placeholder>` left in the build secrets,
    `scripts/esphome.sh compile solar-bridge` exits 1 and names the key.
@@ -306,14 +312,16 @@ are checked in the hardware issues.
 7. The promtool tests pass: `EnergyReaderDown` fires after 1 hour offline;
    `EnergyReadingsMissing` fires after 1 hour without grid power and after
    2 days without solar power above 0; neither fires with no board series,
-   with nightly zeros and daytime production, or with Home Assistant
-   down; both route to `null`. [6]
+   with nightly zeros and daytime production, with Home Assistant down,
+   or for a board added at 20:00 with no power series yet; a board offline
+   (status 0, still available) fires `EnergyReaderDown` only; both route
+   to `null`. [6]
 8. After task 3's sync, Prometheus lists both alerts inactive and both
    recording rules; no recording rule reads a `reseau_` entity
    (`tests/test_home_energy.py`). [6, 9.1]
 9. The docs links resolve in `ci`; `https://techradar.nedsi.io/` lists
    ESPHome. [10]
-10. With the solar bridge flashed and added: `hass_entity_available{entity="binary_sensor.solaire_statut"}`
+10. With the solar bridge flashed and added: `hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}`
     is 1 and `home:solar_power_watts:max` is above 0 at noon on a clear
     day. [1.1, 1.2, hardware issue]
 11. The Energy dashboard shows the solar source with no validation
