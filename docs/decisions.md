@@ -196,8 +196,10 @@ database majors.
 ## Automatic rollback
 
 Argo CD Notifications sends a GitHub `repository_dispatch` (`argo-degraded`)
-when any Application's sync fails or its health stays Degraded for 5 minutes
-(`bootstrap/argocd-values.yaml`; a pod restart is Degraded for a minute), once per Application and revision, with the
+when any Application's sync fails, its health stays Degraded for 5 minutes
+(`bootstrap/argocd-values.yaml`; a pod restart is Degraded for a minute), or it
+turns Progressing within 15 minutes of a sync and stays so for 20 minutes,
+once per Application and revision, with the
 revision of that Application's last sync. `.github/workflows/auto-rollback.yaml`
 then opens a revert pull request titled `revert: <title> (auto)`, label
 `auto-rollback`, with auto-merge on, but only when every guard rail in
@@ -208,6 +210,17 @@ switch of its destination namespace (a network-policy flip, #1012), the Applicat
 or `democratic-csi`, it would not be a second automatic revert in a row, the
 revert applies on `main` without a conflict, and there is no outage.
 Otherwise it does nothing and writes the reason to the run summary.
+
+The Progressing trigger exists because Argo CD reports a stuck DaemonSet or
+StatefulSet rollout as Progressing, never Degraded; only a Deployment turns
+Degraded, at its progress deadline. The node-exporter crash loop after #1811
+stayed Progressing for 12 hours and nothing reverted it (#1825). Over 30 days
+no healthy rollout stayed Progressing longer than 12 minutes. Progressing that
+starts later than 15 minutes after the sync (a node reboot, a Talos upgrade)
+is not pinned on the merge. Rejected: reverting on
+`KubeDaemonSetRolloutStuck` or `KubePodCrashLooping`, which needs a second
+path from Alertmanager to the workflow, and a custom DaemonSet health check,
+which has no timestamp to measure a stuck rollout against.
 
 The commit does not have to be the newest one. The Renovate train merges the
 next update minutes after the previous one, so a broken app is often behind a

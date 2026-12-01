@@ -104,8 +104,9 @@ spec:
               https://argo.lilalala.com/applications/argo/{{ $labels.name }}.
 
         # A user-facing app (project `apps`) that never becomes Healthy: an
-        # image that cannot be pulled, a pod that never gets Ready. No
-        # auto-rollback acts on Progressing, and it holds tuppr's health gate.
+        # image that cannot be pulled, a pod that never gets Ready.
+        # Auto-rollback acts only on Progressing that began with a sync
+        # (20 min); a Progressing app also holds tuppr's health gate.
         - alert: ArgoCDAppStillProgressing
           expr: |
             max by (name, namespace) (

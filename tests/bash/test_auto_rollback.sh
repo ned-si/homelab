@@ -291,6 +291,17 @@ o=$(run_decide APP=mealie TRIGGER=on-health-degraded REVISION="$c_flip" NOW=$((T
 expect_eq "flip: a later change of the same switch: skip" skip "$(get action "$o")"
 expect_contains "later switch change: reason" "switch of namespace mealie" "$(get reason "$o")"
 
+echo "decide: a rollout stuck in Progressing after a chart bump (#1825)"
+c_v94=$(commit $((T0 + 840)) "chore(deps): update chart kube-prometheus-stack to v94.1.0 (#1811)" \
+  clusters/homelab/platform/kube-prometheus-stack.yaml)
+git update-ref refs/remotes/origin/main HEAD
+# The trigger fires 20 minutes after the sync turned the app Progressing.
+o=$(run_decide APP=kube-prometheus-stack TRIGGER=on-health-progressing REVISION="$c_v94" NOW=$((T0 + 840 + 1500)))
+expect_eq "stuck Progressing: revert" revert "$(get action "$o")"
+expect_eq "stuck Progressing: trigger passed on" on-health-progressing "$(get trigger "$o")"
+o=$(run_decide APP=kube-prometheus-stack TRIGGER=on-health-progressing REVISION="$c_v94" NOW=$((T0 + 840 + 3600)))
+expect_eq "stuck Progressing: the age limit still applies" skip "$(get action "$o")"
+
 echo "guard"
 # Fake gh (the run list) and curl (the ntfy topic) for auto-rollback-guard.sh.
 GUARD="$REPO_ROOT/scripts/ci/auto-rollback-guard.sh"

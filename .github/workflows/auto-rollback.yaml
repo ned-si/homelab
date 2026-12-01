@@ -36,7 +36,7 @@ on:
       trigger:
         description: Argo CD trigger to simulate
         type: choice
-        options: [on-health-degraded, on-sync-failed]
+        options: [on-health-degraded, on-health-progressing, on-sync-failed]
         default: on-health-degraded
       dry_run:
         description: Only print the decision, create nothing
