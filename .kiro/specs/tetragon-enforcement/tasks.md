@@ -17,7 +17,7 @@ once, the cause in the PR. The brief of each live task allows the
 rollback's `kubectl exec` into the Tetragon agents, for that script only.
 Requirement numbers in brackets.
 
-- [ ] 1. `docs(specs): tetragon-enforcement open questions answered`:
+- [x] 1. `docs(specs): tetragon-enforcement open questions answered`:
       the seven open questions of [design.md](design.md#open-questions-answered-in-task-1)
       answered in place, read-only (the v1.8.0 docs and code, `tetra probe`
       and `tetra tracingpolicy list` in one agent per node, `talosctl read
@@ -29,7 +29,9 @@ Requirement numbers in brackets.
       policy; task 6 then loads the user-namespace policy only, task 7 is
       dropped, and task 8 follows task 6's night. If the rollback has no
       runtime command: a `deferred` issue, and tasks 7 and 8 wait for it.
-      [1.4, 2.1, 3.1, 6.1, 6.3]
+      [1.4, 2.1, 3.1, 6.1, 6.3] #2025: `Override` attaches through
+      `fmod_ret`, runtime command `set-mode --domain k8s`; no `deferred`
+      issue.
 - [ ] 2. `feat(security): RuntimeBlocked alert for Tetragon blocks`: two
       `RuntimeBlocked` rules in
       `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`
