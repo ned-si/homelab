@@ -1,0 +1,99 @@
+# The grid reader: DSMR P1 telegrams from the utility smart meter's customer
+# interface (docs/runbooks/esphome-devices.md#wiring-the-grid-reader).
+substitutions:
+  name: grid-reader
+  friendly_name: Réseau
+  address: 192.168.1.22
+
+packages:
+  common: !include common.yaml
+
+api:
+  encryption:
+    key: !secret grid_reader_api_key
+
+ota:
+  - platform: esphome
+    password: !secret grid_reader_ota_password
+
+# The data line is open collector: inverted, with a 1 kOhm pull-up to 3.3 V.
+# GPIO25 is free on WROOM and WROVER modules (GPIO16/17 drive WROVER's PSRAM).
+uart:
+  id: p1
+  rx_pin:
+    number: GPIO25
+    inverted: true
+  baud_rate: 115200
+  rx_buffer_size: 3000
+
+# Telegrams can carry relayed sub-meter readings: room for long ones.
+dsmr:
+  uart_id: p1
+  max_telegram_length: 3000
+
+sensor:
+  - platform: dsmr
+    power_delivered:
+      id: import_w
+      name: Puissance soutirée
+      unit_of_measurement: W
+      accuracy_decimals: 0
+      filters:
+        - multiply: 1000
+        - clamp: {min_value: 0, max_value: 50000, ignore_out_of_range: true}
+        - throttle_average: 10s
+    power_returned:
+      id: export_w
+      name: Puissance injectée
+      unit_of_measurement: W
+      accuracy_decimals: 0
+      filters:
+        - multiply: 1000
+        - clamp: {min_value: 0, max_value: 50000, ignore_out_of_range: true}
+        - throttle_average: 10s
+    energy_delivered_tariff1:
+      id: import_t1
+      name: Soutirage tarif 1
+      filters: [throttle: 60s]
+    energy_delivered_tariff2:
+      id: import_t2
+      name: Soutirage tarif 2
+      filters: [throttle: 60s]
+    energy_returned_tariff1:
+      id: export_t1
+      name: Injection tarif 1
+      filters: [throttle: 60s]
+    energy_returned_tariff2:
+      id: export_t2
+      name: Injection tarif 2
+      filters: [throttle: 60s]
+  - platform: template
+    name: Puissance
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      if (std::isnan(id(import_w).state) || std::isnan(id(export_w).state)) return {};
+      return id(import_w).state - id(export_w).state;
+  - platform: template
+    name: Soutirage total
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 60s
+    lambda: |-
+      if (std::isnan(id(import_t1).state) || std::isnan(id(import_t2).state)) return {};
+      return id(import_t1).state + id(import_t2).state;
+  - platform: template
+    name: Injection total
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 60s
+    lambda: |-
+      if (std::isnan(id(export_t1).state) || std::isnan(id(export_t2).state)) return {};
+      return id(export_t1).state + id(export_t2).state;

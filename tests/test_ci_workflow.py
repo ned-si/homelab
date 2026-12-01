@@ -33,7 +33,7 @@ def loop_jobs(js):
     run = "\n".join(s.get("run", "") for s in js["ci"]["steps"])
     m = re.search(r"for j in ([^;]+); do", run)
     assert m, "ci job has no `for j in ...; do` loop"
-    return m.group(1).split()
+    return m.group(1).replace("\\\n", " ").split()
 
 
 def test_ci_needs_every_job():

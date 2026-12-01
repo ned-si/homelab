@@ -14,7 +14,7 @@ What needs hardware or the operator is not a task: it is in the two
 ([design, Hardware and operator work](design.md#hardware-and-operator-work)),
 with acceptance criteria 10-15 as their checks.
 
-- [ ] 1. Firmware and its build (**not live**): `esphome/common.yaml`,
+- [x] 1. Firmware and its build (**not live**): `esphome/common.yaml`,
       `esphome/solar-bridge.yaml`, `esphome/grid-reader.yaml`,
       `esphome/ci/inverter-stub.yaml`, `esphome/requirements.in` and its
       hash-pinned `esphome/requirements.txt`, `esphome/secrets/esphome.sops.yaml`
@@ -37,7 +37,7 @@ with acceptance criteria 10-15 as their checks.
       after merge, the Renovate dependency dashboard lists `esphome` under
       `pip-compile` and its log has no "unsupported option" warning for
       the lock's header.
-      [1.2-1.5, 2.1-2.3, 2.5, 3.3-3.5, 7, 8]
+      [1.2-1.5, 2.1-2.3, 2.5, 3.3-3.5, 7, 8] (#2010)
 - [ ] 2. Home Assistant side (**live**, restarts Home Assistant): the
       `toCIDR` rule and the header sentence (text in
       [design, Reaching the boards](design.md#reaching-the-boards-from-the-cluster)) in

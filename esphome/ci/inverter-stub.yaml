@@ -1,0 +1,47 @@
+# Stands in for the inverter package (build secrets, key inverter.yaml) in CI
+# and the tests: the same entity names, units and classes, no vendor
+# component. scripts/esphome.sh fails a build whose real package differs.
+sensor:
+  - platform: template
+    name: Puissance
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 30s
+    filters:
+      - clamp: {min_value: 0, max_value: 20000, ignore_out_of_range: true}
+  - platform: template
+    name: Production du jour
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 30s
+  - platform: template
+    name: Production totale
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 30s
+    filters:
+      - lambda: |-
+          static float last = 0;
+          if (x <= 0 || x < last) return {};
+          last = x;
+          return x;
+  - platform: template
+    name: Signal Bluetooth
+    unit_of_measurement: "%"
+    device_class: signal_strength
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 30s
+
+text_sensor:
+  - platform: template
+    name: État
+  - platform: template
+    name: Connexion Bluetooth
+    entity_category: diagnostic

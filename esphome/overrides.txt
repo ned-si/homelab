@@ -1,0 +1,5 @@
+# aioesphomeapi caps cryptography below 49 on Intel Macs while ESPHome pins
+# 50.0.2, so the universal lock has no solution for that platform. This
+# replaces both with ESPHome's pin. Drop it (and --override in the lock's
+# header) once a universal compile resolves without it.
+cryptography==50.0.2

@@ -42,6 +42,8 @@ repos:
             |Taskfile\.yml
             # Home Assistant YAML: custom tags (!include, !env_var, !secret).
             |apps/home/config/.*
+            # ESPHome YAML: custom tags (!secret, !include).
+            |esphome/.*
           )$
       - id: check-added-large-files
         args: [--maxkb=512]
