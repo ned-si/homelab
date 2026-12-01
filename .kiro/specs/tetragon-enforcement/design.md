@@ -73,11 +73,14 @@ does not always stop the operation in progress
 | `homelab-block-userns` | `Sigkill` | `create_user_ns` is neither a system call nor a security check function, so `Override` cannot attach to it. The kill is synchronous: the process never returns to user space to use the namespace, and a `clone` whose caller has a fatal signal pending is aborted. This is the hook with 30 days of zero hits; moving to the LSM hook `security_create_user_ns` would trade that evidence for an attach method this kernel has not been checked for |
 | `homelab-block-module-load` | `Override`, `argError: -1` (`EPERM`) | `security_kernel_read_file` is a security check function. `Sigkill` would kill the loader, but the kernel may finish the load already under way. `Override` refuses the read, so the module never loads, and nothing is killed |
 
-If task 1 finds that `Override` cannot attach to
-`security_kernel_read_file` on this kernel (neither the kprobe override nor
-an `lsmhooks` `kernel_read_file` hook with BPF LSM active), the module-load
-policy stays in observe mode and the gap is a `deferred` issue. It does not
-fall back to `Sigkill`, which would page for a load it did not stop.
+`Override` attaches on this kernel (task 1,
+[answer 1](#open-questions-answered-in-task-1)): the Talos kernel has no
+`CONFIG_BPF_KPROBE_OVERRIDE`, so Tetragon 1.8.0 overrides a `security_`
+function through `fmod_ret` instead, which the agent's probe reports
+available. If a later kernel or agent loses `fmod_ret`, the policy fails to
+load rather than run without its action; it stays in observe mode and the
+gap is a `deferred` issue. It does not fall back to `Sigkill`, which would
+page for a load it did not stop.
 
 ## The enforcing policies
 
@@ -137,11 +140,10 @@ The hook block of `block-module-load.yaml` (metadata, options and
 ```
 
 No `return` or `returnArg`: the vendored kretprobe reads the result, the
-override replaces it. If task 1 picks the `lsmhooks` `kernel_read_file`
-hook instead, task 1 rewrites this block, the `hook:` value in
-`exceptions.yaml` (`lsm:…` rather than `kprobe:…`), the inhibit rule's
-matching and the CI expectation in the same PR; the gate keeps reading the
-vendored kprobe series.
+override replaces it. The override runs as an `fmod_ret` program, which
+Tetragon refuses with `kprobe_multi`; the agent's probe reports
+`kprobe_multi: false` on this arm64 kernel, so no `--disable-kprobe-multi`
+flag is needed, and the hook label stays `kprobe:security_kernel_read_file`.
 
 A selector with an action still posts its event (Tetragon posts by default
 unless `NoPost`), so every block counts in `tetragon_policy_events_total`
@@ -167,9 +169,14 @@ policies:
     mitre: T1611
     exceptions:
       - label: cnpg.io/cluster
-        metric: # one matcher per instance pod and backup-verify, task 1
-          - 'namespace="immich", workload="immich-db"'
-          - ...
+        metric: # instance pods and their Jobs, then backup-verify
+          - 'namespace="immich", workload=~"immich-db-[0-9]+(-.+)?"'
+          - 'namespace="keycloak", workload=~"keycloak-db-[0-9]+(-.+)?"'
+          - 'namespace="mealie", workload=~"mealie-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="home", workload=~"home-assistant-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="seerr", workload=~"seerr-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="theater", workload=~"(sonarr|radarr|prowlarr|lidarr)-postgresql-[0-9]+(-.+)?"'
+          - 'namespace="backup-verify", workload=~"bv-.+-[0-9]+(-.+)?"'
         reason: ...
       - label: app.kubernetes.io/name
         values: [cloudnative-pg]
@@ -198,8 +205,12 @@ policies:
 `tetragon_policy_events_total` (`namespace`, `workload`, `binary`; pod
 labels are not exported, `metricsLabelFilter` in
 `platform/tetragon/values.yaml`), so the gate can leave the exceptions out.
-The `cnpg.io/cluster` matchers are the `namespace`/`workload` pairs task 1
-reads from Prometheus for the nine instance pods and `backup-verify`.
+The `cnpg.io/cluster` matchers come from Prometheus (task 1): an instance
+pod's `workload` is its pod name (`immich-db-1`), and the recovery clusters
+of `backup-verify` are `bv-<cluster>-1` and `bv-<cluster>-1-full-recovery`.
+The `bv-` prefix leaves out `backup-verify/pushgateway`. A database added
+later is exempt in the cluster from its first pod (the label), and shows in
+the gate until its matcher is added to the file.
 
 The baseline exceptions, on both policies:
 
@@ -319,10 +330,13 @@ and the PAGE row of `docs/sre.md`.
 
 In `monitor` mode (the staging step, or after a rollback) an event is a
 would-be block. The alert still pages, rightly: it is the same attack
-signal. The runbook's first step reads the mode on the node
-(`tetra tracingpolicy list`), and the description cannot say which, because
-no metric carries the mode (task 1 checks whether 1.8.0 has one; if it
-does, the rule uses it).
+signal. No metric carries the mode (task 1), but
+`tetragon_tracingpolicy_selector_actions_total` counts the actions per
+policy and node: `action="signal"` or `"override"` for a block,
+`"monitor_signal"` or `"monitor_override"` for a would-be block. It has no
+pod labels, so the rule stays on `tetragon_policy_events_total`, and the
+runbook's first step reads the counters, then the mode on the node
+(`scripts/tetragon-observe.sh --status`).
 
 ## Rollback
 
@@ -335,8 +349,9 @@ any checkout of the repository with the operator kubeconfig
    and each enforcing policy (the keys of `exceptions.yaml` at
    `origin/main`, or the one named; a missing file or no key means no
    enforcing policy, exit 0), `kubectl -n tetragon exec <pod> -c tetragon
-   -- tetra tracingpolicy <runtime command>`, then print the node's policy
-   list. A runtime mode wins over the spec's until the agent restarts
+   -- tetra tracingpolicy set-mode --domain k8s <policy> monitor`, then
+   print the node's policy list (`tetra tracingpolicy list -o json`,
+   `.policies[].mode`: `TP_MODE_ENFORCE`, `TP_MODE_MONITOR`). A runtime mode wins over the spec's until the agent restarts
    ([Tetragon, Enforcement mode](https://tetragon.io/docs/concepts/tracing-policy/mode/)).
    Argo CD does not see it, so self-heal does not undo it. Exit non-zero if
    a node still lists `enforce`.
@@ -349,15 +364,13 @@ any checkout of the repository with the operator kubeconfig
    message (Bitwarden locked); step 1 has already taken effect. When git
    already says `monitor` everywhere, there is nothing to commit and no PR.
 
-The runtime command is settled by task 1, in this order:
-
-1. `tetra tracingpolicy set-mode <policy> monitor`: blocks stop, events
-   continue.
-2. If 1.8.0 has no `set-mode`: `tetra tracingpolicy disable <policy>`. No
-   blocks and no events until the git PR re-adds the policy in monitor
-   mode (the agent reloads it from the spec).
-3. If neither works: a `deferred` issue, and no flip (tasks 7 and 8) until
-   a runtime step exists.
+The runtime command, settled by task 1: `tetra tracingpolicy set-mode
+--domain k8s <policy> monitor` (1.8.0 has `set-mode`). Blocks stop, events
+continue. `--domain k8s` is required: the policies come from the CRD, and
+`tetra` acts on the `grpc` domain by default. A policy without an action
+is `monitor_only` and refuses `set-mode`, so the script only sets the
+policies of `exceptions.yaml`. `disable` was the fallback and is not
+needed.
 
 The staging rehearsal (task 6) is the proof that the chosen command works
 on all four agents. Step 1 is a live cluster write (`kubectl exec` into the
@@ -537,13 +550,17 @@ alert.
   a file (`finit_module`, through `security_kernel_read_file`). In
   upstream `kernel/module/main.c`, `init_module` loads from a memory buffer
   through `security_kernel_load_data(LOADING_MODULE)`, which no policy
-  hooks; task 1 confirms it on the Talos kernel. A hook on
+  hooks; the same in Linux 6.18, the Talos kernel (task 1). A hook on
   `security_kernel_load_data` needs its own observe period: #2024.
 - **Container start**: without Tetragon's OCI runtime hooks, the policy
   filter learns a container from the API server and its cgroup, best
-  effort. The agent on `homelab-w-1` logs "failed to find cgroup id.
-  Skipping container" for some pods: those containers are not covered (a
-  gap, not a kill). Task 1 lists them; the hooks are out of scope.
+  effort. The agents log "failed to find cgroup id. Skipping container"
+  for some containers: those are not covered (a gap, not a kill). In the
+  7 days to 2026-12-01: 41 pods on `homelab-cp-1`, `homelab-cp-2` and
+  `homelab-w-1`, none on `homelab-cp-3`; 33 of the pods no longer exist,
+  and the error says the pod's cgroup directory has no directory for that
+  container ID, which matches a container that had already exited (an
+  init container, a restarted one). The hooks are out of scope.
 - **Agent restart** (a Tetragon upgrade, a node reboot): nothing is
   enforced on that node until the agent has reloaded its policies, a few
   seconds; a runtime mode set by the rollback is lost, which is why the
@@ -562,31 +579,61 @@ alert.
 
 ## Open questions (answered in task 1)
 
-1. Can `Override` attach to `security_kernel_read_file` on the arm64 Talos
-   kernel, and with which option (the kprobe override, or an `lsmhooks`
-   `kernel_read_file` hook with BPF LSM active)? Source: `tetra probe` in
-   an agent, the kernel config (`talosctl read /proc/config.gz`:
-   `CONFIG_BPF_KPROBE_OVERRIDE`, `CONFIG_FUNCTION_ERROR_INJECTION`,
-   `CONFIG_BPF_LSM`) and `/sys/kernel/security/lsm`.
-2. Does Tetragon 1.8.0 accept `k8s:io.kubernetes.pod.namespace` in a
-   `podSelector`, and `policy-mode` in `spec.options`? Source: the v1.8.0
-   docs and code, then the staging sync.
-3. The exact `tetra` syntax for the rollback's runtime command
-   (`set-mode`, else `disable`, in the order of [Rollback](#rollback)) and a
-   machine-readable policy list on 1.8.0.
-4. Does 1.8.0 export a metric with a policy's mode or its enforce and
-   monitor counts (the `NENFORCE` and `NMONITOR` columns of `tetra
-   tracingpolicy list`)?
-5. Which pods does the "failed to find cgroup id" message cover on
-   `homelab-w-1`, and does it recur on the other nodes?
-6. Which `namespace`/`workload` pairs do the nine CloudNativePG instance
-   pods and the `backup-verify` recovery clusters carry in
-   `tetragon_policy_events_total` (the `metric` matchers of the
-   `cnpg.io/cluster` exception)? Source: Prometheus.
-7. Does the Talos kernel load `init_module` through
-   `security_kernel_load_data` and not `security_kernel_read_file`
-   ([Known gaps](#known-gaps))? Source: the kernel version and its
-   `kernel/module/main.c`.
+Read-only, 2026-12-01, on Tetragon 1.8.0 and Talos kernel
+`6.18.65-talos` (arm64).
+
+1. **`Override` on `security_kernel_read_file`: yes, through `fmod_ret`.**
+   The kernel has `CONFIG_FUNCTION_ERROR_INJECTION=y` and
+   `CONFIG_BPF_LSM=y` but not `CONFIG_BPF_KPROBE_OVERRIDE`; `tetra probe`
+   reports `override_return: false`, `fmodret: true`, `lsm: true`,
+   `kprobe_multi: false`; `/sys/kernel/security/lsm` lists `bpf`. Tetragon
+   1.8.0 overrides a `security_` function with `fmod_ret` when the
+   override helper is missing (`validateOverride` and `OverrideFmodRet` in
+   `pkg/sensors/tracing/generickprobe.go`), and refuses it with
+   `kprobe_multi`, which this kernel does not use. The kprobe of
+   [The enforcing policies](#the-enforcing-policies) stays; no `lsmhooks`.
+2. **Namespace key and `policy-mode`: both accepted.** The policy filter
+   adds `k8s:io.kubernetes.pod.namespace` to every pod's labels before it
+   matches a `podSelector` (`pkg/policyfilter/state.go`, `podMatches`), and
+   `NotIn` matches a pod without the key (`pkg/labels/labels.go`). The
+   v1.8.0 docs (`tracing-policy/mode`) set the mode with `spec.options`
+   `policy-mode`. The CI baseline keeps the two namespace exceptions; the
+   staging sync confirms both.
+3. **Rollback command: `tetra tracingpolicy set-mode --domain k8s
+   <policy> monitor`.** `tetra tracingpolicy --help` on the agent lists
+   `set-mode <name> <mode>`; `tetra` acts on the `grpc` domain unless told
+   otherwise, and the CRD policies are in `k8s` (`tetra tracingpolicy
+   list`, column DOMAIN). Machine-readable list: `tetra tracingpolicy list
+   -o json`, `.policies[]` with `name`, `state` (`TP_STATE_ENABLED`) and
+   `mode` (`TP_MODE_ENFORCE`, `TP_MODE_MONITOR`, `TP_MODE_MONITOR_ONLY`).
+   No `deferred` issue.
+4. **Mode metric: none, but the action counters are exported.**
+   `tetragon_tracingpolicy_selector_actions_total` (`policy`, `hook`,
+   `selector_index`, `action`) has `signal`, `override`, `monitor_signal`
+   and `monitor_override` among its `action` values
+   (`pkg/metrics/policymetrics/policymetrics.go`); Prometheus scrapes it
+   (job `tetragon`, only `post` today). No pod labels, so
+   [The block alert](#the-block-alert) stays on
+   `tetragon_policy_events_total` and the runbook reads the counters.
+5. **"failed to find cgroup id"**: every node but `homelab-cp-3`, 41 pods
+   in 7 days, mostly containers that had already exited
+   ([Known gaps](#known-gaps)).
+6. **CloudNativePG labels**: instance pods carry `workload="<cluster>-1"`
+   in their namespace (`immich/immich-db-1`, ...,
+   `seerr/seerr-postgresql-1`), the operator `immich/cnpg-cloudnative-pg`, the
+   plugin `immich/barman-cloud`, the recovery clusters
+   `backup-verify/bv-<cluster>-1` and `bv-<cluster>-1-full-recovery`. No
+   `democratic-csi` series in 30 days. Matchers in
+   [Exceptions](#exceptions).
+7. **`init_module`: confirmed.** In Linux 6.18 `kernel/module/main.c`,
+   `copy_module_from_user` (the `init_module` path) calls
+   `security_kernel_load_data(LOADING_MODULE)`; `finit_module` reads the
+   file through `kernel_read_file(..., READING_MODULE)`, which calls
+   `security_kernel_read_file`. #2024 stays as it is.
+
+Not in the questions: `create_user_ns` and `security_kernel_read_file`
+have no series at all in the 30 days to 2026-12-01, host included, so the
+gate's 30-day query returns nothing today.
 
 ## Components
 
