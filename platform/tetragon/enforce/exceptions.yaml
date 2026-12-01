@@ -1,0 +1,18 @@
+# The pods each enforcing TracingPolicy of this directory leaves alone, with
+# the reason, written once (spec tetragon-enforcement, Requirement 2). Per
+# policy: `file`, `hook`, `action` (Sigkill or Override), `page` (human only;
+# RuntimeBlocked's `action`), `mitre`, and `exceptions`, each a `label` (with
+# `values`, or alone for "the label exists") or a `namespace`, its `reason`,
+# and its `metric` matchers: the same pods in the labels of
+# tetragon_policy_events_total, which the gate leaves out. The policy's
+# podSelector excludes exactly these exceptions; tests/test_security_controls.py
+# checks it, and the baseline exceptions every policy needs (CloudNativePG,
+# its operator and Barman plugin, democratic-csi, kube-system, tetragon).
+# Adding an exception is one PR that changes this file, the policy and the
+# tests together.
+#
+# Not exceptions: host processes. An enforcing policy has a podSelector and no
+# hostSelector, so it never applies outside a pod: runc on every container
+# start, the kubelet's mount and umount for iSCSI volumes, mount.nfs for the
+# media share, udevadm at boot and the kernel's own module loads keep running.
+policies: {}
