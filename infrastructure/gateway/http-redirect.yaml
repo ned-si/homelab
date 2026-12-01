@@ -1,4 +1,4 @@
-# HTTP -> HTTPS (301) for every hostname. `controller: none` keeps the
+# HTTP -> HTTPS (301) for every lilalala.com hostname, the apex included. `controller: none` keeps the
 # wildcard out of Cloudflare; CI (repo-policy `wildcard-route-dns`) requires it
 # on any wildcard route.
 ---
@@ -18,8 +18,14 @@ spec:
       name: shared
       namespace: gateway
       sectionName: http
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shared
+      namespace: gateway
+      sectionName: http-apex
   hostnames:
     - "*.lilalala.com"
+    - lilalala.com
   rules:
     - matches:
         - path:
