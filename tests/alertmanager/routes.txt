@@ -58,6 +58,7 @@ ntfy alertname=RuntimeEscapeToHost severity=critical category=security mitre_tec
 ntfy alertname=RuntimePrivilegeEscalation severity=critical category=security mitre_technique=T1068 namespace=theater workload=radarr
 ntfy alertname=RuntimeKernelModuleLoad severity=critical category=security mitre_technique=T1547.006
 ntfy alertname=RuntimeUnexpectedBPF severity=critical category=security mitre_technique=T1014
+ntfy alertname=RuntimeBlocked severity=critical category=security mitre_technique=T1611 policy=homelab-block-userns namespace=theater workload=radarr
 #
 # ALERT: a person acts, but not now (`action: review`): no notification,
 # the Homelab / Alerts dashboard only. A Backup* name does not reach the

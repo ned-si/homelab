@@ -1,7 +1,8 @@
-# Tetragon (observe only): page when a container tries to take the node
-# (spec wave3-runtime-security, requirements 4.6 and 5). Source:
-# tetragon_policy_events_total of the vendored policies; host processes have
-# no namespace label. Other events stay on the Security dashboard.
+# Tetragon: page when a container tries to take the node (spec
+# wave3-runtime-security, requirements 4.6 and 5), and on every event of an
+# enforcing policy, RuntimeBlocked (spec tetragon-enforcement, requirement
+# 3). Source: tetragon_policy_events_total; host processes have no namespace
+# label. Other events stay on the Security dashboard.
 #
 # ALLOWLISTS: one `unless` line per known-good actor, here and nowhere else
 # (never an edited upstream policy, never a manual silence), each with its
@@ -117,6 +118,40 @@ spec:
               {{ $labels.hook }} by {{ $labels.binary }} in
               {{ with $labels.namespace }}{{ . }}/{{ $labels.workload }}{{ else }}the host{{ end }}
               on {{ $labels.node }}.
+
+        # An event of an enforcing policy (platform/tetragon/enforce/): a
+        # block, or a would-be block in monitor mode. One rule per policy,
+        # its `action` the policy's `page` in exceptions.yaml (CI checks
+        # both). It inhibits the technique alert of the same event.
+        - alert: RuntimeBlocked
+          expr: |
+            tetragon:policy_events:increase5m{policy="homelab-block-userns"}
+          labels:
+            severity: critical
+            category: security
+            action: human
+            mitre_technique: T1611
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+            summary: An enforcing Tetragon policy matched a process in a pod
+            description: >-
+              {{ $labels.policy }}: {{ $labels.hook }} by {{ $labels.binary }} in
+              {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node }}.
+
+        - alert: RuntimeBlocked
+          expr: |
+            tetragon:policy_events:increase5m{policy="homelab-block-module-load"}
+          labels:
+            severity: critical
+            category: security
+            action: human
+            mitre_technique: T1547.006
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+            summary: An enforcing Tetragon policy matched a process in a pod
+            description: >-
+              {{ $labels.policy }}: {{ $labels.hook }} by {{ $labels.binary }} in
+              {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node }}.
 
         - alert: TetragonAgentMissing
           expr: |

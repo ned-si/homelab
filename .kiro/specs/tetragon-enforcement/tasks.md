@@ -32,7 +32,7 @@ Requirement numbers in brackets.
       [1.4, 2.1, 3.1, 6.1, 6.3] #2025: `Override` attaches through
       `fmod_ret`, runtime command `set-mode --domain k8s`; no `deferred`
       issue.
-- [ ] 2. `feat(security): RuntimeBlocked alert for Tetragon blocks`: two
+- [x] 2. `feat(security): RuntimeBlocked alert for Tetragon blocks`: two
       `RuntimeBlocked` rules in
       `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`
       (`homelab-block-userns` T1611, `homelab-block-module-load`
@@ -48,7 +48,7 @@ Requirement numbers in brackets.
       `docs/runbooks/alerts/README.md`; the "was it blocked" step in the
       RuntimeEscapeToHost and RuntimeKernelModuleLoad runbooks; the PAGE
       row of `docs/sre.md`. Check: `ci` green; after the sync, both rules
-      loaded (`/api/v1/rules`) and nothing firing. [3]
+      loaded (`/api/v1/rules`) and nothing firing. [3] #2029.
 - [x] 3. `test(security): check every enforcing TracingPolicy`: the checks
       of [design, The CI check](design.md#the-ci-check) in
       `tests/test_security_controls.py`, replacing

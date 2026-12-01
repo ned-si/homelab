@@ -213,3 +213,4 @@ page nor a row here. The steps for this cluster are:
 - [RuntimePrivilegeEscalation](RuntimePrivilegeEscalation.md): a process set its uid or gid to root (T1068)
 - [RuntimeKernelModuleLoad](RuntimeKernelModuleLoad.md): a kernel module loaded from a file (T1547.006)
 - [RuntimeUnexpectedBPF](RuntimeUnexpectedBPF.md): an unexpected process loading BPF (T1014)
+- [RuntimeBlocked](RuntimeBlocked.md): an enforcing Tetragon policy blocked a process in a pod, or would have in monitor mode (T1611, T1547.006)

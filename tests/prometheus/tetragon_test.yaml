@@ -269,6 +269,58 @@ tests:
               summary: An unexpected process is loading BPF
               description: kprobe:bpf_check by /usr/bin/bpftool in theater/qbittorrent on homelab-w-1.
 
+  # Enforcing policies: each event pages as RuntimeBlocked with its policy's
+  # technique, a new series on its first sample. An event of the vendored
+  # policy alone (the same hook, another pod) is not a block.
+  - interval: 1m
+    input_series:
+      - series: 'tetragon_policy_events_total{policy="homelab-block-userns",hook="kprobe:create_user_ns",namespace="theater",workload="radarr",binary="/tmp/x",node="homelab-w-1"}'
+        values: '_x2 1+0x10'
+      - series: 'tetragon_policy_events_total{policy="homelab-block-module-load",hook="kprobe:security_kernel_read_file",namespace="home",workload="home-assistant",binary="/usr/bin/insmod",node="homelab-w-1"}'
+        values: '_x2 1+0x10'
+      - series: 'tetragon_policy_events_total{policy="privileges-raise",hook="kprobe:create_user_ns",namespace="books",workload="calibre-web",binary="/usr/bin/unshare",node="homelab-cp-1"}'
+        values: '_x2 1+0x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: RuntimeBlocked
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: RuntimeBlocked
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1611
+              policy: homelab-block-userns
+              hook: kprobe:create_user_ns
+              namespace: theater
+              workload: radarr
+              binary: /tmp/x
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+              summary: An enforcing Tetragon policy matched a process in a pod
+              description: "homelab-block-userns: kprobe:create_user_ns by /tmp/x in theater/radarr on homelab-w-1."
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1547.006
+              policy: homelab-block-module-load
+              hook: kprobe:security_kernel_read_file
+              namespace: home
+              workload: home-assistant
+              binary: /usr/bin/insmod
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeBlocked.md
+              summary: An enforcing Tetragon policy matched a process in a pod
+              description: "homelab-block-module-load: kprobe:security_kernel_read_file by /usr/bin/insmod in home/home-assistant on homelab-w-1."
+      - eval_time: 12m
+        alertname: RuntimeBlocked
+        exp_alerts: []
+
   # One node's agent stops being scraped: warning after 30 minutes, for that
   # node only.
   - interval: 1m
