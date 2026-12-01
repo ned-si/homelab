@@ -42,6 +42,14 @@ spec:
         - issuer: https://token.actions.githubusercontent.com
           subject: https://github.com/ned-si/homelab/.github/workflows/jamulus-publish.yaml@refs/heads/main
     name: jamulus
+  - cosign:
+      ctlog:
+        url: https://rekor.sigstore.dev
+      keyless:
+        identities:
+        - issuer: https://token.actions.githubusercontent.com
+          subject: https://github.com/ned-si/homelab/.github/workflows/portal-publish.yaml@refs/heads/main
+    name: portal
   evaluation:
     background:
       enabled: true
@@ -76,6 +84,9 @@ spec:
   - expression: images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-jamulus')).all(i,
       verifyImageSignatures(i, [attestors.jamulus]) > 0)
     message: ghcr.io/ned-si/homelab-jamulus must be signed by jamulus-publish on main.
+  - expression: images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-portal')).all(i,
+      verifyImageSignatures(i, [attestors.portal]) > 0)
+    message: ghcr.io/ned-si/homelab-portal must be signed by portal-publish on main.
   - expression: images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-site')).all(i,
       verifyAttestationSignatures(i, attestations.provenance, [attestors.site]) >
       0 && extractPayload(i, attestations.provenance).predicate.buildDefinition.internalParameters.github.runner_environment
@@ -94,5 +105,11 @@ spec:
       == 'github-hosted')
     message: ghcr.io/ned-si/homelab-jamulus must carry a SLSA provenance signed by
       jamulus-publish on main, built on a GitHub-hosted runner.
+  - expression: images.containers.filter(i, i.startsWith('ghcr.io/ned-si/homelab-portal')).all(i,
+      verifyAttestationSignatures(i, attestations.provenance, [attestors.portal])
+      > 0 && extractPayload(i, attestations.provenance).predicate.buildDefinition.internalParameters.github.runner_environment
+      == 'github-hosted')
+    message: ghcr.io/ned-si/homelab-portal must carry a SLSA provenance signed by
+      portal-publish on main, built on a GitHub-hosted runner.
   webhookConfiguration:
     timeoutSeconds: 10

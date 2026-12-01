@@ -1,0 +1,67 @@
+---
+# golangci-lint v2: the Google Go Style Guide as far as a linter can check it
+# (a copy of dashboard/.golangci.yaml, .kiro/specs/household-portal/design.md).
+# Any finding fails the `portal` job.
+version: "2"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ned-si/homelab/portal
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - gosec
+    - govet
+    - misspell
+    - noctx
+    - nolintlint
+    - revive
+    - staticcheck
+    # staticcheck's U1000, which golangci-lint runs as its own linter.
+    - unused
+  settings:
+    staticcheck:
+      checks: ["all"]
+    misspell:
+      locale: UK
+      # The namespace and hostname of the download tooling, which the
+      # catalogue test keeps out of the page, and CSS's prefers-color-scheme.
+      ignore-rules:
+        - theater
+        - color
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: receiver-naming
+        - name: error-strings
+        - name: error-naming
+        - name: error-return
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: indent-error-flow
+        - name: unexported-return
+        - name: blank-imports
+        - name: dot-imports
+        - name: time-naming
+  exclusions:
+    # No generated code and no preset exclusions: every finding counts.
+    generated: strict
+    presets: []
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

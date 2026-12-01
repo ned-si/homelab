@@ -1,0 +1,37 @@
+/* The portal's own rules, after layout.css. Colours come from /theme.css. */
+
+html { background: var(--bg); color: var(--fg); }
+a { color: var(--link); }
+
+h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 0.5rem; }
+h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
+h3 { font-size: 1.05rem; margin: 1.25rem 0 0.25rem; }
+
+.hello, .none { color: var(--muted); margin: 0; }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tiles a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  text-decoration: none;
+}
+.tiles a:hover { border-color: var(--link); }
+.tiles a:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.tiles .name { font-size: 1.15rem; font-weight: 700; }
+.tiles .host { color: var(--muted); font-size: 0.9rem; }
+
+.faq p { max-width: 42rem; margin: 0; }

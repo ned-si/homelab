@@ -1100,6 +1100,54 @@ jobs:
           GOTOOLCHAIN: local
         run: scripts/ci/drumcharts-check.sh
 
+  # The Go module under portal/ (scripts/ci/portal-check.sh): mod verify and
+  # tidy, golangci-lint, vet, govulncheck, tests with the race detector and
+  # the catalogue's check against access.conf, build. Exits early when the
+  # change touches neither portal/ nor access.conf.
+  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  portal:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Restore tool archives
+        id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tool-cache
+          key: tools-portal-${{ env.GOLANGCI_LINT_VERSION }}
+          restore-keys: tools-portal-
+
+      - name: Install pinned tools
+        id: setup
+        env:
+          TOOL_CACHE: ${{ runner.temp }}/tool-cache
+        run: scripts/ci/install-tool.sh golangci-lint
+
+      - name: Save tool archives
+        if: ${{ steps.setup.outcome == 'success' && steps.tools.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tool-cache
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+
+      # The Go version of go.mod; the module cache is keyed on go.sum.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: portal/go.mod
+          cache-dependency-path: portal/go.sum
+
+      - name: Portal checks
+        env:
+          GOTOOLCHAIN: local
+        run: scripts/ci/portal-check.sh
+
   # The Jamulus image (scripts/ci/jamulus-check.sh): the linux/amd64 build,
   # run read-only and non-root, must answer jamulus-ping. Exits early when
   # the change does not touch it.
@@ -1140,7 +1188,7 @@ jobs:
   ci:
     if: ${{ always() }}
     needs: [lint, render, tests, promtool, alertmanager, security, talos, talos-upgrade, pr-metadata, preprod, site, dashboard,
-            techradar, jamulus, drumcharts, esphome]
+            techradar, jamulus, drumcharts, esphome, portal]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
@@ -1154,7 +1202,7 @@ jobs:
           set -euo pipefail
           rc=0
           for j in lint render tests promtool alertmanager security talos talos-upgrade pr-metadata preprod site dashboard \
-              techradar jamulus drumcharts esphome; do
+              techradar jamulus drumcharts esphome portal; do
             result=$(jq -r --arg j "$j" '.[$j].result // "missing"' <<<"$NEEDS")
             if [ "$result" = "success" ]; then
               echo "ok      $j"

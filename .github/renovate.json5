@@ -90,10 +90,11 @@
     // `enabledManagers` is an allow-list -- omitting it here meant nothing
     // updated those revs and the claim in that file was false.
     'pre-commit',
-    // The FROM lines of site/Dockerfile, dashboard/Dockerfile and
-    // jamulus/Dockerfile (repo:tag@digest).
+    // The FROM lines of site/Dockerfile, dashboard/Dockerfile,
+    // portal/Dockerfile and jamulus/Dockerfile (repo:tag@digest).
     'dockerfile',
-    // dashboard/go.mod: the modules, the govulncheck tool and the go line.
+    // dashboard/go.mod and portal/go.mod: the modules, the govulncheck tool
+    // and the go line.
     'gomod',
     // ci/requirements-ci.txt and ci/requirements-fuzz.txt, hashes refreshed by
     // Renovate. Without it the pins went stale and Scorecard Vulnerabilities fell to 0.
@@ -462,6 +463,16 @@
       minimumReleaseAge: '0 days',
     },
     {
+      // The same for the portal: portal-publish.yaml pushes :main (spec
+      // household-portal).
+      description: 'Deploy each new portal image at once',
+      matchPackageNames: ['ghcr.io/ned-si/homelab-portal'],
+      matchUpdateTypes: ['digest'],
+      groupName: 'homelab-portal',
+      automerge: true,
+      minimumReleaseAge: '0 days',
+    },
+    {
       // dashboard/, techradar/ and drumcharts/: minor and patch updates of
       // the Go modules in one pull request, tidied, automerged on green CI
       // (specs homelab-dashboard, tech-radar and drum-charts-site).
@@ -484,7 +495,7 @@
     },
     {
       description: 'The golang builder image joins the Go toolchain group',
-      matchFileNames: ['dashboard/Dockerfile'],
+      matchFileNames: ['dashboard/Dockerfile', 'portal/Dockerfile'],
       matchDepNames: ['golang'],
       groupName: 'dashboard Go toolchain',
     },
