@@ -38,7 +38,7 @@ with acceptance criteria 10-15 as their checks.
       `pip-compile` and its log has no "unsupported option" warning for
       the lock's header.
       [1.2-1.5, 2.1-2.3, 2.5, 3.3-3.5, 7, 8] (#2010)
-- [ ] 2. Home Assistant side (**live**, restarts Home Assistant): the
+- [x] 2. Home Assistant side (**live**, restarts Home Assistant): the
       `toCIDR` rule and the header sentence (text in
       [design, Reaching the boards](design.md#reaching-the-boards-from-the-cluster)) in
       `infrastructure/network-policies/70-home.yaml`,
@@ -52,7 +52,7 @@ with acceptance criteria 10-15 as their checks.
       Check: acceptance criteria 5 and 6; Applications `home` and the
       network-policies Application Synced and Healthy; the Home Assistant
       pod Running with 0 restarts; Job `postsync-smoke` Complete; no new
-      alerts. [1.5, 3.1, 3.2, 4, 5.1, 5.2]
+      alerts. [1.5, 3.1, 3.2, 4, 5.1, 5.2] (#2015)
 - [ ] 3. Rules and alerts (**live**, Prometheus rules only):
       `platform/kube-prometheus-stack/routes/home-energy.yaml` and its
       line in the routes `kustomization.yaml`,

@@ -42,7 +42,8 @@ spec:
           type: RuntimeDefault
       initContainers:
         # configuration.yaml comes from git and is replaced on every start;
-        # the files the UI writes are only created when missing.
+        # the files the UI writes are only created when missing. The Energy
+        # dashboard is set in git too: an edit in the UI is lost at the next start.
         - name: config
           # Same image as the app: one Renovate dependency, and it has a shell.
           # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
@@ -55,10 +56,11 @@ spec:
               # HTTP settings (reverse proxy, IP ban) live only in this store.
               mkdir -p /config/.storage
               cp /git/http-store.json /config/.storage/http
+              cp /git/energy-store.json /config/.storage/energy
               for f in automations.yaml scripts.yaml scenes.yaml; do
                 [ -f "/config/$f" ] || echo '[]' > "/config/$f"
               done
-              echo "ok: configuration.yaml and .storage/http from git"
+              echo "ok: configuration.yaml, .storage/http and .storage/energy from git"
           resources:
             requests:
               cpu: 10m

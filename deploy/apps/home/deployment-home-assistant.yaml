@@ -101,10 +101,11 @@ spec:
           # HTTP settings (reverse proxy, IP ban) live only in this store.
           mkdir -p /config/.storage
           cp /git/http-store.json /config/.storage/http
+          cp /git/energy-store.json /config/.storage/energy
           for f in automations.yaml scripts.yaml scenes.yaml; do
             [ -f "/config/$f" ] || echo '[]' > "/config/$f"
           done
-          echo "ok: configuration.yaml and .storage/http from git"
+          echo "ok: configuration.yaml, .storage/http and .storage/energy from git"
         command:
         - /bin/sh
         - -euc
@@ -224,7 +225,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-5d7dh97298
+          name: home-assistant-config-428m8kd559
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi
