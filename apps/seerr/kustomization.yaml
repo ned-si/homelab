@@ -12,6 +12,9 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
+  # Public only once the settings Job has made the owner user 1 (Seerr
+  # makes the first Plex sign-in its admin).
+  - httproute.yaml
   # PostSync: Seerr's settings from git (and its owner on a new database).
   - settings.yaml
 
