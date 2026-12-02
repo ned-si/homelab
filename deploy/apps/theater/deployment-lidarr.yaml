@@ -45,7 +45,7 @@ spec:
           value: /arr/lidarr
         - name: LIDARR__AUTH__METHOD
           value: External
-        image: ghcr.io/hotio/lidarr:release-3.1.6.5079@sha256:ee42b2ea1e4499028300a0d957a0a1bae8e19a5ffe7f788f09448cabf884c426
+        image: ghcr.io/hotio/lidarr:release-3.1.6.5079@sha256:6514189fdb567af0f377f55c3e69be9e138ddf4a1c1ec21f863ae7899c2e66b5
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
