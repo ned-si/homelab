@@ -1425,6 +1425,10 @@ data:
     # refreshing at once do not log each other out.
     accessTokenLifespan=300
 
+    # "Forgot Password?" on the sign-in page: the user gets a reset link by
+    # e-mail (platform.conf smtp), without the operator. The household portal's
+    # FAQ points at it.
+    resetPasswordAllowed=true
     # Brute-force detection (spec wave3-runtime-security, requirement 6.1): after
     # 10 failures the account waits 60 s, doubling per further failure up to 15
     # minutes; failures are forgotten after 12 hours. Never a permanent lockout:
@@ -1442,5 +1446,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-h4t487bh9f
+  name: keycloak-realm-settings-tt8mh7dhdh
   namespace: keycloak
