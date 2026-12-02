@@ -41,6 +41,85 @@ data:
             n = c.execute("UPDATE users SET hc_token = ? WHERE perms = 65535",
                           (os.environ["HC_TOKEN"],)).rowcount
         print(f"lazylibrarian.db: Hardcover token set for {n} admin user(s)")
+  lang-guard.py: |
+    #!/usr/bin/env python3
+    # LazyLibrarian EXT_PREPROCESS: args type, folder, author, title. Exit 1
+    # (LazyLibrarian marks the download Failed and the book Wanted again) when
+    # the release name or an EPUB's dc:language shows another language than
+    # the book's BookLang. Unknown on either side passes.
+    import glob, os, re, sqlite3, sys, zipfile
+    # Release-name tags: no two-letter codes, they are common words.
+    TAGS = {
+        "en": {"eng", "english"},
+        "fr": {"fre", "fra", "french", "francais", "truefrench", "vf", "vff"},
+        "es": {"spa", "spanish", "espanol", "castellano"},
+        "de": {"ger", "deu", "german", "deutsch"},
+        "it": {"ita", "italian", "italiano"},
+        "nl": {"dut", "nld", "dutch", "nederlands"},
+        "pt": {"por", "portuguese", "portugues"},
+        "sv": {"swe", "swedish", "svensk", "svenska"},
+        "da": {"dan", "danish", "dansk"},
+        "no": {"nor", "norwegian", "norsk"},
+        "pl": {"pol", "polish", "polski"},
+        "ru": {"rus", "russian"},
+    }
+    CODES = {code: tags | {code} for code, tags in TAGS.items()}
+    def lang_of(value, table=CODES):
+        for code, words in table.items():
+            if value in words:
+                return code
+        return None
+    def words(text):
+        text = text.lower().replace("ç", "c").replace("ñ", "n")
+        return set(re.split(r"[^a-z0-9]+", text))
+    def name_langs(names, skip):
+        found = set()
+        for name in names:
+            for word in words(name) - skip:
+                code = lang_of(word, TAGS)
+                if code:
+                    found.add(code)
+        return found
+    def epub_langs(folder):
+        found = set()
+        paths = [folder] if folder.endswith(".epub") else glob.glob(
+            os.path.join(folder, "**", "*.epub"), recursive=True)
+        for path in paths:
+            try:
+                with zipfile.ZipFile(path) as z:
+                    for opf in (n for n in z.namelist() if n.endswith(".opf")):
+                        text = z.read(opf).decode("utf-8", "replace")
+                        for value in re.findall(r"<dc:language[^>]*>\s*([^<\s]+)", text):
+                            code = lang_of(value.lower().split("-")[0])
+                            if code:
+                                found.add(code)
+            except (OSError, zipfile.BadZipFile, KeyError):
+                continue
+        return found
+    def main(argv):
+        if len(argv) < 5 or argv[1] not in ("ebook", "audiobook"):
+            return 0
+        folder, author, title = argv[2], argv[3], argv[4]
+        with sqlite3.connect("file:/config/lazylibrarian.db?mode=ro", uri=True) as db:
+            row = db.execute(
+                "SELECT BookLang FROM books JOIN authors USING (AuthorID) "
+                "WHERE AuthorName = ? AND BookName = ?", (author, title)).fetchone()
+        want = lang_of((row[0] if row and row[0] else "").lower())
+        if not want:
+            return 0
+        names = [os.path.basename(folder.rstrip("/"))]
+        for _, dirs, files in os.walk(folder):
+            names += dirs + files
+        seen = name_langs(names, words(author) | words(title))
+        if not seen and argv[1] == "ebook":
+            seen = epub_langs(folder)
+        if seen and want not in seen:
+            print(f"lang-guard: {title} is {want}, download is {','.join(sorted(seen))}")
+            return 1
+        print(f"lang-guard: {title} {want} ok ({','.join(sorted(seen)) or 'no tag'})")
+        return 0
+    if __name__ == "__main__":
+        sys.exit(main(sys.argv))
   managed.conf: |
     General.launch_browser=0
     General.ebook_dir=/data/books/ingest
@@ -78,6 +157,10 @@ data:
     # database, not here: apply.py writes it to the admin user.
     API.hc_api=1
     API.book_api=HardCover
+    # Books in English, French and Spanish. The language list is global, so
+    # lang-guard.py fails a download whose language is not the book's own.
+    General.imp_preflang=en, eng, en-US, en-GB, English, fr, fre, fra, fr-FR, French, es, spa, es-ES, Spanish
+    General.ext_preprocess=/managed/lang-guard.py
 kind: ConfigMap
 metadata:
   name: lazylibrarian-config
