@@ -520,7 +520,7 @@ func TestSecurityBlock(t *testing.T) {
 			t.Errorf("signal %d is %s, want %s", n, sig.ID, shown[n].ID)
 		}
 		day, week, bucket := i(12), i(41), i(2)
-		if sig.ID == "runtime_detections" {
+		if sig.ID == "runtime_detections" || sig.ID == "runtime_blocked" {
 			day, week, bucket = i(0), i(0), i(0)
 		}
 		if diff := cmp.Diff([2]*int{day, week}, [2]*int{sig.Count24h, sig.Count7d}); diff != "" {
@@ -565,7 +565,7 @@ func TestSecurityBlock(t *testing.T) {
 	e.fake.noSecurity = true
 	e.now = e.now.Add(time.Minute)
 	for _, sig := range e.push(t).Security.Signals {
-		zero := sig.ID == "blocked" || sig.ID == "runtime_detections"
+		zero := sig.ID == "blocked" || sig.ID == "runtime_detections" || sig.ID == "runtime_blocked"
 		if got := sig.Count24h != nil && sig.Buckets[0] != nil; got != zero {
 			t.Errorf("%s without a series: counts set %v, want %v", sig.ID, got, zero)
 		}

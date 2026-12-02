@@ -106,7 +106,7 @@ Requirement numbers in brackets.
       `homelab-block-userns` `policy-mode: enforce` (**Sigkill**) and its
       `deploy/` file, after task 7's passed watch; the same docs, header
       comments, gate and checks as task 7. [1.1, 4.2, 4.3, 5, 9.1] #2056.
-- [ ] 9. `feat(dashboard): runtime blocks on the Security card and radar`:
+- [x] 9. `feat(dashboard): runtime blocks on the Security card and radar`:
       after the last live task that merged (task 8, or task 7 if task 8 is
       deferred, or task 8 if task 7 is dropped), naming every policy
       enforcing at that point: the Tetragon reason in

@@ -495,8 +495,8 @@ entries:
   - name: Tetragon
     quadrant: platform
     ring: trial
-    reason: "Runtime detection that pages on critical events; nothing is blocked yet."
-    reason_fr: "Détection à l'exécution qui alerte sur les événements critiques ; rien n'est encore bloqué."
+    reason: "Runtime detection that pages on critical events and blocks, in pods, kernel module loads from a file and unprivileged user namespaces."
+    reason_fr: "Alerte sur les événements critiques et bloque dans les pods les modules noyau chargés d'un fichier et les *user namespaces* non privilégiés."
     link: "docs/observability.md#runtime-tetragon"
   - name: SigNoz
     quadrant: platform

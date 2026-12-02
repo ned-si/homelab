@@ -209,6 +209,8 @@ var shownSignals = []ShownSignal{
 	// (inhibition does not change ALERTS): leaving it out counts a block once.
 	{ID: "runtime_detections", Name: "Runtime detections", ExpectedZero: true,
 		Query: `count(max_over_time(ALERTS{alertname=~"Runtime.+", alertname!="RuntimeBlocked", alertstate="firing"}[` + Window + `])) or vector(0)`},
+	{ID: "runtime_blocked", Name: "Runtime attempts blocked", ExpectedZero: true,
+		Query: `count(max_over_time(ALERTS{alertname="RuntimeBlocked", alertstate="firing"}[` + Window + `])) or vector(0)`},
 }
 
 // hidden and the "arr" suffix match the download and indexer tooling and the
