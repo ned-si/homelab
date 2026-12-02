@@ -28,6 +28,7 @@ one Keycloak single sign-on, and it is public as an implementation example.
 | Home | Home Assistant, Mosquitto, Zigbee2MQTT |
 | Music | Jamulus (playing together live) |
 | Identity | Keycloak, realm `homelab`, per-app access by group |
+| Portal | The household portal at `lilalala.com`: each person's apps and a FAQ, in their language |
 | Operator tools | Argo CD, Grafana, Headlamp, Hubble, SigNoz (public behind Keycloak, group `admins`, TOTP) |
 
 The current list with namespaces and hostnames is the Services table in
@@ -39,7 +40,8 @@ TV apps can sign in.
 - One number: 99.5% availability over 30 days per user-facing app, measured
   by public blackbox probes. It is the SLO and the self-SLA; no penalty.
 - Tiers, RPO, RTO and the error-budget policy: [docs/sre.md](../../docs/sre.md).
-- Argo CD and Grafana carry no SLO.
+- Argo CD, Grafana and the portal carry no SLO (the portal is a page of
+  links; every app works without it).
 
 ## Principles
 

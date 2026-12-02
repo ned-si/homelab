@@ -63,7 +63,8 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
   democratic-csi (StorageClasses `iscsi`, default, and `iscsi-retain`) and an
   NFS share for media. Data volumes use reclaim policy `Retain`.
 - Public names: `<name>.lilalala.com`, TLS from Let's Encrypt, DNS records
-  managed by external-dns in Cloudflare.
+  managed by external-dns in Cloudflare. The apex `lilalala.com` is the
+  household portal: sign in with Keycloak to see your apps and a FAQ.
 
 ## Start here
 
@@ -94,6 +95,7 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
 
 | Service | Purpose | Namespace | Public hostname | Keycloak SSO |
 | --- | --- | --- | --- | --- |
+| Household portal | Each person's apps and a FAQ, in their language | `portal` | `lilalala.com` | Yes (groups `admins`, `household`, `relatives`, `friends`) |
 | Immich | Photos and videos | `immich` | `media` | Yes |
 | Plex | Media server | `theater` | `theater` | No |
 | Sonarr, Radarr, Lidarr, Prowlarr | Media management | `theater` | `theater` under `/arr/<app>` | No |

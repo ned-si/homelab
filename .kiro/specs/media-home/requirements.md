@@ -14,6 +14,10 @@ and Calibre-Web Automated; `home` holds Home Assistant, Mosquitto and
 Zigbee2MQTT; `paperless` holds Paperless-ngx, the household's documents;
 `jamulus` holds the Jamulus server for playing music together live, built
 by the change spec [self-hosted-jamulus](../self-hosted-jamulus/).
+The household reaches these apps from the portal at `lilalala.com`
+(namespace `portal`, change spec [household-portal](../household-portal/)),
+which shows each person the tiles of their groups; every app keeps its own
+name.
 This spec records what they do today. Detail:
 [docs/theater.md](../../../docs/theater.md),
 [docs/books.md](../../../docs/books.md),

@@ -28,6 +28,8 @@ contractual figure; a second number would only be a second thing to watch.
 | `wishlist` | Seerr, the request app | 2 |
 
 Argo CD and Grafana are tools for the operator and carry no SLO. The
+household portal (`lilalala.com`) carries none either: it is a page of
+links, and every app stays reachable at its own name without it. The
 Observability figure of the homelab dashboard (`app="observability"`, the
 mean of the Grafana, SigNoz, Prometheus and Alertmanager probes) is
 display-only: it has the same recording rules but no target and no alert.
