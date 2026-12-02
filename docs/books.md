@@ -119,6 +119,14 @@ the API key into `config.ini` on every start, from the ConfigMap
 (`apps/secrets/lazylibrarian.sops.yaml`). The rest (wanted authors, metadata
 sources) is set in the UI.
 
+Languages: English, French and Spanish (`imp_preflang`). Each book has its
+own language (`BookLang`, the language of its Hardcover edition), but
+LazyLibrarian checks releases only against the global list. The
+preprocessor `lang-guard.py` (same ConfigMap) closes that gap: it fails a
+download whose release name, or EPUB `dc:language`, shows another language
+than the book's, and LazyLibrarian searches again. Its verdict is in the
+LazyLibrarian log (`lang-guard:`).
+
 Indexers come from Prowlarr's application `LazyLibrarian`, which syncs only
 indexers tagged `books`. Only public indexers carry that tag
 ([theater.md](theater.md#indexers)). Check:
