@@ -5,27 +5,36 @@ a { color: var(--link); }
 
 h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 0.5rem; }
 h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
-h3 { font-size: 1.05rem; margin: 1.25rem 0 0.25rem; }
 
 .hello, .none { color: var(--muted); margin: 0; }
 
+.langs { display: inline-flex; gap: 0.5rem; }
+.prefs .langs a { color: var(--muted); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.02em; }
+.prefs .langs a:hover, .prefs .langs a[aria-current] { color: var(--fg); }
+.prefs .langs a[aria-current] { font-weight: 700; }
+
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: 1rem;
   margin: 1.5rem 0 0;
   padding: 0;
   list-style: none;
 }
+/* The illustration is cut by the tile's right edge; the text keeps clear of
+   it, so it never sits on the picture in either theme. */
 .tiles a {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 0.25rem;
+  box-sizing: border-box;
   height: 100%;
-  padding: 1rem 1.25rem;
+  min-height: 7rem;
+  padding: 1rem 7rem 1rem 1.25rem;
   border: 1px solid var(--rule);
   border-radius: 8px;
-  background: var(--panel);
+  background: var(--panel) no-repeat right -1.5rem center / 8rem 8rem;
   color: var(--fg);
   text-decoration: none;
 }
@@ -34,4 +43,18 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 0.25rem; }
 .tiles .name { font-size: 1.15rem; font-weight: 700; }
 .tiles .host { color: var(--muted); font-size: 0.9rem; }
 
-.faq p { max-width: 42rem; margin: 0; }
+.tiles .immich a { background-image: url(/assets/tiles/immich.svg); }
+.tiles .mealie a { background-image: url(/assets/tiles/mealie.svg); }
+.tiles .audiobookshelf a { background-image: url(/assets/tiles/audiobookshelf.svg); }
+.tiles .calibre-web a { background-image: url(/assets/tiles/calibre-web.svg); }
+.tiles .paperless a { background-image: url(/assets/tiles/paperless.svg); }
+.tiles .home-assistant a { background-image: url(/assets/tiles/home-assistant.svg); }
+.tiles .plex a { background-image: url(/assets/tiles/plex.svg); }
+.tiles .seerr a { background-image: url(/assets/tiles/seerr.svg); }
+
+.note { max-width: 42rem; margin: 1rem 0 0; color: var(--muted); }
+
+.faq { max-width: 42rem; border-bottom: 1px solid var(--rule); }
+.faq summary { padding: 0.6rem 0; font-weight: 700; cursor: pointer; }
+.faq summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
+.faq p { margin: 0 0 0.9rem; }

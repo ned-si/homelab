@@ -16,6 +16,24 @@ var (
 	english = &locale{Code: "en", Tag: "en-GB", T: catalogues["en"]}
 )
 
+// locales are the languages by code, for the lang cookie and the Keycloak
+// locale.
+var locales = map[string]*locale{"en": english, "fr": french, "es": spanish}
+
+// langLink is one of the EN, FR, ES links at the top, named in its own
+// language.
+type langLink struct {
+	Code, Tag, Label, Name string
+	Current                bool
+}
+
+// langLinks are the language links in page order.
+var langLinks = []langLink{
+	{Code: "en", Tag: "en", Label: "EN", Name: "English"},
+	{Code: "fr", Tag: "fr", Label: "FR", Name: "Français"},
+	{Code: "es", Tag: "es", Label: "ES", Name: "Español"},
+}
+
 // faqEntry is one question. Its answer is faq.<key>.a, then, with href, a
 // link with the text faq.<key>.link and faq.<key>.after.
 type faqEntry struct {
@@ -30,7 +48,6 @@ var faq = []faqEntry{
 	{key: "account", href: "https://auth.lilalala.com/realms/homelab/account/"},
 	{key: "forgot"},
 	{key: "plex", href: "https://plex.tv/link", show: "plex"},
-	{key: "jellyfin", show: "jellyfin"},
 	{key: "denied"},
 	{key: "ask"},
 }
@@ -38,8 +55,8 @@ var faq = []faqEntry{
 // catalogues are the page's strings. English is the source. French: U+00A0
 // before a colon and inside « », U+202F before ; ! ?, the typographic
 // apostrophe, no em dash, as on the dashboard. The FAQ answers follow the
-// realm: no reset link on the sign-in page, a 72-hour reset e-mail, the
-// lockout after 10 failures (design, "FAQ").
+// realm: the "Forgot password?" link on the sign-in page, the lockout after
+// 10 failures (design, "FAQ").
 var catalogues = map[string]catalogue{
 	"en": {
 		"title":             "Your apps",
@@ -49,21 +66,21 @@ var catalogues = map[string]catalogue{
 		"hello.after":       ".",
 		"hello.anon":        "Hello.",
 		"tiles.none":        "No app is open to you yet. Ask the person who created your account.",
+		"tiles.note":        "When an app offers both its own sign-in and a Keycloak button, choose Keycloak: it is the account you used here, so one account opens every app. Plex and Wishlist are the exceptions: they use your Plex account.",
+		"lang.label":        "Language",
 		"faq.heading":       "Questions",
 		"faq.signin.q":      "Signing in",
-		"faq.signin.a":      "One account opens every app on this page except Plex and Jellyfin. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector.",
+		"faq.signin.a":      "One account opens every app on this page except Plex and Wishlist, which use your Plex account. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector.",
 		"faq.account.q":     "Changing your password or language",
 		"faq.account.a":     "In ",
 		"faq.account.link":  "your account",
-		"faq.account.after": ": Account security, then Signing in, for the password; Personal info for the language. This page follows the language of your account.",
+		"faq.account.after": ": Account security, then Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top.",
 		"faq.forgot.q":      "Forgotten password",
-		"faq.forgot.a":      "There is no reset link on the sign-in page. Ask for a reset e-mail; its link is valid for 72 hours. After 10 wrong passwords the account waits a minute before the next try, then longer.",
+		"faq.forgot.a":      "On the sign-in page, choose “Forgot Password?” and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer.",
 		"faq.plex.q":        "Plex on a TV",
 		"faq.plex.a":        "Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On the TV, install Plex and choose Sign in; it shows a code to enter at ",
 		"faq.plex.link":     "plex.tv/link",
 		"faq.plex.after":    ", signed in to your plex.tv account.",
-		"faq.jellyfin.q":    "Jellyfin",
-		"faq.jellyfin.a":    "Jellyfin uses its own account, not this one, given to you by the person who created your account.",
 		"faq.denied.q":      "“Access denied”",
 		"faq.denied.a":      "You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout under Forgotten password.",
 		"faq.ask.q":         "Who to ask",
@@ -84,21 +101,21 @@ var catalogues = map[string]catalogue{
 		"hello.after":       ".",
 		"hello.anon":        "Bonjour.",
 		"tiles.none":        "Aucune application ne t’est encore ouverte. Demande à la personne qui a créé ton compte.",
+		"tiles.note":        "Quand une application propose sa propre connexion et un bouton Keycloak, choisis Keycloak\u00a0: c’est le compte utilisé ici, et un seul compte ouvre ainsi toutes les applications. Plex et Wishlist font exception\u00a0: ils utilisent ton compte Plex.",
+		"lang.label":        "Langue",
 		"faq.heading":       "Questions",
 		"faq.signin.q":      "Se connecter",
-		"faq.signin.a":      "Un seul compte ouvre toutes les applications de cette page, sauf Plex et Jellyfin. À ta première connexion, utilise le mot de passe temporaire reçu\u202f; tu choisis ensuite le tien. La page de connexion propose un choix de langue.",
+		"faq.signin.a":      "Un seul compte ouvre toutes les applications de cette page, sauf Plex et Wishlist, qui utilisent ton compte Plex. À ta première connexion, utilise le mot de passe temporaire reçu\u202f; tu choisis ensuite le tien. La page de connexion propose un choix de langue.",
 		"faq.account.q":     "Changer de mot de passe ou de langue",
 		"faq.account.a":     "Dans ",
 		"faq.account.link":  "ton compte",
-		"faq.account.after": "\u00a0: Sécurité du compte, puis Connexion, pour le mot de passe\u202f; Informations personnelles pour la langue. Cette page suit la langue de ton compte.",
+		"faq.account.after": "\u00a0: Sécurité du compte, puis Connexion, pour le mot de passe\u202f; Informations personnelles pour la langue de la page de connexion et des e-mails. Cette page a son propre choix\u00a0: EN, FR, ES en haut.",
 		"faq.forgot.q":      "Mot de passe oublié",
-		"faq.forgot.a":      "La page de connexion n’a pas de lien de réinitialisation. Demande un e-mail de réinitialisation\u202f; son lien est valable 72 heures. Après 10 mots de passe erronés, le compte attend une minute avant l’essai suivant, puis plus longtemps.",
+		"faq.forgot.a":      "Sur la page de connexion, choisis «\u00a0Mot de passe oublié\u202f?\u00a0» et saisis ton adresse e-mail\u00a0: tu reçois un lien pour choisir un nouveau mot de passe. Utilise-le vite, il n’est valable que peu de temps. Après 10 mots de passe erronés, le compte attend une minute avant l’essai suivant, puis plus longtemps.",
 		"faq.plex.q":        "Plex sur une télévision",
 		"faq.plex.a":        "Plex utilise ton propre compte plex.tv gratuit, pas celui-ci\u00a0: accepte l’e-mail d’invitation. Sur la télévision, installe Plex et choisis Se connecter\u202f; un code s’affiche, à saisir sur ",
 		"faq.plex.link":     "plex.tv/link",
 		"faq.plex.after":    " depuis ton compte plex.tv.",
-		"faq.jellyfin.q":    "Jellyfin",
-		"faq.jellyfin.a":    "Jellyfin utilise son propre compte, pas celui-ci, que t’a donné la personne qui a créé ton compte.",
 		"faq.denied.q":      "«\u00a0Accès refusé\u00a0»",
 		"faq.denied.a":      "Ta connexion a réussi, mais cette application n’est pas l’une des tiennes\u00a0: seules les applications de cette page te sont ouvertes. Chaque tentative de ce genre compte comme un mot de passe erroné pour le blocage décrit sous Mot de passe oublié.",
 		"faq.ask.q":         "À qui demander",
@@ -119,21 +136,21 @@ var catalogues = map[string]catalogue{
 		"hello.after":       ".",
 		"hello.anon":        "Hola.",
 		"tiles.none":        "Todavía no tienes ninguna aplicación abierta. Pregunta a la persona que creó tu cuenta.",
+		"tiles.note":        "Cuando una aplicación ofrece su propio inicio de sesión y un botón de Keycloak, elige Keycloak: es la cuenta que usaste aquí, así una sola cuenta abre todas las aplicaciones. Plex y Wishlist son la excepción: usan tu cuenta de Plex.",
+		"lang.label":        "Idioma",
 		"faq.heading":       "Preguntas",
 		"faq.signin.q":      "Iniciar sesión",
-		"faq.signin.a":      "Una sola cuenta abre todas las aplicaciones de esta página, excepto Plex y Jellyfin. La primera vez, usa la contraseña temporal que te dieron; luego eliges la tuya. La página de inicio de sesión tiene un selector de idioma.",
+		"faq.signin.a":      "Una sola cuenta abre todas las aplicaciones de esta página, excepto Plex y Wishlist, que usan tu cuenta de Plex. La primera vez, usa la contraseña temporal que te dieron; luego eliges la tuya. La página de inicio de sesión tiene un selector de idioma.",
 		"faq.account.q":     "Cambiar tu contraseña o idioma",
 		"faq.account.a":     "En ",
 		"faq.account.link":  "tu cuenta",
-		"faq.account.after": ": Seguridad de la cuenta y luego Inicio de sesión, para la contraseña; Información personal para el idioma. Esta página sigue el idioma de tu cuenta.",
+		"faq.account.after": ": Seguridad de la cuenta y luego Inicio de sesión, para la contraseña; Información personal para el idioma de la página de inicio de sesión y de los correos. Esta página tiene su propia elección: EN, FR, ES arriba.",
 		"faq.forgot.q":      "Contraseña olvidada",
-		"faq.forgot.a":      "La página de inicio de sesión no tiene un enlace para restablecer la contraseña. Pide un correo de restablecimiento; su enlace vale durante 72 horas. Después de 10 contraseñas incorrectas, la cuenta espera un minuto antes del siguiente intento, y luego más tiempo.",
+		"faq.forgot.a":      "En la página de inicio de sesión, elige “¿Has olvidado tu contraseña?” y escribe tu correo electrónico: recibes un enlace para elegir una contraseña nueva. Úsalo pronto, solo vale por poco tiempo. Después de 10 contraseñas incorrectas, la cuenta espera un minuto antes del siguiente intento, y luego más tiempo.",
 		"faq.plex.q":        "Plex en el televisor",
 		"faq.plex.a":        "Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en ",
 		"faq.plex.link":     "plex.tv/link",
 		"faq.plex.after":    " con tu cuenta de plex.tv.",
-		"faq.jellyfin.q":    "Jellyfin",
-		"faq.jellyfin.a":    "Jellyfin usa su propia cuenta, no esta, que te dio la persona que creó tu cuenta.",
 		"faq.denied.q":      "“Acceso denegado”",
 		"faq.denied.a":      "Iniciaste sesión, pero esa aplicación no es una de las tuyas: solo las aplicaciones de esta página están abiertas para ti. Cada intento así cuenta como una contraseña incorrecta para el bloqueo descrito en Contraseña olvidada.",
 		"faq.ask.q":         "A quién preguntar",
@@ -157,6 +174,8 @@ type pageData struct {
 	CSSIntegrity string
 	NotFound     bool
 
+	Langs []langLink
+
 	Name  string
 	Tiles []tile
 	FAQ   []faqItem
@@ -169,7 +188,12 @@ type faqItem struct {
 
 // frame is the page frame in l, titled by the catalogue's key.
 func (s *Server) frame(l *locale, title string) pageData {
-	return pageData{Lang: l.Tag, Title: l.T[title], T: l.T, CSS: s.cssPath, CSSIntegrity: s.cssIntegrity}
+	d := pageData{Lang: l.Tag, Title: l.T[title], T: l.T, CSS: s.cssPath, CSSIntegrity: s.cssIntegrity}
+	for _, ll := range langLinks {
+		ll.Current = ll.Code == l.Code
+		d.Langs = append(d.Langs, ll)
+	}
+	return d
 }
 
 // view is the portal page for id: its tiles, then the FAQ entries that

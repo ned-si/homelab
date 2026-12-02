@@ -8,7 +8,7 @@ import (
 // app is one tile of the catalogue.
 type app struct {
 	ID       string            // stable id: the CSS class, the test key
-	ClientID string            // access.conf client; "" only for plex and jellyfin
+	ClientID string            // access.conf client; "" only for plex and seerr
 	URL      string            // the public address the tile links to
 	Groups   []string          // exactly access.conf's groups when ClientID != ""
 	Name     map[string]string // per language: "fr", "es", "en"
@@ -17,7 +17,7 @@ type app struct {
 
 // apps are the tiles, in page order. The groups of an SSO app equal its
 // access.conf line (catalogue_test.go). The download apps are left out on
-// purpose, so they can never render.
+// purpose, so they can never render; Jellyfin too, as only a backup of Plex.
 var apps = []app{
 	{
 		ID: "immich", ClientID: "immich", URL: "https://media.lilalala.com",
@@ -65,12 +65,13 @@ var apps = []app{
 			"es": "Películas y series, también en el televisor"},
 	},
 	{
-		// Household only until browser SSO for Jellyfin is decided (#1817).
-		ID: "jellyfin", URL: "https://cinema.lilalala.com",
-		Groups: []string{"admins", "household"},
-		Name:   same("Jellyfin"),
-		Desc: map[string]string{"en": "Films and series in the browser", "fr": "Films et séries dans le navigateur",
-			"es": "Películas y series en el navegador"},
+		// Seerr signs in with the Plex account, not Keycloak: the Plex tile's
+		// groups.
+		ID: "seerr", URL: "https://wishlist.lilalala.com",
+		Groups: []string{"admins", "household", "relatives", "friends"},
+		Name:   same("Wishlist"),
+		Desc: map[string]string{"en": "Request films and series", "fr": "Demander des films et des séries",
+			"es": "Pedir películas y series"},
 	},
 }
 

@@ -90,11 +90,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Vary", "Cookie")
 		serve(w, r, "text/css; charset=utf-8", themeCSS(r))
-	case "/set-theme/light/":
-		setTheme(w, r, "light")
-	case "/set-theme/dark/":
-		setTheme(w, r, "dark")
+	case "/set-theme/light/", "/set-theme/dark/":
+		setPref(w, r, "theme", strings.Split(r.URL.Path, "/")[2])
+	case "/set-lang/en/", "/set-lang/fr/", "/set-lang/es/":
+		setPref(w, r, langCookie, strings.Split(r.URL.Path, "/")[2])
 	default:
+		if svg, ok := tileArt[r.URL.Path]; ok {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+			serve(w, r, "image/svg+xml", svg)
+			return
+		}
 		s.serveNotFound(w, r)
 	}
 }
@@ -113,12 +118,15 @@ func themeCSS(r *http.Request) []byte {
 	return themeAuto
 }
 
-// setTheme answers 303 to / and, on a click, sets the theme cookie. The
-// cookie is host-only, so no other lilalala.com app receives it.
-func setTheme(w http.ResponseWriter, r *http.Request, theme string) {
+// langCookie holds the language chosen with the EN, FR, ES links.
+const langCookie = "lang"
+
+// setPref answers 303 to / and, on a click, sets the theme or lang cookie.
+// The cookie is host-only, so no other lilalala.com app receives it.
+func setPref(w http.ResponseWriter, r *http.Request, name, value string) {
 	if themeClick(r) {
 		http.SetCookie(w, &http.Cookie{
-			Name: "theme", Value: theme, Path: "/", MaxAge: 31536000,
+			Name: name, Value: value, Path: "/", MaxAge: 31536000,
 			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		})
 	}
@@ -143,7 +151,7 @@ func themeClick(r *http.Request) bool {
 
 // servePage renders the tiles and the FAQ for the forwarded identity.
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
-	d := s.view(parseIdentity(r.Header))
+	d := s.view(parseIdentity(r))
 	var b bytes.Buffer
 	if err := s.page.Execute(&b, d); err != nil {
 		// The path only: the error could quote the identity.
@@ -158,7 +166,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 
 // serveNotFound answers 404 in the user's language.
 func (s *Server) serveNotFound(w http.ResponseWriter, r *http.Request) {
-	d := s.frame(parseIdentity(r.Header).locale, "title.notfound")
+	d := s.frame(parseIdentity(r).locale, "title.notfound")
 	d.NotFound = true
 	var b bytes.Buffer
 	if err := s.notFound.Execute(&b, d); err != nil {
