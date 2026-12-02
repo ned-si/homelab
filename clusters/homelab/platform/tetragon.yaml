@@ -1,4 +1,5 @@
-# Tetragon, observe only (docs/observability.md#runtime-tetragon). The
+# Tetragon: records, and blocks kernel module loads from a file
+# (finit_module) in a pod (docs/observability.md#runtime-tetragon). The
 # policies retry until the operator has installed their CRDs.
 ---
 apiVersion: argoproj.io/v1alpha1

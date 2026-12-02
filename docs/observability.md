@@ -320,9 +320,10 @@ mode, gate, flip and watch:
 | Enforcing policy | Action | Mode | MITRE ATT&CK |
 | --- | --- | --- | --- |
 | `homelab-block-userns` | `Sigkill` a pod process creating a user namespace without `CAP_SYS_ADMIN` | `monitor` | T1611 |
-| `homelab-block-module-load` | `Override` (`EPERM`) a kernel module load from a file (`finit_module`) in a pod | `monitor` | T1547.006 |
+| `homelab-block-module-load` | `Override` (`EPERM`) a kernel module load from a file (`finit_module`) in a pod | `enforce` | T1547.006 |
 
-In `monitor` mode a match is a would-be block: it is counted and pages
+In `enforce` mode a match is blocked and pages `RuntimeBlocked`. In
+`monitor` mode a match is a would-be block: it is counted and pages
 `RuntimeBlocked`, nothing is killed or refused.
 
 - Events: JSON on the `export-stdout` container's stdout, which Vector
