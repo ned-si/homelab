@@ -34,7 +34,7 @@ class FakeSeerr:
         self.plex_status = plex_status
         self.ready_after = ready_after
         self.main = {"apiKey": "apikey-0001", "localLogin": True, "mediaServerLogin": True, "newPlexLogin": True,
-                     "mediaServerType": 4, "defaultPermissions": 32, "locale": "en",
+                     "mediaServerType": 4, "defaultPermissions": 32, "locale": "fr",
                      "defaultQuotas": {"movie": {}, "tv": {}}, "cacheImages": False}
         self.network = {"trustProxy": False, "csrfProtection": False, "forceIpv4First": False}
         self.public = {"initialized": False}
@@ -131,7 +131,7 @@ def test_bootstrap_then_settings():
     assert fake.main["defaultQuotas"] == {"movie": {"quotaLimit": 3, "quotaDays": 7},
                                           "tv": {"quotaLimit": 3, "quotaDays": 7}}
     assert {k: fake.main[k] for k in ("localLogin", "mediaServerLogin", "newPlexLogin", "mediaServerType", "locale")} \
-        == {"localLogin": False, "mediaServerLogin": True, "newPlexLogin": True, "mediaServerType": 1, "locale": "fr"}
+        == {"localLogin": False, "mediaServerLogin": True, "newPlexLogin": True, "mediaServerType": 1, "locale": "en"}
     assert fake.network["trustProxy"] is True and fake.network["csrfProtection"] is False
     assert fake.public["initialized"] is True
 
