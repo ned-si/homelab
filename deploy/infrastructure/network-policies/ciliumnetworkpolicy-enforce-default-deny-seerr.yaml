@@ -28,8 +28,8 @@ spec:
       - port: "53"
         protocol: TCP
   enableDefaultDeny:
-    egress: false
-    ingress: false
+    egress: true
+    ingress: true
   endpointSelector: {}
   ingress:
   - fromEntities:

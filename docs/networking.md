@@ -275,7 +275,7 @@ namespace and direction in `90-enforcement.yaml`.
 
 | Namespace | Ingress | Egress |
 | --- | --- | --- |
-| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `syncthing`, `theater`, `monitoring`, `home` | enforced | enforced |
+| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `syncthing`, `theater`, `monitoring`, `home`, `seerr` | enforced | enforced |
 
 In `syncthing`, `apps/syncthing/network-policy.yaml` (`syncthing-gui`,
 `syncthing-sso`) also enforces ingress on the StatefulSet and the SSO proxy,

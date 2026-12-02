@@ -109,8 +109,6 @@ spec:
             - port: "53"
               protocol: TCP
 ---
-# seerr: in audit until a night of flows shows no would-drop
-# (spec friends-media-requests task 6).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -122,8 +120,8 @@ spec:
     cluster DNS out.
   endpointSelector: {}
   enableDefaultDeny:
-    ingress: false     # <-- true enforces INGRESS default-deny for this namespace
-    egress: false      # <-- true enforces EGRESS default-deny for this namespace
+    ingress: true      # <-- true enforces INGRESS default-deny for this namespace
+    egress: true       # <-- true enforces EGRESS default-deny for this namespace
   ingress:
     - fromEntities:
         - host
