@@ -143,7 +143,7 @@ the sync as before the merge. Requirements:
       console and "Forgot Password?" answer from outside the tailnet.
       [2.4, 2.7, 2.8, 3, 7, 8] #2066.
 
-- [ ] 7. Operator's second review, 2026-12-02 (**live** after the image
+- [x] 7. Operator's second review, 2026-12-02 (**live** after the image
       digest bump, which also sets `--prometheus-url` in
       `apps/portal/deployment.yaml`): "What's available", the library
       figures under the tiles from usage-exporter's gauges in Prometheus
@@ -158,6 +158,6 @@ the sync as before the merge. Requirements:
       live page in the three languages, both themes, at 1920 and 390 px,
       as a `household` user, shows the figures; the friend view by the
       unit tests (the realm has no test user in `friends`). [1.4, 3, 9,
-      AC 5, AC 16, AC 17] #2072.
+      AC 5, AC 16, AC 17] #2075, #2084.
 
 The last task ticked sets `status: done`, `closed:`, and closes #2072.
