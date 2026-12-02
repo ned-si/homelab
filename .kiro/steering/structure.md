@@ -12,6 +12,7 @@ inclusion: always
 | `platform/` | Layer 2: CloudNativePG, Keycloak, monitoring, exporters, tuppr, backup-verify, Tailscale, Headlamp, Hubble, Tetragon, Vector, SigNoz, alert-triage |
 | `apps/` | Layer 3: one directory per app (manifests and Helm values) |
 | `dashboard/` | The Go module of `homelab-dashboard`, the public dashboard: both roles, tests and golden files, `Dockerfile` |
+| `portal/` | The Go module of `homelab-portal`, the household portal at `lilalala.com`: tiles per group, the FAQ in French, Spanish and English, tests and golden files, `Dockerfile` |
 | `techradar/` | The tech radar: `entries.yaml` and the Go generator that renders `apps/website/techradar/` |
 | `drumcharts/` | The drum charts site: the pinned data image in `source.yaml` and the Go generator that `site-publish` runs into the `homelab-site` image |
 | `jamulus/` | The Jamulus server image: `Dockerfile` on the upstream signed .deb, the upstream release key, `jamulus-ping` |

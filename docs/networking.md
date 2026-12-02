@@ -110,6 +110,7 @@ router 80/443 -> 192.168.1.254 = Service gateway/cilium-gateway-shared
     :80  listener http  -> HTTPRoute gateway/https-redirect -> 301 to https
     :443 listener https -> one HTTPRoute per hostname, in the app's namespace
     TLS: one wildcard certificate, *.lilalala.com (Secret wildcard-lilalala-tls)
+    :80/:443 listeners http-apex/https-apex -> lilalala.com (the portal)
 ```
 
 | Hostname | HTTPRoute | Backend |
@@ -159,6 +160,17 @@ Plain HTTP on all six goes to the `website-http` route, nginx port 8081,
 which answers `301` to `https://<name>/<path>` (`www` folds into the apex).
 The redirects live in `apps/website/nginx.conf`, not on the Gateway, because
 Cilium writes `:443` into a `RequestRedirect`'s `Location`.
+
+### lilalala.com apex
+
+The apex has its own listeners, `http-apex` on 80 and `https-apex` on 443,
+since the wildcard listeners do not match it. `https-apex` terminates with
+the certificate `lilalala-apex` (Secret `lilalala-apex-tls`) and serves the
+household portal: HTTPRoute `portal/portal` → `portal-sso` (oauth2-proxy,
+Keycloak groups `admins`, `household`, `relatives`, `friends`) → `portal`
+([household-portal design](../.kiro/specs/household-portal/design.md)).
+`http-apex` is a second parent of `gateway/https-redirect`, so
+`http://lilalala.com/` answers `301` to `https://lilalala.com:443/`.
 
 ### Security headers
 
@@ -246,6 +258,19 @@ dig +short nedsi.io @1.1.1.1; dig +short www.nedsi.io @1.1.1.1
 
 Expected: the same address twice, the one in `--default-targets`.
 
+The `lilalala.com` apex is handled the same way, for the same reason: a CNAME
+to `auth.lilalala.com`, DNS only, set by hand next to the ProtonMail MX, SPF,
+verification TXT and CAA records, which stay as they are. The portal cannot
+work without Keycloak, so `auth` exists as long as the apex is in use.
+
+```sh
+dig +short lilalala.com @1.1.1.1; dig +short auth.lilalala.com @1.1.1.1
+dig +short MX lilalala.com @1.1.1.1
+```
+
+Expected: the same address twice, then `mail.protonmail.ch` and
+`mailsec.protonmail.ch`.
+
 Records for removed hostnames stay in Cloudflare until deleted by hand.
 
 ## Certificates
@@ -253,12 +278,13 @@ Records for removed hostnames stay in Cloudflare until deleted by hand.
 cert-manager (chart version in `clusters/homelab/infrastructure/cert-manager.yaml`),
 ClusterIssuer `letsencrypt`, DNS-01 through Cloudflare
 (token in Secret `cert-manager/cloudflare-api-token-secret`). The Gateway uses
-one `Certificate`, `gateway/wildcard-lilalala`, for `*.lilalala.com`; no listener
-serves the apex, so it is not on the certificate
-(`infrastructure/gateway/certificate.yaml`). DNS-01 needs no inbound port 80.
+`gateway/wildcard-lilalala` for `*.lilalala.com`
+(`infrastructure/gateway/certificate.yaml`), and `gateway/lilalala-apex` for
+the apex, which the wildcard does not cover
+(`certificate-lilalala-apex.yaml`). DNS-01 needs no inbound port 80.
 
 ```sh
-kubectl -n gateway get certificate wildcard-lilalala
+kubectl -n gateway get certificate wildcard-lilalala lilalala-apex
 ```
 
 Expected: `READY True`.
@@ -267,7 +293,7 @@ Expected: `READY True`.
 
 `infrastructure/network-policies/` holds a `CiliumNetworkPolicy` set per app
 namespace (`backup-verify`, `books`, `home`, `immich`, `keycloak`, `mealie`,
-`monitoring`, `paperless`, `syncthing`, `theater`), synced by the Application
+`monitoring`, `paperless`, `portal`, `syncthing`, `theater`), synced by the Application
 `network-policies` (infrastructure layer, wave 30, prune on, self-heal off).
 Every allow-list ships with
 `enableDefaultDeny: {ingress: false, egress: false}`; enforcement is opt-in per
@@ -275,11 +301,15 @@ namespace and direction in `90-enforcement.yaml`.
 
 | Namespace | Ingress | Egress |
 | --- | --- | --- |
-| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `syncthing`, `theater`, `monitoring`, `home`, `seerr` | enforced | enforced |
+| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `portal`, `syncthing`, `theater`, `monitoring`, `home`, `seerr` | enforced | enforced |
 
 In `syncthing`, `apps/syncthing/network-policy.yaml` (`syncthing-gui`,
 `syncthing-sso`) also enforces ingress on the StatefulSet and the SSO proxy,
 with the app; the switch covers the other pods (backup and smoke Jobs).
+`portal` follows the same model: `apps/portal/network-policy.yaml` (`portal`,
+`portal-sso`, wave -1) admits only the gate and the smoke Job to the page,
+which trusts the forwarded identity headers; the portal pod has no egress
+beyond the switch's DNS.
 
 The break-glass (delete the
 switch, then hold every merge and revert) and the flip procedure are in
