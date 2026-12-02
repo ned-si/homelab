@@ -90,7 +90,7 @@ Requirement numbers in brackets.
       step on policies already in `monitor`) reports `monitor` on every
       node and opens no PR when git already says `monitor`. [1.1, 1.5,
       2.1, 2.2, 2.4, 4.1, 6.3, 9.1] #2034.
-- [ ] 7. **live** `feat(security): Tetragon blocks kernel module loads`:
+- [x] 7. **live** `feat(security): Tetragon blocks kernel module loads`:
       `homelab-block-module-load` `policy-mode: enforce` (**Override**)
       and its `deploy/` file, no earlier than 08:00Z on the weekday after
       task 6 merged; `docs/observability.md`, `docs/threat-model.md` and
@@ -101,7 +101,7 @@ Requirement numbers in brackets.
       pre-merge lists. Check: each agent lists the policy in `enforce`
       mode; the watch passes, result in a PR comment, noting whether the
       vendored `monitor-kernel-modules` series still appears. [1.1, 4.2,
-      4.3, 5, 9.1]
+      4.3, 5, 9.1] #2045.
 - [ ] 8. **live** `feat(security): Tetragon kills unprivileged user namespaces`:
       `homelab-block-userns` `policy-mode: enforce` (**Sigkill**) and its
       `deploy/` file, after task 7's passed watch; the same docs, header

@@ -35,7 +35,7 @@ spec:
     syscall: false
   options:
   - name: policy-mode
-    value: monitor
+    value: enforce
   podSelector:
     matchExpressions:
     - key: app

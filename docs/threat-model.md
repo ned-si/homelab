@@ -269,7 +269,11 @@ denies at admission what would weaken it (the 16 baseline policies) and a pod
 without probes (`require-probes`); `require-requests-limits` stays in Audit until #1406, so a container without
 limits is reported, not refused. What is left, root in the Immich server, Plex,
 Calibre-Web and the media apps on NFS (#1407) and a token in two SigNoz chart
-Pods, is in `ci/pod-hardening-gaps.txt` with its reason.
+Pods, is in `ci/pod-hardening-gaps.txt` with its reason. Tetragon refuses a
+kernel module load from a file (`finit_module`) in a pod outside the
+exceptions of `platform/tetragon/enforce/exceptions.yaml` and pages
+`RuntimeBlocked` ([observability.md](observability.md#runtime-tetragon));
+`init_module` is not blocked yet (#2024).
 
 CIS sections 1 to 4 (control plane, etcd, kubelet and their files) are set by
 Talos, not re-implemented here.

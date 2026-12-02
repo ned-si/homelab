@@ -12,7 +12,7 @@ metadata:
 spec:
   options:
     - name: policy-mode
-      value: monitor # enforce after the gate (.kiro/specs/tetragon-enforcement/tasks.md)
+      value: enforce # rollback: scripts/tetragon-observe.sh homelab-block-module-load
   podSelector: # excludes the exceptions in exceptions.yaml
     matchExpressions:
       - key: app
