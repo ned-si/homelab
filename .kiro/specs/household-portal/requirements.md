@@ -1,8 +1,7 @@
 ---
 kind: change
-status: done
+status: active
 created: 2026-12-01
-closed: 2026-12-02
 issue: 1980
 ---
 # Requirements: household-portal
