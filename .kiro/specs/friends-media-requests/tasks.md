@@ -70,7 +70,7 @@ When this spec merges, #731 is closed as superseded by #1949 and loses its
       username); acceptance criteria 3 and 5; `scripts/check-indexers.sh`
       exits 0; no new alerts.
       [1.3-1.5, 2, 3, 5.4, 5.5] (#1975)
-- [ ] 6. Probe, SLO and enforcement (**live**): the probe target,
+- [x] 6. Probe, SLO and enforcement (**live**): the probe target,
       `slo.yaml` and `slo_test.yaml`, `docs/sre.md`, the
       `90-enforcement.yaml` switch at `true` after
       `scripts/netpol-observe.sh seerr --since 12h` shows no would-drop
@@ -79,7 +79,8 @@ When this spec merges, #731 is closed as superseded by #1949 and loses its
       `probe_success{app="wishlist"}` is 1;
       `slo:availability:ratio_rate30d{app="wishlist"}` exists; acceptance
       criteria 1 and 13 after the flip; Seerr still answers and a sync of
-      `seerr` is green; no new alerts. [6.1, 6.6, 6.7]
+      `seerr` is green; no new alerts. [6.1, 6.6, 6.7] (#2047; the gate
+      from `--days 1`, no `hubble` CLI on the Mac for `--since 12h`)
 - [x] 7. Plex remote-stream cap (**live**, Plex): first, from the Mac, a
       read-only `GET /:/prefs` on Plex confirms the id
       `WanPerUserStreamCount`; then the cap step in
