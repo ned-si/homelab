@@ -84,3 +84,15 @@ def test_route_goes_straight_to_seerr():
     headers = {h["name"] for r in route["rules"] for f in r["filters"]
                for h in f["responseHeaderModifier"]["set"]}
     assert {"Strict-Transport-Security", "Content-Security-Policy", "X-Frame-Options"} <= headers
+
+
+def test_probes_skip_the_github_version_check():
+    # A plain /api/v1/status asks the GitHub API on every call (#2053).
+    (c,) = pod("seerr")["containers"]
+    probes = [c[p]["httpGet"]["path"] for p in ("readinessProbe", "livenessProbe")]
+    probes += doc(DEPLOY / "job-postsync-smoke.yaml")["spec"]["template"]["spec"]["containers"][0]["args"]
+    public = doc(REPO / "deploy" / "platform" / "blackbox-exporter" / "probes" / "probe-public-https.yaml")
+    probes += [t for t in public["spec"]["targets"]["staticConfig"]["static"] if "wishlist." in t]
+    assert len(probes) == 4
+    for url in probes:
+        assert url.endswith("/api/v1/status?checkUpdateAvailable=false"), url

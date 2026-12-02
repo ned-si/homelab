@@ -213,7 +213,7 @@ Files under `apps/seerr/`:
 
 | File | Objects |
 | --- | --- |
-| `kustomization.yaml` | namespace `seerr`; resources below; components `presync-backup` (`MODE=cnpg`, `CLUSTERS=seerr-postgresql`, `IMAGE_CHECKS=clusters.postgresql.cnpg.io/seerr-postgresql`, the image replacement as in `apps/mealie/`) and `postsync-smoke` (`http://seerr:5055/api/v1/status`) |
+| `kustomization.yaml` | namespace `seerr`; resources below; components `presync-backup` (`MODE=cnpg`, `CLUSTERS=seerr-postgresql`, `IMAGE_CHECKS=clusters.postgresql.cnpg.io/seerr-postgresql`, the image replacement as in `apps/mealie/`) and `postsync-smoke` (`http://seerr:5055/api/v1/status?checkUpdateAvailable=false`) |
 | `database.yaml` | `Cluster seerr-postgresql`: 1 instance, the image of `mealie-postgresql` (`ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:84dec7a9…`, same Renovate comment), 5 GiB, `bootstrap.initdb` (database `app`, owner `app`), plugin `barman-cloud.cloudnative-pg.io` with `serverName: seerr-postgresql`, resources as `mealie-postgresql`, `Delete=false,Prune=false` |
 | `cnpg-backup.yaml` | `ObjectStore cnpg-backup` (as `apps/mealie/cnpg-backup.yaml`, wave -1) and `ScheduledBackup seerr-postgresql-daily` at `0 20 1 * * *` (01:20 UTC, after the last base backup of the staggered window, 01:10) |
 | `pvc.yaml` | `seerr-config`, 1 GiB, `iscsi-retain`, `ReadWriteOnce` |
@@ -239,7 +239,7 @@ Files under `apps/seerr/`:
   `/app/config` (the PVC), `emptyDir` at `/tmp` and `/app/.next/cache`. If
   Seerr writes elsewhere at start, the task adds that path as an `emptyDir`
   and names it in a comment; it does not drop the read-only root.
-- Probes: readiness `GET /api/v1/status` every 10 s; liveness the same, 30 s
+- Probes: readiness `GET /api/v1/status?checkUpdateAvailable=false` (no GitHub version check, #2053) every 10 s; liveness the same, 30 s
   period, failure threshold 5, initial delay 60 s (migrations run at start).
 - Resources: requests 50m CPU, 256 Mi; limit 1 Gi. Resized from the 14-day
   figures like the other apps (#726) later, not here.
@@ -395,7 +395,7 @@ flow, else no flip and the missing rule is added.
 ## Probe and SLO
 
 - `platform/blackbox-exporter/probes/probes.yaml`, `public-https`:
-  `https://wishlist.lilalala.com/api/v1/status` (the relabeling gives
+  `https://wishlist.lilalala.com/api/v1/status?checkUpdateAvailable=false` (the relabeling gives
   `app="wishlist"`). The endpoint is unauthenticated in Seerr; it shows the version, which is public in the
   image tag anyway.
 - `platform/kube-prometheus-stack/routes/slo.yaml`: `wishlist` in every

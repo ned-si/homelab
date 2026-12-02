@@ -30,7 +30,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - args:
-        - http://seerr:5055/api/v1/status
+        - http://seerr:5055/api/v1/status?checkUpdateAvailable=false
         command:
         - /bin/sh
         - -c
