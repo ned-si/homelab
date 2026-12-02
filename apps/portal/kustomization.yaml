@@ -1,0 +1,40 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: portal
+
+# The household portal at https://lilalala.com/
+# (.kiro/specs/household-portal/design.md#files). The gate's Secret comes from
+# platform/secrets/portal-sso.sops.yaml.
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - sso.yaml
+  - httproute.yaml
+  - network-policy.yaml
+  - podmonitor.yaml
+
+# oauth2-proxy config of portal-sso (sso.yaml). The name hash makes a change
+# here a new ConfigMap, which rolls the Deployment.
+configMapGenerator:
+  - name: portal-sso
+    files:
+      - alpha-config.yaml=sso-alpha-config.yaml
+
+# After every sync: the page (no identity headers, so no tiles), with and
+# without an 8 KB cookie, and the gate's /ping.
+components:
+  - ../../components/postsync-smoke
+patches:
+  - target: { kind: Job, name: postsync-smoke }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - http://portal:8080/
+          - http://portal-sso:4180/ping
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: SMOKE_COOKIE_URLS
+            value: http://portal:8080/

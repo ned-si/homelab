@@ -13,3 +13,7 @@ deploy/apps/homelab-dashboard/service-homelab-dashboard-web-push.yaml
 # The Jamulus server; Ready once its exec ping is answered.
 deploy/apps/jamulus/serviceaccount-jamulus.yaml
 deploy/apps/jamulus/deployment-jamulus.yaml
+# The household portal page; not portal-sso, which needs a Secret and Keycloak.
+deploy/apps/portal/serviceaccount-portal.yaml
+deploy/apps/portal/deployment-portal.yaml
+deploy/apps/portal/service-portal.yaml
