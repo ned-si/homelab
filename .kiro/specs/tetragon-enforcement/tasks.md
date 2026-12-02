@@ -102,10 +102,10 @@ Requirement numbers in brackets.
       mode; the watch passes, result in a PR comment, noting whether the
       vendored `monitor-kernel-modules` series still appears. [1.1, 4.2,
       4.3, 5, 9.1] #2045.
-- [ ] 8. **live** `feat(security): Tetragon kills unprivileged user namespaces`:
+- [x] 8. **live** `feat(security): Tetragon kills unprivileged user namespaces`:
       `homelab-block-userns` `policy-mode: enforce` (**Sigkill**) and its
       `deploy/` file, after task 7's passed watch; the same docs, header
-      comments, gate and checks as task 7. [1.1, 4.2, 4.3, 5, 9.1]
+      comments, gate and checks as task 7. [1.1, 4.2, 4.3, 5, 9.1] #2056.
 - [ ] 9. `feat(dashboard): runtime blocks on the Security card and radar`:
       after the last live task that merged (task 8, or task 7 if task 8 is
       deferred, or task 8 if task 7 is dropped), naming every policy
