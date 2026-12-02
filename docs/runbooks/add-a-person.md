@@ -69,8 +69,9 @@ apps they have.
 
    The homelab never sends verification e-mails (`verifyEmail` off and the
    required action Verify Email disabled, applied by the
-   keycloak-realm-settings Job): the only automated mail is a password reset
-   the operator triggers on purpose.
+   keycloak-realm-settings Job): the only automated mails are a password
+   reset the operator triggers and the one a person asks for with "Forgot
+   Password?" on the sign-in page (`resetPasswordAllowed`, `sessions.conf`).
 3. OTP: only members of `admins` need it. They get the realm role
    `mfa-required` and Keycloak asks them to set up an authenticator after the
    password (required action `CONFIGURE_TOTP`, `platform.conf`
