@@ -117,7 +117,7 @@ the sync as before the merge. Requirements:
       user, one `es` user); the theater hostname and the *arr names appear
       in no rendered page; no new alerts. [1, 2, 3, 4, 5, 7, 8] #2046.
 
-- [ ] 5. Docs and done (**not live**): `docs/networking.md` (the apex
+- [x] 5. Docs and done (**not live**): `docs/networking.md` (the apex
       listeners and `lilalala-apex` certificate, the apex CNAME in the DNS
       section with its `dig` check, `portal` in the network-policy table
       and namespace list); `docs/runbooks/wan-ip-change.md` (`lilalala.com`
@@ -130,6 +130,6 @@ the sync as before the merge. Requirements:
       `status: done`, `closed:`, its row moved to "Change specs, done" in
       `.kiro/specs/README.md`, and #1980 closed.
       Check: links resolve in `ci`; a newcomer can find and sign in to the
-      portal from the docs alone. [all]
+      portal from the docs alone. [all] #2051.
 
 The last task ticked sets `status: done`, `closed:`, and closes #1980.
