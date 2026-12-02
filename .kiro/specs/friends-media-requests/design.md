@@ -290,7 +290,8 @@ pod hardening; `backoffLimit: 2`, `activeDeadlineSeconds: 900`. Script
    true`, `newPlexLogin: true`, `mediaServerType: 1` (Plex; set here too
    because only the first Plex sign-in sets it, so a rebuild with a
    restored database would leave it unset and the Jellyfin login open),
-   `locale: fr`, `discoverRegion: CH`,
+   `locale: en` ([decisions](../../../docs/decisions.md#seerr-in-english)),
+   `discoverRegion: CH`,
    `streamingRegion: CH`, `cacheImages: false`, `partialRequestsEnabled:
    true`. `POST /settings/network` with `trustProxy: true`,
    `csrfProtection: false`: Seerr's CSRF option blocks every external API

@@ -584,3 +584,15 @@ Camera upload would write into the owner's server.
 
 Rejected: downloads to friends' phones for offline viewing, per person or
 for everyone.
+
+## Seerr in English
+
+Seerr's interface language defaults to English (`locale: en` in
+`apps/seerr/settings.yaml`), an exception to household-facing text in
+French (operator, 2026-12-02). Each user can still pick French in their
+Seerr profile.
+
+Why: with French as the interface language, Seerr also shows the film and
+series titles in French, which makes titles hard to recognise and request.
+
+Rejected: French by default, the rule for household-facing text.

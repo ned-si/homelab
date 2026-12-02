@@ -127,8 +127,10 @@ that a rebuild or a UI change comes back to the reviewed state.
    nothing and print one `ok` line per section.
 4. Seerr's API key SHALL come from a sealed Secret (`API_KEY`), so the Job
    and a rebuild use the same key.
-5. Seerr's interface language SHALL default to French; each user can pick
-   another in their Seerr profile.
+5. Seerr's interface language SHALL default to English; each user can pick
+   another in their Seerr profile. In French, Seerr shows the film and
+   series titles in French too (operator, 2026-12-02,
+   [decisions](../../../docs/decisions.md#seerr-in-english)).
 
 ## Requirement 4: Plex for friends
 
@@ -201,7 +203,8 @@ the others, so that it does not become the weak spot.
   month. The NAS alerts at 80% and 90% used stay the guard.
 - Repository is public: no invitee, friend or relative name, email or Plex
   username in git, issues or PRs.
-- Household-facing text is French by default.
+- Household-facing text is French by default, except Seerr's interface,
+  which is English (Requirement 3.5).
 
 ## Acceptance criteria
 
@@ -216,7 +219,7 @@ the others, so that it does not become the weak spot.
 3. `GET /api/v1/settings/public` shows `localLogin: false`,
    `mediaServerLogin: true`, `newPlexLogin: true`, `mediaServerType: 1`
    (Plex),
-   `initialized: true`, `locale: "fr"`. [1.3, 3.2, 3.5]
+   `initialized: true`, `locale: "en"`. [1.3, 3.2, 3.5]
 4. A second run of the settings Job prints only `ok` lines. [3.3]
 5. With the API key, `GET /api/v1/settings/main` shows `defaultPermissions`
    160 and quotas 3 per 7 days for films and for seasons;
@@ -283,7 +286,7 @@ the others, so that it does not become the weak spot.
 | App and namespace | `seerr` | A friend-facing app apart from the download apps, with its own Pod Security level and policy |
 | Database | CloudNativePG `seerr-postgresql`, 1 instance | Users, requests and quotas are not rebuildable; same backups as the other clusters |
 | Config volume | `seerr-config`, 1 GiB `iscsi-retain`, no restic | `settings.json` is rebuilt by the settings Job; image caching off |
-| Language | French default (`locale: fr`), regions `CH` | Household-facing text in French |
+| Language | English default (`locale: en`), regions `CH` (operator, 2026-12-02) | In French, Seerr translates the film and series titles too; an exception to household-facing text in French ([decisions](../../../docs/decisions.md#seerr-in-english)) |
 | Notifications | None | No new credential; the paging channel stays for `action: human` |
 | Dashboard and radar | Seerr hidden | It reveals the download stack |
 | SLO | 99.5%, tier 2 (`wishlist`) | Like the other user-facing apps of tier 2 |

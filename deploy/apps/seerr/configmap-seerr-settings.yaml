@@ -34,7 +34,8 @@ data:
         "mediaServerLogin": True,
         "newPlexLogin": True,
         "mediaServerType": 1,
-        "locale": "fr",
+        # English: in French Seerr translates the titles too (docs/decisions.md).
+        "locale": "en",
         "discoverRegion": "CH",
         "streamingRegion": "CH",
         # The image proxy's cache stays off (GHSA-849x-56wc-5rrv).
