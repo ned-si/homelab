@@ -16,6 +16,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/ned-si/homelab/portal/internal/library"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
@@ -25,11 +27,21 @@ type harness struct {
 	logs bytes.Buffer
 }
 
+// figures are the library figures of every harness: the live ones of
+// 2026-12-02.
+var figures = library.Figures{
+	library.Films: 542, library.Series: 91, library.Episodes: 2741, library.Ebooks: 21,
+	library.Audiobooks: 14, library.AudiobookHours: 254, library.Photos: 49375, library.Videos: 1847,
+}
+
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{}
 	var err error
-	h.s, err = New(Options{Logger: slog.New(slog.NewJSONHandler(&h.logs, nil)), Registry: prometheus.NewRegistry()})
+	h.s, err = New(Options{
+		Logger: slog.New(slog.NewJSONHandler(&h.logs, nil)), Registry: prometheus.NewRegistry(),
+		Figures: func() library.Figures { return figures },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,12 +146,95 @@ func TestPickLocale(t *testing.T) {
 			t.Errorf("pickLocale(%q, %q) = %s, want %s", tc.cookie, tc.keycloak, got.Code, tc.want.Code)
 		}
 	}
+}
+
+// TestLanguagePaths: the path decides the language; only / arriving from
+// outside the portal goes to the remembered one.
+func TestLanguagePaths(t *testing.T) {
 	h := newHarness(t)
-	if body := h.do("GET", "/", "Cookie", "lang=es", localeHeader, "fr").Body.String(); !strings.Contains(body, `<html lang="es">`) {
-		t.Error("the lang cookie does not choose the page language")
+	for _, tc := range []struct {
+		path   string
+		header []string
+		code   int
+		want   string // <html lang> or Location
+	}{
+		{"/", nil, http.StatusOK, "en-GB"},
+		{"/fr/", nil, http.StatusOK, "fr-CH"},
+		{"/es/", []string{"Cookie", "lang=fr", localeHeader, "fr"}, http.StatusOK, "es"},
+		{"/fr/", []string{"Sec-Fetch-Site", "none", "Cookie", "lang=en"}, http.StatusOK, "fr-CH"},
+		// / from elsewhere: the cookie, else the Keycloak locale.
+		{"/", []string{"Sec-Fetch-Site", "none", "Cookie", "lang=es", localeHeader, "fr"}, http.StatusFound, "/es/"},
+		{"/", []string{"Sec-Fetch-Site", "cross-site", localeHeader, "fr-CH"}, http.StatusFound, "/fr/"},
+		{"/", []string{"Sec-Fetch-Site", "same-site", "Cookie", "lang=en", localeHeader, "fr"}, http.StatusOK, "en-GB"},
+		{"/", []string{"Sec-Fetch-Site", "none", localeHeader, "de"}, http.StatusOK, "en-GB"},
+		// / from the portal's own EN link, or without Fetch Metadata: English.
+		{"/", []string{"Sec-Fetch-Site", "same-origin", "Cookie", "lang=fr"}, http.StatusOK, "en-GB"},
+		{"/", []string{"Cookie", "lang=fr", localeHeader, "fr"}, http.StatusOK, "en-GB"},
+		{"/fr", nil, http.StatusMovedPermanently, "/fr/"},
+		{"/es", nil, http.StatusMovedPermanently, "/es/"},
+	} {
+		rec := h.do("GET", tc.path, tc.header...)
+		if rec.Code != tc.code {
+			t.Errorf("%s %v: status %d, want %d", tc.path, tc.header, rec.Code, tc.code)
+			continue
+		}
+		if tc.code != http.StatusOK {
+			if got := rec.Header().Get("Location"); got != tc.want || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s %v: Location %q, want %q", tc.path, tc.header, got, tc.want)
+			}
+		} else if !strings.Contains(rec.Body.String(), `<html lang="`+tc.want+`">`) {
+			t.Errorf("%s %v: not in %s", tc.path, tc.header, tc.want)
+		}
 	}
-	if body := h.do("GET", "/").Body.String(); !strings.Contains(body, `<html lang="en-GB">`) {
-		t.Error("without a cookie or locale the page is not in English")
+	for _, p := range []string{"/fr/nope", "/es/theme.css", "/fr/set-lang/fr/", "/set-lang/fr/", "/en/", "/frog"} {
+		if rec := h.do("GET", p); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", p, rec.Code)
+		}
+	}
+	if body := h.do("GET", "/es/nope").Body.String(); !strings.Contains(body, `<html lang="es">`) || !strings.Contains(body, `<a href="/es/">`) {
+		t.Error("/es/nope: the 404 is not in Spanish or does not link /es/")
+	}
+	page := h.do("GET", "/fr/").Body.String()
+	for _, want := range []string{
+		`<link rel="alternate" hreflang="en" href="https://lilalala.com/">`,
+		`<link rel="alternate" hreflang="fr" href="https://lilalala.com/fr/">`,
+		`<link rel="alternate" hreflang="es" href="https://lilalala.com/es/">`,
+		`<link rel="alternate" hreflang="x-default" href="https://lilalala.com/">`,
+		`<a href="/es/" hreflang="es"`,
+		`<a href="/fr/" hreflang="fr" lang="fr" title="Français" aria-current="true">`,
+		`href="/fr/set-theme/dark/"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("/fr/ lacks %s", want)
+		}
+	}
+}
+
+// TestLangCookie: a click on an EN, FR or ES link remembers the language;
+// any other arrival does not.
+func TestLangCookie(t *testing.T) {
+	h := newHarness(t)
+	click := []string{"Sec-Fetch-Site", "same-origin", "Sec-Fetch-User", "?1"}
+	for path, code := range map[string]string{"/": "en", "/fr/": "fr", "/es/": "es"} {
+		rec := h.do("GET", path, click...)
+		want := "lang=" + code + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
+		if got := rec.Header().Get("Set-Cookie"); got != want {
+			t.Errorf("%s: Set-Cookie %q, want %q", path, got, want)
+		}
+		if got := h.do("GET", path, append(click, "Cookie", "lang="+code)...).Header().Get("Set-Cookie"); got != "" {
+			t.Errorf("%s with the cookie already: Set-Cookie %q", path, got)
+		}
+	}
+	for _, hdr := range [][]string{
+		nil,
+		{"Sec-Fetch-Site", "same-origin"},
+		{"Sec-Fetch-Site", "none", "Sec-Fetch-User", "?1"},
+		{"Sec-Fetch-Site", "cross-site", "Sec-Fetch-User", "?1"},
+		append([]string{"Sec-Purpose", "prefetch"}, click...),
+	} {
+		if got := h.do("GET", "/fr/", hdr...).Header().Get("Set-Cookie"); got != "" {
+			t.Errorf("/fr/ %v: Set-Cookie %q", hdr, got)
+		}
 	}
 }
 
@@ -164,12 +259,13 @@ func TestDisplayName(t *testing.T) {
 func TestPages(t *testing.T) {
 	h := newHarness(t)
 	for _, g := range []string{"none", "household", "friends", "admins"} {
-		for _, lang := range []string{"fr", "es", "en"} {
-			hdr := []string{localeHeader, lang, nameHeader, "nina"}
+		for _, l := range []*locale{french, spanish, english} {
+			lang := l.Code
+			hdr := []string{nameHeader, "nina"}
 			if g != "none" {
 				hdr = append(hdr, groupsHeader, g)
 			}
-			rec := h.do("GET", "/", hdr...)
+			rec := h.do("GET", l.Path, hdr...)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s %s: status %d", g, lang, rec.Code)
 			}
@@ -202,7 +298,7 @@ func TestFAQFollowsTiles(t *testing.T) {
 		{[]string{"household"}, true},
 		{[]string{"HomeAssistantAdmins"}, false},
 	} {
-		d := h.s.view(identity{groups: parseGroups(tc.groups), locale: english})
+		d := h.s.view(identity{groups: parseGroups(tc.groups)}, english)
 		var qs []string
 		for _, f := range d.FAQ {
 			qs = append(qs, f.Q)
@@ -272,10 +368,17 @@ func TestHeaders(t *testing.T) {
 		{"POST", "/", http.StatusMethodNotAllowed},
 		{"GET", "/theme.css", http.StatusOK},
 		{"GET", "/set-theme/dark/", http.StatusSeeOther},
-		{"GET", "/set-lang/es/", http.StatusSeeOther},
+		{"GET", "/fr/", http.StatusOK},
+		{"GET", "/es/set-theme/dark/", http.StatusSeeOther},
+		{"GET", "/fr", http.StatusMovedPermanently},
+		{"GET", "/", http.StatusFound}, // Sec-Fetch-Site none and lang=es below
 		{"GET", "/assets/tiles/immich.svg", http.StatusOK},
 	} {
-		rec := h.do(tc.method, tc.path)
+		var hdr []string
+		if tc.code == http.StatusFound {
+			hdr = []string{"Sec-Fetch-Site", "none", "Cookie", "lang=es"}
+		}
+		rec := h.do(tc.method, tc.path, hdr...)
 		if rec.Code != tc.code {
 			t.Errorf("%s %s: status %d, want %d", tc.method, tc.path, rec.Code, tc.code)
 		}
@@ -338,23 +441,24 @@ func TestThemeStylesheet(t *testing.T) {
 
 func TestSetTheme(t *testing.T) {
 	h := newHarness(t)
-	for _, c := range []string{"theme=light", "theme=dark", "lang=en", "lang=fr", "lang=es"} {
-		name, value, _ := strings.Cut(c, "=")
-		path := "/set-" + name + "/" + value + "/"
-		rec := h.do("GET", path)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("%s: %d to %q", path, rec.Code, rec.Header().Get("Location"))
-		}
-		want := c + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
-		if got := rec.Header().Get("Set-Cookie"); got != want {
-			t.Errorf("%s: Set-Cookie %q, want %q", path, got, want)
+	for _, home := range []string{"/", "/fr/", "/es/"} {
+		for _, value := range []string{"light", "dark"} {
+			path := home + "set-theme/" + value + "/"
+			rec := h.do("GET", path)
+			if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != home || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s: %d to %q", path, rec.Code, rec.Header().Get("Location"))
+			}
+			want := "theme=" + value + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
+			if got := rec.Header().Get("Set-Cookie"); got != want {
+				t.Errorf("%s: Set-Cookie %q, want %q", path, got, want)
+			}
 		}
 	}
 	for _, hdr := range [][]string{
 		{"Sec-Purpose", "prefetch"},
 		{"Sec-Fetch-Site", "cross-site"},
 	} {
-		for _, p := range []string{"/set-theme/light/", "/set-lang/es/"} {
+		for _, p := range []string{"/set-theme/light/", "/es/set-theme/dark/"} {
 			rec := h.do("GET", p, hdr...)
 			if rec.Code != http.StatusSeeOther || rec.Header().Get("Set-Cookie") != "" {
 				t.Errorf("%s %v: %d, Set-Cookie %q", p, hdr, rec.Code, rec.Header().Get("Set-Cookie"))
@@ -363,7 +467,7 @@ func TestSetTheme(t *testing.T) {
 	}
 	for _, p := range []string{
 		"/set-theme/", "/set-theme/blue/", "/set-theme/light", "/set-theme/light/x", "/set-theme/dark//",
-		"/set-lang/", "/set-lang/de/", "/set-lang/en", "/set-lang/EN/",
+		"/fr/set-theme/", "/es/set-theme/blue/",
 	} {
 		if rec := h.do("GET", p); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", p, rec.Code)

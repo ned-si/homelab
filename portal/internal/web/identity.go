@@ -20,8 +20,10 @@ const maxName = 64
 // every app enforces its own access.
 type identity struct {
 	groups map[string]bool
-	locale *locale
 	name   string
+	// remembered is the language / redirects to: the lang cookie, else the
+	// Keycloak locale, else English.
+	remembered *locale
 }
 
 func parseIdentity(r *http.Request) identity {
@@ -30,9 +32,9 @@ func parseIdentity(r *http.Request) identity {
 		lang = c.Value
 	}
 	return identity{
-		groups: parseGroups(r.Header.Values(groupsHeader)),
-		locale: pickLocale(lang, r.Header.Get(localeHeader)),
-		name:   displayName(r.Header.Get(nameHeader)),
+		groups:     parseGroups(r.Header.Values(groupsHeader)),
+		name:       displayName(r.Header.Get(nameHeader)),
+		remembered: pickLocale(lang, r.Header.Get(localeHeader)),
 	}
 }
 
@@ -51,8 +53,8 @@ func parseGroups(lines []string) map[string]bool {
 	return groups
 }
 
-// pickLocale is the language of the lang cookie (the EN, FR, ES links),
-// else of the Keycloak locale, else English.
+// pickLocale is the language of the lang cookie (the last EN, FR, ES link
+// followed), else of the Keycloak locale, else English.
 func pickLocale(cookie, keycloak string) *locale {
 	if l, ok := locales[cookie]; ok {
 		return l

@@ -80,28 +80,50 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 		return
 	}
-	switch r.URL.Path {
-	case "/":
-		s.servePage(w, r)
-	case s.cssPath:
+	l, rest, prefixed := langPath(r.URL.Path)
+	switch {
+	case rest == "":
+		redirect(w, l.Path, http.StatusMovedPermanently)
+	case rest == "/":
+		s.servePage(w, r, l, prefixed)
+	case rest == "/set-theme/light/" || rest == "/set-theme/dark/":
+		setTheme(w, r, strings.Split(rest, "/")[2], l.Path)
+	case prefixed:
+		s.serveNotFound(w, r, l)
+	case rest == s.cssPath:
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		serve(w, r, "text/css; charset=utf-8", css)
-	case "/theme.css":
+	case rest == "/theme.css":
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Vary", "Cookie")
 		serve(w, r, "text/css; charset=utf-8", themeCSS(r))
-	case "/set-theme/light/", "/set-theme/dark/":
-		setPref(w, r, "theme", strings.Split(r.URL.Path, "/")[2])
-	case "/set-lang/en/", "/set-lang/fr/", "/set-lang/es/":
-		setPref(w, r, langCookie, strings.Split(r.URL.Path, "/")[2])
 	default:
-		if svg, ok := tileArt[r.URL.Path]; ok {
+		if svg, ok := tileArt[rest]; ok {
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			serve(w, r, "image/svg+xml", svg)
 			return
 		}
-		s.serveNotFound(w, r)
+		s.serveNotFound(w, r, english)
 	}
+}
+
+// langPath splits path into its language, by the prefix /fr/ or /es/
+// (none is English), and the rest, which is "" for a bare /fr or /es.
+func langPath(path string) (l *locale, rest string, prefixed bool) {
+	for _, l := range []*locale{french, spanish} {
+		bare := strings.TrimSuffix(l.Path, "/")
+		if path == bare || strings.HasPrefix(path, l.Path) {
+			return l, path[len(bare):], true
+		}
+	}
+	return english, path, false
+}
+
+// redirect answers code to location, never cached.
+func redirect(w http.ResponseWriter, location string, code int) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", location)
+	w.WriteHeader(code)
 }
 
 // themeCSS is the palette of the theme cookie, or both under
@@ -118,21 +140,25 @@ func themeCSS(r *http.Request) []byte {
 	return themeAuto
 }
 
-// langCookie holds the language chosen with the EN, FR, ES links.
+// langCookie holds the language of the last EN, FR, ES link followed.
 const langCookie = "lang"
 
-// setPref answers 303 to / and, on a click, sets the theme or lang cookie.
-// The cookie is host-only, so no other lilalala.com app receives it.
-func setPref(w http.ResponseWriter, r *http.Request, name, value string) {
+// setCookie sets a preference cookie, host-only, so no other lilalala.com
+// app receives it.
+func setCookie(w http.ResponseWriter, name, value string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: name, Value: value, Path: "/", MaxAge: 31536000,
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// setTheme answers 303 to home, the page of the link's language, and, on a
+// click, sets the theme cookie.
+func setTheme(w http.ResponseWriter, r *http.Request, value, home string) {
 	if themeClick(r) {
-		http.SetCookie(w, &http.Cookie{
-			Name: name, Value: value, Path: "/", MaxAge: 31536000,
-			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		})
+		setCookie(w, "theme", value)
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Location", "/")
-	w.WriteHeader(http.StatusSeeOther)
+	redirect(w, home, http.StatusSeeOther)
 }
 
 // themeClick reports whether the request is the user's own click or typed
@@ -149,9 +175,40 @@ func themeClick(r *http.Request) bool {
 	return false
 }
 
-// servePage renders the tiles and the FAQ for the forwarded identity.
-func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
-	d := s.view(parseIdentity(r))
+// fromPortal reports whether the request is a click on one of the portal's
+// own links: same origin, user-activated, not a prefetch. Without Fetch
+// Metadata it is false.
+func fromPortal(r *http.Request) bool {
+	_, purpose := r.Header["Sec-Purpose"]
+	return !purpose && r.Header.Get("Sec-Fetch-Site") == "same-origin" && r.Header.Get("Sec-Fetch-User") == "?1"
+}
+
+// fromElsewhere reports whether a navigation arrived from outside the
+// portal: a typed address, a bookmark, a shared link or the sign-in. Without
+// Fetch Metadata it is false, so / stays English.
+func fromElsewhere(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "none", "same-site", "cross-site":
+		return true
+	}
+	return false
+}
+
+// servePage renders the page in l for the forwarded identity. The path
+// decides the language. Only / arriving from elsewhere goes to the
+// remembered language; a click on an EN, FR or ES link remembers it.
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, l *locale, prefixed bool) {
+	id := parseIdentity(r)
+	if !prefixed && id.remembered != english && fromElsewhere(r) {
+		redirect(w, id.remembered.Path, http.StatusFound)
+		return
+	}
+	if fromPortal(r) {
+		if c, err := r.Cookie(langCookie); err != nil || c.Value != l.Code {
+			setCookie(w, langCookie, l.Code)
+		}
+	}
+	d := s.view(id, l)
 	var b bytes.Buffer
 	if err := s.page.Execute(&b, d); err != nil {
 		// The path only: the error could quote the identity.
@@ -164,9 +221,9 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	serve(w, r, "text/html; charset=utf-8", b.Bytes())
 }
 
-// serveNotFound answers 404 in the user's language.
-func (s *Server) serveNotFound(w http.ResponseWriter, r *http.Request) {
-	d := s.frame(parseIdentity(r).locale, "title.notfound")
+// serveNotFound answers 404 in l, the language of the path.
+func (s *Server) serveNotFound(w http.ResponseWriter, r *http.Request, l *locale) {
+	d := s.frame(l, "title.notfound")
 	d.NotFound = true
 	var b bytes.Buffer
 	if err := s.notFound.Execute(&b, d); err != nil {
