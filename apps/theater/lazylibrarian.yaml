@@ -69,6 +69,15 @@ data:
         "en": {"eng", "english"},
         "fr": {"fre", "fra", "french", "francais", "truefrench", "vf", "vff"},
         "es": {"spa", "spanish", "espanol", "castellano"},
+        "de": {"ger", "deu", "german", "deutsch"},
+        "it": {"ita", "italian", "italiano"},
+        "nl": {"dut", "nld", "dutch", "nederlands"},
+        "pt": {"por", "portuguese", "portugues"},
+        "sv": {"swe", "swedish", "svensk", "svenska"},
+        "da": {"dan", "danish", "dansk"},
+        "no": {"nor", "norwegian", "norsk"},
+        "pl": {"pol", "polish", "polski"},
+        "ru": {"rus", "russian"},
     }
     CODES = {code: tags | {code} for code, tags in TAGS.items()}
     def lang_of(value, table=CODES):
