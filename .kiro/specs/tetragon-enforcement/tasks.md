@@ -117,7 +117,7 @@ Requirement numbers in brackets.
       and the test snapshots ([design, Public pages](design.md#public-pages)).
       Check: `ci` green (dashboard and radar tests); after the image bumps,
       neither page contains "observe mode" and the radar does not say
-      "nothing is blocked". [8]
+      "nothing is blocked". [8] #2059.
 - [ ] 10. Tick this file with the PR numbers, `status: done`, `closed:`,
       close #2022, move the spec to the done table of
       [the index](../README.md). [all]
