@@ -319,7 +319,7 @@ mode, gate, flip and watch:
 
 | Enforcing policy | Action | Mode | MITRE ATT&CK |
 | --- | --- | --- | --- |
-| `homelab-block-userns` | `Sigkill` a pod process creating a user namespace without `CAP_SYS_ADMIN` | `monitor` | T1611 |
+| `homelab-block-userns` | `Sigkill` a pod process creating a user namespace without `CAP_SYS_ADMIN` | `enforce` | T1611 |
 | `homelab-block-module-load` | `Override` (`EPERM`) a kernel module load from a file (`finit_module`) in a pod | `enforce` | T1547.006 |
 
 In `enforce` mode a match is blocked and pages `RuntimeBlocked`. In

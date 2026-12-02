@@ -1,6 +1,7 @@
 # Tetragon (docs/observability.md#runtime-tetragon): the vendored upstream
 # policies in policies/ record; enforce/ blocks kernel module loads from a
-# file (finit_module) in a pod. The export file is on the /run
+# file (finit_module) in a pod and kills a pod process creating an
+# unprivileged user namespace. The export file is on the /run
 # tmpfs, never the eMMC, and the export-stdout sidecar hands it to Vector.
 # No pod label on metrics (a series per restart). Images pinned by digest;
 # Renovate group `tetragon` moves chart and policies together.
