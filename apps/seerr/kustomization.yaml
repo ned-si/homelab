@@ -47,4 +47,4 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/args
         value:
-          - http://seerr:5055/api/v1/status
+          - http://seerr:5055/api/v1/status?checkUpdateAvailable=false

@@ -77,16 +77,18 @@ spec:
             - name: http
               containerPort: 5055
               protocol: TCP
+          # Without checkUpdateAvailable=false every status call asks the
+          # GitHub API, unauthenticated, and retries on a 403 (#2053).
           readinessProbe:
             httpGet:
-              path: /api/v1/status
+              path: /api/v1/status?checkUpdateAvailable=false
               port: http
             periodSeconds: 10
             failureThreshold: 3
           # Database migrations run at start, before the port answers.
           livenessProbe:
             httpGet:
-              path: /api/v1/status
+              path: /api/v1/status?checkUpdateAvailable=false
               port: http
             initialDelaySeconds: 60
             periodSeconds: 30
