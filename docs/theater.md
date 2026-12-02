@@ -143,6 +143,38 @@ A second edition of a film is added outside Radarr, in a sibling folder named
 Plex groups both folders under one film with an edition picker. Radarr never
 sees, upgrades or deletes that folder.
 
+A film with a second edition gets an edition pin in Radarr, so an upgrade can
+never swap the edition Radarr tracks for the other one. Two variants of
+`HD-Original` (same TRaSH profile, qualities and scores) do this:
+
+| Profile | `Special Edition` | `Theatrical Cut` | Minimum score | Use when Radarr's file is |
+|---|---|---|---|---|
+| `HD-Original Extended` | +1000 | -10000 | 2500 | the extended or another longer cut |
+| `HD-Original Theatrical` | -10000 | +1000 | 2500 | the theatrical cut |
+
+Without the +1000, the best release scores under 2000 (top release group tier
+1800, x264 +50, surround +100, streaming and repack bonuses). The minimum of
+2500 therefore admits only a release named with the pinned edition and from a
+TRaSH release group tier. Untagged releases are never grabbed for a pinned
+film, because an untagged name can be either edition. Pinned films upgrade
+rarely; that is the trade-off.
+
+Assign the pin per film (Edit, Quality Profile) when its second edition is
+added. Check the profile of every pinned film (read-only):
+
+```sh
+kubectl -n theater exec deploy/radarr -c radarr -- sh -c '
+  K=$(grep -o "<ApiKey>[^<]*" /config/config.xml | cut -d">" -f2)
+  B=http://127.0.0.1:7878/arr/radarr/api/v3
+  curl -s -H "X-Api-Key: $K" $B/qualityprofile; echo
+  curl -s -H "X-Api-Key: $K" $B/movie' \
+  | jq -rs '(.[0] | map({key: (.id | tostring), value: .name}) | from_entries) as $p
+      | .[1][] | select($p[.qualityProfileId | tostring] | test("Extended|Theatrical"))
+      | "\(.title) (\(.year)) \($p[.qualityProfileId | tostring])"'
+```
+
+Expected: one line per pinned film, with the pin that matches its file.
+
 ## Subtitles
 
 Bazarr (`apps/theater/bazarr.yaml`, https://theater.lilalala.com/arr/bazarr,

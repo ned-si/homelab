@@ -7,6 +7,9 @@
 #   | HD-Original| WEB-1080p                                 | HD Bluray + WEB                    |
 #   | HD-Kids-FR | [French MULTi.VF] HD Bluray + WEB (1080p) | [French MULTi.VF] HD Bluray + WEB  |
 #
+# Radarr also has two edition pins of HD-Original, `HD-Original Extended` and
+# `HD-Original Theatrical` (docs/theater.md, "Editions").
+#
 # One deviation, the `custom_formats` blocks: x264 over x265, 5.1+ over stereo
 # (docs/theater.md, "Deviations from TRaSH"). Preview a change:
 #
@@ -100,6 +103,19 @@ data:
             name: HD-Kids-FR
             reset_unmatched_scores:
               enabled: true
+          # Edition pins, for films that have a second edition outside Radarr
+          # (docs/theater.md, Editions). A release without the edition bonus
+          # tops out below 2000, so 2500 admits only the pinned edition.
+          - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB
+            name: HD-Original Extended
+            min_format_score: 2500
+            reset_unmatched_scores:
+              enabled: true
+          - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB
+            name: HD-Original Theatrical
+            min_format_score: 2500
+            reset_unmatched_scores:
+              enabled: true
         # Same deviation as Sonarr; Radarr has its own trash_ids.
         custom_formats:
           - trash_ids:
@@ -109,12 +125,20 @@ data:
                 score: 50
               - name: HD-Kids-FR
                 score: 50
+              - name: HD-Original Extended
+                score: 50
+              - name: HD-Original Theatrical
+                score: 50
           - trash_ids:
               - dc98083864ea246d05a42df0d05f81cc  # x265 (HD)
             assign_scores_to:
               - name: HD-Original
                 score: -10000
               - name: HD-Kids-FR
+                score: -10000
+              - name: HD-Original Extended
+                score: -10000
+              - name: HD-Original Theatrical
                 score: -10000
           - trash_ids:
               - 77ff61788dfe1097194fd8743d7b4524  # 5.1 Surround
@@ -125,16 +149,34 @@ data:
                 score: 100
               - name: HD-Kids-FR
                 score: 100
-          # Editions: recognised, never preferred (score 0 for both). The
-          # other edition of a film is added outside Radarr (docs/theater.md).
+              - name: HD-Original Extended
+                score: 100
+              - name: HD-Original Theatrical
+                score: 100
+          # Editions: recognised, never preferred in the two main profiles.
+          # The pin profiles require their edition and block the other one.
           - trash_ids:
               - 957d0f44b592285f26449575e8b1167e  # Special Edition
+            assign_scores_to:
+              - name: HD-Original
+                score: 0
+              - name: HD-Kids-FR
+                score: 0
+              - name: HD-Original Extended
+                score: 1000
+              - name: HD-Original Theatrical
+                score: -10000
+          - trash_ids:
               - e9001909a4c88013a359d0b9920d7bea  # Theatrical Cut
             assign_scores_to:
               - name: HD-Original
                 score: 0
               - name: HD-Kids-FR
                 score: 0
+              - name: HD-Original Extended
+                score: -10000
+              - name: HD-Original Theatrical
+                score: 1000
 
     # Lidarr is deliberately absent. Recyclarr supports it, but the TRaSH music
     # guides are far less settled than the TV and film ones, and Lidarr here has
