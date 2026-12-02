@@ -125,6 +125,16 @@ data:
                 score: 100
               - name: HD-Kids-FR
                 score: 100
+          # Editions: recognised, never preferred (score 0 for both). The
+          # other edition of a film is added outside Radarr (docs/theater.md).
+          - trash_ids:
+              - 957d0f44b592285f26449575e8b1167e  # Special Edition
+              - e9001909a4c88013a359d0b9920d7bea  # Theatrical Cut
+            assign_scores_to:
+              - name: HD-Original
+                score: 0
+              - name: HD-Kids-FR
+                score: 0
 
     # Lidarr is deliberately absent. Recyclarr supports it, but the TRaSH music
     # guides are far less settled than the TV and film ones, and Lidarr here has
