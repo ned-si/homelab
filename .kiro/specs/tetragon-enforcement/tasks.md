@@ -106,7 +106,7 @@ Requirement numbers in brackets.
       `homelab-block-userns` `policy-mode: enforce` (**Sigkill**) and its
       `deploy/` file, after task 7's passed watch; the same docs, header
       comments, gate and checks as task 7. [1.1, 4.2, 4.3, 5, 9.1] #2056.
-- [ ] 9. `feat(dashboard): runtime blocks on the Security card and radar`:
+- [x] 9. `feat(dashboard): runtime blocks on the Security card and radar`:
       after the last live task that merged (task 8, or task 7 if task 8 is
       deferred, or task 8 if task 7 is dropped), naming every policy
       enforcing at that point: the Tetragon reason in
@@ -117,7 +117,7 @@ Requirement numbers in brackets.
       and the test snapshots ([design, Public pages](design.md#public-pages)).
       Check: `ci` green (dashboard and radar tests); after the image bumps,
       neither page contains "observe mode" and the radar does not say
-      "nothing is blocked". [8]
+      "nothing is blocked". [8] #2059.
 - [ ] 10. Tick this file with the PR numbers, `status: done`, `closed:`,
       close #2022, move the spec to the done table of
       [the index](../README.md). [all]

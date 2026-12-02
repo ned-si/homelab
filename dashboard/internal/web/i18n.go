@@ -435,6 +435,7 @@ var catalogues = map[string]catalogue{
 		"signal.blocked":              "Deployments blocked by policy",
 		"signal.ingress_world":        "Ingress packets dropped from the internet",
 		"signal.runtime_detections":   "Runtime detections",
+		"signal.runtime_blocked":      "Runtime attempts blocked",
 
 		"libraries":          "Libraries",
 		"libraries.intro":    "What Plex and the book apps hold, and how many streams Plex is playing now. Counts only: never a title, a name or who is watching.",
@@ -735,6 +736,7 @@ var catalogues = map[string]catalogue{
 		"signal.blocked":              "Déploiements bloqués par une règle",
 		"signal.ingress_world":        "Paquets entrants d’internet rejetés",
 		"signal.runtime_detections":   "Détections à l’exécution",
+		"signal.runtime_blocked":      "Tentatives bloquées à l’exécution",
 
 		"libraries":          "Bibliothèques",
 		"libraries.intro":    "Ce que contiennent Plex et les apps de livres, et combien de flux Plex lit en ce moment. Des nombres seulement\u00a0: jamais un titre, un nom ni qui regarde.",
