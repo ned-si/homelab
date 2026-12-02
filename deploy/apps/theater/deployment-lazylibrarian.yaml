@@ -25,7 +25,7 @@ spec:
   template:
     metadata:
       annotations:
-        homelab.lilalala.com/config-version: "5"
+        homelab.lilalala.com/config-version: "6"
       labels:
         app.kubernetes.io/name: lazylibrarian
     spec:
@@ -83,6 +83,9 @@ spec:
           name: config
         - mountPath: /data
           name: data
+        - mountPath: /managed
+          name: managed
+          readOnly: true
       initContainers:
       - command:
         - python3
@@ -128,5 +131,6 @@ spec:
           path: /mnt/homelab/k8s/nfs
           server: 192.168.1.228
       - configMap:
+          defaultMode: 365
           name: lazylibrarian-config
         name: managed
