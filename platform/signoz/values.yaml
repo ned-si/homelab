@@ -125,7 +125,7 @@ otelCollector:
     registry: docker.io
     repository: signoz/signoz-otel-collector
     # renovate: datasource=docker depName=docker.io/signoz/signoz-otel-collector
-    tag: v0.144.19@sha256:0d1fbafa9ee8aecc9fead3d577362d04a771158f3622d0e3fcde792017f5faae
+    tag: v0.166.0@sha256:304876ba20a1da1f018bc63a0404fc51a4281159585fd1d557ed7de2affffac2
   resources:
     requests:
       cpu: 50m
