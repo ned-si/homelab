@@ -55,15 +55,15 @@ func sameSet(a, b []string) bool {
 func TestCatalogueMatchesAccessConf(t *testing.T) {
 	conf := readAccessConf(t)
 	fixed := map[string][]string{
-		"plex":     {"admins", "household", "relatives", "friends"},
-		"jellyfin": {"admins", "household"},
+		"plex":  {"admins", "household", "relatives", "friends"},
+		"seerr": {"admins", "household", "relatives", "friends"},
 	}
 	clients := map[string]bool{}
 	for _, a := range apps {
 		if a.ClientID == "" {
 			want, ok := fixed[a.ID]
 			if !ok {
-				t.Errorf("%s: no access.conf client, and not plex or jellyfin", a.ID)
+				t.Errorf("%s: no access.conf client, and not plex or seerr", a.ID)
 			} else if !sameSet(a.Groups, want) {
 				t.Errorf("%s: groups %v, want %v", a.ID, a.Groups, want)
 			}

@@ -163,7 +163,7 @@ The catalogue is a static table in the Go code (`internal/web/catalogue.go`):
 ```go
 type app struct {
 	ID       string            // stable id: the CSS class, the test key
-	ClientID string            // access.conf client; "" only for plex and jellyfin
+	ClientID string            // access.conf client; "" only for plex and seerr
 	URL      string            // the public address the tile links to
 	Groups   []string          // exactly access.conf's groups when ClientID != ""
 	Name     map[string]string // per language: "fr", "es", "en"
@@ -183,7 +183,7 @@ Rendering shows a tile when the user's forwarded groups and the entry's
 | `paperless` | `paperless` | `https://archive.lilalala.com` | `admins household` |
 | `home-assistant` | `home-assistant` | `https://home.lilalala.com` | `admins HomeAssistantAdmins household` |
 | `plex` | (none) | `https://app.plex.tv` | `admins household relatives friends` |
-| `jellyfin` | (none) | `https://cinema.lilalala.com` | `admins household` |
+| `seerr` | (none) | `https://wishlist.lilalala.com` | `admins household relatives friends` |
 
 The SSO entries copy their `access.conf` lines exactly, per-app admin groups
 included. The theater admin UIs (`theater.lilalala.com` and the *arr apps)
@@ -193,29 +193,29 @@ Plex links to plex.tv rather than a `lilalala.com` name because Plex access
 is granted on plex.tv, not by a Keycloak group; its tile shows to the media
 groups and the FAQ explains the plex.tv account.
 
-Seerr (`https://wishlist.lilalala.com`, spec friends-media-requests, #1949)
-is not in the catalogue yet: `apps/seerr` does not exist and `access.conf`
-has no `seerr=` line, so a tile now would be a dead link. That spec adds
-`seerr=admins household relatives friends` in its task 3 (the Keycloak
-client), deploys the app in its task 4 with the gate open to `admins` only,
-and opens the gate to the four groups in its task 5. So:
+Seerr is the tile "Wishlist" ("Request films and series"). Since #1990 it
+signs in with the Plex account and has no Keycloak client or `access.conf`
+line, so its tile takes the Plex tile's groups (operator review,
+2026-12-02, #2001). Jellyfin is not a tile: it is only a backup of Plex
+(same review).
 
-- its task 3 adds `seerr` to the portal's `notTiles` (the catalogue test
-  below fails that PR otherwise);
-- its task 5 moves `seerr` from `notTiles` to a catalogue entry
-  (`ID: seerr`, `ClientID: seerr`, `Groups` equal to its `access.conf`
-  line), so the tile appears when the four groups can actually open it.
+Each tile carries an illustration, `internal/web/assets/tiles/<ID>.svg`,
+served at `/assets/tiles/<ID>.svg` from the binary (CSP `img-src 'self'`)
+and set as the tile's CSS background, cut by its right edge. They are drawn
+for the portal (a gradient disc and a white pictogram per app) rather than
+the apps' logos, so no trademark guideline applies and the repository's
+licence covers them. The tile text keeps a right padding clear of the
+picture, so it never sits on it, in either theme or at 390 px.
 
-Both lines are added to `friends-media-requests/tasks.md` with this spec.
-When task 1 here is implemented after either of those tasks has merged, it
-starts from the matching state.
+Under the tiles a note says to choose the Keycloak button when an app also
+offers its own sign-in, since that is the one account for every app, and
+that Plex and Wishlist use the Plex account instead.
 
 The tile filter is a display convenience, not the authorization boundary:
 even if the portal showed a tile in error, the target app's own gate denies
 a user without access. The operator's "never show" rule for the download
 apps is enforced structurally, by their absence from the catalogue, which a
-unit test asserts; for Seerr, by its groups being exactly its `access.conf`
-groups.
+unit test asserts; for Seerr, by its fixed groups being the Plex tile's.
 
 ### Invariant: catalogue groups match the realm
 
@@ -228,13 +228,12 @@ test, never skips it) and asserts:
 
 1. For each entry with `ClientID != ""`, `access.conf` has that client and
    `Groups` equals its line exactly, as a set.
-2. `ClientID == ""` only for `plex` and `jellyfin`, with `Groups` equal to
+2. `ClientID == ""` only for `plex` and `seerr`, with `Groups` equal to
    the fixed sets in the table above.
 3. Every `access.conf` client is either an entry's `ClientID` or in
    `notTiles = {argocd, grafana-oauth, theater-sso, headlamp, hubble,
-   signoz, syncthing, portal}`, plus `seerr` between friends-media-requests
-   tasks 3 and 5. A new client fails until it is a tile or added to
-   `notTiles` on purpose.
+   signoz, syncthing, portal}`. A new client fails until it is a tile or
+   added to `notTiles` on purpose.
 4. No entry's URL host is `theater.lilalala.com`, and no name or description
    in any language matches
    `(?i)sonarr|radarr|lidarr|prowlarr|bazarr|lazylibrarian|qbittorrent`.
@@ -253,42 +252,58 @@ and skips otherwise.
 
 The FAQ is a fixed list under the tiles (`internal/web/templates/page.html`,
 strings in `i18n.go`). English is the source; French and Spanish are
-translations of it, reviewed by the operator (task 1). Each entry is a
-question heading and a short answer; links are plain `<a>` elements.
+translations of it. Each entry is a `<details>` element, closed by
+default, its question the `<summary>`, so each opens on its own without
+JavaScript; links are plain `<a>` elements.
 
 | # | Question | Answer (English source) | Shown |
 | --- | --- | --- | --- |
-| 1 | Signing in | One account opens every app on this page except Plex and Jellyfin. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector. | always |
-| 2 | Changing your password or language | In your account, `https://auth.lilalala.com/realms/homelab/account/`: Account security, Signing in, for the password; Personal info for the language. This page follows the language of your account. | always |
-| 3 | Forgotten password | There is no reset link on the sign-in page. Ask for a reset e-mail; its link is valid for 72 hours. After 10 wrong passwords the account waits a minute before the next try, then longer. | always |
+| 1 | Signing in | One account opens every app on this page except Plex and Wishlist, which use your Plex account. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector. | always |
+| 2 | Changing your password or language | In your account, `https://auth.lilalala.com/realms/homelab/account/`: Account security, Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top. | always |
+| 3 | Forgotten password | On the sign-in page, choose "Forgot Password?" and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer. | always |
 | 4 | Plex on a TV | Plex uses your own free plex.tv account, not this one. Accept the invitation e-mail. On the TV, install Plex, choose Sign in and enter the code shown at `https://plex.tv/link`. | with the Plex tile |
-| 5 | Jellyfin | Jellyfin uses its own account, given to you by the person who created your account, not this one. | with the Jellyfin tile |
-| 6 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
-| 7 | Who to ask | The person who created your account. | always |
+| 5 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
+| 6 | Who to ask | The person who created your account. | always |
 
-The facts behind the answers: the realm sets no `resetPasswordAllowed`, so
-Keycloak shows no "Forgot password?" link and a reset is an e-mail the
-operator sends (`docs/runbooks/add-a-person.md`, step 1.2, 72 hours); the
+The facts behind the answers: the realm has `resetPasswordAllowed` on, so
+the sign-in page shows "Forgot Password?" and Keycloak mails the link
+itself (the operator can still send a reset e-mail,
+`docs/runbooks/add-a-person.md`, step 1.2); the sign-in page, the reset
+page and the account console are on the public `auth.lilalala.com` route,
+only the admin console and `/realms/master` are tailnet-only
+(`platform/keycloak/httproute.yaml`, checked from outside on 2026-12-02); the
 lockout is `failureFactor=10` with a temporary wait
 (`platform/keycloak/realm/sessions.conf`); "Access denied" counts as a
-failure (`docs/runbooks/add-a-person.md`). Entry 7 names no person, e-mail
+failure (`docs/runbooks/add-a-person.md`). Entry 6 names no person, e-mail
 or phone number, in the page or the repository: the repository is public.
 
 ## Language
 
 Language selection mirrors the dashboard's i18n (`internal/web/i18n.go`): a
 `locale` struct per language with a string catalogue. The portal adds a
-Spanish catalogue to the dashboard's French and English. The language comes
-from `X-Forwarded-Locale` (rule in the validation table): `es` → Spanish,
-`en` → English, anything else or absent → French. Unlike the dashboard, the
-language is not chosen by URL path: the portal is one apex page per user,
-and the language follows the Keycloak locale, which the FAQ (entry 2) tells
-the user how to change. The `<html lang>` attribute carries the chosen
+Spanish catalogue to the dashboard's French and English. Unlike the
+dashboard, the language is not chosen by URL path: the portal is one apex
+page per user. The order (operator review, 2026-12-02):
+
+1. the `lang` cookie, `en`, `fr` or `es`, set by the EN, FR, ES links at
+   the top of the page;
+2. otherwise `X-Forwarded-Locale` (rule in the validation table): `en`,
+   `fr` or `es` choose that language;
+3. otherwise English. English is the portal's default, overriding the
+   household's French default for this page.
+
+The language links work as the theme links: `/set-lang/en/`,
+`/set-lang/fr/` and `/set-lang/es/` answer `303` to `/` with
+`Cache-Control: no-store` and, behind the same `themeClick` guard, set
+`lang=<code>; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`,
+host-only. Any other path under `/set-lang/` answers `404`. Each link is
+named in its own language (`lang`, `hreflang`, `title`); the current one has
+`aria-current="true"`. The `<html lang>` attribute carries the chosen
 language.
 
-The French and Spanish strings, the FAQ included, are drafted by the
-implementer and shown to the operator as one table, English | French |
-Spanish, before task 1 merges. The French follows the operator's style
+The French and Spanish strings, the FAQ included, are written by the
+implementer and published without waiting for review (operator rule,
+2026-12-01). The French follows the operator's style
 rules: anglicised words (merge, pull request, release, logs) stay upright,
 italics only for English expressions, "le CI". No string says "family
 homelab".
@@ -332,6 +347,8 @@ The web server (`--addr`, default `:8080`):
 | `GET`/`HEAD /theme.css` | `200`, the palette by cookie |
 | `GET`/`HEAD` the hashed CSS path | `200`, `Cache-Control: public, max-age=31536000, immutable` |
 | `GET`/`HEAD /set-theme/light/`, `/set-theme/dark/` | `303` to `/` |
+| `GET`/`HEAD /set-lang/en/`, `/set-lang/fr/`, `/set-lang/es/` | `303` to `/` |
+| `GET`/`HEAD /assets/tiles/<ID>.svg` | `200`, `image/svg+xml`, `Cache-Control: public, max-age=86400` |
 | any other path | `404`, `notfound.html` |
 | any other method | `405`, `Allow: GET, HEAD` |
 
@@ -356,6 +373,7 @@ New module `portal/` (mirrors `dashboard/`):
 | `portal/internal/web/i18n.go` | the `fr`, `es`, `en` catalogues, FAQ included |
 | `portal/internal/web/identity.go` | parse the forwarded groups, locale and name headers |
 | `portal/internal/web/templates/*.html` | `layout.html`, `page.html` (tiles and FAQ), `notfound.html` |
+| `portal/internal/web/assets/tiles/*.svg` | one illustration per tile, drawn for the portal |
 | `portal/internal/web/assets/*.css` | `layout.css` (copy), `portal.css`, `theme-light.css`, `theme-dark.css` |
 | `portal/internal/web/testdata/` | golden pages and `headers.golden` |
 
@@ -523,7 +541,7 @@ the Syncthing GUI today.
   answers `500` with the header set, and logs at error with the path only
   (no identity). Recoverable per request; the pod stays up.
 - **Missing or empty forwarded headers**: not an error. Missing groups →
-  no tiles, the FAQ only (fail closed). Missing or unknown locale → French.
+  no tiles, the FAQ only (fail closed). Missing or unknown locale, and no `lang` cookie → English.
   Missing name → a greeting without a name. Logged at most at debug, never
   at warn, since the gate normally always sets them (the smoke Job never
   does).
@@ -564,7 +582,7 @@ group.
 | Input | Required | Type / rule | On failure |
 | --- | --- | --- | --- |
 | `X-Forwarded-Groups` | optional | every line from `r.Header.Values`, each split on `,`, each part trimmed, empty parts dropped; names in no catalogue entry (`role:*` included) ignored | no matching name: no tiles |
-| `X-Forwarded-Locale` | optional | lower-cased, cut at the first `-` or `_`, then one of `fr`, `es`, `en` | French |
+| `X-Forwarded-Locale` | optional | lower-cased, cut at the first `-` or `_`, then one of `fr`, `es`, `en`; used only without a valid `lang` cookie | English |
 | `X-Forwarded-Preferred-Username` | optional | display only, at most 64 bytes shown (longer is cut at a rune boundary), escaped by `html/template`, never used for authz, never logged | greeting without a name |
 | `theme` cookie | optional | `light` or `dark` | treated as absent: both palettes |
 | `/set-theme/<t>/` | - | `t` is `light` or `dark`, nothing after the final `/` | `404` |
@@ -615,13 +633,15 @@ SigNoz through Vector like every namespace.
 - **Unit (Go)**: the group → tiles filter, table-driven per group set; the
   groups parser with two header lines, one comma-joined line, `role:*`
   entries and blanks; locale normalisation (`es-PE` → Spanish, `EN` →
-  English, `de` → French, absent → French); name escaping and the 64-byte
-  cut; the theme routes (`303`, the `themeClick` cases, the cookie
+  English, `de` → English, absent → English, a `lang` cookie before the
+  locale); name escaping and the 64-byte
+  cut; the theme and language routes (`303`, the `themeClick` cases, the cookie
   attributes with no `Domain`, `404` for other paths) and `/theme.css` per
   cookie with `Vary: Cookie`; the `404`/`405` routing; every header and the
   exact CSP; a request with a 16 KiB `Cookie` header answers `200` through a
   real `http.Server` with the production limits; the FAQ entries per group
-  set (Plex and Jellyfin entries only with their tiles); and
+  set (the Plex entry only with its tile); one illustration per tile,
+  linked by the stylesheet and served as `image/svg+xml`; and
   `catalogue_test.go` (the four rules). Golden files for `page.html` per
   group set (none, `household`, `friends`, `admins`) × language (`fr`,
   `es`, `en`), for `notfound.html`, and for `/theme.css` with no cookie,

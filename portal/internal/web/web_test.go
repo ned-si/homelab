@@ -73,8 +73,8 @@ func tileIDs(ts []tile) []string {
 }
 
 func TestTilesPerGroup(t *testing.T) {
-	household := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "paperless", "home-assistant", "plex", "jellyfin"}
-	guests := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "plex"}
+	household := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "paperless", "home-assistant", "plex", "seerr"}
+	guests := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "plex", "seerr"}
 	for _, tc := range []struct {
 		groups []string
 		want   []string
@@ -114,13 +114,32 @@ func TestParseGroups(t *testing.T) {
 }
 
 func TestPickLocale(t *testing.T) {
+	// The Keycloak locale alone.
 	for v, want := range map[string]*locale{
 		"es": spanish, "es-PE": spanish, "ES_419": spanish, "en": english, "EN": english, "en-GB": english,
-		"fr": french, "fr-CH": french, "de": french, "": french, "e": french,
+		"fr": french, "fr-CH": french, "de": english, "": english, "e": english,
 	} {
-		if got := pickLocale(v); got != want {
-			t.Errorf("pickLocale(%q) = %s, want %s", v, got.Code, want.Code)
+		if got := pickLocale("", v); got != want {
+			t.Errorf("pickLocale(\"\", %q) = %s, want %s", v, got.Code, want.Code)
 		}
+	}
+	// The cookie first; an unknown cookie value counts as none.
+	for _, tc := range []struct {
+		cookie, keycloak string
+		want             *locale
+	}{
+		{"fr", "es", french}, {"es", "", spanish}, {"en", "fr", english}, {"de", "es", spanish}, {"FR", "", english},
+	} {
+		if got := pickLocale(tc.cookie, tc.keycloak); got != tc.want {
+			t.Errorf("pickLocale(%q, %q) = %s, want %s", tc.cookie, tc.keycloak, got.Code, tc.want.Code)
+		}
+	}
+	h := newHarness(t)
+	if body := h.do("GET", "/", "Cookie", "lang=es", localeHeader, "fr").Body.String(); !strings.Contains(body, `<html lang="es">`) {
+		t.Error("the lang cookie does not choose the page language")
+	}
+	if body := h.do("GET", "/").Body.String(); !strings.Contains(body, `<html lang="en-GB">`) {
+		t.Error("without a cookie or locale the page is not in English")
 	}
 }
 
@@ -175,13 +194,13 @@ func TestFAQFollowsTiles(t *testing.T) {
 	h := newHarness(t)
 	always := []string{"signin", "account", "forgot", "denied", "ask"}
 	for _, tc := range []struct {
-		groups      []string
-		plex, jelly bool
+		groups []string
+		plex   bool
 	}{
-		{nil, false, false},
-		{[]string{"friends"}, true, false},
-		{[]string{"household"}, true, true},
-		{[]string{"HomeAssistantAdmins"}, false, false},
+		{nil, false},
+		{[]string{"friends"}, true},
+		{[]string{"household"}, true},
+		{[]string{"HomeAssistantAdmins"}, false},
 	} {
 		d := h.s.view(identity{groups: parseGroups(tc.groups), locale: english})
 		var qs []string
@@ -195,9 +214,6 @@ func TestFAQFollowsTiles(t *testing.T) {
 		}
 		if got := slices.Contains(qs, english.T["faq.plex.q"]); got != tc.plex {
 			t.Errorf("%v: Plex entry %v, want %v", tc.groups, got, tc.plex)
-		}
-		if got := slices.Contains(qs, english.T["faq.jellyfin.q"]); got != tc.jelly {
-			t.Errorf("%v: Jellyfin entry %v, want %v", tc.groups, got, tc.jelly)
 		}
 	}
 }
@@ -256,6 +272,8 @@ func TestHeaders(t *testing.T) {
 		{"POST", "/", http.StatusMethodNotAllowed},
 		{"GET", "/theme.css", http.StatusOK},
 		{"GET", "/set-theme/dark/", http.StatusSeeOther},
+		{"GET", "/set-lang/es/", http.StatusSeeOther},
+		{"GET", "/assets/tiles/immich.svg", http.StatusOK},
 	} {
 		rec := h.do(tc.method, tc.path)
 		if rec.Code != tc.code {
@@ -320,26 +338,33 @@ func TestThemeStylesheet(t *testing.T) {
 
 func TestSetTheme(t *testing.T) {
 	h := newHarness(t)
-	for _, theme := range []string{"light", "dark"} {
-		rec := h.do("GET", "/set-theme/"+theme+"/")
+	for _, c := range []string{"theme=light", "theme=dark", "lang=en", "lang=fr", "lang=es"} {
+		name, value, _ := strings.Cut(c, "=")
+		path := "/set-" + name + "/" + value + "/"
+		rec := h.do("GET", path)
 		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("%s: %d to %q", theme, rec.Code, rec.Header().Get("Location"))
+			t.Errorf("%s: %d to %q", path, rec.Code, rec.Header().Get("Location"))
 		}
-		want := "theme=" + theme + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
+		want := c + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
 		if got := rec.Header().Get("Set-Cookie"); got != want {
-			t.Errorf("%s: Set-Cookie %q, want %q", theme, got, want)
+			t.Errorf("%s: Set-Cookie %q, want %q", path, got, want)
 		}
 	}
 	for _, hdr := range [][]string{
 		{"Sec-Purpose", "prefetch"},
 		{"Sec-Fetch-Site", "cross-site"},
 	} {
-		rec := h.do("GET", "/set-theme/light/", hdr...)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Set-Cookie") != "" {
-			t.Errorf("%v: %d, Set-Cookie %q", hdr, rec.Code, rec.Header().Get("Set-Cookie"))
+		for _, p := range []string{"/set-theme/light/", "/set-lang/es/"} {
+			rec := h.do("GET", p, hdr...)
+			if rec.Code != http.StatusSeeOther || rec.Header().Get("Set-Cookie") != "" {
+				t.Errorf("%s %v: %d, Set-Cookie %q", p, hdr, rec.Code, rec.Header().Get("Set-Cookie"))
+			}
 		}
 	}
-	for _, p := range []string{"/set-theme/", "/set-theme/blue/", "/set-theme/light", "/set-theme/light/x", "/set-theme/dark//"} {
+	for _, p := range []string{
+		"/set-theme/", "/set-theme/blue/", "/set-theme/light", "/set-theme/light/x", "/set-theme/dark//",
+		"/set-lang/", "/set-lang/de/", "/set-lang/en", "/set-lang/EN/",
+	} {
 		if rec := h.do("GET", p); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", p, rec.Code)
 		}
@@ -364,5 +389,30 @@ func TestAccessLog(t *testing.T) {
 		if strings.Contains(log, no) {
 			t.Errorf("the log holds %q: %s", no, log)
 		}
+	}
+}
+
+// TestTileArt holds one illustration per tile, each linked by the
+// stylesheet and served as SVG; no other file under /assets/tiles/.
+func TestTileArt(t *testing.T) {
+	h := newHarness(t)
+	if len(tileArt) != len(apps) {
+		t.Errorf("%d illustrations for %d tiles", len(tileArt), len(apps))
+	}
+	for _, a := range apps {
+		p := "/assets/tiles/" + a.ID + ".svg"
+		if !strings.Contains(string(css), "."+a.ID+" a { background-image: url("+p+"); }") {
+			t.Errorf("%s: the stylesheet does not link %s", a.ID, p)
+		}
+		rec := h.do("GET", p)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s: status %d, Content-Type %q", p, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if body := strings.ToLower(rec.Body.String()); strings.Contains(body, "<script") || strings.Contains(body, "href") {
+			t.Errorf("%s: a script or an external reference", p)
+		}
+	}
+	if rec := h.do("GET", "/assets/tiles/jellyfin.svg"); rec.Code != http.StatusNotFound {
+		t.Errorf("/assets/tiles/jellyfin.svg: status %d", rec.Code)
 	}
 }

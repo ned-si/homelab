@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Tes applications | lilalala</title>
-<link rel="stylesheet" href="/assets/portal.77092852.css" integrity="sha256-dwkoUoarRjc/V65z6u4&#43;X5a0YGpqgjeOQS7vc5odXpA=">
+<link rel="stylesheet" href="/assets/portal.138bcbc3.css" integrity="sha256-E4vLw7PPVwLMzQQJAVP4E1KkpxtkoVkJzvxPk4S4J/Q=">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -14,6 +14,11 @@
 <a href="/" aria-current="page">lilalala</a>
 </nav>
 <p class="prefs">
+<span class="langs" role="group" aria-label="Langue">
+<a href="/set-lang/en/" rel="nofollow" hreflang="en" lang="en" title="English">EN</a>
+<a href="/set-lang/fr/" rel="nofollow" hreflang="fr" lang="fr" title="Français" aria-current="true">FR</a>
+<a href="/set-lang/es/" rel="nofollow" hreflang="es" lang="es" title="Español">ES</a>
+</span>
 <a class="to-light" href="/set-theme/light/" rel="nofollow" title="Thème clair, mémorisé dans un cookie"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg><span class="vh">Thème clair</span></a>
 <a class="to-dark" href="/set-theme/dark/" rel="nofollow" title="Thème sombre, mémorisé dans un cookie"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="vh">Thème sombre</span></a>
 </p>
@@ -30,37 +35,34 @@
 <li class="paperless"><a href="https://archive.lilalala.com"><span class="name">Paperless</span><span class="desc">Documents numérisés</span><span class="host">archive.lilalala.com</span></a></li>
 <li class="home-assistant"><a href="https://home.lilalala.com"><span class="name">Home Assistant</span><span class="desc">Domotique</span><span class="host">home.lilalala.com</span></a></li>
 <li class="plex"><a href="https://app.plex.tv"><span class="name">Plex</span><span class="desc">Films et séries, aussi sur la télévision</span><span class="host">app.plex.tv</span></a></li>
-<li class="jellyfin"><a href="https://cinema.lilalala.com"><span class="name">Jellyfin</span><span class="desc">Films et séries dans le navigateur</span><span class="host">cinema.lilalala.com</span></a></li>
+<li class="seerr"><a href="https://wishlist.lilalala.com"><span class="name">Wishlist</span><span class="desc">Demander des films et des séries</span><span class="host">wishlist.lilalala.com</span></a></li>
 </ul>
+<p class="note">Quand une application propose sa propre connexion et un bouton Keycloak, choisis Keycloak : c’est le compte utilisé ici, et un seul compte ouvre ainsi toutes les applications. Plex et Wishlist font exception : ils utilisent ton compte Plex.</p>
 <h2 id="faq">Questions</h2>
-<section class="faq">
-<h3>Se connecter</h3>
-<p>Un seul compte ouvre toutes les applications de cette page, sauf Plex et Jellyfin. À ta première connexion, utilise le mot de passe temporaire reçu ; tu choisis ensuite le tien. La page de connexion propose un choix de langue.</p>
-</section>
-<section class="faq">
-<h3>Changer de mot de passe ou de langue</h3>
-<p>Dans <a href="https://auth.lilalala.com/realms/homelab/account/">ton compte</a> : Sécurité du compte, puis Connexion, pour le mot de passe ; Informations personnelles pour la langue. Cette page suit la langue de ton compte.</p>
-</section>
-<section class="faq">
-<h3>Mot de passe oublié</h3>
-<p>La page de connexion n’a pas de lien de réinitialisation. Demande un e-mail de réinitialisation ; son lien est valable 72 heures. Après 10 mots de passe erronés, le compte attend une minute avant l’essai suivant, puis plus longtemps.</p>
-</section>
-<section class="faq">
-<h3>Plex sur une télévision</h3>
+<details class="faq">
+<summary>Se connecter</summary>
+<p>Un seul compte ouvre toutes les applications de cette page, sauf Plex et Wishlist, qui utilisent ton compte Plex. À ta première connexion, utilise le mot de passe temporaire reçu ; tu choisis ensuite le tien. La page de connexion propose un choix de langue.</p>
+</details>
+<details class="faq">
+<summary>Changer de mot de passe ou de langue</summary>
+<p>Dans <a href="https://auth.lilalala.com/realms/homelab/account/">ton compte</a> : Sécurité du compte, puis Connexion, pour le mot de passe ; Informations personnelles pour la langue de la page de connexion et des e-mails. Cette page a son propre choix : EN, FR, ES en haut.</p>
+</details>
+<details class="faq">
+<summary>Mot de passe oublié</summary>
+<p>Sur la page de connexion, choisis « Mot de passe oublié ? » et saisis ton adresse e-mail : tu reçois un lien pour choisir un nouveau mot de passe. Utilise-le vite, il n’est valable que peu de temps. Après 10 mots de passe erronés, le compte attend une minute avant l’essai suivant, puis plus longtemps.</p>
+</details>
+<details class="faq">
+<summary>Plex sur une télévision</summary>
 <p>Plex utilise ton propre compte plex.tv gratuit, pas celui-ci : accepte l’e-mail d’invitation. Sur la télévision, installe Plex et choisis Se connecter ; un code s’affiche, à saisir sur <a href="https://plex.tv/link">plex.tv/link</a> depuis ton compte plex.tv.</p>
-</section>
-<section class="faq">
-<h3>Jellyfin</h3>
-<p>Jellyfin utilise son propre compte, pas celui-ci, que t’a donné la personne qui a créé ton compte.</p>
-</section>
-<section class="faq">
-<h3>« Accès refusé »</h3>
+</details>
+<details class="faq">
+<summary>« Accès refusé »</summary>
 <p>Ta connexion a réussi, mais cette application n’est pas l’une des tiennes : seules les applications de cette page te sont ouvertes. Chaque tentative de ce genre compte comme un mot de passe erroné pour le blocage décrit sous Mot de passe oublié.</p>
-</section>
-<section class="faq">
-<h3>À qui demander</h3>
+</details>
+<details class="faq">
+<summary>À qui demander</summary>
 <p>À la personne qui a créé ton compte.</p>
-</section>
+</details>
 </main>
 </body>
 </html>

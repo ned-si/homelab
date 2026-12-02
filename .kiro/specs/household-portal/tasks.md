@@ -132,4 +132,15 @@ the sync as before the merge. Requirements:
       Check: links resolve in `ci`; a newcomer can find and sign in to the
       portal from the docs alone. [all] #2051.
 
+- [x] 6. Operator review, 2026-12-02 (**live** after the image digest
+      bump): the EN, FR, ES links and the `lang` cookie (then the Keycloak
+      locale, then English); one illustration per tile; no Jellyfin tile;
+      the Wishlist tile (Seerr) for the Plex groups (#2001); the note on the
+      Keycloak button; the FAQ in `<details>`; the forgotten-password answer
+      on the public "Forgot Password?" link. Check: the `portal` job and
+      the golden tests pass; the live pod renders the page in the three
+      languages, both themes, at 1920 and 390 px; the Keycloak account
+      console and "Forgot Password?" answer from outside the tailnet.
+      [2.4, 2.7, 2.8, 3, 7, 8] #2066.
+
 The last task ticked sets `status: done`, `closed:`, and closes #1980.

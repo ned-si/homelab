@@ -37,6 +37,30 @@ var (
 	themeLight []byte
 )
 
+// tileFS holds one illustration per tile, assets/tiles/<app ID>.svg: drawn
+// for the portal, not the apps' logos, so no trademark terms apply. Served
+// from the portal itself (img-src 'self').
+//
+//go:embed assets/tiles/*.svg
+var tileFS embed.FS
+
+// tileArt is each illustration by its path, /assets/tiles/<app ID>.svg.
+var tileArt = func() map[string][]byte {
+	entries, err := tileFS.ReadDir("assets/tiles")
+	if err != nil {
+		panic(err)
+	}
+	out := map[string][]byte{}
+	for _, e := range entries {
+		b, err := tileFS.ReadFile("assets/tiles/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		out["/assets/tiles/"+e.Name()] = b
+	}
+	return out
+}()
+
 // themeAuto is /theme.css without a theme cookie: each palette under its
 // prefers-color-scheme, so the page follows the device.
 var themeAuto = slices.Concat(

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Your apps | lilalala</title>
-<link rel="stylesheet" href="/assets/portal.77092852.css" integrity="sha256-dwkoUoarRjc/V65z6u4&#43;X5a0YGpqgjeOQS7vc5odXpA=">
+<link rel="stylesheet" href="/assets/portal.138bcbc3.css" integrity="sha256-E4vLw7PPVwLMzQQJAVP4E1KkpxtkoVkJzvxPk4S4J/Q=">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -14,6 +14,11 @@
 <a href="/" aria-current="page">lilalala</a>
 </nav>
 <p class="prefs">
+<span class="langs" role="group" aria-label="Language">
+<a href="/set-lang/en/" rel="nofollow" hreflang="en" lang="en" title="English" aria-current="true">EN</a>
+<a href="/set-lang/fr/" rel="nofollow" hreflang="fr" lang="fr" title="Français">FR</a>
+<a href="/set-lang/es/" rel="nofollow" hreflang="es" lang="es" title="Español">ES</a>
+</span>
 <a class="to-light" href="/set-theme/light/" rel="nofollow" title="Light theme, remembered with a cookie"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg><span class="vh">Light theme</span></a>
 <a class="to-dark" href="/set-theme/dark/" rel="nofollow" title="Dark theme, remembered with a cookie"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="vh">Dark theme</span></a>
 </p>
@@ -30,37 +35,34 @@
 <li class="paperless"><a href="https://archive.lilalala.com"><span class="name">Paperless</span><span class="desc">Scanned documents</span><span class="host">archive.lilalala.com</span></a></li>
 <li class="home-assistant"><a href="https://home.lilalala.com"><span class="name">Home Assistant</span><span class="desc">Home automation</span><span class="host">home.lilalala.com</span></a></li>
 <li class="plex"><a href="https://app.plex.tv"><span class="name">Plex</span><span class="desc">Films and series, on the TV too</span><span class="host">app.plex.tv</span></a></li>
-<li class="jellyfin"><a href="https://cinema.lilalala.com"><span class="name">Jellyfin</span><span class="desc">Films and series in the browser</span><span class="host">cinema.lilalala.com</span></a></li>
+<li class="seerr"><a href="https://wishlist.lilalala.com"><span class="name">Wishlist</span><span class="desc">Request films and series</span><span class="host">wishlist.lilalala.com</span></a></li>
 </ul>
+<p class="note">When an app offers both its own sign-in and a Keycloak button, choose Keycloak: it is the account you used here, so one account opens every app. Plex and Wishlist are the exceptions: they use your Plex account.</p>
 <h2 id="faq">Questions</h2>
-<section class="faq">
-<h3>Signing in</h3>
-<p>One account opens every app on this page except Plex and Jellyfin. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector.</p>
-</section>
-<section class="faq">
-<h3>Changing your password or language</h3>
-<p>In <a href="https://auth.lilalala.com/realms/homelab/account/">your account</a>: Account security, then Signing in, for the password; Personal info for the language. This page follows the language of your account.</p>
-</section>
-<section class="faq">
-<h3>Forgotten password</h3>
-<p>There is no reset link on the sign-in page. Ask for a reset e-mail; its link is valid for 72 hours. After 10 wrong passwords the account waits a minute before the next try, then longer.</p>
-</section>
-<section class="faq">
-<h3>Plex on a TV</h3>
+<details class="faq">
+<summary>Signing in</summary>
+<p>One account opens every app on this page except Plex and Wishlist, which use your Plex account. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector.</p>
+</details>
+<details class="faq">
+<summary>Changing your password or language</summary>
+<p>In <a href="https://auth.lilalala.com/realms/homelab/account/">your account</a>: Account security, then Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top.</p>
+</details>
+<details class="faq">
+<summary>Forgotten password</summary>
+<p>On the sign-in page, choose “Forgot Password?” and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer.</p>
+</details>
+<details class="faq">
+<summary>Plex on a TV</summary>
 <p>Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On the TV, install Plex and choose Sign in; it shows a code to enter at <a href="https://plex.tv/link">plex.tv/link</a>, signed in to your plex.tv account.</p>
-</section>
-<section class="faq">
-<h3>Jellyfin</h3>
-<p>Jellyfin uses its own account, not this one, given to you by the person who created your account.</p>
-</section>
-<section class="faq">
-<h3>“Access denied”</h3>
+</details>
+<details class="faq">
+<summary>“Access denied”</summary>
 <p>You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout under Forgotten password.</p>
-</section>
-<section class="faq">
-<h3>Who to ask</h3>
+</details>
+<details class="faq">
+<summary>Who to ask</summary>
 <p>The person who created your account.</p>
-</section>
+</details>
 </main>
 </body>
 </html>

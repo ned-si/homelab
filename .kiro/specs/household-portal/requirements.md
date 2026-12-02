@@ -30,13 +30,13 @@ Who sees which tile follows the realm's access map
 (`platform/keycloak/realm/access.conf`). The download apps (the theater
 admin UIs) and the request app (Seerr) must never appear to a person who
 does not have them: the download apps are left out of the portal's app list
-entirely, and the request app joins the list only once the realm grants it
-to groups, gated to exactly those groups.
+entirely, and the request app (the Wishlist tile) shows to the groups that
+have the Plex tile, since it signs in with the Plex account.
 
-Text is French by default, Spanish for a user whose Keycloak locale is `es`
-(the Peruvian side of the household, set per user), English for `en`. Light
-and dark themes, chosen by a cookie with no JavaScript, as on the dashboard
-and the blog.
+Text is in the language picked with the EN, FR, ES links at the top
+(a cookie), else the user's Keycloak locale, else English (operator
+review, 2026-12-02). Light and dark themes, chosen by a cookie with no
+JavaScript, as on the dashboard and the blog.
 
 Non-goals are listed under [Out of scope](#out-of-scope).
 
@@ -101,34 +101,45 @@ actually open, so the page is not a list of locked doors.
    SHALL be ignored.
 3. FOR every catalogue app that has an `access.conf` client, the allowed
    groups SHALL equal that client's `access.conf` line exactly. Plex and
-   Jellyfin, which have no `access.conf` line, SHALL have fixed groups
+   Seerr, which have no `access.conf` line, SHALL have fixed groups
    (Requirement 7).
 4. THE download apps (the theater admin UIs) SHALL NOT be in the catalogue
-   at all. THE request app (Seerr) SHALL be in the catalogue only once it
-   is live and its gate admits its `access.conf` groups, gated to exactly
-   those groups; while its `seerr=` line exists before that, it SHALL be
-   listed as not a tile.
+   at all. THE request app (Seerr) SHALL be the tile "Wishlist", shown to
+   the Plex tile's groups (Requirement 7). Jellyfin, a backup of Plex,
+   SHALL NOT be a tile.
 5. WHEN the forwarded groups header is missing or empty THEN the portal SHALL
    show no tiles and still render the FAQ (fail closed).
 6. THE portal's tile filter is a display convenience, not the authorization
    boundary: each linked app enforces its own access through its own gate or
    SSO.
+7. EACH tile SHALL carry a background illustration served by the portal
+   itself (CSP `img-src 'self'`), drawn for the portal rather than an app's
+   logo, with the tile text clear of it, readable in both themes and at a
+   390 px wide screen.
+8. UNDER the tiles, a note SHALL say to choose the Keycloak button when an
+   app offers its own sign-in too, because that gives one account
+   everywhere, except for Plex and Wishlist, which use the Plex account.
 
 ## Requirement 3: Language
 
-**User story:** As a Spanish-speaking member, I want the page in my
-language, chosen the same way the apps choose it.
+**User story:** As a member, I want the page in my language and a way to
+change it on the page.
 
-1. THE portal SHALL read the user's locale from the forwarded header, lower
-   case it and keep the part before the first `-` or `_`.
-2. WHEN that value is `es` THEN the page SHALL be in Spanish; WHEN it is
-   `en` THEN English; otherwise French.
-3. WHEN no locale is forwarded THEN the page SHALL be French.
-4. THE French and Spanish text SHALL be shown to the operator as one table,
-   English | French | Spanish, and corrected by him before the portal goes
-   live. The French SHALL follow the operator's style rules: anglicised
-   words (merge, pull request, release, logs) upright, italics only for
-   English expressions, "le CI". No text SHALL say "family homelab".
+1. THE page SHALL carry three plain links at the top, EN, FR and ES. Each
+   answers `303` to `/` and, on the user's own click (the theme's guard),
+   sets a host-only `lang` cookie, with no JavaScript.
+2. WHEN the `lang` cookie is `en`, `fr` or `es` THEN the page SHALL be in
+   that language.
+3. OTHERWISE the portal SHALL read the user's locale from the forwarded
+   header, lower case it and keep the part before the first `-` or `_`;
+   `en`, `fr` or `es` SHALL choose that language.
+4. WHEN neither gives a language THEN the page SHALL be English (operator
+   review, 2026-12-02, overriding the French default for this page).
+5. THE French and Spanish text is written by the implementer and published
+   without waiting for review (operator rule, 2026-12-01); the French SHALL
+   follow the operator's style rules: anglicised words (merge, pull
+   request, release, logs) upright, italics only for English expressions,
+   "le CI". No text SHALL say "family homelab".
 
 ## Requirement 4: Theme
 
@@ -176,18 +187,19 @@ verified like the dashboard and Jamulus images.
    script or its publish workflow change, so a new `access.conf` client
    fails CI until the catalogue lists it or names it as not a tile.
 
-## Requirement 7: Off-SSO apps (Plex, Jellyfin)
+## Requirement 7: Off-SSO apps (Plex, Wishlist)
 
 **User story:** As a member, I want the portal to point me at Plex, which
-my friends use too.
+my friends use too, and at the Wishlist to ask for films and series.
 
 1. THE portal SHALL show a Plex tile to `admins`, `household`, `relatives`
    and `friends`, linking to Plex, since Plex access is granted on plex.tv
    and not through a Keycloak group.
-2. THE portal SHALL show a Jellyfin tile to `admins` and `household` only,
-   until browser SSO for Jellyfin is decided (#1817).
-3. THE FAQ SHALL explain that Plex and Jellyfin use their own accounts on the
-   TV apps, not the homelab sign-in.
+2. THE portal SHALL show a Wishlist tile (Seerr,
+   `https://wishlist.lilalala.com`, "Request films and series") to the same
+   groups: Seerr signs in with the Plex account (#1990, #2001).
+3. THE FAQ and the note under the tiles SHALL say that Plex and Wishlist use
+   the Plex account, not the homelab sign-in.
 
 ## Requirement 8: FAQ
 
@@ -196,14 +208,14 @@ same page, so I do not have to ask for each one.
 
 1. THE portal SHALL render, under the tiles, a fixed FAQ in the page's
    language with these entries, in this order: signing in; changing your
-   password or language; a forgotten password; Plex on a TV; Jellyfin;
-   "Access denied"; who to ask.
-2. THE Plex entry SHALL show only when the Plex tile shows, and the Jellyfin
-   entry only when the Jellyfin tile shows; the other entries SHALL always
-   show, also with no tiles.
-3. THE answers SHALL match the realm: no self-service reset link on the
-   sign-in page (a reset is an e-mail sent on request, its link valid 72
-   hours), the account console for a password or language change, and the
+   password or language; a forgotten password; Plex on a TV;
+   "Access denied"; who to ask. Each entry SHALL be collapsed by default
+   and open on its own (`<details>`, no JavaScript).
+2. THE Plex entry SHALL show only when the Plex tile shows; the other
+   entries SHALL always show, also with no tiles.
+3. THE answers SHALL match the realm: the "Forgot Password?" link on the
+   sign-in page (`resetPasswordAllowed`), the account console for a
+   password or language change, both public without the tailnet, and the
    brute-force lockout after 10 failures.
 4. THE "who to ask" entry SHALL say "the person who created your account"
    and SHALL name no person, e-mail address or phone number, in the page or
@@ -227,16 +239,19 @@ same page, so I do not have to ask for each one.
 1. `https://lilalala.com` with no session redirects to Keycloak and back,
    and asks for no second login.
 2. A `household` user sees tiles for Immich, Mealie, Audiobookshelf,
-   Calibre-Web, Paperless, Home Assistant, Plex and Jellyfin, each linking to
-   its public address.
+   Calibre-Web, Paperless, Home Assistant, Plex and Wishlist, each linking
+   to its public address; no user sees a Jellyfin tile.
 3. A `relatives` or `friends` user sees tiles for Immich, Mealie,
-   Audiobookshelf, Calibre-Web and Plex, and does **not** see Paperless,
-   Home Assistant or Jellyfin.
+   Audiobookshelf, Calibre-Web, Plex and Wishlist, and does **not** see
+   Paperless or Home Assistant.
 4. No user, in any group, sees a tile for a theater admin UI (the download
    apps); grepping the rendered pages for the theater hostname or the *arr
    names returns nothing.
-5. A user whose Keycloak locale is `es` (or `es-PE`) gets the page in
-   Spanish; `en` gets English; a user with no locale, or `de`, gets French.
+5. With no `lang` cookie, a user whose Keycloak locale is `es` (or
+   `es-PE`) gets the page in Spanish, `fr` French, `en` English; a user with
+   no locale, or `de`, gets English. A `lang` cookie of `en`, `fr` or `es`
+   wins over the locale; `/set-lang/<code>/` answers `303` to `/` and sets
+   it.
 6. With no theme cookie, `/theme.css` carries both palettes under
    `prefers-color-scheme`; the no-JS toggle link answers `303` to `/` and
    sets a host-only `theme` cookie; the page carries no `<script>`.
@@ -246,14 +261,12 @@ same page, so I do not have to ask for each one.
    size and duration, and no name, email, group or client address.
 9. A unit test reads `access.conf` and the catalogue and fails when an SSO
    entry's groups differ from its `access.conf` line, or when an
-   `access.conf` client is neither a tile nor in the not-a-tile list. So a
-   new `seerr=` line fails the portal's CI job until Seerr is named as not
-   a tile or has a catalogue entry with exactly those groups.
+   `access.conf` client is neither a tile nor in the not-a-tile list.
 10. Two `X-Forwarded-Groups` header lines and one comma-joined line give the
     same tiles; a request with a 16 KiB `Cookie` header returns `200`.
-11. The FAQ shows its fixed entries in the page's language; the Plex and
-    Jellyfin entries follow their tiles; no page or repository file names
-    who to ask beyond "the person who created your account".
+11. The FAQ shows its fixed entries in the page's language, each a closed
+    `<details>`; the Plex entry follows its tile; no page or repository
+    file names who to ask beyond "the person who created your account".
 12. `portal-publish` is green after merge: its log shows the cosign verify,
     `gh attestation verify oci://ghcr.io/ned-si/homelab-portal@<digest>
     --owner ned-si` passes, and the `:main` index lists `linux/amd64` and
@@ -278,7 +291,6 @@ same page, so I do not have to ask for each one.
   and lists none of them.
 - Editing a user's groups or locale: those stay in the Keycloak admin
   console and the account console.
-- A self-service password reset on the Keycloak sign-in page.
 - A public (signed-out) landing page at the apex: the portal is only for
   signed-in members.
 - An SLO for the portal: it is a convenience page whose loss blocks no app.

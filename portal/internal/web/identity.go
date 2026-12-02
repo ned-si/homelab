@@ -24,11 +24,15 @@ type identity struct {
 	name   string
 }
 
-func parseIdentity(h http.Header) identity {
+func parseIdentity(r *http.Request) identity {
+	lang := ""
+	if c, err := r.Cookie(langCookie); err == nil {
+		lang = c.Value
+	}
 	return identity{
-		groups: parseGroups(h.Values(groupsHeader)),
-		locale: pickLocale(h.Get(localeHeader)),
-		name:   displayName(h.Get(nameHeader)),
+		groups: parseGroups(r.Header.Values(groupsHeader)),
+		locale: pickLocale(lang, r.Header.Get(localeHeader)),
+		name:   displayName(r.Header.Get(nameHeader)),
 	}
 }
 
@@ -47,20 +51,20 @@ func parseGroups(lines []string) map[string]bool {
 	return groups
 }
 
-// pickLocale maps the Keycloak locale to a language: es, en, French
-// otherwise.
-func pickLocale(v string) *locale {
-	v = strings.ToLower(strings.TrimSpace(v))
+// pickLocale is the language of the lang cookie (the EN, FR, ES links),
+// else of the Keycloak locale, else English.
+func pickLocale(cookie, keycloak string) *locale {
+	if l, ok := locales[cookie]; ok {
+		return l
+	}
+	v := strings.ToLower(strings.TrimSpace(keycloak))
 	if i := strings.IndexAny(v, "-_"); i >= 0 {
 		v = v[:i]
 	}
-	switch v {
-	case "es":
-		return spanish
-	case "en":
-		return english
+	if l, ok := locales[v]; ok {
+		return l
 	}
-	return french
+	return english
 }
 
 // displayName is the name for the greeting, cut at maxName bytes on a rune
