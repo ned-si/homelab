@@ -15,7 +15,7 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
   gap: 1rem;
   margin: 1.5rem 0 0;
   padding: 0;
@@ -31,10 +31,11 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
   box-sizing: border-box;
   height: 100%;
   min-height: 7rem;
-  padding: 1rem 7rem 1rem 1.25rem;
+  padding: 1rem 7.25rem 1rem 1.25rem;
   border: 1px solid var(--rule);
   border-radius: 8px;
-  background: var(--panel) no-repeat right -1.5rem center / 8rem 8rem;
+  background: var(--panel) no-repeat right -1.25rem center / 7.5rem 7.5rem;
+  overflow-wrap: anywhere;
   color: var(--fg);
   text-decoration: none;
 }
