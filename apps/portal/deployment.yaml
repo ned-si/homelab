@@ -35,7 +35,7 @@ spec:
         - name: portal
           # Built and signed by .github/workflows/portal-publish.yaml.
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-portal
-          image: ghcr.io/ned-si/homelab-portal:main@sha256:b55af8ae5bbfc07a1e529dd2ea8f0a336f1fb4dc6496aa39bc96825b11bfbd6b
+          image: ghcr.io/ned-si/homelab-portal:main@sha256:c7fc734d9bff3a61c64be426eb390027894631e0c96e9b0a4e19ac370c880635
           args: ["web"]
           env:
             # 80 % of the memory limit.
