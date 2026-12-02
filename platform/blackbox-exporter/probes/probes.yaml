@@ -50,6 +50,8 @@ spec:
         - https://homelab.nedsi.io/
         - https://techradar.nedsi.io/
         - https://charts.nedsi.io/
+        # Seerr's status endpoint needs no session.
+        - https://wishlist.lilalala.com/api/v1/status
         # oauth2-proxy's own health endpoint: needs no session.
         - https://hubble.lilalala.com/ping
         - https://signoz.lilalala.com/ping

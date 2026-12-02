@@ -137,6 +137,28 @@ tests:
                 within days. Check https://watch.lilalala.com, then the Homelab
                 overview dashboard (probe status and duration).
 
+  # Seerr (wishlist) fails every probe from minute 60: its fast burn fires
+  # with the seerr namespace.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-public", app="wishlist"}'
+        values: '1x59 0x40'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: SLOErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              app: wishlist
+              namespace: seerr
+              severity: critical
+              action: auto
+            exp_annotations:
+              summary: wishlist is burning its 30-day error budget fast
+              description: >-
+                At this rate the 99.5% availability budget of wishlist is gone
+                within days. Check https://wishlist.lilalala.com, then the Homelab
+                overview dashboard (probe status and duration).
+
   # Observability is the mean of four probes: Grafana down, SigNoz,
   # Prometheus and Alertmanager up gives 25% errors. Neither grafana nor
   # observability has an slo:app:info, so no burn alert fires. watch, always
@@ -219,6 +241,8 @@ tests:
       - series: 'probe_success{job="blackbox-public", app="techradar"}'
         values: '1x30'
       - series: 'probe_success{job="blackbox-public", app="charts"}'
+        values: '1x30'
+      - series: 'probe_success{job="blackbox-public", app="wishlist"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 20m

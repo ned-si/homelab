@@ -112,6 +112,29 @@ remote players; without it, only the LAN reaches the server.
 - Planned: none. If strangers show up, the fallback is the tailnet only
   (a Tailscale-exposed Service) instead of the router rule.
 
+### Internet to the request app (`wishlist.lilalala.com` on the Gateway)
+
+Seerr is public with its own Plex sign-in and no Keycloak gate, an accepted
+risk ([decisions.md](decisions.md#seerr-one-plex-login-an-accepted-risk)).
+
+- Threats: S (a friend's plex.tv account used by someone else), T (a
+  request is a download from the public indexers), I (Seerr's database
+  holds each user's Plex token and email), D (request floods, the image
+  proxy), E (a Seerr vulnerability, or a user gaining Seerr's admin).
+- Control: only plex.tv accounts the Plex server is shared with get a
+  Seerr user; local, Jellyfin and Emby sign-ins are off. Quotas of 3 films
+  and 3 seasons per 7 days per user bound downloads and disk growth; the
+  image proxy's cache is off. Seerr's admin is the owner only, and the
+  settings Job's API key is sealed in SOPS. The database is backed up to S3
+  with SSE-S3. The pod runs under PSA `restricted` with a read-only root
+  and no ServiceAccount token; ingress and egress default-deny are
+  enforced, so Seerr reaches only its database, the film and series
+  managers and Plex, and HTTPS on the internet.
+- Residual: a leaked plex.tv session of a shared friend signs in to Seerr
+  until the share is removed and the Seerr user deleted; the egress rule
+  allows HTTPS to any internet address.
+- Planned: none.
+
 ### Supply chain: Renovate and GitHub Actions to `main`
 
 - Threats: T (a compromised upstream image, chart or action), E (a workflow
