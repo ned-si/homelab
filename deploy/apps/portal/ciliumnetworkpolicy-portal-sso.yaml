@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/portal
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/portal and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: portal-sso
+  namespace: portal
+spec:
+  enableDefaultDeny:
+    egress: false
+    ingress: true
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: portal-sso
+  ingress:
+  - fromEntities:
+    - ingress
+    - remote-node
+    toPorts:
+    - ports:
+      - port: "4180"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: postsync-smoke
+    toPorts:
+    - ports:
+      - port: "4180"
+        protocol: TCP
+  - fromEntities:
+    - host

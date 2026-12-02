@@ -1,0 +1,75 @@
+# Enforced from the start: only the Gateway reaches portal-sso, and only
+# portal-sso and the smoke Job reach the portal, which trusts the forwarded
+# identity headers. Egress: infrastructure/network-policies/57-portal.yaml.
+---
+# Sync wave -1: in place before the first portal pod.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: portal
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: portal
+  enableDefaultDeny:
+    ingress: true
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: In
+              values: [portal-sso, postsync-smoke]
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9464"
+              protocol: TCP
+    # kubelet probes.
+    - fromEntities:
+        - host
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: portal-sso
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: portal-sso
+  enableDefaultDeny:
+    ingress: true
+    egress: false
+  ingress:
+    # lilalala.com (httproute.yaml) -> portal-sso :4180. The Gateway's
+    # cross-node traffic can arrive SNATed to a node address, as for
+    # syncthing-sso.
+    - fromEntities:
+        - ingress
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+    # The smoke Job's /ping.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: postsync-smoke
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+    # kubelet probes.
+    - fromEntities:
+        - host

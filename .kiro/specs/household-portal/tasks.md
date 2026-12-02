@@ -11,7 +11,7 @@ means `ALERTS{alertstate="firing"}` holds the same alerts 15 minutes after
 the sync as before the merge. Requirements:
 [requirements.md](requirements.md); design: [design.md](design.md).
 
-- [ ] 1. The module, the image and its pipeline (**live**: the
+- [x] 1. The module, the image and its pipeline (**live**: the
       `verify-own-images` Audit policy only): the new module `portal/`
       (`go.mod`, `go.sum`, `.golangci.yaml`, `.dockerignore`, `Dockerfile`,
       `cmd/portal/main.go`, `internal/metrics/`, `internal/web/*` with the
@@ -40,7 +40,7 @@ the sync as before the merge. Requirements:
       operator's GHCR package-visibility step, checked with `curl -s -o
       /dev/null -w '%{http_code}\n'
       'https://ghcr.io/token?scope=repository:ned-si/homelab-portal:pull'`
-      printing `200`. [1, 2, 3, 4, 5, 6, 7, 8]
+      printing `200`. [1, 2, 3, 4, 5, 6, 7, 8] #1991.
 
 - [x] 2. The Keycloak client, its secrets and the namespace (**live**, in
       the window: the realm settings Job): `portal:household` appended to

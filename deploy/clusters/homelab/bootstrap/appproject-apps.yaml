@@ -41,6 +41,8 @@ spec:
     server: https://kubernetes.default.svc
   - namespace: jamulus
     server: https://kubernetes.default.svc
+  - namespace: portal
+    server: https://kubernetes.default.svc
   namespaceResourceWhitelist:
   - group: '*'
     kind: '*'
