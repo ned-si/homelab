@@ -159,6 +159,7 @@ matches against. The ones used here:
 | `run-conventions` | Rules every delegated run follows: shell hygiene, signing, one topic per PR, `scripts/pr-merge.sh`, CI as the gate, backup freshness, the outage guard, "new work starts with a spec" |
 | `safe-change` | Evidence first, dry run, diff against live, explicit rollback |
 | `homelab-debug` | Something is broken: `scripts/triage.sh`, the alert's runbook, hypotheses checked against evidence, read-only; ends with a report and an issue for the check that would have caught it |
+| `homelab-media` | Routine media requests without the orchestrator: a second film edition, a book as ebook and audiobook, a wrong Plex match, library hygiene; where each app's API and key are, and the rules for deleting and logging |
 | `talos-ops` | `talosctl` paths, node and BMC slots, etcd snapshots, upgrades through `task talos:*` |
 | `secrets-hygiene` | Scanning, SOPS, history rewrites, public-visibility checks |
 | `tech-docs` | The documentation standard for this repo |
