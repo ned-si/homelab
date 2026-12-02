@@ -129,6 +129,20 @@ kubectl -n theater delete job/recyclarr-preview configmap/recyclarr-config-previ
 Expected: one `Completed` line per app and no `[ERR]`. A wrong `trash_id` fails
 the job.
 
+### Editions
+
+Radarr keeps one file per film. The file name carries the edition through
+`{edition-{Edition Tags}}` in the movie naming format, taken from the release
+name. The TRaSH custom formats `Special Edition` (Extended, Director's Cut,
+Uncut, ...) and `Theatrical Cut` are synced with score 0 in both Radarr
+profiles: they show in search results (Interactive Search, Formats column)
+but never make one edition win over the other.
+
+A second edition of a film is added outside Radarr, in a sibling folder named
+`<Title> (<Year>) {tmdb-N} {edition-Extended}` (or `{edition-Theatrical}`).
+Plex groups both folders under one film with an edition picker. Radarr never
+sees, upgrades or deletes that folder.
+
 ## Subtitles
 
 Bazarr (`apps/theater/bazarr.yaml`, https://theater.lilalala.com/arr/bazarr,
