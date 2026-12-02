@@ -10,7 +10,9 @@ Headlamp, Hubble and SigNoz UIs already use. The proxy handles the login and
 forwards the user's groups, locale and display name as request headers; the
 portal reads those, picks the language, filters the app catalogue by the
 user's groups and renders server-side with no JavaScript and a strict CSP.
-It holds no credential, keeps no session and makes no outbound connection.
+It holds no credential and keeps no session; its one outbound connection
+is a read-only Prometheus query for the library figures under the tiles
+([What's available](#whats-available)).
 
 The work is: a new Go module and image (`ghcr.io/ned-si/homelab-portal`)
 with its publish, sign and verify pipeline, mirroring the dashboard; a
@@ -281,25 +283,40 @@ or phone number, in the page or the repository: the repository is public.
 
 Language selection mirrors the dashboard's i18n (`internal/web/i18n.go`): a
 `locale` struct per language with a string catalogue. The portal adds a
-Spanish catalogue to the dashboard's French and English. Unlike the
-dashboard, the language is not chosen by URL path: the portal is one apex
-page per user. The order (operator review, 2026-12-02):
+Spanish catalogue to the dashboard's French and English. Since the second
+review (2026-12-02) the language is in the path, as on the blog and the
+dashboard, so a link can be shared in one language:
 
-1. the `lang` cookie, `en`, `fr` or `es`, set by the EN, FR, ES links at
-   the top of the page;
-2. otherwise `X-Forwarded-Locale` (rule in the validation table): `en`,
-   `fr` or `es` choose that language;
-3. otherwise English. English is the portal's default, overriding the
-   household's French default for this page.
+- `/` is English, `/fr/` French, `/es/` Spanish; `/fr` and `/es` answer
+  `301` to the slash form. The EN, FR, ES links at the top point to those
+  paths, each named in its own language (`lang`, `hreflang`, `title`), the
+  current one with `aria-current="true"`. The head carries
+  `<link rel="alternate" hreflang>` for the three, absolute on
+  `https://lilalala.com`, and `x-default` on `/`, as the dashboard does.
+- **Remembering**: a page view that is a click on one of the portal's own
+  links (`Sec-Fetch-Site: same-origin`, `Sec-Fetch-User: ?1`, no
+  `Sec-Purpose`) sets `lang=<code>; Path=/; Max-Age=31536000; Secure;
+  HttpOnly; SameSite=Lax`, host-only, when it differs. The cookie keeps its
+  name from the first review, so a choice made then still counts.
+- **The bare `/`**: opened from outside the portal (`Sec-Fetch-Site`
+  `none`, `same-site` or `cross-site`: typed, a bookmark, a shared link,
+  the return from Keycloak), it answers `302` with `Cache-Control:
+  no-store` to the remembered language: the `lang` cookie, else
+  `X-Forwarded-Locale` (rule in the validation table), when that is `fr`
+  or `es`. A click on EN arrives `same-origin` and stays in English, and a
+  browser without Fetch Metadata never redirects, so `/` can always be
+  English. `/fr/` and `/es/` never redirect: the address wins.
+- Otherwise English, the portal's default, overriding the household's
+  French default for this page.
 
-The language links work as the theme links: `/set-lang/en/`,
-`/set-lang/fr/` and `/set-lang/es/` answer `303` to `/` with
-`Cache-Control: no-store` and, behind the same `themeClick` guard, set
-`lang=<code>; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`,
-host-only. Any other path under `/set-lang/` answers `404`. Each link is
-named in its own language (`lang`, `hreflang`, `title`); the current one has
-`aria-current="true"`. The `<html lang>` attribute carries the chosen
-language.
+The `<html lang>` attribute carries the page's language. The theme links
+and the 404 page keep the language of their path: `/fr/set-theme/dark/`
+answers `303` to `/fr/`, and `/fr/nope` is a French `404` linking `/fr/`.
+The former `/set-lang/<code>/` paths answer `404`.
+
+Rejected: the cookie or locale choosing the language of `/` itself. A
+shared `/` would then render in the reader's language rather than the
+sender's, which is what the path prefixes are for.
 
 The French and Spanish strings, the FAQ included, are written by the
 implementer and published without waiting for review (operator rule,
@@ -315,7 +332,8 @@ The theme copies the dashboard's endpoint (`dashboard/internal/web/public.go`,
 cookie follows the device instead of dark, and the cookie is host-only.
 
 - **Toggle**: two plain links in the page, `/set-theme/light/` and
-  `/set-theme/dark/`. Each answers `303` with `Location: /` and
+  `/set-theme/dark/` under the page's language prefix. Each answers `303`
+  with `Location:` that language's page (`/`, `/fr/`, `/es/`) and
   `Cache-Control: no-store`. The cookie is written only when the
   dashboard's `themeClick` guard passes (no `Sec-Purpose` header;
   `Sec-Fetch-Site` is `same-origin`, `same-site`, `none` or absent), so a
@@ -343,13 +361,13 @@ The web server (`--addr`, default `:8080`):
 
 | Route | Answer |
 | --- | --- |
-| `GET`/`HEAD /` | `200`, the page |
+| `GET`/`HEAD /`, `/fr/`, `/es/` | `200`, the page in that language; `/` from outside the portal: `302` to the remembered language |
+| `GET`/`HEAD /fr`, `/es` | `301` to `/fr/`, `/es/` |
 | `GET`/`HEAD /theme.css` | `200`, the palette by cookie |
 | `GET`/`HEAD` the hashed CSS path | `200`, `Cache-Control: public, max-age=31536000, immutable` |
-| `GET`/`HEAD /set-theme/light/`, `/set-theme/dark/` | `303` to `/` |
-| `GET`/`HEAD /set-lang/en/`, `/set-lang/fr/`, `/set-lang/es/` | `303` to `/` |
+| `GET`/`HEAD` `/`, `/fr/` or `/es/` + `set-theme/light/`, `set-theme/dark/` | `303` to that language's page |
 | `GET`/`HEAD /assets/tiles/<ID>.svg` | `200`, `image/svg+xml`, `Cache-Control: public, max-age=86400` |
-| any other path | `404`, `notfound.html` |
+| any other path | `404`, `notfound.html`, in the language of its prefix |
 | any other method | `405`, `Allow: GET, HEAD` |
 
 The metrics server (`--metrics-addr`, default `:9464`, as the dashboard)
@@ -365,7 +383,9 @@ New module `portal/` (mirrors `dashboard/`):
 | `portal/go.mod`, `go.sum` | module `github.com/ned-si/homelab/portal`, `go 1.27.x`, `govulncheck` as a tool |
 | `portal/.golangci.yaml` | a copy of `dashboard/.golangci.yaml` |
 | `portal/Dockerfile`, `.dockerignore` | a copy of `dashboard/Dockerfile` building `cmd/portal` |
-| `portal/cmd/portal/main.go` | `portal web` and `portal version`, flags `--addr`, `--metrics-addr`; the `http.Server` limits |
+| `portal/cmd/portal/main.go` | `portal web` and `portal version`, flags `--addr`, `--metrics-addr`, `--prometheus-url`; the `http.Server` limits |
+| `portal/internal/library/` | the library figures: the Prometheus queries, the 5-minute refresh, the last figures kept |
+| `portal/internal/web/stats.go`, `stats_test.go` | the stat tiles, their app, the rounding and grouping |
 | `portal/internal/metrics/` | the dashboard web role's HTTP request counter and duration histogram, copied |
 | `portal/internal/web/web.go` | the `Server`, template parse at start, CSS embed and hash |
 | `portal/internal/web/public.go` | routing, the theme endpoint, the header set, the access log |
@@ -514,19 +534,69 @@ before the first portal pod:
   the WAN address, or the Gateway if DNS answers with it). A copy of
   `syncthing-sso-egress`.
 - `postsync-smoke`: DNS; `portal` on 8080; `portal-sso` on 4180.
+- `portal-egress` (task 7): Prometheus
+  (`io.kubernetes.pod.namespace: monitoring`, `app.kubernetes.io/name:
+  prometheus`) on 9090, for the library figures. The `prometheus` policy in
+  `88-monitoring.yaml` admits the portal on 9090, next to the dashboard
+  collector.
 
 `90-enforcement.yaml` gets `enforce-default-deny` in `portal` with both
 directions `true`, as `website`: kubelet probes in from `host` and
-`remote-node`, DNS out. The portal pod has no egress rule of its own, so
-its only egress is the switch's DNS rule (Requirement 1.4). An egress deny
-needs a rule in that direction to take effect, which is why the portal's
-"no outbound" comes from the switch rather than from an empty policy.
+`remote-node`, DNS out. Beyond the switch's DNS rule, the portal pod's
+only egress is `portal-egress` (Requirement 1.4).
 
 Edge case: the switch admits `host` and `remote-node` to every port, as in
 every enforced namespace, so a host-network process on a node could reach
 port 8080 and send forged identity headers. That can only change which
 tiles render; it grants no access (Requirement 2.6), and the same holds for
 the Syncthing GUI today.
+
+## What's available
+
+The second review (2026-12-02) asks for the library in numbers under the
+tiles, without giving the portal any app credential. The figures are
+already measured: usage-exporter (`platform/usage-exporter/`) reads Plex,
+Calibre-Web, Audiobookshelf and Immich with its own credentials and
+publishes counts with no title, user or library label; the dashboard's
+Libraries card reads them from Prometheus. The portal runs the same
+queries (`portal/internal/library/`):
+
+| Figure | Query | Stat, shown with the tile of |
+| --- | --- | --- |
+| films | `max(last_over_time(plex_library_items{type="movie"}[1h]))` | films, Plex |
+| series, episodes | the same, `type="show"` and `type="episode"` | series with episodes, Plex |
+| e-books | `max(last_over_time(calibre_web_books[1h]))` | e-books, Calibre-Web |
+| audiobooks, hours | `audiobookshelf_items`; `floor(audiobookshelf_duration_seconds / 3600)` | audiobooks with hours of listening, Audiobookshelf |
+| photos, videos | `immich_assets{type="photo"}`, `{type="video"}` | photos with videos, Immich |
+
+`max`, not `sum`, as on the dashboard: a new exporter pod is a new series
+while the old one stays in the look-back. `immich_assets` is the server's
+library total; the per-user `immich_user_*` series are never queried.
+There is no music figure, because there is no music library (Lidarr and
+Jellyfin count 0 albums), and no recipe figure, because no metric counts
+Mealie's recipes (#2073).
+
+- **Refresh**: `--prometheus-url` (the deployment sets
+  `http://kube-prometheus-stack-prometheus.monitoring.svc:9090`) starts a
+  goroutine that reads every figure at start and every 5 minutes, the
+  exporter's interval, with a 10 s timeout per query. The page renders from
+  the last figures in memory and never waits on Prometheus. A failed read
+  logs `library query failed` with the figure's name and keeps the last
+  figures; figures older than 24 h are dropped. Empty flag: no section, as
+  in the tests and the smoke Job's view.
+- **Values**: the first sample, rounded down; NaN, negative or above
+  10,000,000 (the dashboard schema's bound) counts as no value.
+- **Display**: one stat tile per figure, in the order of the table, the
+  second figure as a muted line under the first. A stat shows only when its
+  app's tile shows, so it inherits the tile's group filter, and only when
+  its figure is above 0. From 100 on a figure is rounded down to two
+  significant digits, with `+` when that dropped something (542 is
+  "540+", 49,375 is "49,000+"); thousands are grouped with `,` in
+  English and a narrow no-break space in French and Spanish. Plurals: the
+  singular for 1 only.
+- **Layout**: `<h2 id="library">` "What's available" after the note under
+  the tiles, then `<ul class="stats">`, a grid of small panels in the
+  tiles' style; at 390 px they fall to two columns.
 
 ## Error handling
 

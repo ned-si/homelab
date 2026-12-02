@@ -1,9 +1,8 @@
 ---
 kind: change
-status: done
+status: active
 created: 2026-12-01
-closed: 2026-12-02
-issue: 1980
+issue: 2072
 ---
 # Requirements: household-portal
 
@@ -33,9 +32,11 @@ does not have them: the download apps are left out of the portal's app list
 entirely, and the request app (the Wishlist tile) shows to the groups that
 have the Plex tile, since it signs in with the Plex account.
 
-Text is in the language picked with the EN, FR, ES links at the top
-(a cookie), else the user's Keycloak locale, else English (operator
-review, 2026-12-02). Light and dark themes, chosen by a cookie with no
+The language is in the address, so a link can be shared in one language:
+`/` English, `/fr/` French, `/es/` Spanish, linked by the EN, FR, ES links
+at the top (operator's second review, 2026-12-02). Under the tiles, a row
+of library totals says what is available, from the usage exporter's
+metrics in Prometheus. Light and dark themes, chosen by a cookie with no
 JavaScript, as on the dashboard and the blog.
 
 Non-goals are listed under [Out of scope](#out-of-scope).
@@ -78,8 +79,10 @@ my apps, so I do not have to remember each address.
 3. WHEN a signed-in user opens the portal THEN the page SHALL render on the
    server with no JavaScript and return the response headers of
    Requirement 5.
-4. THE portal SHALL hold no credential, keep no session and make no outbound
-   network connection; it reads only the request and renders.
+4. THE portal SHALL hold no credential and keep no session. Its only
+   outbound connection SHALL be read-only instant queries to Prometheus
+   for the library figures (Requirement 9); the page renders from the
+   request and the last figures read, never waiting on Prometheus.
 5. WHEN the request method is not GET or HEAD THEN the portal SHALL answer
    `405` with an `Allow: GET, HEAD` header; an unknown path SHALL answer
    `404`. Both SHALL carry the headers of Requirement 5.
@@ -125,16 +128,24 @@ actually open, so the page is not a list of locked doors.
 **User story:** As a member, I want the page in my language and a way to
 change it on the page.
 
-1. THE page SHALL carry three plain links at the top, EN, FR and ES. Each
-   answers `303` to `/` and, on the user's own click (the theme's guard),
-   sets a host-only `lang` cookie, with no JavaScript.
-2. WHEN the `lang` cookie is `en`, `fr` or `es` THEN the page SHALL be in
-   that language.
-3. OTHERWISE the portal SHALL read the user's locale from the forwarded
-   header, lower case it and keep the part before the first `-` or `_`;
-   `en`, `fr` or `es` SHALL choose that language.
-4. WHEN neither gives a language THEN the page SHALL be English (operator
-   review, 2026-12-02, overriding the French default for this page).
+1. THE path SHALL decide the language: `/` English, `/fr/` French, `/es/`
+   Spanish; `/fr` and `/es` answer `301` to `/fr/` and `/es/`. The page
+   SHALL carry three plain links at the top, EN, FR and ES, to those paths,
+   and `<link rel="alternate" hreflang>` links to the three, with
+   `x-default` on `/`.
+2. WHEN the user follows one of the portal's own links to a language's page
+   (Fetch Metadata `Sec-Fetch-Site: same-origin` and `Sec-Fetch-User: ?1`,
+   no `Sec-Purpose`) THEN the portal SHALL remember that language in a
+   host-only `lang` cookie, with no JavaScript.
+3. WHEN `/` is opened from outside the portal (`Sec-Fetch-Site` `none`,
+   `same-site` or `cross-site`: a typed address, a bookmark, a shared link,
+   the return from the sign-in) THEN the portal SHALL answer `302` to the
+   remembered language's page: the `lang` cookie, else the user's locale
+   from the forwarded header (lower cased, the part before the first `-`
+   or `_`), when that is `fr` or `es`.
+4. OTHERWISE `/` SHALL be English: a click on EN, no Fetch Metadata, or no
+   remembered language (operator review, 2026-12-02). `/fr/` and `/es/`
+   SHALL never redirect: the address wins over the cookie.
 5. THE French and Spanish text is written by the implementer and published
    without waiting for review (operator rule, 2026-12-01); the French SHALL
    follow the operator's style rules: anglicised words (merge, pull
@@ -221,6 +232,35 @@ same page, so I do not have to ask for each one.
    and SHALL name no person, e-mail address or phone number, in the page or
    in the repository.
 
+## Requirement 9: What's available
+
+**User story:** As a member, I want to see in numbers what the libraries
+hold, so I know what is there before opening an app.
+
+1. UNDER the tiles, the portal SHALL show a row of stat tiles with the
+   library totals: films; series, with episodes; e-books; audiobooks, with
+   hours of listening; photos, with videos. No music figure while there is
+   no music library; no recipe figure while no metric counts Mealie's
+   recipes (#2073).
+2. EACH figure SHALL show only when the tile of the app it counts shows
+   (films and series with Plex, e-books with Calibre-Web, audiobooks with
+   Audiobookshelf, photos with Immich), so it follows that tile's group
+   filter.
+3. THE figures SHALL come from the usage exporter's gauges in Prometheus,
+   the ones behind the dashboard's Libraries card plus Immich's library
+   totals (`immich_assets`), read by read-only instant queries every 5
+   minutes. The portal SHALL hold no credential of the apps and read no
+   per-user series.
+4. THE figures SHALL be counts only: no title, author, user or library
+   name SHALL reach the page.
+5. A figure of 100 or more SHALL be rounded down to two significant digits
+   with a `+` when that dropped something (542 is "540+"); below 100 it is
+   exact. Thousands are grouped by the page's language (`2,700+`,
+   `2 700+`).
+6. A missing or zero figure SHALL hide its stat; when no figure is
+   available, or the last read is older than 24 h, the section SHALL not
+   show. A failed read SHALL keep the last figures.
+
 ## Non-Functional Requirements
 
 - **Platform**: arm64 pod, single replica, Pod Security `restricted`,
@@ -247,11 +287,13 @@ same page, so I do not have to ask for each one.
 4. No user, in any group, sees a tile for a theater admin UI (the download
    apps); grepping the rendered pages for the theater hostname or the *arr
    names returns nothing.
-5. With no `lang` cookie, a user whose Keycloak locale is `es` (or
-   `es-PE`) gets the page in Spanish, `fr` French, `en` English; a user with
-   no locale, or `de`, gets English. A `lang` cookie of `en`, `fr` or `es`
-   wins over the locale; `/set-lang/<code>/` answers `303` to `/` and sets
-   it.
+5. `/`, `/fr/` and `/es/` render in English, French and Spanish whatever
+   the cookie or locale. `/` opened from outside the portal answers `302`
+   to `/es/` for a `lang=es` cookie, or with no cookie for a Keycloak
+   locale `es` (or `es-PE`), and to `/fr/` likewise; a locale `de` or none
+   stays on `/` in English. A click on EN, FR or ES sets `lang`; a
+   prefetch, a cross-site link or a request with no Fetch Metadata does
+   not. The page has the three `hreflang` alternates and `x-default`.
 6. With no theme cookie, `/theme.css` carries both palettes under
    `prefers-color-scheme`; the no-JS toggle link answers `303` to `/` and
    sets a host-only `theme` cookie; the page carries no `<script>`.
@@ -279,6 +321,14 @@ same page, so I do not have to ask for each one.
     apex MX records (`mail.protonmail.ch`, `mailsec.protonmail.ch`) and both
     TXT records (`protonmail-verification`, SPF) are unchanged.
 15. `http://lilalala.com/` answers `301` to `https://lilalala.com/`.
+16. A `household`, `relatives` or `friends` user sees the films, series,
+    e-books, audiobooks and photos figures under the tiles, rounded as in
+    Requirement 9.5; a user in no group, or only in `HomeAssistantAdmins`,
+    sees none; the rendered page holds no title or name from a library.
+17. A unit test holds that only `household`, `admins` and
+    `HomeAssistantAdmins` see the Home Assistant tile, never `relatives` or
+    `friends`, and the realm has no `relatives` or `friends` member in
+    those three groups (checked read-only in the admin API).
 
 ## Out of scope
 

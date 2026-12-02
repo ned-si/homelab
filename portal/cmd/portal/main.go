@@ -1,6 +1,6 @@
 // Command portal serves the household portal at https://lilalala.com:
 //
-//	portal web [--addr :8080] [--metrics-addr :9464]
+//	portal web [--addr :8080] [--metrics-addr :9464] [--prometheus-url URL]
 //	portal version
 //
 // Design: .kiro/specs/household-portal/design.md.
@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ned-si/homelab/portal/internal/library"
 	"github.com/ned-si/homelab/portal/internal/metrics"
 	"github.com/ned-si/homelab/portal/internal/web"
 )
@@ -106,12 +107,23 @@ func serveWeb(ctx context.Context, args []string, stderr io.Writer, logger *slog
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", ":8080", "the page, reached only through the gate")
 	metricsAddr := fs.String("metrics-addr", ":9464", "metrics, health and readiness")
+	promURL := fs.String("prometheus-url", "", "Prometheus, for the library figures; empty shows none")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	logger.Info("starting", "version", version, "goversion", runtime.Version())
 	reg := metrics.NewRegistry(version)
-	s, err := web.New(web.Options{Logger: logger, Registry: reg})
+	o := web.Options{Logger: logger, Registry: reg}
+	if *promURL != "" {
+		q, err := library.NewPrometheus(*promURL)
+		if err != nil {
+			return err
+		}
+		lib := library.NewReader(q, logger)
+		go lib.Run(ctx)
+		o.Figures = func() library.Figures { return lib.Figures(time.Now()) }
+	}
+	s, err := web.New(o)
 	if err != nil {
 		return err
 	}

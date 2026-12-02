@@ -1,7 +1,32 @@
 # portal: the page and its SSO gate (apps/portal). Enforced from the start
 # (90-enforcement.yaml); the ingress rules ship with the app
-# (apps/portal/network-policy.yaml). The portal pod has no egress rule: its
-# only egress is the switch's DNS.
+# (apps/portal/network-policy.yaml). The portal pod reaches only DNS (the
+# switch) and Prometheus, for the library figures.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: portal-egress
+  namespace: portal
+spec:
+  description: >-
+    The portal: read-only queries to Prometheus for the library figures
+    under the tiles (--prometheus-url).
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: portal
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

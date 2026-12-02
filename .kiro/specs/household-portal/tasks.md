@@ -143,4 +143,21 @@ the sync as before the merge. Requirements:
       console and "Forgot Password?" answer from outside the tailnet.
       [2.4, 2.7, 2.8, 3, 7, 8] #2066.
 
-The last task ticked sets `status: done`, `closed:`, and closes #1980.
+- [ ] 7. Operator's second review, 2026-12-02 (**live** after the image
+      digest bump, which also sets `--prometheus-url` in
+      `apps/portal/deployment.yaml`): "What's available", the library
+      figures under the tiles from usage-exporter's gauges in Prometheus
+      (`portal/internal/library/`, `internal/web/stats.go`), each with its
+      app's tile; `portal-egress` in `57-portal.yaml` and the portal in the
+      `prometheus` policy of `88-monitoring.yaml`; the language in the
+      path (`/`, `/fr/`, `/es/`, the `hreflang` alternates, the cookie set
+      by a click, `/` from outside to the remembered language); the Home
+      Assistant tile checked against the realm (AC 17). Check: the
+      `portal` job and the golden tests pass; after the bump, `hubble
+      observe -n portal --verdict DROPPED` shows no drop to Prometheus; the
+      live page in the three languages, both themes, at 1920 and 390 px,
+      as a `household` user, shows the figures; the friend view by the
+      unit tests (the realm has no test user in `friends`). [1.4, 3, 9,
+      AC 5, AC 16, AC 17] #2072.
+
+The last task ticked sets `status: done`, `closed:`, and closes #2072.

@@ -8,6 +8,14 @@
 {{- end}}
 </ul>
 <p class="note">{{index .T "tiles.note"}}</p>
+{{- if .Stats}}
+<h2 id="library">{{index .T "stats.heading"}}</h2>
+<ul class="stats" aria-labelledby="library">
+{{- range .Stats}}
+<li><span class="num">{{.Num}}</span> <span class="what">{{.Label}}</span>{{if .SubNum}} <span class="sub">{{.SubNum}} {{.SubLabel}}</span>{{end}}</li>
+{{- end}}
+</ul>
+{{- end}}
 {{- else}}
 <p class="none">{{index .T "tiles.none"}}</p>
 {{- end}}

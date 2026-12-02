@@ -65,7 +65,7 @@ metadata:
 spec:
   description: >-
     Prometheus scrapes every namespace, the nodes and the control plane;
-    the homelab-dashboard collector queries it.
+    the homelab-dashboard collector and the portal query it.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: prometheus
@@ -79,6 +79,15 @@ spec:
             io.kubernetes.pod.namespace: homelab-dashboard
             app.kubernetes.io/name: homelab-dashboard
             app.kubernetes.io/component: collector
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+    # apps/portal/deployment.yaml -- --prometheus-url, every 5 minutes.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: portal
+            app.kubernetes.io/name: portal
       toPorts:
         - ports:
             - port: "9090"

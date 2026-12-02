@@ -50,6 +50,32 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b)
 }
 
+// TestHomeAssistantHouseholdOnly: the Home Assistant tile is for the home
+// (household, and the operator's admin groups), never for relatives or
+// friends, whatever other group they also have (operator, 2026-12-02).
+func TestHomeAssistantHouseholdOnly(t *testing.T) {
+	allowed := []string{"admins", "HomeAssistantAdmins", "household"}
+	var names []string
+	for _, a := range apps {
+		names = append(names, a.Groups...)
+	}
+	for _, g := range slices.Compact(slices.Sorted(slices.Values(names))) {
+		for _, guest := range []string{"relatives", "friends"} {
+			groups := []string{guest}
+			if !slices.Contains(allowed, g) {
+				groups = append(groups, g)
+			}
+			got := slices.Contains(tileIDs(tilesFor(parseGroups(groups), english)), "home-assistant")
+			if got {
+				t.Errorf("groups %v see the Home Assistant tile", groups)
+			}
+		}
+		if got := slices.Contains(tileIDs(tilesFor(parseGroups([]string{g}), english)), "home-assistant"); got != slices.Contains(allowed, g) {
+			t.Errorf("group %s: Home Assistant tile %v", g, got)
+		}
+	}
+}
+
 // TestCatalogueMatchesAccessConf holds the four rules of the design's
 // invariant: the tiles never drift from the realm.
 func TestCatalogueMatchesAccessConf(t *testing.T) {

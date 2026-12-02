@@ -15,7 +15,7 @@ metadata:
   namespace: monitoring
 spec:
   description: Prometheus scrapes every namespace, the nodes and the control plane;
-    the homelab-dashboard collector queries it.
+    the homelab-dashboard collector and the portal query it.
   egress:
   - toEntities:
     - cluster
@@ -31,6 +31,14 @@ spec:
         app.kubernetes.io/component: collector
         app.kubernetes.io/name: homelab-dashboard
         io.kubernetes.pod.namespace: homelab-dashboard
+    toPorts:
+    - ports:
+      - port: "9090"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: portal
+        io.kubernetes.pod.namespace: portal
     toPorts:
     - ports:
       - port: "9090"

@@ -1,7 +1,7 @@
 // Package web serves the household portal at https://lilalala.com: one tile
-// per app the signed-in user may open and the FAQ, rendered from the
-// identity the SSO gate forwards. It holds no credential, keeps no session
-// and makes no outbound connection (.kiro/specs/household-portal/design.md).
+// per app the signed-in user may open, the library figures of those apps
+// and the FAQ, rendered from the identity the SSO gate forwards. It holds no
+// credential and keeps no session (.kiro/specs/household-portal/design.md).
 package web
 
 import (
@@ -16,6 +16,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/ned-si/homelab/portal/internal/library"
 	"github.com/ned-si/homelab/portal/internal/metrics"
 )
 
@@ -75,6 +76,7 @@ var css = slices.Concat(layoutCSS, portalCSS)
 type Server struct {
 	logger  *slog.Logger
 	metrics *metrics.Web
+	figures func() library.Figures
 
 	page         *template.Template
 	notFound     *template.Template
@@ -87,11 +89,13 @@ type Options struct {
 	Logger *slog.Logger
 	// Registry gets the request metrics.
 	Registry prometheus.Registerer
+	// Figures returns the library figures; nil shows none.
+	Figures func() library.Figures
 }
 
 // New parses the templates; an error means the process must not serve.
 func New(o Options) (*Server, error) {
-	s := &Server{logger: o.Logger}
+	s := &Server{logger: o.Logger, figures: o.Figures}
 	var err error
 	if s.page, err = template.ParseFS(templateFS, "templates/page.html", "templates/layout.html"); err != nil {
 		return nil, fmt.Errorf("page template: %w", err)
