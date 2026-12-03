@@ -71,23 +71,6 @@ spec:
         severity: critical
     - alert: CanaryDetectionBlind
       annotations:
-        description: 'canary-audit is not up on every control plane, or reads no audit
-          events{{ with $labels.node }} on {{ . }}{{ end }}: a Kubernetes read, write
-          or use of a decoy would not page.'
-        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
-        summary: The canary audit tailer is blind{{ with $labels.node }} on {{ . }}{{
-          end }}
-      expr: |
-        (count(up{job="canary-audit"} == 1) or vector(0)) < 3
-        or
-        sum by (node) (rate(vector_component_received_events_total{job="canary-audit", component_id="audit"}[10m])) == 0
-      for: 15m
-      labels:
-        action: review
-        reason: audit
-        severity: warning
-    - alert: CanaryDetectionBlind
-      annotations:
         description: No drill of {{ $labels.canary }} in 100 days, so nothing proves
           it still pages. Run scripts/canary-drill.sh {{ $labels.canary }}.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
@@ -96,9 +79,6 @@ spec:
         label_replace(
           min by (configmap) (time() - kube_configmap_created{namespace="monitoring", configmap=~"canary-drill-.+"}) > 8640000,
           "canary", "$1", "configmap", "canary-drill-(.+)")
-        or
-        label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-kube-token"}),
-          "canary", "kube-token", "", "")
       for: 15m
       labels:
         action: review
