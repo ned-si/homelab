@@ -39,7 +39,7 @@ spec:
         - "8"
         - --fastupdate
         - --discononquit
-        image: ghcr.io/ned-si/homelab-jamulus:main@sha256:5f0bdb5e5dc08ad260946cac7719ad2ce2ba166a720e42f67328be12dd2701ec
+        image: ghcr.io/ned-si/homelab-jamulus:main@sha256:797aef586e50423a7bb5bcf87d193e06640adcbfba0675228f0c3419682ad68a
         livenessProbe:
           exec:
             command:
