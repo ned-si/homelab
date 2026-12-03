@@ -170,20 +170,25 @@ listed account(s) found` and the person sees the editor's documents.
 `ALLOW_SIGNUP=false`. `ALLOW_SIGNUP` closes only the local registration form;
 the first Keycloak login creates the user in Mealie's default group, where
 the recipes are shared, and in the Mealie household `Guests`
-(`DEFAULT_HOUSEHOLD`). Meal plans and shopping lists are per Mealie
-household, so guests do not see the household's. No `OIDC_ADMIN_GROUP` is
-set, so admin rights are given in Mealie by an admin.
+(`DEFAULT_HOUSEHOLD`). Meal plans, shopping lists and cookbooks are per
+Mealie household, so within the hour the CronJob `mealie-households`
+(`apps/mealie/households.yaml`) moves every user of `Guests` into a
+household of their own, `Guest <first part of the user id>`: their plans
+and lists are private to them. No `OIDC_ADMIN_GROUP` is set, so admin rights
+are given in Mealie by an admin.
 
 - A relative or a friend: no Mealie step.
 - A household member: after their first login, as a Mealie admin, Admin
-  settings, Users, the user, Household: the household's Mealie household,
-  Save.
+  settings, Users, the user, Household: `Family`, Save. The empty
+  `Guest <id>` household left behind can be deleted in Admin settings,
+  Households.
 
 The `Guests` household must exist (Admin settings, Households): if
 `DEFAULT_HOUSEHOLD` names a missing one, the first login of every new user
 fails ([mealie#6379](https://github.com/mealie-recipes/mealie/issues/6379)).
 
-Expected: Admin settings, Users lists the person, in the household above.
+Expected: Admin settings, Users lists the person, in their own household
+(or `Family`); the last `mealie-households` log says `0 user(s) moved`.
 
 ### 6. Audiobookshelf
 

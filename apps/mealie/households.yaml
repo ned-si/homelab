@@ -1,0 +1,88 @@
+# Personal households (households/households.py): every hour, each user of
+# the landing household `Guests` (DEFAULT_HOUSEHOLD in deployment.yaml) is
+# moved into a household of their own, so a relative's or a friend's meal
+# plans and shopping lists are private to them. `Family` and every other
+# household are left alone; a household member is still moved to `Family` by
+# hand (docs/runbooks/add-a-person.md, Mealie).
+#
+# The Mealie admin API with the API token of `nedsi-admin`, in the Secret
+# `mealie-households` (apps/secrets/mealie-households.sops.yaml).
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mealie-households
+  labels:
+    app.kubernetes.io/name: mealie-households
+spec:
+  schedule: "17 * * * *"
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      # One try: the next hour is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: mealie-households
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: households
+              # The Mealie image for its Python; the script needs only the
+              # standard library.
+              # renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
+              image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-u", "/app/households.py"]
+              env:
+                - name: MEALIE_URL
+                  value: http://mealie:9000
+                - name: MEALIE_TOKEN_FILE
+                  value: /secret/MEALIE_API_TOKEN
+                - name: LANDING_HOUSEHOLD
+                  value: Guests
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: token
+                  mountPath: /secret
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: app
+              configMap:
+                name: mealie-households
+            - name: token
+              secret:
+                secretName: mealie-households
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi
