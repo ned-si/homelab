@@ -6,7 +6,9 @@ Shell: [Before you start](README.md#before-you-start).
 ## What it means
 
 NAS disk `disk` has been above 65 °C for 30 minutes. The pool's SATA SSDs are
-rated to 70 °C; past that they throttle and wear faster.
+rated to 70 °C; past that they throttle and wear faster. Only disks in a pool
+(`truenas_pool_device_online`) count: the unused NVMe `nvme0n1` runs at
+62-66 °C and is not watched.
 
 ## Confirm
 
