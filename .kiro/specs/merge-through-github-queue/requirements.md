@@ -147,6 +147,13 @@ on green CI with no human step, without moving `main` under an agent merge.
 3. THE train SHALL keep honouring `RENOVATE_TRAIN_PAUSED` as a manual pause
    and its hold while an `auto-rollback` pull request is open. The wrapper
    SHALL no longer set the variable.
+4. (Added 2026-12-03, #2095.) THE train SHALL run after every push to
+   `main` and after every finished run of the `ci` workflow, pull request
+   runs included, so that a merge made with `GITHUB_TOKEN` and a failed
+   candidate restart it without waiting for its schedule.
+5. (Added 2026-12-03, #2095.) THE train SHALL skip, as it skips a failed
+   `ci`, a pull request whose head has `ci` runs that all completed more
+   than 10 minutes ago without the `ci` check.
 
 ## Requirement 4: Protection, signatures and rollback stay as they are
 
@@ -260,6 +267,14 @@ settings of `main` and the automatic rollback exactly as they are.
    output before task 1 merges and after task 5.
 9. The Scorecard API reports Branch-Protection 4 after task 4.
 10. #1793 is closed by the task 2 pull request.
+11. (Added 2026-12-03, #2095.) `tests/bash/test_renovate_next.sh` covers a
+    head whose `ci` runs all ended `action_required` an hour ago (skipped,
+    the next PR rebased), 5 minutes ago (waiting), a run still going
+    (waiting), and the same dead head behind `main` (skipped, not
+    rebased); `tests/test_renovate_config.py` checks the `workflow_run`
+    trigger on `ci` without a branch filter. After task 6 merges, the next
+    two Renovate pull requests merge with nobody acting on them, and
+    `renovate-next` lists `workflow_run` runs between their merges.
 
 ## Out of scope
 

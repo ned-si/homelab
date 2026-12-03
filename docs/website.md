@@ -277,7 +277,10 @@ in its publish job, so a failed publish is not retried on every trigger
 (rerun it by hand).
 
 The bound is the next `renovate-next` run, which follows every push to
-`main` made by a person or by Renovate itself, or its own schedule.
+`main` made by a person or by Renovate itself, every finished `ci` run, or
+its own schedule. A `GITHUB_TOKEN` merge follows its pull request's `ci`
+run within seconds; when the `renovate-next` run of that `ci` starts
+before the merge lands, the next `ci` run to finish catches up.
 GitHub may delay or drop scheduled runs under load
 ([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)),
 and on this repository it drops most of them: `renovate-next`'s

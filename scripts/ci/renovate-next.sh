@@ -3,14 +3,16 @@
 #
 # main requires a strict `ci`, so only an up-to-date pull request merges.
 # Renovate rebases on conflicts only (`rebaseWhen: conflicted`); this script,
-# run by .github/workflows/renovate-next.yaml after each push to main and
-# every 30 minutes, ticks the rebase checkbox of one pull request at a time,
-# so CI runs once per merge.
+# run by .github/workflows/renovate-next.yaml after each push to main, after
+# each finished `ci` run and every 30 minutes, ticks the rebase checkbox of
+# one pull request at a time, so CI runs once per merge.
 #
 # Candidates: open, not draft, by Renovate, oldest first; auto-merge is turned
 # on where Renovate did not (#837). Skipped: label `no-automerge`, label
-# `automerge-weekdays` outside Monday-Friday 9:00-16:59 Europe/Zurich, and a
-# pending `renovate/stability-days` (one comment says so).
+# `automerge-weekdays` outside Monday-Friday 9:00-16:59 Europe/Zurich, a
+# pending `renovate/stability-days` (one comment says so), and a head whose
+# `ci` runs all completed more than CI_DEAD_MIN (10) minutes ago without the
+# `ci` check, so it never gets one (a run left `action_required`, #2095).
 #
 #   1. A rebase is requested, or an up-to-date pull request's `ci` is queued
 #      or running: do nothing.
@@ -24,10 +26,11 @@
 # another pull request is in flight: not Renovate's, not a draft, auto-merge
 # on, up to date, a check run of the `ci` workflow not completed.
 #
-# Prints one line per auto-merge turned on, then one line, what it did
-# and why. Environment: REPO (owner/name), GH (default gh), DRY_RUN (1:
-# decide, change nothing), RENOVATE_TRAIN_PAUSED (the variable's value),
-# PAUSE_STALE_MIN, NOW (`<weekday 1-7> <hour>`, default the time in
+# Prints one line per auto-merge turned on and per head skipped for its
+# `ci`, then one line, what it did and why. Environment: REPO (owner/name),
+# GH (default gh), DRY_RUN (1: decide, change nothing),
+# RENOVATE_TRAIN_PAUSED (the variable's value), PAUSE_STALE_MIN,
+# CI_DEAD_MIN, NOW (`<weekday 1-7> <hour>`, default the time in
 # Europe/Zurich) and NOW_EPOCH (default now; both for tests). Needs gh and jq.
 set -euo pipefail
 
@@ -51,7 +54,25 @@ behind() { # <sha>: commits on main that the head does not have
 
 PAUSED=${RENOVATE_TRAIN_PAUSED:-}
 PAUSE_STALE_MIN=${PAUSE_STALE_MIN:-90}
+CI_DEAD_MIN=${CI_DEAD_MIN:-10}
 NOW_EPOCH=${NOW_EPOCH:-$(date +%s)}
+
+# ci_dead <sha>: every `ci` run on the head completed, the newest more than
+# CI_DEAD_MIN minutes ago; prints the newest conclusion. A run waits as
+# completed `action_required` until renovate-render approves it, seconds
+# later; the minutes leave a margin. A failed read is not dead: wait as before.
+ci_dead() {
+  local r conclusion created since
+  r=$($GH api "repos/$REPO/actions/workflows/ci.yaml/runs?head_sha=$1&per_page=20" \
+    --jq '.workflow_runs | if length == 0 then "none"
+      elif all(.[]; .status == "completed") then (max_by(.created_at) | "\(.conclusion) \(.created_at)")
+      else "running" end') || return 1
+  read -r conclusion created <<<"$r"
+  [ -n "${created:-}" ] || return 1
+  since=$(jq -rn --arg t "$created" 'try ($t | fromdateiso8601) catch empty')
+  [ -n "$since" ] && [ $((NOW_EPOCH - since)) -gt $((CI_DEAD_MIN * 60)) ] || return 1
+  echo "$conclusion"
+}
 if [ -n "$PAUSED" ]; then
   read -r pause_pr pause_at _ <<<"$PAUSED"
   # No parseable time (set by hand): paused until deleted.
@@ -136,6 +157,10 @@ while IFS=$'\t' read -r n sha ci ticked; do
   if [ "$ticked" = true ]; then
     echo "#$n: rebase already requested; waiting"
     exit 0
+  fi
+  if [ "$ci" = MISSING ] && dead=$(ci_dead "$sha"); then
+    echo "#$n: ci ended without a result on its head ($dead); skipped"
+    continue
   fi
   b=$(behind "$sha")
   if [ "$b" = 0 ]; then

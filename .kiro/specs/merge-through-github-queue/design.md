@@ -338,15 +338,48 @@ The jobs of the `ci` workflow are created when its run starts, so the
 hold covers the whole run, not only the last seconds when the aggregate
 `ci` job exists. A rerun counts too: its rerun jobs are not completed. The
 hold clears itself: the candidate's `ci` finishes within the `ci`
-workflow's job timeouts, and the PR then either merges, which moves
-`main` and starts `renovate-next` on push, or fails, which leaves the
-train to its 30-minute schedule. A PR with no `ci` check run yet (the few
+workflow's job timeouts, and the end of that `ci` run starts
+`renovate-next` again (`workflow_run`, see
+[Amendment: every `ci` run restarts the train](#amendment-every-ci-run-restarts-the-train)),
+whether the PR then merges or fails. A PR with no `ci` check run yet (the few
 seconds between a push and the run's start) does not hold. Check runs of
 other workflows do not hold. The hold replaces the pause variable, and it
 also covers a PR merged with the direct `gh pr merge --auto` fallback.
 `RENOVATE_TRAIN_PAUSED` stays as a manual pause; nothing sets it once the
 old script is gone. A Renovate PR that was already rebased can still merge
 during a hold. That is #960, unchanged: the wrapper rebases again.
+
+### Amendment: every `ci` run restarts the train
+
+Added 2026-12-03 (#2095, requirement 3.4 and 3.5). The train ran on a
+push to `main` and every 30 minutes. Two events fire no push: a merge
+whose auto-merge the train turned on with `GITHUB_TOKEN` (#837; #2085 on
+2026-12-03 at 05:08Z), and a candidate whose `ci` fails (#1958 at 19:51Z
+on 12-02 and 01:52Z on 12-03). GitHub ran 16 of the schedule's 331 slots
+from 2026-11-26 to 2026-12-03, so green Renovate PRs stayed `BEHIND` for
+2 to 6 hours each time.
+
+- `renovate-next.yaml` also runs on `workflow_run` of `ci`, `completed`,
+  with no branch filter, so pull request runs count. A `GITHUB_TOKEN`
+  merge follows the green `ci` of its PR by seconds (#2085: `ci` done at
+  05:08:23Z, merged at 05:08:28Z). If the train's run starts before the
+  merge lands, it ticks the next PR, and Renovate rebases that PR about a
+  minute or two later, onto the new `main`. The job runs `main`'s script and
+  reads nothing from the triggering run. The chain `ci` → `renovate-next`
+  → `site-publish` is three levels, GitHub's limit for `workflow_run`.
+- `renovate-next.sh` skips, like a failed `ci`, a head whose `ci` runs
+  all completed more than `CI_DEAD_MIN` (10) minutes ago without the
+  aggregate `ci` check. #1958's render commit 3888bab3 kept a `ci` run
+  `action_required` that was never approved, and the train would have
+  printed `up to date, ci MISSING; waiting` until `main` moved. A run
+  waits `action_required` only for the seconds before renovate-render
+  approves it, so the 10 minutes leave a margin. A failed read counts as
+  not dead, so the train waits as before.
+
+Branch protection, rulesets, repository settings and
+`.github/renovate.json5` stay as they are. Rejected: the update-branch
+API and dropping the strict check
+([decisions.md](../../../docs/decisions.md#the-renovate-train-follows-every-ci-run)).
 
 ## CI
 
