@@ -3,8 +3,9 @@
 # the pull request list comes from $FAKE/prs.json (open `auto-rollback`
 # pull requests from $FAKE/rollback.json, every author's from
 # $FAKE/all.json), `behind_by` from $FAKE/behind/<sha>, the `ci` runs of a
-# head from $FAKE/runs/<sha> (none by default), and a PATCH writes its JSON
-# input to $FAKE/patch-<n>.
+# head from $FAKE/runs/<sha> and the renovate-render runs of a branch from
+# $FAKE/render/<branch, / as _> (none by default), and a PATCH writes its
+# JSON input to $FAKE/patch-<n>.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,8 +16,9 @@ NEXT="$REPO_ROOT/scripts/ci/renovate-next.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 FAKE="$tmp/fake"
-mkdir -p "$FAKE/behind" "$FAKE/runs"
+mkdir -p "$FAKE/behind" "$FAKE/runs" "$FAKE/render"
 echo '{"workflow_runs":[]}' >"$FAKE/runs/none"
+echo '{"workflow_runs":[]}' >"$FAKE/render/none"
 cat >"$tmp/gh" <<'EOF'
 #!/bin/bash
 set -euo pipefail
@@ -33,6 +35,13 @@ case "$1 $2" in
     q=${2#*head_sha=}
     f="$FAKE/runs/${q%%&*}"
     [ -e "$f" ] || f="$FAKE/runs/none"
+    jq -r "${@: -1}" "$f"
+    ;;
+  "api repos/o/r/actions/workflows/renovate-render.yaml/runs?"*)
+    q=${2#*branch=}
+    q=${q%%&*}
+    f="$FAKE/render/${q//\//_}"
+    [ -e "$f" ] || f="$FAKE/render/none"
     jq -r "${@: -1}" "$f"
     ;;
   "pr merge") echo "$*" >"$FAKE/merge-$3" ;;
@@ -68,7 +77,7 @@ pr() {
   jq -n --argjson n "$1" --arg c "$2" --arg s "$3" --arg b "intro
 $body
 outro" --argjson d "$draft" --argjson a "$am" --argjson k "$checks" --argjson l "$labels" \
-    '{number: $n, createdAt: $c, headRefOid: $s, body: $b, isDraft: $d, autoMergeRequest: $a, statusCheckRollup: $k, labels: $l}'
+    '{number: $n, createdAt: $c, headRefName: "renovate/pr-\($n)", headRefOid: $s, body: $b, isDraft: $d, autoMergeRequest: $a, statusCheckRollup: $k, labels: $l}'
 }
 setup() { # <pr json>...
   rm -f "$FAKE"/patch-* "$FAKE"/merge-* "$FAKE"/comment-*
@@ -144,10 +153,11 @@ expect_eq "dry run changes nothing" "#11: would request a rebase (dry run)" "$(D
 expect_eq "dry run wrote no patch" "no" "$([ -e "$FAKE/patch-11" ] && echo yes || echo no)"
 
 # #2095: a head whose `ci` runs all completed without the `ci` check (a run
-# left `action_required`) never gets one; waiting for it stalled the train.
-t0=2026-12-02T19:42:53Z
-t0_epoch=$(jq -rn --arg t "$t0" '$t | fromdateiso8601')
-ci_runs() { # <sha> <status> <conclusion>...: one run per conclusion, t0 the newest
+# left `action_required`) never gets one once the renovate-render run that
+# made it has ended; waiting for it stalled the train. Offsets of #1958 on
+# 2026-12-02: render commit and its held `ci` run at 19:42:53Z (t0), the
+# renovate-render run that made it failed at t0+2, next trigger at t0+9.
+ci_runs() { # <sha> <status> <conclusion>...: one run per conclusion, the first the newest
   local sha=$1 status=$2 c i=0 out=
   shift 2
   for c in "$@"; do
@@ -156,24 +166,35 @@ ci_runs() { # <sha> <status> <conclusion>...: one run per conclusion, t0 the new
   done
   echo "{\"workflow_runs\":[$out]}" >"$FAKE/runs/$sha"
 }
-dead_run() { NOW_EPOCH=$((t0_epoch + $1 * 60)) run; } # <minutes since t0>
+render_runs() { # <pr> <status> <conclusion>: the renovate-render run of its branch
+  echo "{\"workflow_runs\":[{\"status\":\"$2\",\"conclusion\":\"$3\",\"created_at\":\"2026-12-02T19:42:20Z\"}]}" \
+    >"$FAKE/render/renovate_pr-$1"
+}
 skipped="#13: ci ended without a result on its head (action_required); skipped"
 ci_runs c3 completed action_required
 setup "$(pr 11 2026-10-01 a1 SUCCESS)" "$(pr 13 2026-10-03 c3 none)"
-expect_eq "up to date, its ci held for approval for an hour: skipped" "$skipped
-#11: rebase requested" "$(dead_run 60)"
-expect_eq "up to date, ci held for approval 5 min ago: waiting (renovate-render approves it)" \
-  "#13: up to date, ci MISSING; waiting" "$(dead_run 5)"
+render_runs 13 in_progress ""
+expect_eq "t0+1: ci held, renovate-render still approving: waiting" \
+  "#13: up to date, ci MISSING; waiting" "$(run)"
+render_runs 13 completed failure
+expect_eq "t0+9: ci held, renovate-render failed at t0+2: skipped, the next one rebased" "$skipped
+#11: rebase requested" "$(run)"
+render_runs 13 completed success
+expect_eq "renovate-render ended without approving: skipped" "$skipped
+#11: rebase requested" "$(run)"
+render_runs 13 queued ""
+expect_eq "renovate-render queued on the branch: waiting" "#13: up to date, ci MISSING; waiting" "$(run)"
+rm -f "$FAKE/render/renovate_pr-13"
 ci_runs c3 completed action_required cancelled
 expect_eq "the newest run names the conclusion" "$skipped
-#11: rebase requested" "$(dead_run 60)"
+#11: rebase requested" "$(run)"
 ci_runs c3 in_progress x
-expect_eq "a ci run still going: waiting" "#13: up to date, ci MISSING; waiting" "$(dead_run 60)"
+expect_eq "approved, ci running: waiting" "#13: up to date, ci MISSING; waiting" "$(run)"
 behind f6 2
 ci_runs f6 completed action_required
 setup "$(pr 13 2026-10-03 f6 none)" "$(pr 14 2026-10-04 a1 none)"
 expect_eq "behind with a dead ci: skipped like a failure, not rebased" "$skipped
-#14: rebase requested" "$(dead_run 60)"
+#14: rebase requested" "$(run)"
 rm -f "$FAKE/runs/c3" "$FAKE/runs/f6"
 
 # Release age pending: commented once, no auto-merge, no rebase.

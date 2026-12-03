@@ -368,13 +368,16 @@ from 2026-11-26 to 2026-12-03, so green Renovate PRs stayed `BEHIND` for
   reads nothing from the triggering run. The chain `ci` → `renovate-next`
   → `site-publish` is three levels, GitHub's limit for `workflow_run`.
 - `renovate-next.sh` skips, like a failed `ci`, a head whose `ci` runs
-  all completed more than `CI_DEAD_MIN` (10) minutes ago without the
-  aggregate `ci` check. #1958's render commit 3888bab3 kept a `ci` run
-  `action_required` that was never approved, and the train would have
-  printed `up to date, ci MISSING; waiting` until `main` moved. A run
-  waits `action_required` only for the seconds before renovate-render
-  approves it, so the 10 minutes leave a margin. A failed read counts as
-  not dead, so the train waits as before.
+  all completed without the aggregate `ci` check while no renovate-render
+  run of the PR's branch is queued or in progress. #1958's render commit
+  3888bab3 kept a `ci` run `action_required` (19:42:53Z) that its
+  renovate-render run never approved (that run failed at 19:44:56Z), and
+  the train printed `up to date, ci MISSING; waiting` until `main` moved.
+  Only renovate-render approves these runs, inside its own run, so once
+  no run of the branch is left the head is dead. The rule needs no clock:
+  `renovate-next.yaml` also runs on `workflow_run` of renovate-render, so
+  the end of that run is the decision. A failed read counts as not dead,
+  so the train waits as before.
 
 Branch protection, rulesets, repository settings and
 `.github/renovate.json5` stay as they are. Rejected: the update-branch

@@ -4,15 +4,15 @@
 # main requires a strict `ci`, so only an up-to-date pull request merges.
 # Renovate rebases on conflicts only (`rebaseWhen: conflicted`); this script,
 # run by .github/workflows/renovate-next.yaml after each push to main, after
-# each finished `ci` run and every 30 minutes, ticks the rebase checkbox of
-# one pull request at a time, so CI runs once per merge.
+# each finished `ci` or renovate-render run and every 30 minutes, ticks the
+# rebase checkbox of one pull request at a time, so CI runs once per merge.
 #
 # Candidates: open, not draft, by Renovate, oldest first; auto-merge is turned
 # on where Renovate did not (#837). Skipped: label `no-automerge`, label
 # `automerge-weekdays` outside Monday-Friday 9:00-16:59 Europe/Zurich, a
 # pending `renovate/stability-days` (one comment says so), and a head whose
-# `ci` runs all completed more than CI_DEAD_MIN (10) minutes ago without the
-# `ci` check, so it never gets one (a run left `action_required`, #2095).
+# `ci` runs all completed without the `ci` check while no renovate-render run
+# of its branch is left to approve them (a run left `action_required`, #2095).
 #
 #   1. A rebase is requested, or an up-to-date pull request's `ci` is queued
 #      or running: do nothing.
@@ -30,7 +30,7 @@
 # `ci`, then one line, what it did and why. Environment: REPO (owner/name),
 # GH (default gh), DRY_RUN (1: decide, change nothing),
 # RENOVATE_TRAIN_PAUSED (the variable's value), PAUSE_STALE_MIN,
-# CI_DEAD_MIN, NOW (`<weekday 1-7> <hour>`, default the time in
+# NOW (`<weekday 1-7> <hour>`, default the time in
 # Europe/Zurich) and NOW_EPOCH (default now; both for tests). Needs gh and jq.
 set -euo pipefail
 
@@ -46,7 +46,7 @@ weekdays=false
 if [ "$dow" -le 5 ] && [ "$((10#$hour))" -ge 9 ] && [ "$((10#$hour))" -le 16 ]; then weekdays=true; fi
 
 prs=$($GH pr list --repo "$REPO" --author app/renovate --state open --limit 100 \
-  --json number,isDraft,autoMergeRequest,createdAt,headRefOid,body,statusCheckRollup,labels,comments)
+  --json number,isDraft,autoMergeRequest,createdAt,headRefName,headRefOid,body,statusCheckRollup,labels,comments)
 
 behind() { # <sha>: commits on main that the head does not have
   $GH api "repos/$REPO/compare/main...$1" --jq .behind_by
@@ -54,23 +54,23 @@ behind() { # <sha>: commits on main that the head does not have
 
 PAUSED=${RENOVATE_TRAIN_PAUSED:-}
 PAUSE_STALE_MIN=${PAUSE_STALE_MIN:-90}
-CI_DEAD_MIN=${CI_DEAD_MIN:-10}
 NOW_EPOCH=${NOW_EPOCH:-$(date +%s)}
 
-# ci_dead <sha>: every `ci` run on the head completed, the newest more than
-# CI_DEAD_MIN minutes ago; prints the newest conclusion. A run waits as
-# completed `action_required` until renovate-render approves it, seconds
-# later; the minutes leave a margin. A failed read is not dead: wait as before.
+# ci_dead <sha> <branch>: every `ci` run on the head completed, and no
+# renovate-render run of the branch is still going; prints the newest
+# conclusion. A render commit's runs wait as completed `action_required`
+# until the renovate-render run that made it approves them; once that run
+# has ended, nothing else will. A failed read is not dead: wait as before.
 ci_dead() {
-  local r conclusion created since
-  r=$($GH api "repos/$REPO/actions/workflows/ci.yaml/runs?head_sha=$1&per_page=20" \
+  local conclusion render
+  conclusion=$($GH api "repos/$REPO/actions/workflows/ci.yaml/runs?head_sha=$1&per_page=20" \
     --jq '.workflow_runs | if length == 0 then "none"
-      elif all(.[]; .status == "completed") then (max_by(.created_at) | "\(.conclusion) \(.created_at)")
+      elif all(.[]; .status == "completed") then (max_by(.created_at) | .conclusion // "none")
       else "running" end') || return 1
-  read -r conclusion created <<<"$r"
-  [ -n "${created:-}" ] || return 1
-  since=$(jq -rn --arg t "$created" 'try ($t | fromdateiso8601) catch empty')
-  [ -n "$since" ] && [ $((NOW_EPOCH - since)) -gt $((CI_DEAD_MIN * 60)) ] || return 1
+  case "$conclusion" in none | running | "") return 1 ;; esac
+  render=$($GH api "repos/$REPO/actions/workflows/renovate-render.yaml/runs?branch=$2&per_page=20" \
+    --jq '[.workflow_runs[] | select(.status != "completed")] | length') || return 1
+  [ "$render" = 0 ] || return 1
   echo "$conclusion"
 }
 if [ -n "$PAUSED" ]; then
@@ -134,7 +134,8 @@ for n in $(jq -r '.[] | select(.autoMergeRequest == null) | .number' <<<"$prs");
   fi
 done
 
-# One line per candidate, oldest first: number, head SHA, ci state, ticked.
+# One line per candidate, oldest first: number, head SHA, ci state, ticked,
+# head branch.
 # The ci state is the conclusion when the check completed, else its status
 # (QUEUED, IN_PROGRESS, ...), MISSING when there is no `ci` check yet.
 rows=$(jq -r --arg ticked "$TICKED" '
@@ -144,7 +145,8 @@ rows=$(jq -r --arg ticked "$TICKED" '
         | if . == null then "MISSING"
           elif (.conclusion // "") != "" then .conclusion
           else .status // "MISSING" end),
-      ((.body // "") | contains($ticked)) ]
+      ((.body // "") | contains($ticked)),
+      .headRefName ]
   | @tsv' <<<"$prs")
 
 if [ -z "$rows" ]; then
@@ -153,12 +155,12 @@ if [ -z "$rows" ]; then
 fi
 
 next=""
-while IFS=$'\t' read -r n sha ci ticked; do
+while IFS=$'\t' read -r n sha ci ticked branch; do
   if [ "$ticked" = true ]; then
     echo "#$n: rebase already requested; waiting"
     exit 0
   fi
-  if [ "$ci" = MISSING ] && dead=$(ci_dead "$sha"); then
+  if [ "$ci" = MISSING ] && dead=$(ci_dead "$sha" "$branch"); then
     echo "#$n: ci ended without a result on its head ($dead); skipped"
     continue
   fi

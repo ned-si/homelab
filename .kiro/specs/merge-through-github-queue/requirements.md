@@ -152,8 +152,10 @@ on green CI with no human step, without moving `main` under an agent merge.
    runs included, so that a merge made with `GITHUB_TOKEN` and a failed
    candidate restart it without waiting for its schedule.
 5. (Added 2026-12-03, #2095.) THE train SHALL skip, as it skips a failed
-   `ci`, a pull request whose head has `ci` runs that all completed more
-   than 10 minutes ago without the `ci` check.
+   `ci`, a pull request whose head has `ci` runs that all completed
+   without the `ci` check while no renovate-render run of its branch is
+   queued or in progress, and SHALL run after every finished
+   renovate-render run, so that it decides when that run ends.
 
 ## Requirement 4: Protection, signatures and rollback stay as they are
 
@@ -267,12 +269,15 @@ settings of `main` and the automatic rollback exactly as they are.
    output before task 1 merges and after task 5.
 9. The Scorecard API reports Branch-Protection 4 after task 4.
 10. #1793 is closed by the task 2 pull request.
-11. (Added 2026-12-03, #2095.) `tests/bash/test_renovate_next.sh` covers a
-    head whose `ci` runs all ended `action_required` an hour ago (skipped,
-    the next PR rebased), 5 minutes ago (waiting), a run still going
-    (waiting), and the same dead head behind `main` (skipped, not
-    rebased); `tests/test_renovate_config.py` checks the `workflow_run`
-    trigger on `ci` without a branch filter. After task 6 merges, the next
+11. (Added 2026-12-03, #2095.) `tests/bash/test_renovate_next.sh` covers,
+    on #1958's offsets, a head whose `ci` run is `action_required` while
+    its renovate-render run is still going or queued (waiting), after
+    that run failed at t0+2 with the decision at t0+9 (skipped, the next
+    PR rebased), after it succeeded without approving (skipped), an
+    approved run still going (waiting), and the same dead head behind
+    `main` (skipped, not rebased); `tests/test_renovate_config.py` checks
+    the `workflow_run` trigger on `ci` and renovate-render without a
+    branch filter. After task 6 merges, the next
     two Renovate pull requests merge with nobody acting on them, and
     `renovate-next` lists `workflow_run` runs between their merges.
 

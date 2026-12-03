@@ -205,6 +205,7 @@ def test_renovate_train_runs_after_every_ci_run_2095():
     out = subprocess.run(["yq", "-o=json", ".", str(REPO / ".github/workflows/renovate-next.yaml")],
                          capture_output=True, text=True, check=True).stdout
     trigger = json.loads(out)["on"]["workflow_run"]
-    assert trigger["workflows"] == ["ci"] and trigger["types"] == ["completed"]
+    # renovate-render: its end is when a render commit's unapproved ci is dead.
+    assert trigger["workflows"] == ["ci", "renovate-render"] and trigger["types"] == ["completed"]
     # A branch filter would drop the pull request runs.
     assert "branches" not in trigger and "branches-ignore" not in trigger

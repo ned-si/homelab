@@ -168,8 +168,10 @@ merge whose auto-merge the train turned on with `GITHUB_TOKEN`, and a
 candidate whose `ci` fails. The schedule cannot be the fallback: GitHub ran 16
 of its 331 slots from 2026-11-26 to 2026-12-03, and green pull requests waited
 up to 6 hours (#2095). The train also skips a head whose `ci` runs all ended
-more than 10 minutes ago without the `ci` check (a run left `action_required`),
-because waiting for that check held every other update.
+without the `ci` check while no renovate-render run of its branch is still
+going: only renovate-render approves a render commit's `action_required` runs,
+and waiting for that check held every other update. It decides when the event
+happens, so the end of every renovate-render run starts the train too.
 
 Rejected: an update-branch workflow on push to `main`. With `GITHUB_TOKEN`
 the new head starts no `ci`, so auto-merge waits indefinitely; with another token
