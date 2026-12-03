@@ -671,7 +671,7 @@ cutover), silence what it will break, then start:
 
 ```sh
 scripts/maintenance-silence.sh keycloak 30m "PR 123: keycloak-db image"
-# expected: silenced namespace=keycloak for 30m: <silence id>
+# expected: silenced namespace=keycloak alertname!="CanaryTokenTouched" for 30m: <silence id>
 scripts/maintenance-silence.sh --expire <silence id>   # when done early
 # expected: expired <silence id>
 ```
@@ -681,6 +681,9 @@ scripts/maintenance-silence.sh --expire <silence id>   # when done early
 | `<namespace>` | every alert with that `namespace`: its pods and workloads, its Argo CD Application, the app's SLO burns |
 | `node/<node>` | every alert with that `node`: `HomelabNodeNotReady`, `KubeNodeNotReady`, the pod rules of `routes/alerts.yaml` |
 | `cluster` | every alert except `Watchdog`, which keeps the heartbeat alive |
+
+No target silences `CanaryTokenTouched`: a touched canary pages through
+any maintenance ([runbook](runbooks/alerts/CanaryTokenTouched.md)).
 
 The script runs `amtool silence add` inside
 `alertmanager-kube-prometheus-stack-alertmanager-0` (so it needs `pods/exec`

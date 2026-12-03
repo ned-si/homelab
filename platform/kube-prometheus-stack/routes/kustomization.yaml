@@ -27,6 +27,8 @@ resources:
   - kyverno-alerts.yaml
   # Tetragon runtime detections (observe only) and the agent itself.
   - tetragon-alerts.yaml
+  # Canary tokens: CanaryTokenTouched, CanaryDetectionBlind.
+  - canary-alerts.yaml
   - cilium-monitors.yaml
   - etcd-scrape.yaml
   - nas-alerts.yaml

@@ -188,7 +188,7 @@ PAGE, grouped by alert name (the persistent burns by app); repeated every
 | Expired credentials and accounts | `CertificateExpiringSoon` (a renewal failed), `CertificateExpiringVerySoon`, `CertificateNotReady`, `NASExporterFailing` (an API key revoked) |
 | A user-facing burn that outlasted remediation | `SLOErrorBudgetBurnFastPersistent` (still failing after 30 min), `SLOErrorBudgetBurnSlowPersistent` (a slow burn for a day), `SLOLatencyBudgetBurnSlowPersistent` (up but slow for a day), `PaperlessIngestFailing` (no upload findable for 13 h) |
 | Monitoring went blind | `SLOProbesAbsent`, `SLOTargetProbeAbsent`, `KubeStateMetricsAbsent`, `NodeExporterAbsent`, `CertManagerMetricsAbsent`, `ArgoCDMetricsAbsent`, `NASExporterAbsent`, `AlertmanagerNotificationsFailing`, `AlertmanagerHasNoReceiverConfigured` |
-| Security | any `critical` alert labelled `category: security`: the runtime detections `RuntimeEscapeToHost` (T1611), `RuntimePrivilegeEscalation` (T1068), `RuntimeKernelModuleLoad` (T1547.006), `RuntimeUnexpectedBPF` (T1014), each outside its allowlist in `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`; `RuntimeBlocked` (T1611, T1547.006), any event of an enforcing policy in `platform/tetragon/enforce/`, which inhibits the technique alert of the same event |
+| Security | any `critical` alert labelled `category: security`: the runtime detections `RuntimeEscapeToHost` (T1611), `RuntimePrivilegeEscalation` (T1068), `RuntimeKernelModuleLoad` (T1547.006), `RuntimeUnexpectedBPF` (T1014), each outside its allowlist in `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`; `RuntimeBlocked` (T1611, T1547.006), any event of an enforcing policy in `platform/tetragon/enforce/`, which inhibits the technique alert of the same event; `CanaryTokenTouched` (T1552), a decoy credential read, changed or used, `DRILL` in the title during a drill, through quiet hours |
 | Heartbeat | `Watchdog`, to healthchecks.io every 5 minutes; healthchecks.io notifies ntfy when it stops |
 
 ALERT (`action: review`): a person must act, but days of delay cost nothing
@@ -199,7 +199,7 @@ dashboard lists them with their runbook:
 | --- | --- |
 | A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h) |
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
-| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing` |
+| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days) |
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing` |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
@@ -237,6 +237,10 @@ What quiet hours do not cover:
 
 - `GatewayDown` (half or more of the public hostnames down): receiver
   `ntfy-urgent`, the same topic, never muted.
+- `CanaryTokenTouched` (a decoy credential touched): receiver `ntfy-urgent`,
+  never muted, and no `scripts/maintenance-silence.sh` target matches it. A
+  Kubernetes or Tetragon touch fires for 5 to 10 minutes only, so a muted
+  night touch would never notify, and an intruder's hours matter.
 - healthchecks.io posts to ntfy directly when the heartbeat stops, so a dead
   cluster or a dead house internet still notifies at night.
 - The GitHub Actions failure posts (`dast`, `renovate-render`, `secret-age`, `fuzz`) go to ntfy

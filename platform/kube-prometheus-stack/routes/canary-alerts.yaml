@@ -1,0 +1,100 @@
+# Canary tokens (spec canary-tokens): a touch of a decoy credential pages
+# through quiet hours (receiver ntfy-urgent), labelled `drill: "true"` while
+# the canary's drill marker (ConfigMap monitoring/canary-drill-<canary>, made
+# by scripts/canary-drill.sh) is younger than 90 minutes.
+#
+# Sources: Tetragon's homelab-canary-files policy (pod-token reads), the
+# audit tailer's canary_audit_touches_total (Kubernetes reads, writes, uses)
+# and the AWS exporter's aws_canary_key_events (CloudTrail uses). A source
+# that does not exist yet matches nothing. Decoys, allowlist and drills:
+# platform/canary-tokens/decoys.yaml, docs/runbooks/alerts/CanaryTokenTouched.md.
+#
+# CanaryDetectionBlind: one rule per reason, each firing on a missing metric.
+# The audit and aws reasons ship with their source (tasks 2 and 5). CI
+# (tests/test_canary_tokens.py) wants one drill-stale `absent` term per
+# canary of decoys.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-canary-tokens
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.canary-tokens
+      rules:
+        # The audit terms also count a new series on its first sample:
+        # increase() needs two.
+        - record: canary:touches:active
+          expr: |
+            label_replace(label_replace(
+              tetragon:policy_events:increase5m{policy="homelab-canary-files"},
+              "canary", "pod-token", "", ""), "kind", "read", "", "")
+            or
+            sum by (canary, kind, user, verb, ref) (increase(canary_audit_touches_total[5m])) > 0
+            or
+            sum by (canary, kind, user, verb, ref) (canary_audit_touches_total unless canary_audit_touches_total offset 5m)
+            or
+            label_replace(max by (canary, region, event_name, source_ip) (aws_canary_key_events) > 0,
+              "kind", "use", "", "")
+
+        # The age of each canary's drill marker, while under 90 minutes.
+        - record: canary:drill_active
+          expr: |
+            label_replace(
+              min by (configmap) (time() - kube_configmap_created{namespace="monitoring", configmap=~"canary-drill-.+"}) < 5400,
+              "canary", "$1", "configmap", "canary-drill-(.+)")
+
+        - alert: CanaryTokenTouched
+          expr: |
+            canary:touches:active unless on (canary) canary:drill_active
+          labels:
+            severity: critical
+            category: security
+            action: human
+            mitre_technique: T1552
+            drill: "false"
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+            summary: Canary {{ $labels.canary }} touched ({{ $labels.kind }})
+            description: >-
+              {{ with $labels.user }}{{ . }} {{ $labels.verb }} {{ $labels.ref }}.{{ end }}{{ with $labels.binary }}{{ . }}
+              in {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node }}.{{ end }}{{ with $labels.event_name }}{{ . }}
+              in {{ $labels.region }} from {{ $labels.source_ip }}.{{ end }}
+
+        - alert: CanaryTokenTouched
+          expr: |
+            canary:touches:active and on (canary) canary:drill_active
+          labels:
+            severity: critical
+            category: security
+            action: human
+            mitre_technique: T1552
+            drill: "true"
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+            summary: Canary {{ $labels.canary }} touched ({{ $labels.kind }})
+            description: >-
+              DRILL (scripts/canary-drill.sh): {{ with $labels.user }}{{ . }} {{ $labels.verb }} {{ $labels.ref }}.{{ end }}{{ with $labels.binary }}{{ . }}
+              in {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node }}.{{ end }}{{ with $labels.event_name }}{{ . }}
+              in {{ $labels.region }} from {{ $labels.source_ip }}.{{ end }}
+
+        # A canary not drilled for 100 days, or never.
+        - alert: CanaryDetectionBlind
+          expr: |
+            label_replace(
+              min by (configmap) (time() - kube_configmap_created{namespace="monitoring", configmap=~"canary-drill-.+"}) > 8640000,
+              "canary", "$1", "configmap", "canary-drill-(.+)")
+          for: 15m
+          labels:
+            severity: warning
+            action: review
+            reason: drill-stale
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+            summary: Canary {{ $labels.canary }} has no drill in the last 100 days
+            description: >-
+              No drill of {{ $labels.canary }} in 100 days, so nothing proves it
+              still pages. Run scripts/canary-drill.sh {{ $labels.canary }}.

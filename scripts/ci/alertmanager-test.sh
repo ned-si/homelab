@@ -15,11 +15,13 @@
 #      hours off so the result does not depend on the clock.
 #   4. Quiet hours: every route to ntfy (and no other) mutes `quiet-hours`,
 #      which covers 02:00 and not 08:05 Europe/Zurich, every day; the
-#      Watchdog is the first route, to the heartbeat, never muted. Then a
-#      real Alertmanager with the interval moved to end within 2 minutes
-#      (amtool has no --time): node-down is muted while the Watchdog still
-#      reaches the heartbeat and the guard topic still gets it, and ntfy
-#      gets it exactly once after the end.
+#      Watchdog is the first route, to the heartbeat, never muted; every
+#      ntfy receiver templates its headers, the title marking a drill and
+#      naming the canary. Then a real Alertmanager with the interval moved
+#      to end within 2 minutes (amtool has no --time): node-down is muted
+#      while the Watchdog still reaches the heartbeat, the guard topic still
+#      gets it and a canary touch still reaches ntfy-urgent, and ntfy gets
+#      node-down exactly once after the end.
 #
 # The webhook URLs (`url_file`, the SOPS Secret) point at the sink instead,
 # and every group_wait is 2s so a scenario takes seconds; routes, grouping
@@ -189,7 +191,7 @@ for s in tests/alertmanager/*.json; do
 done
 
 # 4. Quiet hours. a) The routes and the interval, at Zurich wall-clock times.
-yq -o=json '.' "$work/am.yaml" | python3 -c '
+yq -o=json 'explode(.)' "$work/am.yaml" | python3 -c '
 import json, sys
 
 cfg, rc = json.load(sys.stdin), 0
@@ -220,6 +222,21 @@ if (first.get("receiver") == "heartbeat" and len(first.get("matchers", [])) == 1
 else:
     print("FAIL  heartbeat: want Watchdog as the first route to heartbeat, unmuted, repeat 5m; got %s" % first)
     rc = 1
+
+# ntfy renders the headers (X-Template); a drill page reads
+# "DRILL CRITICAL: CanaryTokenTouched [<canary>]".
+ntfy = [r for r in cfg["receivers"] if r["name"].startswith("ntfy")]
+for r in ntfy:
+    for w in r.get("webhook_configs", []):
+        h = (w.get("http_config") or {}).get("http_headers") or {}
+        title = " ".join((h.get("X-Title") or {}).get("values", []))
+        if ((h.get("X-Template") or {}).get("values") != ["yes"] or "X-Message" not in h or "X-Priority" not in h
+                or not title.startswith("{{if eq .commonLabels.drill \"true\"}}DRILL {{end}}")
+                or "{{with .commonLabels.canary}} [{{.}}]{{end}}" not in title):
+            print("FAIL  ntfy headers: %s lacks the templated title (DRILL, [canary]), message or priority" % r["name"])
+            rc = 1
+if rc == 0:
+    print("ok    ntfy headers: %s template title, message and priority" % ", ".join(sorted(r["name"] for r in ntfy)))
 
 ivs = [t for n in cfg.get("time_intervals", []) if n["name"] == "quiet-hours" for t in n["time_intervals"]]
 if not ivs or any(set(t) != {"times", "location"} or t["location"] != "Europe/Zurich" for t in ivs):
@@ -265,20 +282,22 @@ START=$start END=$end yq '(.time_intervals[] | select(.name == "quiet-hours") | 
   | (.route | .. | select(tag == "!!map" and has("group_interval")) | .group_interval) = "5s"' \
   "$work/am.yaml" > "$work/am-quiet.yaml"
 if start_am "$work/am-quiet.yaml"; then
-  jq '.alerts + [{"alertname": "Watchdog", "severity": "none"}]' tests/alertmanager/node-down.json |
+  jq '.alerts + [{"alertname": "Watchdog", "severity": "none"},
+      {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "canary": "kube-token", "kind": "use", "drill": "false"}]' \
+    tests/alertmanager/node-down.json |
     post_alerts || { echo "FAIL  quiet hours: post"; rc=1; }
   sleep 5
   got=$(LC_ALL=C sort "$work/sink" | tr '\n' ';')
   if [ "$(date +%s)" -ge "$deadline" ]; then
     echo "FAIL  quiet hours: the interval ended before the check"; rc=1
-  elif [ "$got" = "heartbeat Watchdog;ntfy-guard HomelabNodeNotReady;" ]; then
-    echo "ok    quiet hours: node-down muted until $end UTC, Watchdog and the guard topic delivered"
+  elif [ "$got" = "heartbeat Watchdog;ntfy-guard HomelabNodeNotReady;ntfy-urgent CanaryTokenTouched;" ]; then
+    echo "ok    quiet hours: node-down muted until $end UTC, Watchdog, the guard topic and the canary delivered"
   else
-    echo "FAIL  quiet hours: while muted, want heartbeat Watchdog and ntfy-guard; got $got"; rc=1
+    echo "FAIL  quiet hours: while muted, want heartbeat Watchdog, ntfy-guard and ntfy-urgent; got $got"; rc=1
   fi
   sleep $((deadline - $(date +%s) + 12))
   got=$(LC_ALL=C sort "$work/sink" | tr '\n' ';')
-  if [ "$got" = "heartbeat Watchdog;ntfy HomelabNodeDown;ntfy-guard HomelabNodeNotReady;" ]; then
+  if [ "$got" = "heartbeat Watchdog;ntfy HomelabNodeDown;ntfy-guard HomelabNodeNotReady;ntfy-urgent CanaryTokenTouched;" ]; then
     echo "ok    quiet hours: node-down notified once after $end UTC"
   else
     echo "FAIL  quiet hours: after the end, want one HomelabNodeDown; got $got"; rc=1

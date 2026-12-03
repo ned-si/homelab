@@ -1,0 +1,220 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/canary-alerts.yaml
+# (with the Tetragon recording rule it reads). Run: scripts/ci/promtool-check.sh.
+# A Tetragon touch reaches canary:touches:active one evaluation after the
+# Tetragon recording rule.
+rule_files:
+  - homelab-tetragon.yaml
+  - homelab-canary-tokens.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # An audit read by an identity off the allowlist: a new series pages on
+  # its first sample, no marker so drill="false", and resolves once the
+  # 5-minute windows hold no new touch.
+  - interval: 1m
+    input_series:
+      - series: 'canary_audit_touches_total{job="canary-audit",node="homelab-cp-1",canary="kube-token",kind="read",user="talos:admin",verb="get",ref="kube-system/cluster-backup-token"}'
+        values: '_x5 1+0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CanaryTokenTouched
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: kube-token
+              kind: read
+              user: talos:admin
+              verb: get
+              ref: kube-system/cluster-backup-token
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary kube-token touched (read)
+              description: talos:admin get kube-system/cluster-backup-token.
+      - eval_time: 9m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: kube-token
+              kind: read
+              user: talos:admin
+              verb: get
+              ref: kube-system/cluster-backup-token
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary kube-token touched (read)
+              description: talos:admin get kube-system/cluster-backup-token.
+      - eval_time: 11m
+        alertname: CanaryTokenTouched
+        exp_alerts: []
+
+  # A series that appears, stays flat for 30 minutes (resolved), then
+  # increments: the second touch pages again.
+  - interval: 1m
+    input_series:
+      - series: 'canary_audit_touches_total{job="canary-audit",node="homelab-cp-2",canary="kube-token",kind="use",user="system:serviceaccount:kube-system:cluster-backup",verb="list",ref="kube-system/"}'
+        values: '_x5 1+0x30 2+0x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CanaryTokenTouched
+        exp_alerts: []
+      - eval_time: 37m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: kube-token
+              kind: use
+              user: system:serviceaccount:kube-system:cluster-backup
+              verb: list
+              ref: kube-system/
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary kube-token touched (use)
+              description: system:serviceaccount:kube-system:cluster-backup list kube-system/.
+
+  # The kube-token marker, made at 0: its touch at 10 minutes is a drill;
+  # a touch at 100 minutes, past the 90-minute window, is real. The marker
+  # of one canary leaves the others real: a pod-token read at 10 minutes
+  # (in the alert at 11).
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-kube-token"}'
+        values: '0+0x110'
+      - series: 'canary_audit_touches_total{job="canary-audit",node="homelab-cp-1",canary="kube-token",kind="read",user="talos:admin",verb="get",ref="kube-system/cluster-backup-token"}'
+        values: '_x10 1+0x89 2+0x10'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="mealie",workload="mealie",binary="/bin/cat",node="homelab-w-1"}'
+        values: '_x10 1+0x20'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "true"
+              canary: kube-token
+              kind: read
+              user: talos:admin
+              verb: get
+              ref: kube-system/cluster-backup-token
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary kube-token touched (read)
+              description: "DRILL (scripts/canary-drill.sh): talos:admin get kube-system/cluster-backup-token."
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: mealie
+              workload: mealie
+              binary: /bin/cat
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: /bin/cat in mealie/mealie on homelab-w-1.
+      - eval_time: 100m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: kube-token
+              kind: read
+              user: talos:admin
+              verb: get
+              ref: kube-system/cluster-backup-token
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary kube-token touched (read)
+              description: talos:admin get kube-system/cluster-backup-token.
+      - eval_time: 10m
+        alertname: CanaryDetectionBlind
+        exp_alerts: []
+
+  # The AWS key used: the exporter's gauge over its 60-minute window. A gauge
+  # at 0 is no touch. Tetragon events of other policies are not canary reads.
+  - interval: 1m
+    input_series:
+      - series: 'aws_canary_key_events{job="aws-cost-exporter",canary="aws-key",region="eu-central-1",event_name="GetCallerIdentity",source_ip="203.0.113.7"}'
+        values: '0x5 2x10'
+      - series: 'tetragon_policy_events_total{policy="privileges-raise",hook="kprobe:__sys_setuid",binary="/usr/bin/runc",node="homelab-w-1"}'
+        values: '0+5x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CanaryTokenTouched
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: aws-key
+              kind: use
+              region: eu-central-1
+              event_name: GetCallerIdentity
+              source_ip: 203.0.113.7
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary aws-key touched (use)
+              description: GetCallerIdentity in eu-central-1 from 203.0.113.7.
+
+  # A marker older than 100 days: drill-stale after 15 minutes. A fresh
+  # marker of another canary does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-kube-token"}'
+        values: '-8700000+0x30'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
+        values: '0+0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CanaryDetectionBlind
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CanaryDetectionBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              reason: drill-stale
+              canary: kube-token
+              configmap: canary-drill-kube-token
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+              summary: Canary kube-token has no drill in the last 100 days
+              description: >-
+                No drill of kube-token in 100 days, so nothing proves it
+                still pages. Run scripts/canary-drill.sh kube-token.

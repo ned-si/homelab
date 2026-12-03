@@ -11,7 +11,9 @@
 #             label, which includes the app's SLO burns and Argo CD alerts;
 #             `node/<node>` (`node/homelab-w-1`): every alert with that
 #             `node` label; `cluster`: every alert but `Watchdog`, which is
-#             never silenced (the heartbeat must keep running).
+#             never silenced (the heartbeat must keep running). No target
+#             silences `CanaryTokenTouched`: a touched canary always pages
+#             (docs/runbooks/alerts/CanaryTokenTouched.md).
 #   duration  1m to 12h, amtool format (`30m`, `2h`, `1h30m`).
 #   reason    the silence comment: what is being done, e.g. a PR number.
 #
@@ -44,14 +46,14 @@ fi
 target=$1 duration=$2 reason=$3
 
 case "$target" in
-  cluster) matchers=('alertname!=Watchdog') ;;
+  cluster) matchers=('alertname!~"Watchdog|CanaryTokenTouched"') ;;
   node/*)
     node=${target#node/}
     [[ "$node" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || usage
-    matchers=("node=$node") ;;
+    matchers=("node=$node" 'alertname!="CanaryTokenTouched"') ;;
   *)
     [[ "$target" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || usage
-    matchers=("namespace=$target") ;;
+    matchers=("namespace=$target" 'alertname!="CanaryTokenTouched"') ;;
 esac
 
 if [[ "$duration" =~ ^(([0-9]+)h)?(([0-9]+)m)?$ ]] && [ -n "$duration" ]; then
