@@ -58,7 +58,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       and `scripts/canary-drill.sh kube-token --dry-run`
       refuses the unknown canary with exit 64. [3,
       4.2-4.8, 6.2, 6.6, 7.1, 7.2, 8, 9.2] (#2119)
-- [ ] 2. **live** `feat(security): kube-system decoy token and audit tailer`:
+- [x] 2. **live** `feat(security): kube-system decoy token and audit tailer`:
       before the PR, the read-only allowlist measurement: `talosctl read` of
       every audit file on the three control planes through a local filter
       that counts, per identity and verb, the named reads and the writes of
@@ -98,7 +98,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       SelfSubjectReview named the decoy; no `drill="false"` series; one
       sent `ntfy-urgent` notification titled `DRILL CRITICAL:
       CanaryTokenTouched [kube-token]`, none failed. [1.1, 1.2,
-      2.1, 2.2, 2.6-2.8, 5.1, 6.1, 6.3, 7.4, 9.1, 9.2, 10]
+      2.1, 2.2, 2.6-2.8, 5.1, 6.1, 6.3, 7.4, 9.1, 9.2, 10] (#2124)
 - [ ] 3. **live** `feat(security): decoy tokens planted in exposed app pods`:
       `components/canary-plant/`; the component and the plant patch in the
       kustomizations of `mealie`, `paperless`, `books`, `home`, `theater`
