@@ -178,5 +178,5 @@ the sync as before the merge. Requirements:
       themes, at 1920 and 390 px, as a `household` and as a `friends`
       user (headers through a port-forward), the text aligned with the
       header and the tiles; the friend view also by the unit tests.
-      [8, 10, AC 11, AC 18] #2118, #PORTALPR.
+      [8, 10, AC 11, AC 18] #2118, #2126.
 The last task ticked sets `status: done`, `closed:`, and closes #2117.
