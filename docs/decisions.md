@@ -157,6 +157,31 @@ Rejected: Dependency Dashboard approval for database and Immich majors, which
 left updates pending indefinitely; required self-reviews or a bot approver,
 which raise the score without anyone reviewing.
 
+## The Renovate train follows every ci run
+
+`main` requires an up-to-date `ci`, and GitHub auto-merge does not update a
+branch. The Renovate train (`.github/workflows/renovate-next.yaml`) brings one
+Renovate pull request up to date at a time. It runs after every push to `main`,
+after every finished `ci` run (`workflow_run`, pull requests included), and on
+a `*/30` schedule. The `ci` trigger covers the two events that fire no push: a
+merge whose auto-merge the train turned on with `GITHUB_TOKEN`, and a
+candidate whose `ci` fails. The schedule cannot be the fallback: GitHub ran 16
+of its 331 slots from 2026-11-26 to 2026-12-03, and green pull requests waited
+up to 6 hours (#2095). The train also skips a head whose `ci` runs all ended
+without the `ci` check while no renovate-render run of its branch is still
+going: only renovate-render approves a render commit's `action_required` runs,
+and waiting for that check held every other update. It decides when the event
+happens, so the end of every renovate-render run starts the train too.
+
+Rejected: an update-branch workflow on push to `main`. With `GITHUB_TOKEN`
+the new head starts no `ci`, so auto-merge waits indefinitely; with another token
+Renovate sees a branch edited by someone else and stops updating it. The merge
+form also adds a commit that `pr-metadata` rejects, and the rebase form leaves
+the commits unsigned. Also rejected: dropping "up to date before merging". Each
+update would then be tested against the `main` it was opened on, two updates
+that pass alone but break together would reach `main` untested, and a
+`GITHUB_TOKEN` merge runs no `ci` on `main` afterwards either.
+
 ## Deterministic first
 
 Deterministic first; AI only where determinism isn't possible, and for

@@ -197,3 +197,15 @@ def test_renovate_train_can_turn_auto_merge_on_1069():
                          capture_output=True, text=True, check=True).stdout
     perms = json.loads(out)["jobs"]["next"]["permissions"]
     assert perms.get("contents") == "write" and perms.get("pull-requests") == "write"
+
+
+def test_renovate_train_runs_after_every_ci_run_2095():
+    # #2095: a GITHUB_TOKEN merge and a failed candidate fire no push, and the
+    # schedule is mostly dropped: green PRs waited BEHIND for hours.
+    out = subprocess.run(["yq", "-o=json", ".", str(REPO / ".github/workflows/renovate-next.yaml")],
+                         capture_output=True, text=True, check=True).stdout
+    trigger = json.loads(out)["on"]["workflow_run"]
+    # renovate-render: its end is when a render commit's unapproved ci is dead.
+    assert trigger["workflows"] == ["ci", "renovate-render"] and trigger["types"] == ["completed"]
+    # A branch filter would drop the pull request runs.
+    assert "branches" not in trigger and "branches-ignore" not in trigger

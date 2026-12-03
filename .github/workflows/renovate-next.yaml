@@ -1,13 +1,21 @@
 ---
 # renovate-next: one Renovate pull request rebased at a time
-# (scripts/ci/renovate-next.sh), after each push to main and on a schedule
-# that restarts the train after a failed ci. RENOVATE_TRAIN_PAUSED pauses it
-# by hand.
+# (scripts/ci/renovate-next.sh), after each push to main and each finished
+# `ci` or renovate-render run, and on a schedule GitHub mostly drops (#2095).
+# RENOVATE_TRAIN_PAUSED pauses it by hand.
 name: renovate-next
 
 on:
   push:
     branches: [main]
+  # Every run, a pull request's included, no branch filter: the candidate's
+  # `ci` result is the next decision, a merge whose auto-merge this job
+  # turned on (GITHUB_TOKEN) fires no push, and the end of a renovate-render
+  # run that left its `ci` unapproved is when that head is known dead. The
+  # job runs main's script and reads nothing from the triggering run.
+  workflow_run:
+    workflows: [ci, renovate-render]
+    types: [completed]
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -26,7 +34,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       # Turning auto-merge on needs both. Such a merge triggers no push
-      # workflows; the schedule restarts the train.
+      # workflows; the `ci` run before it restarts the train.
       contents: write
       pull-requests: write
     steps:
