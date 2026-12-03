@@ -160,16 +160,23 @@ the sync as before the merge. Requirements:
       unit tests (the realm has no test user in `friends`). [1.4, 3, 9,
       AC 5, AC 16, AC 17] #2075, #2084.
 
-- [ ] 8. Operator's third review, 2026-12-03 (**live** after the image
-      digest bump): "How it works" before the FAQ, one line per tile with
+- [x] 8. Operator's third review, 2026-12-03 (**live** after the image
+      digest bump): "How it works" before the FAQ, one entry per tile with
       the household lines for Mealie and Paperless (`how.*` in `i18n.go`,
-      `page.html`, `portal.css`); the FAQ entries for Immich, Mealie,
-      Audiobookshelf, Calibre-Web, Paperless and Home Assistant on a
-      phone, and Plex on a TV or phone, each with its tile, written from
-      the login-support table ([design](design.md#the-apps-outside-the-browser)).
+      `page.html`, `portal.css`), and the apps outside the browser
+      (#2118). Then the operator's follow-up the same day: each app's
+      outside-the-browser text moved from the FAQ under its entry
+      (`how.<ID>.apps`), the FAQ left with the general questions; every
+      line true for its reader, describing no other group, after checking
+      each app (Mealie: a household of their own for each guest, #2123,
+      #2125); the Plex Home profiles; nothing about Home Assistant without
+      its tile; the text the full width of the header and the tiles
+      (no `max-width` in `portal.css`). Written from the login-support
+      table ([design](design.md#the-apps-outside-the-browser)).
       Check: the `portal` job and the golden tests pass; after the bump,
-      the live page in the three languages and both themes, as a
-      `household` user, shows the block and the entries, collapsed; the
-      friend view by the unit tests. [8, 10, AC 11, AC 18] #2117.
-
+      the live pod renders the page in the three languages and both
+      themes, at 1920 and 390 px, as a `household` and as a `friends`
+      user (headers through a port-forward), the text aligned with the
+      header and the tiles; the friend view also by the unit tests.
+      [8, 10, AC 11, AC 18] #2118, #2126.
 The last task ticked sets `status: done`, `closed:`, and closes #2117.

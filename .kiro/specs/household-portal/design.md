@@ -252,8 +252,8 @@ and skips otherwise.
 
 ## FAQ
 
-The FAQ is a fixed list under the tiles (`internal/web/templates/page.html`,
-strings in `i18n.go`). English is the source; French and Spanish are
+The FAQ is a fixed list after "How it works", the same for everyone
+(`internal/web/templates/page.html`, strings in `i18n.go`). English is the source; French and Spanish are
 translations of it. Each entry is a `<details>` element, closed by
 default, its question the `<summary>`, so each opens on its own without
 JavaScript; links are plain `<a>` elements.
@@ -263,15 +263,8 @@ JavaScript; links are plain `<a>` elements.
 | 1 | Signing in | One account opens every app on this page except Plex and Wishlist, which use your Plex account. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector. | always |
 | 2 | Changing your password or language | In your account, `https://auth.lilalala.com/realms/homelab/account/`: Account security, Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top. | always |
 | 3 | Forgotten password | On the sign-in page, choose "Forgot Password?" and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer. | always |
-| 4 | Immich on a phone | The Immich app; server `https://media.lilalala.com`; "Login with OAuth"; backup only once turned on. | with the Immich tile |
-| 5 | Mealie on a phone | No app: the website in the phone's browser, added to the home screen. | with the Mealie tile |
-| 6 | Audiobookshelf on a phone | Android: the Audiobookshelf app, server `https://audiobooks.lilalala.com`, "Login with Keycloak". iPhone: the official app is a full closed beta, so the browser; other iPhone apps cannot sign in yet. | with the Audiobookshelf tile |
-| 7 | Calibre-Web on a phone or e-reader | OPDS, KOReader and Kobo sync do not work with the account; the browser, to read or download. | with the Calibre-Web tile |
-| 8 | Paperless on a phone | The Paperless apps cannot sign in with the account; the browser, to search, read and upload. | with the Paperless tile |
-| 9 | Home Assistant on a phone | The Home Assistant app, server `https://home.lilalala.com`, then the device code at `/auth/oidc/device` in a browser. | with the Home Assistant tile |
-| 10 | Plex on a TV or phone | Plex uses your own free plex.tv account, not this one. Accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex, choose Sign in and enter the code shown at `https://plex.tv/link`. | with the Plex tile |
-| 11 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
-| 12 | Who to ask | The person who created your account. | always |
+| 4 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
+| 5 | Who to ask | The person who created your account. | always |
 
 The full strings are in `i18n.go`; the table gives their substance.
 
@@ -284,14 +277,16 @@ only the admin console and `/realms/master` are tailnet-only
 (`platform/keycloak/httproute.yaml`, checked from outside on 2026-12-02); the
 lockout is `failureFactor=10` with a temporary wait
 (`platform/keycloak/realm/sessions.conf`); "Access denied" counts as a
-failure (`docs/runbooks/add-a-person.md`). Entry 6 names no person, e-mail
+failure (`docs/runbooks/add-a-person.md`). Entry 5 names no person, e-mail
 or phone number, in the page or the repository: the repository is public.
 
 ### The apps outside the browser
 
-Entries 4 to 10 (operator's third review, 2026-12-03). Each says only what
-the app's login supports for an account created by a Keycloak login, which
-has no local password in any app. Checked on 2026-12-03:
+The second paragraph of each "How it works" entry, `how.<ID>.apps`
+(operator's third review, 2026-12-03; FAQ entries until the follow-up the
+same day moved them under each app). Each says only what the app's login
+supports for an account created by a Keycloak login, which has no local
+password in any app. Checked on 2026-12-03:
 
 | App | Login outside the browser | Source |
 | --- | --- | --- |
@@ -304,38 +299,70 @@ has no local password in any app. Checked on 2026-12-03:
 | Plex | The plex.tv account, in every Plex app; `plex.tv/link` for TVs | `docs/runbooks/add-a-person.md`, Plex |
 
 Re-check this table when an app's login changes (a new major, a new
-redirect URI, Kobo sync turned on): the entries follow it.
+redirect URI, Kobo sync turned on): the lines follow it. Wishlist has no
+such line: Seerr is used in the browser.
 
 ## How it works
 
 Before the FAQ, the block "How it works" (`how.heading`, an intro line and
-a `<dl>`) lists one line per tile shown, in tile order: the app's name and
-what is personal and what is shared. The line is `how.<ID>`; where the
-household shares differently, `how.<ID>.household` replaces it for a
-member of `household`:
+a `<dl>`) holds one entry per tile shown, in tile order: the app's name,
+then a paragraph on what is personal and what is shared (`how.<ID>`), then
+one on using the app outside the browser (`how.<ID>.apps`, from the table
+above; Plex ends with the `plex.tv/link` link, `howLinks` in `i18n.go`).
+Where the household shares differently, `how.<ID>.household` replaces the
+sharing line for a member of `household`. Every line is written for its
+reader and describes no other group (operator, 2026-12-03). Since the
+entries are built from the tiles, nothing about Home Assistant reaches a
+page without its tile.
 
 | App | Line (English source) | Household line |
 | --- | --- | --- |
 | Immich | Your photos and videos are yours alone; you share an album, or your whole library with another person, only if you choose to. | |
-| Mealie | Recipes shared with everyone, you can add your own; favourites and ratings yours; meal plans and shopping lists shared with the other relatives and friends, not the household. | Recipes shared; favourites and ratings yours; meal plans and shopping lists belong to the household. |
+| Mealie | Recipes shared with everyone, the ones you add too, but nobody else edits yours; favourites and ratings yours, a recipe's stars everyone's average; your own meal plans and shopping lists, seen by nobody else. | Recipes shared, only the household edits its own; favourites and ratings as above; meal plans and shopping lists shared with the household. |
 | Audiobookshelf | The audiobooks are shared; progress, bookmarks and playlists are yours. | |
 | Calibre-Web | One library to read or download; read status, shelves and reading position are yours. | |
-| Paperless | What you upload is visible only to you; you can share a document. | The same, and the household's shared papers are read by the household except those tagged `private`. |
-| Home Assistant | Household only; dashboards, devices and automations shared at home; profile settings yours. | |
-| Plex | Films and series shared with everyone invited; watch history and watchlist yours. | |
-| Wishlist | What you request is added to Plex for everyone once it arrives. | |
+| Paperless | What you upload is visible only to you; you can share a document. | The household's papers, filed by the person who keeps them, are read by the household except those tagged `private`; anything else only by whoever uploaded it, unless shared. |
+| Home Assistant | Dashboards, devices and automations shared at home; profile settings yours. | |
+| Plex | The films and series shared with your Plex account; watch history and watchlist yours; one account can hold several profiles (Plex Home) for a shared TV or computer, but a profile does not see what is shared with you, so each person needs their own plex.tv account and invitation; adding an existing account to a Plex Home needs Plex Pass. | |
+| Wishlist | Requests approved automatically and added to Plex once they arrive; your list shows only your own requests. | |
 
-The facts: Mealie's one group `Home` holds every recipe, new SSO users
-land in the household `Guests` and the household's members in `Family`
-(`DEFAULT_HOUSEHOLD`, `docs/runbooks/add-a-person.md`); Paperless puts
-every account in `members` with its own documents, and `readers` read the
-`editors`' documents unless tagged `private` (spec
-`paperless-personal-spaces`); Calibre-Web keeps read status, shelves and
-reading position per user in `app.db`, Audiobookshelf progress, bookmarks
-and playlists per user, and Home Assistant is gated to `household`
-(checked read-only on 2026-12-03). The lines
-use the household group alone: an `admins` member outside `household`
-gets the other line.
+The facts, checked on 2026-12-03:
+
+- Mealie: the one group `Home` holds every recipe; a recipe belongs to its
+  creator's household, and other households cannot edit it
+  (`lock_recipe_edits_from_other_households`, on for every household). A
+  recipe's rating is the average of the users' ratings
+  (`users_to_recipes`), favourites are per user. Meal plans and shopping
+  lists belong to their creator's household (an association through the
+  user in Mealie's models). New SSO users land in `Guests`, and the hourly
+  `mealie-households` CronJob moves each into a household of their own
+  (#2123), so a relative's or friend's plans and lists are theirs alone;
+  the household's members are moved to `Family` by hand
+  (`docs/runbooks/add-a-person.md`).
+- Paperless: every account is in `members` with its own documents, and
+  `readers` read the `editors`' documents unless tagged `private` (spec
+  `paperless-personal-spaces`).
+- Calibre-Web keeps read status, shelves (private ones; public shelves
+  need a per-user right) and reading position per user in `app.db`.
+  Audiobookshelf keeps progress, bookmarks and playlists per user; every
+  account sees every library (no per-user limit is set). Home Assistant is
+  gated to `household`.
+- Plex: a share goes to one plex.tv account; members of that account's
+  Plex Home do not inherit it, as Plex does not re-share
+  ([Consequences of Being in a Plex Home](https://support.plex.tv/articles/203960236-consequences-of-being-in-a-plex-home/),
+  [Plex forum](https://forums.plex.tv/t/plex-home/934354/2)); inviting an
+  existing account into a Plex Home needs Plex Pass
+  ([Example Plex Home Setup](https://support.plex.tv/articles/204234313-example-plex-home-setup/)).
+- Seerr: the default permissions are request and auto-approve, without
+  viewing other users' requests (`apps/seerr/settings.yaml`).
+
+The lines use the household group alone: an `admins` member outside
+`household` gets the other line.
+
+The intro, the entries, the note under the tiles and the FAQ have no
+`max-width` of their own: they run the width of `main`, which the header
+and the tile grid use (`layout.css`, `body { max-width: 72rem }`), at
+every breakpoint.
 
 ## Language
 
@@ -767,10 +794,10 @@ SigNoz through Vector like every namespace.
   attributes with no `Domain`, `404` for other paths) and `/theme.css` per
   cookie with `Vary: Cookie`; the `404`/`405` routing; every header and the
   exact CSP; a request with a 16 KiB `Cookie` header answers `200` through a
-  real `http.Server` with the production limits; the FAQ entries per group
-  set (each app entry only with its tile); the "How it works" lines per
-  group set and language (one per tile, the household lines only for
-  `household`); one illustration per tile,
+  real `http.Server` with the production limits; the same FAQ for every
+  group set; the "How it works" entries per group set and language (one per
+  tile with its outside-the-browser line, the household lines only for
+  `household`); no Home Assistant text without its tile; one illustration per tile,
   linked by the stylesheet and served as `image/svg+xml`; and
   `catalogue_test.go` (the four rules). Golden files for `page.html` per
   group set (none, `household`, `friends`, `admins`) × language (`fr`,
