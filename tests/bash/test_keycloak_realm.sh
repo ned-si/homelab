@@ -15,11 +15,11 @@ chmod +x "$tmp/kcadm"
 # A file named like a glob match must not hide a `*` value.
 touch "$tmp/https:"
 
-# run <platform.conf> <clients.conf> [access.conf] -> "rc=<n>" plus the output
+# run <platform.conf> <clients.conf> [access.conf] [groups.conf] -> "rc=<n>" plus the output
 run() {
   local o r=0
   o=$(cd "$tmp" && CHECK_ONLY=1 KCADM="$tmp/kcadm" CONF="$REALM_DIR/sessions.conf" PLATFORM_CONF="$1" CLIENTS_CONF="$2" \
-    ACCESS_CONF="${3:-$REALM_DIR/access.conf}" bash "$REALM_DIR/apply.sh" 2>&1) || r=$?
+    ACCESS_CONF="${3:-$REALM_DIR/access.conf}" GROUPS_CONF="${4:-$REALM_DIR/groups.conf}" bash "$REALM_DIR/apply.sh" 2>&1) || r=$?
   printf 'rc=%s %s' "$r" "$o"
 }
 clients() { printf '%s\n' "$@" > "$tmp/clients.conf"; echo "$tmp/clients.conf"; }
@@ -33,7 +33,8 @@ expect_contains "sessions.conf: brute force on" "bruteForceProtected=true" "$(ca
 expect_contains "sessions.conf: no permanent lockout" "permanentLockout=false" "$(cat "$REALM_DIR/sessions.conf")"
 sed 's/^permanentLockout=false$/permanentLockout=true/' "$REALM_DIR/sessions.conf" > "$tmp/sessions-lockout.conf"
 o=$(cd "$tmp" && CHECK_ONLY=1 KCADM="$tmp/kcadm" CONF="$tmp/sessions-lockout.conf" PLATFORM_CONF="$REALM_DIR/platform.conf" \
-  CLIENTS_CONF="$REALM_DIR/clients.conf" ACCESS_CONF="$REALM_DIR/access.conf" bash "$REALM_DIR/apply.sh" 2>&1) || true
+  CLIENTS_CONF="$REALM_DIR/clients.conf" ACCESS_CONF="$REALM_DIR/access.conf" GROUPS_CONF="$REALM_DIR/groups.conf" \
+  bash "$REALM_DIR/apply.sh" 2>&1) || true
 expect_contains "a permanent lockout fails" "FAIL sessions.conf: permanentLockout=false is required" "$o"
 sed 's/^direct_grant_clients=.*/direct_grant_clients=ok bad;client/' "$REALM_DIR/platform.conf" > "$tmp/platform-dg.conf"
 o=$(run "$tmp/platform-dg.conf" "$REALM_DIR/clients.conf")
@@ -130,8 +131,37 @@ o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "$(access 'immich=f
 expect_contains "client listed twice fails" "client listed twice: immich" "$o"
 o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "$(access 'myclient=admins')")
 expect_contains "removed access client fails" "client myclient is in removed_clients" "$o"
-o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "$(access '# c' 'app=family  media' '' 'x=admins')")
+groups() { printf '%s\n' "$@" > "$tmp/groups.conf"; echo "$tmp/groups.conf"; }
+o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "$(access '# c' 'app=family  media' '' 'x=admins')" "$(groups 'media/x')")
 expect_contains "comments, blanks and several groups pass" "rc=0" "$o"
+
+# groups.conf: subgroups of audience groups, parents first, unique leaf names
+# that are never a top-level group; a missing or empty file fails.
+for g in "$tmp/no-such-file" "$(groups '# only a comment' '')"; do
+  o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "" "$g")
+  expect_contains "groups.conf '$g' fails" "rc=1 FAIL groups.conf: missing or empty" "$o"
+done
+while IFS='|' read -r l want; do
+  # shellcheck disable=SC2086 # one groups.conf line per word
+  o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "" "$(groups $l)")
+  expect_contains "groups.conf '$l' fails" "rc=1" "$o"
+  expect_contains "groups.conf '$l' is named" "$want" "$o"
+done <<'EOF'
+friends|not <group>/<subgroup>: friends
+friends/a*b|not <group>/<subgroup>: friends/a*b
+/friends/x|not <group>/<subgroup>: /friends/x
+cousins/x|cousins is not a group of access.conf
+admins/x|admins is in mfa_groups
+relatives/switzerland/cousins relatives/switzerland|parent relatives/switzerland is not on an earlier line
+friends/misc relatives/misc|leaf name misc is used twice
+friends/household|leaf name household is a top-level group
+relatives/TheaterAdmins|leaf name TheaterAdmins is a top-level group
+EOF
+sed 's/^immich=.*/immich=admins household relatives friends amicale/' "$REALM_DIR/access.conf" > "$tmp/access-leaf.conf"
+o=$(run "$REALM_DIR/platform.conf" "$REALM_DIR/clients.conf" "$tmp/access-leaf.conf")
+expect_contains "a leaf name in access.conf fails" "rc=1 FAIL groups.conf: friends/amicale: leaf name amicale is a top-level group" "$o"
+expect_contains "the realm ConfigMap lists groups.conf" "- realm/groups.conf" \
+  "$(cat "$REPO_ROOT/platform/keycloak/kustomization.yaml")"
 # Every app client with a redirect URI is gated.
 while IFS= read -r c; do
   expect_contains "client $c is in access.conf" "$c=" "$(grep "^$c=" "$REALM_DIR/access.conf" || true)"
