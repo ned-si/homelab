@@ -1,0 +1,27 @@
+# canary-audit's metrics on :9599: canary_audit_touches_total,
+# canary_audit_unparsed_total and Vector's own vector_* (read by
+# CanaryDetectionBlind{reason="audit"} and LogPipelineDiscarding). `job` is
+# set by hand: the operator would name it logging/canary-audit.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: canary-audit
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: [logging]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: canary-audit
+  podMetricsEndpoints:
+    - port: prom-exporter
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
+        - targetLabel: job
+          replacement: canary-audit
+          action: replace

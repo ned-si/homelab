@@ -472,6 +472,11 @@ jobs:
           CHART_CACHE: ${{ runner.temp }}/charts
         run: scripts/ci/vector-validate.sh
 
+      # The canary audit tailer's config and its unit tests, same image.
+      - name: Vector config (canary-audit, vector validate and vector test)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: scripts/ci/vector-validate.sh --canary-audit
+
   promtool:
     runs-on: ubuntu-26.04
     timeout-minutes: 20

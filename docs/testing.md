@@ -95,6 +95,10 @@ their script runs, and the script fails when one is missing.
     or image bump is checked with its own binary; an invalid config (a VRL
     error such as E103) fails, warnings do not. Locally, without Docker:
     `VECTOR_BIN=<vector of the same version> scripts/ci/vector-validate.sh`.
+    `--canary-audit` checks the canary audit tailer's
+    `platform/canary-tokens/audit/vector.yaml` the same way and runs its
+    unit tests (`vector test`), in the agent's image, which its DaemonSet
+    must run too.
 - `promtool`: `scripts/ci/promtool-check.sh`, `promtool check rules` on every
   rendered PrometheusRule and `promtool test rules` on
   `tests/prometheus/*_test.yaml`.
