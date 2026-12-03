@@ -175,6 +175,7 @@ a link to their page.
 - [HubbleRelayAbsent](HubbleRelayAbsent.md): the Hubble relay not scraped
 - [LogPipelineDiscarding](LogPipelineDiscarding.md): Vector discards log events
 - [SigNozCollectorAbsent](SigNozCollectorAbsent.md): no SigNoz collector up
+- [SigNozVolumeNearlyFull](SigNozVolumeNearlyFull.md): a SigNoz (log) volume over 85% full
 - [TetragonAgentMissing](TetragonAgentMissing.md): a node without a Tetragon agent for 30 minutes
 - [CanaryDetectionBlind](CanaryDetectionBlind.md): a canary token not proved by a drill in 100 days
 

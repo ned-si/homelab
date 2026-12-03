@@ -199,6 +199,11 @@ tests:
         values: '100x40'
       - series: 'kubelet_volume_stats_available_bytes{namespace="monitoring", persistentvolumeclaim="prometheus-db-0"}'
         values: '8x40'
+      # SigNoz's ClickHouse volume 3% free: SigNozVolumeNearlyFull, not these.
+      - series: 'kubelet_volume_stats_available_bytes{namespace="signoz", persistentvolumeclaim="data-clickhouse-0"}'
+        values: '3x40'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="signoz", persistentvolumeclaim="data-clickhouse-0"}'
+        values: '100x40'
       - series: 'kubelet_volume_stats_capacity_bytes{namespace="monitoring", persistentvolumeclaim="prometheus-db-0"}'
         values: '100x40'
     alert_rule_test:

@@ -55,3 +55,29 @@ tests:
               description: >-
                 Vector cannot deliver logs: they buffer, then are discarded. Check
                 `kubectl -n signoz get pods` and the collector's log.
+
+  # The ClickHouse volume 14% free from minute 10: review after 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_available_bytes{namespace="signoz", persistentvolumeclaim="data-clickhouse-0"}'
+        values: '50x9 14x60'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="signoz", persistentvolumeclaim="data-clickhouse-0"}'
+        values: '100x70'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SigNozVolumeNearlyFull
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: SigNozVolumeNearlyFull
+        exp_alerts:
+          - exp_labels:
+              namespace: signoz
+              persistentvolumeclaim: data-clickhouse-0
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SigNozVolumeNearlyFull.md
+              summary: "SigNoz volume data-clickhouse-0 is over 85% full"
+              description: >-
+                Telemetry only. Expired log parts free space on their own; check
+                the ClickHouse system tables before growing the volume.
