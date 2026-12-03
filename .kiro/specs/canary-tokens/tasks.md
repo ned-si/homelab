@@ -63,7 +63,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       control-plane kubelet mount (#2127, closed) and a pod reading every
       API request, a bigger target than the decoy protects ([design,
       Overview](design.md#overview)). (#2124, #2129)
-- [ ] 3. **live** `feat(security): decoy tokens planted in exposed app pods`:
+- [x] 3. **live** `feat(security): decoy tokens planted in exposed app pods`:
       `components/canary-plant/`; the component and the plant patch in the
       kustomizations of `mealie`, `paperless`, `books`, `home`, `theater`
       and `seerr`, and the chart values of `immich` (or Immich left out,
@@ -97,7 +97,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       secrets; no
       `drill="false"` series; one sent `ntfy-urgent` notification titled
       `DRILL CRITICAL: CanaryTokenTouched [pod-token]`, none failed. [1.3, 2.2, 2.3, 2.6,
-      2.7, 5.1, 6.4, 6.6, 7.2, 9.1, 9.2, 10]
+      2.7, 5.1, 6.4, 6.6, 7.2, 9.1, 9.2, 10] (#2137)
 - [ ] 4. `feat(bootstrap): AWS decoy user and CloudTrail read`: in
       `bootstrap/aws-backup/main.tf`, `aws_iam_user.canary`
       (`ned-si-homelab-backups-admin`, tag `Purpose` naming the runbook)
