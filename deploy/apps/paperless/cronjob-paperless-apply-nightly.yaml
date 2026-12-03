@@ -76,7 +76,7 @@ spec:
               type: RuntimeDefault
           volumes:
           - configMap:
-              name: paperless-apply-h8thffmtth
+              name: paperless-apply-bm7tb7t6mf
             name: app
           - name: token
             secret:

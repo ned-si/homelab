@@ -92,6 +92,10 @@ spec:
                   key: PAPERLESS_SOCIALACCOUNT_PROVIDERS
             - name: PAPERLESS_SOCIAL_AUTO_SIGNUP
               value: "true"
+            # Every Keycloak login starts in `members`, its own space
+            # (spec paperless-personal-spaces); apply.py reconciles.
+            - name: PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS
+              value: "members"
             - name: PAPERLESS_REDIRECT_LOGIN_TO_SSO
               value: "true"
             # Session cookie lifetime in seconds: one year (default 21 days).

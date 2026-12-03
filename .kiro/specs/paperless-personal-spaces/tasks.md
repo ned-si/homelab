@@ -22,7 +22,9 @@ own throwaway accounts. No e-mail is sent to anyone. Defaults:
       `deployment.yaml`, the `apply.yaml` header comment,
       `scripts/paperless-isolation-check.py` with its test, the
       `docs/paperless.md` changes of
-      [design, Changes by file](design.md#changes-by-file), and
+      [design, Changes by file](design.md#changes-by-file), the entry
+      "Paperless: a private space for everyone" in `docs/decisions.md`
+      ([design, The decision entry](design.md#the-decision-entry)), and
       `task render`.
       Check: `ci` green. After the sync, the
       `paperless-apply` log has `created groups members`,
@@ -36,15 +38,12 @@ own throwaway accounts. No e-mail is sent to anyone. Defaults:
       script exits 0. The PR records the
       case table (statuses and counts only). The next `paperless-canary`
       run logs `PASS`. [2.1-2.5, 3.1-3.3, 4.1-4.5, 5.1-5.3, 6.1, 6.2,
-      7.1, 7.2, 8.2, 8.3]
+      7.1, 7.2, 8.1, 8.2, 8.3]
 - [ ] 2. Open the gate (**live**, Keycloak): `paperless=admins household
       relatives friends` in `platform/keycloak/realm/access.conf` and its
       header comment, the Paperless entry in
       `portal/internal/web/catalogue.go` and the regenerated
-      `page-friends-*` goldens, the entry "Paperless: a private space for
-      everyone" in `docs/decisions.md`
-      ([design, The decision entry](design.md#the-decision-entry)),
-      `docs/paperless.md` "Access", `docs/architecture.md`, `README.md`,
+      `page-friends-*` goldens, `docs/paperless.md` "Access", `docs/architecture.md`, `README.md`,
       `docs/threat-model.md`, `docs/runbooks/add-a-person.md`, and the
       "superseded" note on household-access-groups Requirement 3 and its
       Paperless defaults row.
@@ -53,7 +52,7 @@ own throwaway accounts. No e-mail is sent to anyone. Defaults:
       friends` for `paperless`. Keycloak's admin events show no
       execute-actions or e-mail. After the next `homelab-portal` digest
       bump, a `friends` page renders the Paperless tile (golden). No new
-      alerts 15 minutes after the sync. [1.1-1.3, 8.1, 8.4]
+      alerts 15 minutes after the sync. [1.1-1.3, 8.4]
 - [ ] 3. Close: media-home Requirement 7.3 and its design row "Paperless"
       describe members and the household rule; this spec `status: done`
       with `closed:`, its row moved to "Change specs, done" in

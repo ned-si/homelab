@@ -290,10 +290,19 @@ def ids_of(fake, kind):
     return {o["name"]: o["id"] for o in fake.store[kind].values()}
 
 
+OWNER = 5  # an account outside `editors` unless a test lists it
+
+
 def doc(fake, **kw):
     kw.setdefault("tags", [])
     kw.setdefault("custom_fields", [])
+    kw.setdefault("owner", OWNER)
     return fake.add("documents", **kw)
+
+
+def editor(fake):
+    """The listed editor's account id: its documents and correspondents get the readers grant."""
+    return user(fake, "editor", "editor@example.invalid")["id"]
 
 
 def retain(fake, d):
@@ -325,7 +334,7 @@ def test_retain_until_follows_type_and_creation_date(fake):
 
 def test_permission_passes_are_skipped_without_the_readers_group(fake):
     run(fake, config=without_groups(), members={})
-    fake.add("correspondents", name="x")
+    fake.add("correspondents", name="x", owner=OWNER)
     _, log = run(fake, nightly=True, config=without_groups(), members={})
     assert "group readers missing: correspondent and document passes skipped" in log
     assert not [c for c in fake.writes() if "/correspondents/" in c[1]]
@@ -333,19 +342,21 @@ def test_permission_passes_are_skipped_without_the_readers_group(fake):
 
 def test_correspondent_pass_grants_readers_view_and_keeps_other_grants(fake):
     run(fake)
-    readers = ids_of(fake, "groups")["readers"]
-    editor_owned = fake.add("correspondents", name="Bank", owner=5,
+    readers, ed = ids_of(fake, "groups")["readers"], editor(fake)
+    editor_owned = fake.add("correspondents", name="Bank", owner=ed,
                             permissions={"view": {"users": [9], "groups": [3]},
                                          "change": {"users": [9], "groups": []}})
-    shared = fake.add("correspondents", name="Insurer", owner=5,
+    shared = fake.add("correspondents", name="Insurer", owner=ed,
                       permissions={"view": {"users": [], "groups": [readers]},
                                    "change": {"users": [], "groups": []}})
+    others = fake.add("correspondents", name="Doctor", owner=OWNER)
     _, log = run(fake, nightly=True)
     writes = [c for c in fake.writes() if "/correspondents/" in c[1]]
     assert [p for _, p, _ in writes] == [f"/api/correspondents/{editor_owned['id']}/"]
     body = writes[0][2]
     assert body == {"set_permissions": {"view": {"users": [9], "groups": sorted([3, readers])}}}
-    assert fake.store["correspondents"][editor_owned["id"]]["owner"] == 5
+    assert fake.store["correspondents"][editor_owned["id"]]["owner"] == ed
+    assert others["permissions"] == apply.NO_GRANTS  # a member's correspondent stays theirs
     assert fake.store["correspondents"][editor_owned["id"]]["permissions"]["change"]["users"] == [9]
     assert not any("Bank" in line or "Insurer" in line for line in log)
     assert shared["permissions"]["view"]["groups"] == [readers]
@@ -353,24 +364,52 @@ def test_correspondent_pass_grants_readers_view_and_keeps_other_grants(fake):
 
 def test_document_pass_gives_readers_view_iff_not_private(fake):
     run(fake)
-    readers = ids_of(fake, "groups")["readers"]
+    readers, ed = ids_of(fake, "groups")["readers"], editor(fake)
     private = ids_of(fake, "tags")["private"]
-    public = doc(fake, document_type=None, created="2026-01-01", owner=5)
-    hidden = doc(fake, document_type=None, created="2026-01-01", owner=5, tags=[private],
+    public = doc(fake, document_type=None, created="2026-01-01", owner=ed,
+                 permissions={"view": {"users": [9], "groups": []},
+                              "change": {"users": [9], "groups": []}})
+    hidden = doc(fake, document_type=None, created="2026-01-01", owner=ed, tags=[private],
                  permissions={"view": {"users": [], "groups": [readers]},
                               "change": {"users": [], "groups": []}})
-    unhidden = doc(fake, document_type=None, created="2026-01-01", owner=5, tags=[])
-    ok = doc(fake, document_type=None, created="2026-01-01", owner=5, tags=[private])
+    unhidden = doc(fake, document_type=None, created="2026-01-01", owner=ed, tags=[])
+    ok = doc(fake, document_type=None, created="2026-01-01", owner=ed, tags=[private])
+    shared = doc(fake, document_type=None, created="2026-01-01",
+                 permissions={"view": {"users": [], "groups": [readers]},
+                              "change": {"users": [], "groups": []}})
+    mine = doc(fake, document_type=None, created="2026-01-01")
     run(fake, nightly=True)
     writes = {p: b for m, p, b in fake.writes() if m == "PATCH" and "/documents/" in p}
     assert set(writes) == {f"/api/documents/{d['id']}/" for d in (public, hidden, unhidden)}
     for body in writes.values():
         assert set(body) == {"set_permissions"} and set(body["set_permissions"]) == {"view"}
+    assert writes[f"/api/documents/{public['id']}/"]["set_permissions"]["view"]["users"] == [9]
     assert fake.store["documents"][public["id"]]["permissions"]["view"]["groups"] == [readers]
     assert fake.store["documents"][hidden["id"]]["permissions"]["view"]["groups"] == []
     assert fake.store["documents"][ok["id"]]["permissions"]["view"]["groups"] == []
-    assert all(d["owner"] == 5 for d in fake.store["documents"].values())
+    # Another member's documents keep what their owner chose, shared or not.
+    assert fake.store["documents"][shared["id"]]["permissions"]["view"]["groups"] == [readers]
+    assert fake.store["documents"][mine["id"]]["permissions"] == apply.NO_GRANTS
     assert run(fake, nightly=True)[0] == 0
+
+
+def test_ownerless_objects_are_counted_and_fail_the_nightly_run_last(fake):
+    run(fake)
+    ed = editor(fake)
+    lost = doc(fake, document_type=None, created="2026-01-01", owner=None)
+    doc(fake, document_type=None, created="2026-01-01", owner=ed)
+    fake.add("correspondents", name="Lost", owner=None)
+    log: list[str] = []
+    with pytest.raises(apply.ConfigError, match="ownerless: 1 document"):
+        apply.run(client(fake), copy.deepcopy(CONFIG), True, log.append, members=copy.deepcopy(MEMBERS))
+    assert "ownerless: 1 document(s), 1 correspondent(s)" in log
+    # The editor's membership and the editor's document: every other pass ran first.
+    assert log[-1] == "paperless-apply: 2 change(s)"
+    assert not [p for _, p, _ in fake.writes() if p.endswith(f"/{lost['id']}/")]
+    assert not [p for _, p, _ in fake.writes() if "/correspondents/" in p]
+    assert not any("Lost" in line for line in log)
+    _, postsync = run(fake)  # PostSync never checks
+    assert not any(line.startswith("ownerless") for line in postsync)
 
 
 # --- access: groups, members, workflows -------------------------------------
@@ -414,16 +453,39 @@ def test_listed_accounts_join_their_group_and_others_leave(fake):
     admin = user(fake, "nedsi-admin", "editor@example.invalid", superuser=True)
     _, log = run(fake)
     users = fake.store["users"]
-    assert users[editor["id"]]["groups"] == [g["editors"]]
-    assert users[reader["id"]]["groups"] == [g["readers"]]  # matched by email, any case
-    assert users[stale["id"]]["groups"] == [77]  # unmanaged groups are kept
+    assert users[editor["id"]]["groups"] == sorted([g["editors"], g["members"]])
+    # matched by email, any case
+    assert users[reader["id"]]["groups"] == sorted([g["readers"], g["members"]])
+    assert users[stale["id"]]["groups"] == sorted([77, g["members"]])  # unmanaged groups are kept
     assert users[admin["id"]]["groups"] == []  # exempt accounts are never matched
     patches = [b for m, p, b in fake.writes() if "/users/" in p]
     assert all(set(b) == {"groups"} for b in patches)  # never the superuser flag or permissions
     text = "\n".join(log)
     assert not any(s in text for s in ("@example", "someone", "nedsi-admin "))
     assert "group readers: 1 listed account(s) found" in log
+    assert "group members: 3 account(s)" in log
     assert run(fake)[0] == 0
+
+
+def test_every_account_but_the_exempt_ones_is_in_members(fake):
+    run(fake, members={})
+    g = ids_of(fake, "groups")
+    new = user(fake, "relative", "relative@example.invalid")
+    operator = user(fake, "editor", "editor@example.invalid", groups=[g["editors"]])
+    reader = user(fake, "reader", "reader@example.invalid")
+    exempt = [user(fake, name, groups=[g["members"]]) for name in apply.EXEMPT_ACCOUNTS]
+    log: list[str] = []
+    changes, editors = apply.member_pass(
+        client(fake), MEMBERS, {"editors": g["editors"], "readers": g["readers"]},
+        {"members": g["members"]}, log.append)
+    users = fake.store["users"]
+    assert users[new["id"]]["groups"] == [g["members"]]
+    assert users[operator["id"]]["groups"] == sorted([g["editors"], g["members"]])
+    assert users[reader["id"]]["groups"] == sorted([g["readers"], g["members"]])
+    assert all(users[u["id"]]["groups"] == [] for u in exempt)
+    assert changes == 6 and editors == {operator["id"]}
+    assert "group members: 3 account(s)" in log
+    assert not any("relative" in line for line in log)
 
 
 def test_a_listed_account_without_a_login_yet_is_counted(fake):
@@ -453,6 +515,7 @@ def test_superusers_and_direct_permissions_are_counted_except_the_exempt_account
 
 @pytest.mark.parametrize("members,error", [
     ({"admins": ["x"]}, "1 key\\(s\\) not a group of paperless.json \\(editors, readers\\)"),
+    ({"members": ["x"]}, "member list: members is not a listed group"),
     ({"editors": ["x"], "readers": ["X"]}, "in both editors and readers"),
     ({"editors": ["automation"]}, "exempt account"),
     ({"readers": "x"}, "must be a list"),
@@ -469,6 +532,7 @@ def test_share_and_private_workflows_use_the_readers_group(fake):
     g, tags = ids_of(fake, "groups"), ids_of(fake, "tags")
     wfs = {w["name"]: w for w in fake.store["workflows"].values()}
     share, private = wfs["share"], wfs["private"]
+    assert share["enabled"] is False  # it cannot filter on the owner
     assert share["triggers"] == [{"type": 1, "sources": [2, 4], "filter_filename": "*",
                                   "id": share["triggers"][0]["id"]}]
     assert share["actions"][0]["assign_view_groups"] == [g["readers"]]
@@ -479,6 +543,52 @@ def test_share_and_private_workflows_use_the_readers_group(fake):
     assert private["actions"][0]["type"] == 2
     assert private["actions"][0]["remove_view_groups"] == [g["readers"]]
     assert private["actions"][0]["remove_change_groups"] == [g["readers"]]
+
+
+def test_an_enabled_share_workflow_is_disabled_in_place(fake):
+    run(fake)
+    share = next(w for w in fake.store["workflows"].values() if w["name"] == "share")
+    share["enabled"] = True
+    _, log = run(fake)
+    assert "updated workflows share" in log
+    body = [b for m, p, b in fake.writes() if m == "PATCH" and p == f"/api/workflows/{share['id']}/"][-1]
+    assert body["enabled"] is False
+    assert run(fake)[0] == 0
+
+
+def members_group(config):
+    return next(g for g in config["groups"] if g.get("everyone"))
+
+
+def test_members_holds_the_allow_list_and_no_task_permission():
+    group = members_group(CONFIG)
+    assert group["name"] == "members"
+    assert set(group["permissions"]) == apply.MEMBERS_ALLOWED
+    assert len(apply.MEMBERS_ALLOWED) == 21
+    assert not [p for p in apply.MEMBERS_ALLOWED if "paperlesstask" in p or "statistics" in p
+                or "sharelink" in p or re.match(r"(add|change|delete)_(documenttype|tag|customfield|"
+                                                r"savedview|user|group)$", p)]
+
+
+def test_lint_rejects_a_members_permission_outside_the_allow_list(fake):
+    config = copy.deepcopy(CONFIG)
+    members_group(config)["permissions"].append("add_tag")
+    assert apply.lint(config) == ["groups members: add_tag is not in MEMBERS_ALLOWED"]
+    with pytest.raises(apply.ConfigError, match="add_tag"):
+        run(fake, config=config)
+    assert fake.calls == []
+
+
+def test_lint_rejects_two_everyone_groups():
+    config = copy.deepcopy(CONFIG)
+    config["groups"][1]["everyone"] = True
+    assert any("2 groups marked everyone" in e for e in apply.lint(config))
+
+
+def test_the_everyone_key_is_not_sent_to_paperless(fake):
+    run(fake)
+    bodies = [b for m, p, b in fake.writes() if p == "/api/groups/"]
+    assert all(set(b) == {"name", "permissions"} for b in bodies)
 
 
 def test_lint_rejects_a_workflow_with_an_unknown_group():

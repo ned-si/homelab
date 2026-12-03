@@ -3,9 +3,10 @@
 Paperless-ngx at `https://archive.lilalala.com`, namespace `paperless`. It
 holds the household's finished documents: letters, bills, statements,
 contracts, certificates. Working documents stay where they are edited. The
-way it is built is in the spec
-[paperless-documents](../.kiro/specs/paperless-documents/design.md); this page says
-how to operate it.
+way it is built is in the specs
+[paperless-documents](../.kiro/specs/paperless-documents/design.md) and
+[paperless-personal-spaces](../.kiro/specs/paperless-personal-spaces/design.md);
+this page says how to operate it.
 
 | What | Where |
 | --- | --- |
@@ -14,6 +15,7 @@ how to operate it.
 | Backup and export | `apps/paperless/backup.yaml`, 02:30 UTC |
 | Restore test | `platform/backup-verify/restore-paperless.yaml`, the 3rd of the month |
 | Ingest canary | `apps/paperless/canary.yaml`, every 6 hours |
+| Isolation check | `scripts/paperless-isolation-check.py`, by hand in the pod |
 | Import of existing files | `scripts/paperless-import.py`, from the Mac |
 
 ## Uploading
@@ -27,16 +29,18 @@ The web app is the only way in, besides the one-off import below. Log in at
   a new photo from the camera. Nothing is installed on the phone.
 
 An upload of up to 10 pages is OCRed and findable by a full-text search
-within 5 minutes; the ingest canary checks that every 6 hours. Only the
-editor can upload: the readers get `403`. A new upload is owned by the editor
-and readable by the readers until it is tagged `private`. The mail import is
-off (`PAPERLESS_EMAIL_TASK_CRON=disable`) and nothing writes to the consume
+within 5 minutes; the ingest canary checks that every 6 hours. Every
+account can upload. A new upload is owned by its uploader and private to
+them ([Access](#access)). The editor's uploads become readable by the
+readers at the next nightly run unless tagged `private`
+([The household rule](#the-household-rule)). The mail import is off
+(`PAPERLESS_EMAIL_TASK_CRON=disable`) and nothing writes to the consume
 volume.
 
 ## Filing
 
-Paperless files a document on consumption with matching rules; the editor
-reviews what lands in the `inbox` tag and fixes what matching missed.
+Paperless files a document on consumption with matching rules; each person
+reviews what lands in their `inbox` tag and fixes what matching missed.
 
 | Object | Values | Who changes them |
 | --- | --- | --- |
@@ -44,7 +48,16 @@ reviews what lands in the `inbox` tag and fixes what matching missed.
 | Tags | area: `housing`, `car`, `health`, `finance`, `insurance`, `work`, `utilities`, `telecom`, `travel`, `family`; state: `inbox`, `to-pay` (a Swiss QR-bill), `tax-relevant` (added to Tax, Statement, Payslip, Insurance), `private`; `import:<source>` for imported files | git |
 | Custom fields | `Retain until`, `Amount` (CHF), `Due date`, `Tax year` | git |
 | Saved views | Inbox, To pay, Tax year, Retention expired, Recently added | git |
-| Correspondents | banks, insurers, authorities, landlord: real names, so never in git | the editor, in the UI |
+| Correspondents | banks, insurers, authorities, landlord: real names, so never in git | each person their own, in the UI |
+
+Types, tags, custom fields and saved views are shared: every account reads
+them and only git changes them. The retention periods, the corpus tests,
+the workflows and the saved views hang on them, and their names are generic
+because they are public. Correspondents are per person: they are real
+names, and a shared list would show everyone who the others deal with.
+Matching uses the correspondents the uploader may view, so each person's
+correspondents match their own uploads. Two people can each have a
+correspondent with the same name.
 
 - Matching: each type has specific keywords in French, German and English
   (`Any`, quoted phrases) or a `Regex`; no keyword belongs to two types, and
@@ -67,23 +80,42 @@ reviews what lands in the `inbox` tag and fixes what matching missed.
 
 Logging in goes through Keycloak only. The Keycloak groups `admins` and
 `household` may log in (`platform/keycloak/realm/access.conf`). Paperless
-creates an account on the first login, with no group, so a new login sees
-an empty dashboard and its profile, nothing else.
+creates an account on the first login and puts it into the group `members`
+(`PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS`), so a new login has its own,
+empty space and can upload at once.
 
-Inside Paperless there are two roles:
+Every document and correspondent has an owner: whoever uploaded or created
+it. An account sees what it owns, what was shared with it or with one of
+its groups, and the shared taxonomy. Nothing else.
 
-| Role | Paperless group | Can | Sees |
+| Role | Paperless groups | Can | Sees |
 | --- | --- | --- | --- |
-| Editor | `editors` | upload; view, change and delete documents, correspondents and notes; view types, tags, custom fields, saved views, file tasks and statistics | every document (the editor owns them all) |
-| Reader | `readers` | view documents, correspondents, notes, types, tags, custom fields and saved views | every document without the `private` tag |
-| Any other account | none | nothing | nothing |
+| Member (every account) | `members` | upload; view, change and delete own documents, notes and correspondents; view types, tags, custom fields and saved views; list accounts and groups, to share | own documents and correspondents, and what others shared with them |
+| Editor (the operator) | `editors`, `members` | as a member, plus file tasks and statistics (the total count across accounts, not the documents) | as a member |
+| Reader (the partner) | `readers`, `members` | as a member | as a member, plus the editor's documents without the `private` tag and his correspondents |
 | `nedsi-admin` | none, superuser | everything | everything: break-glass only |
 | `automation` | none, superuser, API token only | everything | everything: the configuration Jobs |
 | `canary` | none, API token only, works on the public `/api/` | add, view and delete documents | its own canary pages, for the minutes they exist |
 
-Neither group has rights on users, groups, workflows, mail or settings. The
-types, tags, custom fields, saved views and workflows are owned by git
-(`apps/paperless/config/paperless.json`), so neither group may change them.
+No group has rights on users, groups, workflows, mail, share links or
+settings. The types, tags, custom fields, saved views and workflows are
+owned by git (`apps/paperless/config/paperless.json`), so no group may
+change them. `apply.py` refuses a `members` permission outside its
+allow-list (`MEMBERS_ALLOWED`) before any change, so a wider base fails the
+sync. Members have no file-task view: Paperless shows every task without an
+owner to any account that may view tasks, and those hold other people's
+file names. A member follows an upload through the upload notice in the
+web app, and finds the result in their documents.
+
+### What members see of each other
+
+To share by name, the permissions dialog lists accounts and groups. So
+every member sees every account's username, name, email, join date,
+groups, permissions, superuser and MFA flags, and whether it is active,
+deactivated accounts included. That shows who is in `readers` and in
+`editors` too. They are the household, relatives and friends, all in the
+same Keycloak realm. Nobody sees another member's documents or
+correspondents unless they are shared.
 
 ### Who is in which group
 
@@ -98,11 +130,14 @@ An entry matches a Paperless account by username or by the email of the
 Keycloak account, in any case. `apply.py` (the PostSync Job
 `paperless-apply` and the nightly CronJob `paperless-apply-nightly` at
 04:40 UTC) puts the listed accounts into their group and takes every other
-account out of both groups. Its log has counts only:
+account out of both groups. `members` is not on the list: `apply.py` puts
+every account except `nedsi-admin`, `automation` and `canary` into it, and
+takes those three out. Its log has counts only:
 
 ```
 group editors: 1 listed account(s) found
 group readers: 1 listed account(s) found
+group members: 2 account(s)
 accounts: 0 membership change(s); 0 account(s) other than nedsi-admin, automation, canary with the superuser flag or direct permissions
 ```
 
@@ -114,10 +149,10 @@ login yet)`. Paperless refuses nothing because of it.
 1. In the Keycloak admin console, realm `homelab`, put the user in the group
    `household`.
 2. The person logs in once at `https://archive.lilalala.com`. They see an
-   empty dashboard: that is expected.
-3. Add their email (or Paperless username) to `editors` or `readers`:
-   `sops edit apps/secrets/paperless-config.sops.yaml`, open a pull request,
-   merge. The PostSync `paperless-apply` adds them.
+   empty dashboard and can upload: that is expected.
+3. Only for the household roles: add their email (or Paperless username)
+   to `editors` or `readers`: `sops edit apps/secrets/paperless-config.sops.yaml`,
+   open a pull request, merge. The PostSync `paperless-apply` adds them.
 4. If the entry was already listed before their first login, the next
    nightly run adds them. To do it at once:
 
@@ -130,30 +165,108 @@ login yet)`. Paperless refuses nothing because of it.
 
    Expected in the log: `group readers: 1 listed account(s) found`.
 
-To remove a person, delete their entry and merge; their account stays,
-with no group, and sees nothing. Deleting the account itself is done in
-Paperless (Settings, Users & Groups) as `nedsi-admin`; it cannot be undone.
+### Remove a person
 
-### Sharing and hiding documents
+1. Take them out of their Keycloak group. That blocks new logins only: the
+   Paperless session lasts a year.
+2. As `nedsi-admin`, Settings, Users & Groups: open their account and turn
+   Active off. That ends the session at once. Their documents stay, owned
+   by them; deleting them is a separate decision, made with the person.
+3. For the household roles, also delete their entry in the member list and
+   merge.
 
-- The workflow `share` gives `readers` view on every document uploaded
-  through the web app or the API. The uploader stays the owner. That
-  includes the ingest canary's pages (`canary <number>`): the readers can
-  see one for the minutes it exists, or until it is deleted by hand when a
-  run's cleanup failed.
-- The `private` tag is the only way to hide a document from the readers.
-  The workflow `private` (the last one) removes their view and change
-  rights when a document is added with the tag or edited while it has it.
+Deleting an account cannot be undone, and Paperless then sets the owner of
+its documents to none, which makes them visible to every member. Give them
+another owner, or delete them, first.
+
+### Sharing
+
+- Sharing is the owner's choice. Open the document or the correspondent,
+  Permissions, and add a person by name for view or edit, or the group
+  `members` for everyone. Removing the entry takes the share back.
+- Never remove the owner: a document without an owner is visible to every
+  member ([Objects without an owner](#objects-without-an-owner)).
+- A shared document shows its correspondent only if the correspondent is
+  shared too. Share both when the name matters.
+- There are no share links. They would be anonymous public URLs, outside
+  Keycloak.
+
+### The household rule
+
+- The nightly run (`paperless-apply-nightly`, 04:40 UTC) gives `readers`
+  view on every document owned by a member of `editors` that has no
+  `private` tag, and on every correspondent a member of `editors` owns. A
+  new upload by the editor becomes readable by the readers at that run.
+  Until then there is time to tag it `private`; to share it at once, use
+  the permissions dialog.
+- The `private` tag hides a document from the readers. The workflow
+  `private` (the last one) removes their view and change rights when a
+  document is added with the tag or edited while it has it, whoever owns
+  it.
 - Removing the `private` tag makes the document readable again after the
   nightly run, or at once through the document's permissions dialog.
-- Removing the readers' view in the permissions dialog without the tag
-  lasts only until the nightly run, which gives it back.
+- On the editor's documents, removing the readers' view in the dialog
+  without the tag lasts only until the nightly run, which gives it back.
+- The nightly run never touches other owners' documents or
+  correspondents: a member who shares one with `readers` keeps that share
+  until they remove it.
+- The workflow `share` stays in `paperless.json`, disabled: a workflow
+  cannot filter on the owner, so it would share everyone's uploads.
+
+### Objects without an owner
+
+A document or correspondent without an owner is visible to every member,
+and any member can change it and make it theirs. Uploads always have one;
+a person creates one by removing the owner in the permissions dialog or by
+sending `owner: null` to the API.
+
+The nightly run logs `ownerless: <d> document(s), <c> correspondent(s)`
+after every other pass and fails when either count is above 0. The Job
+failure shows as `KubeJobFailed` on the Alerts dashboard (INFO, no page).
+The run changes nothing about them, because only a person can tell whose
+they are:
+
+1. Log in as `nedsi-admin` ([Break-glass](#break-glass)).
+2. Documents, filter Owner: "Not assigned"; the same in Correspondents.
+3. Ask who it belongs to, and set that owner.
+4. Run the nightly Job at once with the commands under
+   [Add a person](#add-a-person). Expected:
+   `ownerless: 0 document(s), 0 correspondent(s)`.
+
+### What private does not cover
+
+Private means private from the other members. The superusers `nedsi-admin`
+(break-glass, password in `paperless-secrets`) and `automation` (API token
+in `paperless-automation`) read every document. So do the nightly export,
+the restic snapshots in S3 and the monthly restore test. People are told
+when they are invited.
+
+### Isolation check
+
+`scripts/paperless-isolation-check.py` proves on the live app that one
+member cannot see another member's documents. Run it after a Paperless
+major or a change to the permissions, over the tailnet, outside 04:40 UTC
+and outside a sync of `paperless` (`apply.py` would take its reader out of
+`readers`):
+
+```sh
+kubectl -n paperless exec -i deploy/paperless -c paperless -- \
+  python3 - < scripts/paperless-isolation-check.py
+```
+
+It creates three throwaway accounts (`isolation-a`, `isolation-b`,
+`isolation-r`), uploads one page as A and runs 17 cases through the API,
+then deletes what it created and the accounts. It prints statuses and
+counts only. Expected: 17 rows `PASS`, `cleanup: complete`, exit 0. Exit 1:
+a case failed, the table shows which. Exit 2: the cleanup is incomplete and
+the accounts are kept; as `nedsi-admin`, delete the leftovers the last line
+names, then the `isolation-*` accounts.
 
 ### Dashboard
 
 The saved views (Inbox, To pay, Tax year, Retention expired, Recently
-added) belong to no account, so both groups see them under Documents,
-Views. Which views sit on the dashboard is each person's own UI setting:
+added) belong to no account, so every account sees them under Documents,
+Views, each with its own documents in them. Which views sit on the dashboard is each person's own UI setting:
 Settings, Saved views, "Show on dashboard". Only the person's own session
 can write it.
 
@@ -281,9 +394,15 @@ Expected: `PASS findable after <n> s`.
   UI, where the backup is the only record.
 - Correspondents are not in git: they are real names, and the repository is
   public.
-- One editor owns every document, so matching always sees every type, tag
-  and correspondent, and the `private` tag is the only rule about what the
-  readers see.
+- Each person owns their documents and correspondents, and Paperless's
+  object permissions keep them apart, so one instance with its backups,
+  export and restore test serves everyone. Types and tags are shared
+  because the retention periods and the matching tests hang on them in git.
+- The household share is a nightly pass, not a workflow: no Paperless
+  workflow trigger filters on the owner.
+- Members have no file-task view and no share links: tasks without an
+  owner carry other people's file names, and a share link is a public URL
+  outside Keycloak.
 - The nightly export makes the archive readable without Paperless. It runs
   inside the backup Job, so restic only ever snapshots a finished export.
 - SQLite stays: [runbooks/paperless-postgres.md](runbooks/paperless-postgres.md)

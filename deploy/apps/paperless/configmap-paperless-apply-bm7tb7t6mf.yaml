@@ -22,18 +22,24 @@ data:
     permission sees them. Groups, custom fields and workflows have no owner in
     Paperless.
 
-    The member list (the SOPS Secret `paperless-config`, one JSON value
-    `{"editors": [...], "readers": [...]}`) names the accounts of each managed
-    group by username or email. Listed accounts are put into their group, every
-    other account is taken out of the managed groups, and accounts other than
-    nedsi-admin, automation and canary that hold the superuser flag or direct
-    permissions are counted. Only counts are logged, never a username.
+    The group marked `"everyone": true` (`members`) holds every account except
+    nedsi-admin, automation and canary; its permissions must stay within
+    MEMBERS_ALLOWED. The member list (the SOPS Secret `paperless-config`, one
+    JSON value `{"editors": [...], "readers": [...]}`) names the accounts of the
+    other groups by username or email. Listed accounts are put into their group,
+    every other account is taken out of the managed groups, and accounts other
+    than nedsi-admin, automation and canary that hold the superuser flag or
+    direct permissions are counted. Only counts are logged, never a username.
 
-    `--nightly` adds three passes over the documents and correspondents:
+    `--nightly` adds passes over the documents and correspondents:
       - `Retain until` = creation date + the document type's period, or no date
         for a type kept forever, an unmanaged type or no type;
-      - view for the group `readers` on every correspondent;
-      - view for `readers` on a document if and only if it has no `private` tag.
+      - view for the group `readers` on every correspondent owned by a member of
+        `editors`;
+      - view for `readers` on a document owned by a member of `editors` if and
+        only if it has no `private` tag; other owners' grants are left alone;
+      - a count of the documents and correspondents without an owner, which
+        fails the run after every other pass when it is not 0.
     The two permission passes are skipped while the group `readers` does not
     exist. Correspondent and document names are never logged.
 
@@ -47,7 +53,8 @@ data:
     member list in the file named by PAPERLESS_MEMBERS_FILE (default
     /members/config.json); both files are waited for up to 10 minutes. Stdlib
     only.
-    Spec: .kiro/specs/paperless-documents (design.md "Configuration as code").
+    Specs: .kiro/specs/paperless-documents (design.md "Configuration as code"),
+    .kiro/specs/paperless-personal-spaces.
     """
     from __future__ import annotations
 
@@ -67,6 +74,18 @@ data:
     ALGORITHMS = {"none": 0, "any": 1, "all": 2, "literal": 3, "regex": 4, "fuzzy": 5, "auto": 6}
     NO_GRANTS = {"view": {"users": [], "groups": []}, "change": {"users": [], "groups": []}}
     READERS = "readers"
+    EDITORS = "editors"
+    # The most the `everyone` group may hold: every account gets it, relatives and
+    # friends included (spec paperless-personal-spaces, design.md "The permissions
+    # of `members`"). No file-task permission: unowned tasks carry file names.
+    MEMBERS_ALLOWED = frozenset({
+        "view_document", "add_document", "change_document", "delete_document",
+        "view_note", "add_note", "change_note", "delete_note",
+        "view_correspondent", "add_correspondent", "change_correspondent", "delete_correspondent",
+        "view_documenttype", "view_tag", "view_customfield", "view_savedview",
+        "view_uisettings", "add_uisettings", "change_uisettings",
+        "view_user", "view_group",
+    })
     # Accounts whose superuser flag or direct permissions are intended (design.md
     # "Access"); they are never matched by the member list either.
     EXEMPT_ACCOUNTS = ("nedsi-admin", "automation", "canary")
@@ -152,6 +171,15 @@ data:
                     owners[key] = name
         names = [o["name"] for o in config.get("document_types", [])]
         groups = {o["name"] for o in config.get("groups", [])}
+        everyone = [o for o in config.get("groups", []) if o.get("everyone")]
+        if len(everyone) > 1:
+            errors.append(f"groups: {len(everyone)} groups marked everyone, at most one")
+        for group in everyone:
+            for perm in group.get("permissions", []):
+                if not isinstance(perm, str):
+                    errors.append(f"groups {group['name']}: a permission is not a string")
+                elif perm not in MEMBERS_ALLOWED:
+                    errors.append(f"groups {group['name']}: {perm} is not in MEMBERS_ALLOWED")
         for kind in ("groups", "document_types", "tags", "custom_fields", "saved_views", "workflows"):
             seen = [o["name"] for o in config.get(kind, [])]
             if len(seen) != len(set(seen)):
@@ -175,11 +203,14 @@ data:
 
     def lint_members(members: dict, config: dict) -> list[str]:
         """Errors in the member list. Messages name groups, never an entry."""
-        groups = [o["name"] for o in config.get("groups", [])]
+        everyone = {o["name"] for o in config.get("groups", []) if o.get("everyone")}
+        groups = [o["name"] for o in config.get("groups", []) if o["name"] not in everyone]
         errors, seen = [], {}
         if not isinstance(members, dict):
             return ["member list: not a JSON object"]
-        unknown = len(set(members) - set(groups))
+        for name in sorted(everyone & set(members)):
+            errors.append(f"member list: {name} is not a listed group")
+        unknown = len(set(members) - set(groups) - everyone)
         if unknown:
             errors.append(f"member list: {unknown} key(s) not a group of paperless.json "
                           f"({', '.join(groups)})")
@@ -427,15 +458,20 @@ data:
 
     # --- accounts ---------------------------------------------------------------
 
-    def member_pass(client: Client, members: dict, group_ids: dict, log: Callable[[str], None]) -> int:
+    def member_pass(client: Client, members: dict, group_ids: dict, everyone_ids: dict,
+                    log: Callable[[str], None]) -> tuple[int, set[int]]:
         """Listed accounts into their managed group, everyone else out of the managed groups.
 
-        An entry matches an account by username or email, case-insensitively; the
-        exempt accounts are never matched. An entry that matches no account yet
-        (no first login) is counted; one that matches two accounts fails."""
-        managed = set(group_ids.values())
+        Every account except the exempt ones also goes into each `everyone`
+        group. An entry matches an account by username or email,
+        case-insensitively; the exempt accounts are never matched. An entry that
+        matches no account yet (no first login) is counted; one that matches two
+        accounts fails. Returns the change count and the ids of the accounts in
+        `editors` after the pass."""
+        managed = set(group_ids.values()) | set(everyone_ids.values())
         users = client.list("/api/users/")
-        wanted: dict[int, set] = {u["id"]: set() for u in users}
+        wanted: dict[int, set] = {u["id"]: (set() if u["username"] in EXEMPT_ACCOUNTS
+                                             else set(everyone_ids.values())) for u in users}
         # Counters keyed by the configured group names: nothing read from the
         # member list reaches the log.
         listed = {g: 0 for g in group_ids}
@@ -451,10 +487,11 @@ data:
                 if hits:
                     wanted[hits[0]["id"]].add(group_ids[group])
                     found[group] += 1
-        changes = 0
+        changes, after = 0, {}
         for user in users:
             have = set(user.get("groups") or [])
             want = (have - managed) | wanted[user["id"]]
+            after[user["id"]] = want
             if want != have:
                 client.request("PATCH", f"/api/users/{user['id']}/", {"groups": sorted(want)})
                 changes += 1
@@ -462,11 +499,14 @@ data:
             missing = listed[group] - found[group]
             log(f"group {group}: {found[group]} listed account(s) found"
                 + (f", {missing} not found (no Paperless login yet)" if missing else ""))
+        for group in sorted(everyone_ids):
+            log(f"group {group}: {sum(everyone_ids[group] in g for g in after.values())} account(s)")
         flagged = sum(1 for u in users if u["username"] not in EXEMPT_ACCOUNTS
                       and (u.get("is_superuser") or u.get("user_permissions")))
         log(f"accounts: {changes} membership change(s); {flagged} account(s) other than "
             f"{', '.join(EXEMPT_ACCOUNTS)} with the superuser flag or direct permissions")
-        return changes
+        editors = group_ids.get(EDITORS)
+        return changes, {uid for uid, g in after.items() if editors is not None and editors in g}
 
 
     # --- nightly passes ---------------------------------------------------------
@@ -515,22 +555,27 @@ data:
                        {"set_permissions": {"view": {"users": view["users"], "groups": groups}}})
 
 
-    def correspondent_pass(client: Client, readers: int, log: Callable[[str], None]) -> int:
-        """View for `readers` on every correspondent; names are neither read into logs nor changed."""
+    def correspondent_pass(client: Client, correspondents: list[dict], readers: int,
+                           editors: set[int], log: Callable[[str], None]) -> int:
+        """View for `readers` on the editors' correspondents; names are neither logged nor changed."""
         changed = 0
-        for c in client.list("/api/correspondents/?full_perms=true"):
-            if readers not in grants(c)["view"]["groups"]:
+        for c in correspondents:
+            if c["owner"] in editors and readers not in grants(c)["view"]["groups"]:
                 readers_view(client, "/api/correspondents/", c, readers, True)
                 changed += 1
         log(f"correspondents: {changed} granted view for {READERS}")
         return changed
 
 
-    def document_pass(client: Client, docs: list[dict], readers: int, private: int | None,
-                      log: Callable[[str], None]) -> int:
-        """View for `readers` if and only if the document has no `private` tag."""
+    def document_pass(client: Client, docs: list[dict], readers: int, editors: set[int],
+                      private: int | None, log: Callable[[str], None]) -> int:
+        """On the editors' documents, view for `readers` if and only if there is no `private` tag.
+
+        Other owners' documents are not touched: their grants are their owner's."""
         changed = 0
         for doc in docs:
+            if doc["owner"] not in editors:
+                continue
             want = private not in doc.get("tags", [])
             if (readers in grants(doc)["view"]["groups"]) != want:
                 readers_view(client, "/api/documents/", doc, readers, want)
@@ -539,19 +584,34 @@ data:
         return changed
 
 
-    def nightly(client: Client, config: dict, ids: dict, log: Callable[[str], None]) -> int:
+    def ownerless_check(docs: list[dict], correspondents: list[dict],
+                        log: Callable[[str], None]) -> tuple[int, int]:
+        """Count the objects without an owner: every member can see, change and take them."""
+        counts = (sum(1 for d in docs if d["owner"] is None),
+                  sum(1 for c in correspondents if c["owner"] is None))
+        log(f"ownerless: {counts[0]} document(s), {counts[1]} correspondent(s)")
+        return counts
+
+
+    def nightly(client: Client, config: dict, ids: dict, editors: set[int],
+                log: Callable[[str], None]) -> tuple[int, tuple[int, int]]:
+        """The nightly passes; returns the change count and the ownerless counts."""
         docs = client.list("/api/documents/?full_perms=true"
-                           "&fields=id,document_type,created,tags,custom_fields,permissions")
+                           "&fields=id,owner,document_type,created,tags,custom_fields,permissions")
+        correspondents = client.list("/api/correspondents/?full_perms=true")
         years = {ids["document_types"][o["name"]]: o.get("retain_years")
                  for o in config.get("document_types", []) if o["name"] in ids["document_types"]}
         changes = retain_pass(client, docs, years, ids["custom_fields"][RETAIN_FIELD], log)
         groups = {g["name"]: g["id"] for g in client.list("/api/groups/")}
         if READERS not in groups:
             log(f"group {READERS} missing: correspondent and document passes skipped")
-            return changes
-        changes += correspondent_pass(client, groups[READERS], log)
-        changes += document_pass(client, docs, groups[READERS], ids["tags"].get(PRIVATE_TAG), log)
-        return changes
+        else:
+            if EDITORS not in groups:
+                log(f"group {EDITORS} missing: no {READERS} grants")
+            changes += correspondent_pass(client, correspondents, groups[READERS], editors, log)
+            changes += document_pass(client, docs, groups[READERS], editors,
+                                     ids["tags"].get(PRIVATE_TAG), log)
+        return changes, ownerless_check(docs, correspondents, log)
 
 
     def run(client: Client, config: dict, nightly_mode: bool, log: Callable[[str], None] = print,
@@ -562,12 +622,20 @@ data:
             raise ConfigError("; ".join(errors))
         client.wait_ready()
         changes, ids = apply_objects(client, config, log)
+        editors: set[int] = set()
         if config.get("groups"):
-            changes += member_pass(client, members,
-                                   {o["name"]: ids["groups"][o["name"]] for o in config["groups"]}, log)
+            listed = {o["name"]: ids["groups"][o["name"]] for o in config["groups"] if not o.get("everyone")}
+            everyone = {o["name"]: ids["groups"][o["name"]] for o in config["groups"] if o.get("everyone")}
+            moved, editors = member_pass(client, members, listed, everyone, log)
+            changes += moved
+        ownerless = (0, 0)
         if nightly_mode:
-            changes += nightly(client, config, ids, log)
+            moved, ownerless = nightly(client, config, ids, editors, log)
+            changes += moved
         log(f"paperless-apply: {changes} change(s)")
+        if any(ownerless):
+            raise ConfigError(f"ownerless: {ownerless[0]} document(s), {ownerless[1]} correspondent(s); "
+                              "docs/paperless.md \"Objects without an owner\"")
         return changes
 
 
@@ -630,6 +698,14 @@ data:
           "view_document", "view_correspondent", "view_note",
           "view_documenttype", "view_tag", "view_customfield", "view_savedview",
           "view_uisettings", "add_uisettings", "change_uisettings"
+        ]},
+        {"name": "members", "everyone": true, "permissions": [
+          "view_document", "add_document", "change_document", "delete_document",
+          "view_note", "add_note", "change_note", "delete_note",
+          "view_correspondent", "add_correspondent", "change_correspondent", "delete_correspondent",
+          "view_documenttype", "view_tag", "view_customfield", "view_savedview",
+          "view_uisettings", "add_uisettings", "change_uisettings",
+          "view_user", "view_group"
         ]}
       ],
       "document_types": [
@@ -678,7 +754,7 @@ data:
         {
           "name": "share",
           "order": 10,
-          "enabled": true,
+          "enabled": false,
           "triggers": [{"type": 1, "sources": [2, 4], "filter_filename": "*"}],
           "actions": [{"type": 1, "assign_view_groups": ["readers"]}]
         },
@@ -703,5 +779,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: paperless-apply-h8thffmtth
+  name: paperless-apply-bm7tb7t6mf
   namespace: paperless

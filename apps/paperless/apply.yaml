@@ -2,11 +2,13 @@
 # .kiro/specs/paperless-documents/design.md "Configuration as code").
 #
 # paperless-apply, a PostSync hook, upserts groups, types, tags, fields, views
-# and workflows and puts the accounts in `paperless-config` into `editors` and
-# `readers`. A refused configuration fails the sync, so auto-rollback reverts
-# it; apply.py waits up to 10 minutes for /api/ and retries 5xx.
-# paperless-apply-nightly adds `--nightly`: `Retain until` and the `readers`
-# view permissions.
+# and workflows, puts every account into `members` and the accounts in
+# `paperless-config` into `editors` and `readers`. A refused configuration
+# fails the sync, so auto-rollback reverts it; apply.py waits up to 10 minutes
+# for /api/ and retries 5xx. paperless-apply-nightly adds `--nightly`:
+# `Retain until`, the `readers` view on the editors' documents and
+# correspondents, and the ownerless count, which fails the Job when it is
+# not 0 (spec paperless-personal-spaces).
 #
 # Both use the `automation` user's token (`paperless-automation`,
 # docs/secrets.md). The Secrets are optional volumes: on a first deploy they

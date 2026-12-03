@@ -621,3 +621,22 @@ Why: with French as the interface language, Seerr also shows the film and
 series titles in French, which makes titles hard to recognise and request.
 
 Rejected: French by default, the rule for household-facing text.
+
+## Paperless: a private space for everyone
+
+Paperless opens to `household`, `relatives` and `friends` (operator,
+2026-12-02). Each person's documents and correspondents are theirs and
+private by default. They share one by name in the permissions dialog.
+The operator's documents stay readable by his partner unless tagged
+`private`. Document types, tags, custom fields and saved views are shared
+from git; correspondents are per person, because they are real names.
+This replaces the household-only Paperless of 2026-11-04.
+
+Why: the operator wants relatives and friends to be able to use it too,
+and Paperless keeps documents apart by owner, so one instance with its
+backups, export and restore test serves everyone.
+
+Rejected: one shared archive for everyone, which mixes private papers; a
+second Paperless instance for the others, which doubles the backups and
+restore tests. Details: spec paperless-personal-spaces,
+[paperless.md](paperless.md).
