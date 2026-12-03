@@ -35,7 +35,7 @@ spec:
         - name: portal
           # Built and signed by .github/workflows/portal-publish.yaml.
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-portal
-          image: ghcr.io/ned-si/homelab-portal:main@sha256:0060d68e7a3b11c096e29cdb023ac499ed0f53e9e8184b917a19ad07ce57234a
+          image: ghcr.io/ned-si/homelab-portal:main@sha256:48fc1a3d4175df9760f67b71cc586e4e7f3c59ce643bc75254ef5bcbb30ba3d2
           # The library figures under the tiles; egress in
           # infrastructure/network-policies/57-portal.yaml (portal-egress).
           args:
