@@ -31,6 +31,9 @@ address goes into git, the issue or a PR.
       tokens ([design, Verification](design.md#verification)) are
       identical to the snapshot. No new alert 15 minutes after the sync.
       [1.1-1.7, 2.1, 2.3, 4.2] (#2139)
+      No token snapshot was taken before the merge: realm exports before
+      and after the sync, compared through the Admin API, stood in, and
+      task 2 compared the example tokens.
 - [x] 2. The memberships (**live**, Admin API, no PR; ticked with the link
       of its #2133 comment): after the operator validates
       `.agents/private/keycloak-subgroups.md`, the steps of
@@ -40,6 +43,9 @@ address goes into git, the issue or a PR.
       `WARN group` line; a comment on #2133 with the counts per subgroup
       and the verification table, pass or fail only. [3.1-3.5]
       ([#2133 comment](https://github.com/ned-si/homelab/issues/2133#issuecomment-7386263943))
+      The Job has not run since: the Admin API read-back (0 members
+      outside their top-level group) stood in for its log, and task 4
+      checks the log.
 - [x] 3. Docs and the claim check: the repo-policy rule
       `keycloak-group-names` with its `tests/test_repo_policy.py` cases;
       `docs/decisions.md` "Keycloak subgroups are labels";
@@ -55,3 +61,5 @@ address goes into git, the issue or a PR.
       Requirements 1.1 and 2.1 and its design the `groups.conf` row; this
       spec `status: done` with `closed:`, its row moved to "Change specs,
       done" in `.kiro/specs/README.md`, #2133 closed. [5.3]
+      Check: the log of the last `keycloak-realm-settings` run, if it ran
+      after task 2, has no `WARN group` line.

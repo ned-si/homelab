@@ -128,16 +128,18 @@ their name.
 
 For agents and scripts: sub-step 1 (the user and both groups) through the
 Admin API, with `kubectl` to the cluster (LAN or tailnet), `curl` and
-`jq`, on the master client `realm-settings` (client credentials). An
+`jq`, on the master client `realm-settings` (client credentials; a
+client limited to users and groups of `homelab` is #2151). An
 agent never sets a password and never sends an e-mail (no
 `execute-actions-email`, no `send-verify-email`): sub-step 2 stays with
-the operator in the console. The person's name and address go into the
-request only, never into a file in git, an issue, a pull request or a
-log.
+the operator in the console. The person's name and address go from the
+operator's local file into the request only, never into chat, a file in
+git, an issue, a pull request or a log.
 
 1. Port-forward and a token per request (the master realm's tokens are
    short-lived). The secret goes from `kubectl` to `curl`'s standard
-   input, so it is never in a variable, an argument or the output:
+   input and the token reaches `curl` as a header file, so neither is
+   ever in a variable, an argument or the output:
 
    ```sh
    kubectl -n keycloak port-forward svc/keycloak-http 18080:8080 >/tmp/kc-pf.log 2>&1 &
@@ -151,7 +153,7 @@ log.
          http://localhost:18080/realms/master/protocol/openid-connect/token |
        jq -r .access_token
    }
-   api() { curl -sS -m 10 -H "Authorization: Bearer $(kc_token)" "$@"; }
+   api() { curl -sS -m 10 -H @<(printf 'Authorization: Bearer %s\n' "$(kc_token)") "$@"; }
    api "$R" | jq -r .realm
    ```
 
@@ -169,23 +171,32 @@ log.
    Expected: two UUIDs. `null`: the path is not in the realm; the
    subgroups are the lines of `groups.conf`, and the top-level group is
    the first part of the path.
-3. Create the user (skip for a person who already has one):
+3. Create the user. The operator writes the person's details to `person.local.json` in the
+   root of the main checkout (git-ignored by `*.local.*`), mode 600. The
+   agent runs these steps from there, passes the file to `curl` and
+   never prints it:
 
-   ```sh
-   api -X POST "$R/users" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}\n' --data @- <<'EOF'
+   ```json
    {"username": "<username>", "email": "<email>", "firstName": "<first name>", "lastName": "<last name>",
     "enabled": true, "emailVerified": true, "attributes": {"locale": ["fr"]}}
-   EOF
+   ```
+
+   For a person who already has a user, the file holds
+   `{"username": "<username>"}` only: skip the second line below.
+   `locale` is `fr`, `es` or `en` ([Language](#1-create-the-keycloak-user)).
+
+   ```sh
+   F=person.local.json
+   api -X POST "$R/users" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}\n' --data @"$F"
    ```
 
    Expected: `201`. `409`: the username or e-mail exists; look the person
    up in step 4 instead. `400`: a field is missing (the user profile
-   requires `email`, `firstName` and `lastName`). `locale` is `fr`, `es`
-   or `en` ([Language](#1-create-the-keycloak-user)).
+   requires `email`, `firstName` and `lastName`).
 4. The user's id:
 
    ```sh
-   USER_ID=$(api "$R/users?username=<username>&exact=true" | jq -r '.[0].id')
+   USER_ID=$(api "$R/users?username=$(jq -r .username "$F")&exact=true" | jq -r '.[0].id')
    echo "$USER_ID"
    ```
 
@@ -197,9 +208,10 @@ log.
    api -X PUT "$R/users/$USER_ID/groups/$SUB_ID" -o /dev/null -w '%{http_code}\n'
    ```
 
-   Expected: `204` twice. To move a person to another subgroup, `api -X
-   DELETE "$R/users/$USER_ID/groups/<old subgroup id>"` (`204`), then
-   the second line with the new one.
+   Expected: `204` twice. To move a person to another subgroup: step 2
+   with the old subgroup as `SUB`, then
+   `api -X DELETE "$R/users/$USER_ID/groups/$SUB_ID" -o /dev/null -w '%{http_code}\n'`
+   (`204`), step 2 again with the new `SUB`, then the second line above.
 6. Read back. This is the safeguard: nothing else checks it in time. The
    Job's `WARN group /<path>: <n> member(s) not in /<top-level>` shows
    only in its log, at the next Keycloak sync, and no alert fires on it.
@@ -214,10 +226,10 @@ log.
 7. Clean up:
 
    ```sh
-   kill "$PF"; unset PF R TOP SUB TOP_ID SUB_ID USER_ID; unset -f kc_token api
+   kill "$PF"; rm "$F"; unset PF R F TOP SUB TOP_ID SUB_ID USER_ID; unset -f kc_token api
    ```
 
-   Expected: no output.
+   Expected: no output; `person.local.json` is gone.
 
 The operator then gives the temporary password or sends the reset
 e-mail (sub-step 2) in the console, and the person continues with step 2.
@@ -431,7 +443,11 @@ The gate maps groups only, so an app cannot be opened to one person.
 1. Add a group to the app's line in `platform/keycloak/realm/access.conf`:
    an existing audience group, or a new one named for its members (for
    example `neighbours`) when the audience is different. Describe a new
-   group in the file's header. Open a pull request and merge.
+   group in the file's header. Open a pull request and merge. Only
+   top-level groups go there: `apply.sh`'s static check, run in CI by
+   `tests/bash/test_keycloak_realm.sh`, rejects a subgroup path or leaf
+   name, and a rule for one subgroup, such as the cousins, needs its own
+   spec ([decisions.md](../decisions.md#keycloak-subgroups-are-labels)).
 2. After the sync, the `keycloak-realm-settings` log shows
    `ok   client <client> access groups=<groups, sorted>` with the group, and
    `creating group` for a new one.

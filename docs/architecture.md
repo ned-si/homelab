@@ -334,9 +334,11 @@ each direct group by its bare name: a friend in `friends/amicale` gets
 deletes one; it logs `WARN group /<path>: <n> member(s) not in
 /<top-level>` for a member outside the top-level group, `WARN group
 /<path> is not in groups.conf` for a subgroup made in the console, and
-fails on a role mapped to a subgroup. The repo-policy rule
-`keycloak-group-names` fails when an oauth2-proxy, Argo CD, Grafana, Home
-Assistant or the portal names a subgroup.
+fails on a role mapped to a subgroup. Two checks keep subgroups out of
+the gates: `apply.sh`'s static check fails when `access.conf` names a
+subgroup path or leaf (CI runs it in `tests/bash/test_keycloak_realm.sh`),
+and the repo-policy rule `keycloak-group-names` fails when an
+oauth2-proxy, Argo CD, Grafana, Home Assistant or the portal names one.
 
 A new user gets no app until they are in a group: Users, the user, Groups,
 Join group; a friend or relative joins the top-level group and the

@@ -795,6 +795,19 @@ def test_keycloak_group_names_real_tree_passes(tmp_path):
     assert rule_fails(r, "keycloak-group-names") == []
 
 
+def test_keycloak_group_names_real_tree_reads_every_gate(tmp_path):
+    # A gate file renamed or reshaped would drop out of the rule without a failure.
+    import repo_policy
+    (tmp_path / "index.json").write_text("[]")
+    got = {rel for rel, _ in repo_policy.Policy(REPO, tmp_path).claim_gates()}
+    want = {"apps/portal/sso-alpha-config.yaml", "apps/syncthing/sso-alpha-config.yaml",
+            "platform/headlamp/resources/sso-alpha-config.yaml", "platform/hubble-access/sso-alpha-config.yaml",
+            "platform/signoz/resources/sso-alpha-config.yaml", "apps/theater/sso.yaml",
+            "bootstrap/argocd-values.yaml", "platform/kube-prometheus-stack/values.yaml",
+            "apps/home/config/configuration.yaml", "portal/internal/web/catalogue.go", "portal/internal/web/i18n.go"}
+    assert want - got == set()
+
+
 @pytest.mark.parametrize("rel,old,new", [
     (PORTAL_PROXY, "      - friends\n", "      - friends\n      - amicale\n"),
     ("apps/theater/sso.yaml", "- TheaterAdmins\n", "- TheaterAdmins\n          - cousins\n"),
