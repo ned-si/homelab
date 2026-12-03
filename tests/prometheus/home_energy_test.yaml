@@ -37,22 +37,25 @@ tests:
         alertname: EnergyReadingsMissing
         exp_alerts: []
 
-  # The grid reader offline: the same.
+  # The grid reader unreachable from 30 min: every entity unavailable, the
+  # power series dropped. Down after 1 hour, no readings alert.
   - interval: 1m
     input_series:
-      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
-        values: '0x150'
-      - series: 'hass_entity_available{entity="binary_sensor.reseau_statut"}'
-        values: '1x150'
+      - series: 'hass_entity_available{entity="sensor.reseau_wi_fi_ssid"}'
+        values: '1x30 0x150'
+      - series: 'hass_entity_available{entity="sensor.reseau_power"}'
+        values: '1x30 0x150'
+      - series: 'hass_sensor_power_w{entity="sensor.reseau_power"}'
+        values: '500x30 _x150'
     alert_rule_test:
-      - eval_time: 59m
+      - eval_time: 90m
         alertname: EnergyReaderDown
         exp_alerts: []
-      - eval_time: 60m
+      - eval_time: 91m
         alertname: EnergyReaderDown
         exp_alerts:
           - exp_labels:
-              entity: binary_sensor.reseau_statut
+              entity: sensor.reseau_wi_fi_ssid
               severity: warning
               action: review
               reader: grid
@@ -60,19 +63,21 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
               summary: "The grid reader has been offline in Home Assistant for 1 hour"
               description: >-
-                Home Assistant has no connection to the grid reader (192.168.1.22). Grid
-                import and export are not recorded meanwhile; nothing else is affected.
-      - eval_time: 150m
+                Home Assistant cannot reach the grid reader's local API. Grid import
+                and export are not recorded meanwhile; nothing else is affected.
+      - eval_time: 180m
         alertname: EnergyReadingsMissing
         exp_alerts: []
 
-  # The grid reader online, its power stops at 30 min: missing after 1 hour
-  # without a reading and 10 minutes pending.
+  # The grid reader answers, the meter's readings stop at 30 min (power
+  # unknown): missing after 1 hour without a reading and 10 minutes pending.
   - interval: 1m
     input_series:
-      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
+      - series: 'hass_entity_available{entity="sensor.reseau_wi_fi_ssid"}'
         values: '1x200'
-      - series: 'hass_sensor_power_w{entity="sensor.reseau_puissance"}'
+      - series: 'hass_entity_available{entity="sensor.reseau_power"}'
+        values: '1x30 0x170'
+      - series: 'hass_sensor_power_w{entity="sensor.reseau_power"}'
         values: '500x30 _x170'
     alert_rule_test:
       - eval_time: 95m
@@ -82,7 +87,7 @@ tests:
         alertname: EnergyReadingsMissing
         exp_alerts:
           - exp_labels:
-              entity: sensor.reseau_puissance
+              entity: sensor.reseau_power
               severity: warning
               action: review
               reader: grid
@@ -90,9 +95,9 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
               summary: "The grid reader is online but has read no grid power for 1 hour"
               description: >-
-                The grid reader answers Home Assistant, but no meter telegram came
-                through for 1 hour: the interface is off, the cable is loose, or the
-                telegrams no longer parse.
+                The grid reader answers Home Assistant, but no meter reading came
+                through for 1 hour: the interface is off, the reader sits loose in
+                the meter's socket, or the utility changed the format.
       - eval_time: 105m
         alertname: EnergyReaderDown
         exp_alerts: []
@@ -171,9 +176,9 @@ tests:
     input_series:
       - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
         values: '1x30 _x300'
-      - series: 'hass_binary_sensor_state{entity="binary_sensor.reseau_statut"}'
+      - series: 'hass_entity_available{entity="sensor.reseau_wi_fi_ssid"}'
         values: '1x30 _x300'
-      - series: 'hass_sensor_power_w{entity="sensor.reseau_puissance"}'
+      - series: 'hass_sensor_power_w{entity="sensor.reseau_power"}'
         values: '500x30 _x300'
     alert_rule_test:
       - eval_time: 2h

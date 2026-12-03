@@ -1,11 +1,10 @@
-# ESPHome devices: the energy boards
+# ESPHome devices: the solar bridge
 
-Build, flash and debug the two energy boards: the solar bridge
+Build, flash and debug the ESPHome energy board: the solar bridge
 (`solar-bridge`, `192.168.1.21`, Home Assistant device `Solaire`) reads the
-solar inverter over classic Bluetooth; the grid reader (`grid-reader`,
-`192.168.1.22`, device `Réseau`) reads the utility smart meter's DSMR P1
-customer interface. What they publish and why:
-[home-automation.md](../home-automation.md#energy).
+solar inverter over classic Bluetooth. What it publishes and why:
+[home-automation.md](../home-automation.md#energy). The grid reader is a
+ready-made device with its own firmware: [grid-reader.md](grid-reader.md).
 
 Preconditions, on the Mac from the repository root:
 
@@ -50,7 +49,7 @@ so the configuration can be checked before the values exist.
 1. Before the first flash of a board, check that its address is free:
 
    ```sh
-   ping -c 3 192.168.1.21   # 192.168.1.22 for the grid reader
+   ping -c 3 192.168.1.21
    ```
 
    Expected: `100.0% packet loss`. An answer means the address is taken:
@@ -82,7 +81,7 @@ so the configuration can be checked before the values exist.
 After the first flash, every change goes over Wi-Fi:
 
 ```sh
-scripts/esphome.sh upload grid-reader
+scripts/esphome.sh upload solar-bridge
 ```
 
 Expected: `OTA successful`. A board runs the firmware of its last flash:
@@ -102,11 +101,9 @@ build secrets); `Ctrl-C` stops it. Look for:
 
 - Wi-Fi: `Signal strength` above -75 dBm. Weaker: move the board or the
   access point.
-- Solar bridge: the inverter's Bluetooth connection state, also the
-  `Connexion Bluetooth` entity in Home Assistant. It disconnects after
-  sunset and reconnects at sunrise (Home Assistant's home location).
-- Grid reader: `dsmr` warnings (CRC errors, nothing received, an encrypted
-  or binary telegram) and `Brownout detector was triggered`.
+- The inverter's Bluetooth connection state, also the `Connexion
+  Bluetooth` entity in Home Assistant. It disconnects after sunset and
+  reconnects at sunrise (Home Assistant's home location).
 
 ## Adding a board to Home Assistant
 
@@ -115,11 +112,11 @@ Once a board answers `ping`:
 1. Copy its API key: `scripts/esphome.sh key solar-bridge`. Expected:
    `copied the solar-bridge API key`.
 2. In Home Assistant: Settings, Devices and services, Add integration,
-   ESPHome. Host `192.168.1.21` (or `.22`), port `6053`, then paste the key.
-3. Check: the device `Solaire` (or `Réseau`) has its entities, and
+   ESPHome. Host `192.168.1.21`, port `6053`, then paste the key.
+3. Check: the device `Solaire` has its entities, and
 
    ```sh
-   q 'hass_binary_sensor_state{entity=~"binary_sensor.(solaire|reseau)_statut"}'
+   q 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
    ```
 
    ([Before you start](alerts/README.md#before-you-start)) shows 1 for the
@@ -164,47 +161,6 @@ package (key `inverter.yaml`); Renovate cannot see it.
 5. `scripts/esphome.sh upload solar-bridge`, then watch
    `scripts/esphome.sh logs solar-bridge` until the inverter connects.
 6. Commit the sealed file. Rollback: the previous SHA, compile and upload.
-
-## Wiring the grid reader
-
-The meter's customer interface is an RJ12 (6P6C) socket, off until the
-utility enables it. Pins of the DSMR P1 plug:
-
-| Pin | Signal | To the board |
-| --- | --- | --- |
-| 1 | +5 V (at most 250 mA) | `5V` (or `VIN`) |
-| 2 | Data request | pin 1 (+5 V): the meter sends while it is high |
-| 3 | Data GND | `GND` |
-| 4 | Not connected | |
-| 5 | Data (open collector) | `GPIO25`, with a 1 kOhm resistor from `GPIO25` to `3V3` |
-| 6 | Power GND | `GND` |
-
-- A 470-1000 µF capacitor across `5V` and `GND` (long leg, `+`, on `5V`)
-  carries the ESP32's Wi-Fi peaks, which the interface's 250 mA cannot.
-- The data line is inverted and needs the pull-up; `grid-reader.yaml` sets
-  `inverted: true` on `GPIO25`.
-- The board only listens: nothing is wired to the meter's data line from a
-  board output.
-
-Use screw terminals or an RJ12 breakout; no soldering is needed. Flash the
-board over USB first, then plug it into the meter.
-
-**Brownout fallback.** If the log shows `Brownout detector was triggered`
-or the board keeps restarting, power it over USB from a 5 V supply instead:
-disconnect pin 1 from `5V` and keep pin 1 wired to pin 2 (the data request),
-and the grounds connected.
-
-Check: within a minute, `sensor.reseau_puissance` updates every 10 seconds,
-and the import total matches the meter's display to 0.01 kWh.
-
-## A meter swap
-
-When the utility replaces the meter, the grid totals restart lower. Nothing
-needs doing: Home Assistant counts a new cycle (`total_increasing`). Check
-the next day that the Energy dashboard shows no spike for the day of the
-swap. If the new meter's interface is off, ask the utility to enable it; if
-it sends a different format or needs a key, follow
-[EnergyReadingsMissing](alerts/EnergyReadingsMissing.md), step 4.
 
 ## The inverter fallback
 

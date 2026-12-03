@@ -56,6 +56,16 @@ data:
       db_url: !env_var HA_RECORDER_DB_URL
       purge_keep_days: 30
       auto_purge: true
+      # The grid reader is polled every 5 s: its per-phase values and its two
+      # totals (the per-tariff counters carry the same energy) are not recorded,
+      # to bound the rows (spec ha-solar-energy, R5.3). Prometheus still reads
+      # them. Never exclude an entity of energy-store.json: no statistics.
+      exclude:
+        entity_globs:
+          - sensor.reseau_*_phase_*
+        entities:
+          - sensor.reseau_energy_import
+          - sensor.reseau_energy_export
 
     # Metrics at /api/prometheus for Prometheus. Only domains that describe the
     # house; the rest (automations, zones, sun, weather, ...) is noise.
@@ -96,9 +106,23 @@ data:
           },
           {
             "type": "grid",
-            "stat_energy_from": "sensor.reseau_soutirage_total",
-            "stat_energy_to": "sensor.reseau_injection_total",
-            "stat_rate": "sensor.reseau_puissance",
+            "name": "Tarif 1",
+            "stat_energy_from": "sensor.reseau_energy_import_tariff_1",
+            "stat_energy_to": "sensor.reseau_energy_export_tariff_1",
+            "stat_rate": "sensor.reseau_power",
+            "stat_cost": null,
+            "entity_energy_price": null,
+            "number_energy_price": null,
+            "stat_compensation": null,
+            "entity_energy_price_export": null,
+            "number_energy_price_export": null,
+            "cost_adjustment_day": 0
+          },
+          {
+            "type": "grid",
+            "name": "Tarif 2",
+            "stat_energy_from": "sensor.reseau_energy_import_tariff_2",
+            "stat_energy_to": "sensor.reseau_energy_export_tariff_2",
             "stat_cost": null,
             "entity_energy_price": null,
             "number_energy_price": null,
@@ -140,5 +164,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-428m8kd559
+  name: home-assistant-config-87c5k7787d
   namespace: home

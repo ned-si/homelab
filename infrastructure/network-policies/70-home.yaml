@@ -6,9 +6,10 @@
 # Hubble had no verdicts to read. The 7-day audit of spec
 # netpol-default-deny starts with this file; what it misses shows up as
 # would-be drops (`match="all"`). Home Assistant reaches devices on the LAN
-# by address on their own ports (docs/home-automation.md). The energy boards
-# (`192.168.1.21`-`.22`, TCP 6053) are the first LAN devices in
-# `home-assistant`'s egress. Before the egress flip (2026-11-12) Home
+# by address on their own ports (docs/home-automation.md). The solar bridge
+# (`192.168.1.21`, TCP 6053) is the first LAN device in `home-assistant`'s
+# egress; the grid reader's rule (TCP 80 and 443) comes with its reserved
+# address (docs/runbooks/grid-reader.md). Before the egress flip (2026-11-12) Home
 # Assistant sent only SSDP and mDNS discovery outside these rules (about 7
 # packets an hour to 224.0.0.251, 239.255.255.250, 255.255.255.255), which a
 # pod cannot use anyway, so they are dropped. A device added by IP needs a `toCIDR` rule
@@ -25,7 +26,7 @@ metadata:
 spec:
   description: >-
     Home Assistant: HTTP from the Gateway, Prometheus and the smoke Job;
-    egress to its Postgres, Mosquitto, the energy boards and HTTPS.
+    egress to its Postgres, Mosquitto, the energy readers and HTTPS.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: home-assistant
@@ -88,11 +89,10 @@ spec:
         - ports:
             - port: "1883"
               protocol: TCP
-    # ESPHome native API of the energy boards (esphome/, docs/home-automation.md#energy):
-    # the solar bridge and the grid reader, fixed addresses set in their firmware.
+    # ESPHome native API of the solar bridge (esphome/, docs/home-automation.md#energy),
+    # its fixed address set in its firmware.
     - toCIDR:
         - 192.168.1.21/32
-        - 192.168.1.22/32
       toPorts:
         - ports:
             - port: "6053"

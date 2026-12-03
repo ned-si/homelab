@@ -1,6 +1,6 @@
 #!/bin/bash
-# esphome.sh <config|compile|upload|logs|key> <solar-bridge|grid-reader> [--device <port|address>]
-# Validates, builds and flashes the energy boards' firmware from esphome/
+# esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]
+# Validates, builds and flashes the solar bridge's firmware from esphome/
 # (docs/runbooks/esphome-devices.md, .kiro/specs/ha-solar-energy/design.md#build-script).
 #
 #   config   validate the board's configuration and run the guards
@@ -23,7 +23,7 @@ secrets_file=esphome/secrets/esphome.sops.yaml
 stub=${ESPHOME_STUB:-}
 
 usage() {
-  echo "usage: scripts/esphome.sh <config|compile|upload|logs|key> <solar-bridge|grid-reader> [--device <port|address>]" >&2
+  echo "usage: scripts/esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]" >&2
   exit 2
 }
 fail() { echo "esphome: $*" >&2; exit 1; }
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $cmd in config | compile | upload | logs | key) ;; *) usage ;; esac
-case $board in solar-bridge | grid-reader) ;; *) usage ;; esac
+case $board in solar-bridge) ;; *) usage ;; esac
 case $stub in "" | 1 | secrets) ;; *) echo "ESPHOME_STUB must be 1 or secrets" >&2; exit 2 ;; esac
 if [ -n "$stub" ]; then
   case $cmd in upload | logs | key) echo "$cmd refuses to run with ESPHOME_STUB=$stub" >&2; exit 2 ;; esac
@@ -141,33 +141,23 @@ rules = {
     "wifi_ssid": (lambda v: 1 <= len(v.encode()) <= 32, "1-32 bytes"),
     "wifi_password": (lambda v: 8 <= len(v) <= 63, "8-63 characters"),
     "solar_bridge_api_key": (b64_32, "base64 of exactly 32 bytes"),
-    "grid_reader_api_key": (b64_32, "base64 of exactly 32 bytes"),
     "solar_bridge_ota_password": (hex32, "32 hex characters"),
-    "grid_reader_ota_password": (hex32, "32 hex characters"),
     "inverter_bluetooth_address": (
         lambda v: re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", v) is not None,
         "XX:XX:XX:XX:XX:XX in uppercase hex"),
     "inverter_password": (lambda v: 1 <= len(v) <= 12, "1-12 characters"),
-    "grid_reader_decryption_key": (hex32, "32 hex characters"),
 }
 generate = {
     "wifi_ssid": lambda: "stub-" + secrets.token_hex(4),
     "wifi_password": lambda: secrets.token_hex(16),
     "solar_bridge_api_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
-    "grid_reader_api_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
     "solar_bridge_ota_password": lambda: secrets.token_hex(16),
-    "grid_reader_ota_password": lambda: secrets.token_hex(16),
     "inverter_bluetooth_address": lambda: ":".join(f"{b:02X}" for b in secrets.token_bytes(6)),
     "inverter_password": lambda: secrets.token_hex(4),
-    "grid_reader_decryption_key": lambda: secrets.token_hex(16),
 }
 
 keys = ["wifi_ssid", "wifi_password", "solar_bridge_api_key", "solar_bridge_ota_password",
-        "grid_reader_api_key", "grid_reader_ota_password"]
-if board == "solar-bridge":
-    keys += ["inverter_bluetooth_address", "inverter_password"]
-if board == "grid-reader" and "grid_reader_decryption_key" in data:
-    keys.append("grid_reader_decryption_key")
+        "inverter_bluetooth_address", "inverter_password"]
 if cmd == "key":
     keys = [board.replace("-", "_") + "_api_key"]
 
@@ -215,7 +205,7 @@ fi
 
 # 6. Validate the configuration. ESPHome masks !secret values in its output.
 config() { # <dir> <out>
-  cp esphome/common.yaml esphome/solar-bridge.yaml esphome/grid-reader.yaml "$1/"
+  cp esphome/common.yaml esphome/solar-bridge.yaml "$1/"
   if ! "$esphome" config "$1/$board.yaml" >"$2" 2>"$2.err"; then
     cat "$2" "$2.err" >&2
     fail "esphome config failed for $board"

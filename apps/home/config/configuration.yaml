@@ -43,6 +43,16 @@ recorder:
   db_url: !env_var HA_RECORDER_DB_URL
   purge_keep_days: 30
   auto_purge: true
+  # The grid reader is polled every 5 s: its per-phase values and its two
+  # totals (the per-tariff counters carry the same energy) are not recorded,
+  # to bound the rows (spec ha-solar-energy, R5.3). Prometheus still reads
+  # them. Never exclude an entity of energy-store.json: no statistics.
+  exclude:
+    entity_globs:
+      - sensor.reseau_*_phase_*
+    entities:
+      - sensor.reseau_energy_import
+      - sensor.reseau_energy_export
 
 # Metrics at /api/prometheus for Prometheus. Only domains that describe the
 # house; the rest (automations, zones, sun, weather, ...) is noise.

@@ -1165,8 +1165,8 @@ jobs:
       - name: Jamulus image checks
         run: scripts/ci/jamulus-check.sh
 
-  # The energy boards' firmware (scripts/ci/esphome-check.sh): `esphome config`
-  # for both boards with generated secrets and the inverter stub, no age key.
+  # The solar bridge's firmware (scripts/ci/esphome-check.sh): `esphome config`
+  # with generated secrets and the inverter stub, no age key.
   # Exits early when the change does not touch it. Compiling is on the Mac.
   # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
   esphome:

@@ -39,11 +39,11 @@ spec:
         severity: warning
     - alert: EnergyReaderDown
       annotations:
-        description: Home Assistant has no connection to the grid reader (192.168.1.22).
-          Grid import and export are not recorded meanwhile; nothing else is affected.
+        description: Home Assistant cannot reach the grid reader's local API. Grid
+          import and export are not recorded meanwhile; nothing else is affected.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
         summary: The grid reader has been offline in Home Assistant for 1 hour
-      expr: hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 0
+      expr: hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 0
       for: 1h
       labels:
         action: review
@@ -71,14 +71,14 @@ spec:
         severity: warning
     - alert: EnergyReadingsMissing
       annotations:
-        description: 'The grid reader answers Home Assistant, but no meter telegram
-          came through for 1 hour: the interface is off, the cable is loose, or the
-          telegrams no longer parse.'
+        description: 'The grid reader answers Home Assistant, but no meter reading
+          came through for 1 hour: the interface is off, the reader sits loose in
+          the meter''s socket, or the utility changed the format.'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
         summary: The grid reader is online but has read no grid power for 1 hour
       expr: |
-        absent_over_time(hass_sensor_power_w{entity="sensor.reseau_puissance"}[1h])
-        and on () hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 1
+        absent_over_time(hass_sensor_power_w{entity="sensor.reseau_power"}[1h])
+        and on () hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 1
       for: 10m
       labels:
         action: review

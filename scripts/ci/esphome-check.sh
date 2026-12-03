@@ -1,6 +1,6 @@
 #!/bin/bash
-# esphome-check.sh [--all] -- the `esphome` job: `esphome config` for both
-# energy boards with generated secrets and the inverter stub
+# esphome-check.sh [--all] -- the `esphome` job: `esphome config` for the
+# solar bridge with generated secrets and the inverter stub
 # (.kiro/specs/ha-solar-energy/design.md#ci). Needs no age key.
 #
 # Without --all it writes checked=false to $GITHUB_OUTPUT and exits 0 when
@@ -21,4 +21,3 @@ if [ "${1:-}" != "--all" ]; then
 fi
 output true
 ESPHOME_STUB=1 scripts/esphome.sh config solar-bridge
-ESPHOME_STUB=1 scripts/esphome.sh config grid-reader
