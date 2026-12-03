@@ -74,7 +74,9 @@ spec:
         description: Above 65 C for 30 minutes. Check the case airflow and fans.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASDiskHot.md
         summary: NAS disk {{ $labels.disk }} is at {{ $value }} C
-      expr: truenas_disk_temperature_celsius > 65
+      expr: |
+        truenas_disk_temperature_celsius > 65
+        and on (disk) truenas_pool_device_online
       for: 30m
       labels:
         action: human

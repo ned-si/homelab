@@ -72,8 +72,12 @@ spec:
               disk or cable.
 
         - alert: NASDiskHot
-          # The pool's SATA SSDs are rated to 70 C.
-          expr: truenas_disk_temperature_celsius > 65
+          # The pool's SATA SSDs are rated to 70 C. Pool members only: the
+          # unused NVMe (nvme0n1, out of the pool) idles at 62-66 C and fired
+          # every night; its temperature stays on the Storage dashboard.
+          expr: |
+            truenas_disk_temperature_celsius > 65
+            and on (disk) truenas_pool_device_online
           for: 30m
           labels:
             severity: warning

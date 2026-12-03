@@ -8,7 +8,8 @@ evaluation_interval: 1m
 
 tests:
   # ada2 runs at 70 C from minute 10; ada3 at exactly 65 C does not count;
-  # ada4 spikes to 68 C for 10 minutes only.
+  # ada4 spikes to 68 C for 10 minutes only; nvme0n1, not in a pool, runs at
+  # 70 C and does not page.
   - interval: 1m
     input_series:
       - series: 'truenas_disk_temperature_celsius{disk="ada2"}'
@@ -17,6 +18,14 @@ tests:
         values: '65x60'
       - series: 'truenas_disk_temperature_celsius{disk="ada4"}'
         values: '40x9 68x9 40x40'
+      - series: 'truenas_disk_temperature_celsius{disk="nvme0n1"}'
+        values: '70x60'
+      - series: 'truenas_pool_device_online{disk="ada2", pool="homelab", role="data"}'
+        values: '1x60'
+      - series: 'truenas_pool_device_online{disk="ada3", pool="homelab", role="data"}'
+        values: '1x60'
+      - series: 'truenas_pool_device_online{disk="ada4", pool="boot-pool", role="data"}'
+        values: '1x60'
     alert_rule_test:
       - eval_time: 35m
         alertname: NASDiskHot
