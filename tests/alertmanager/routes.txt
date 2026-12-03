@@ -59,6 +59,10 @@ ntfy alertname=RuntimePrivilegeEscalation severity=critical category=security mi
 ntfy alertname=RuntimeKernelModuleLoad severity=critical category=security mitre_technique=T1547.006
 ntfy alertname=RuntimeUnexpectedBPF severity=critical category=security mitre_technique=T1014
 ntfy alertname=RuntimeBlocked severity=critical category=security mitre_technique=T1611 policy=homelab-block-userns namespace=theater workload=radarr
+# A touched canary token, a real touch or a drill: never muted, and only
+# ntfy-urgent (an automated triage route must not take it).
+ntfy-urgent alertname=CanaryTokenTouched severity=critical category=security mitre_technique=T1552 canary=kube-token kind=read user=talos:admin drill=false
+ntfy-urgent alertname=CanaryTokenTouched severity=critical category=security mitre_technique=T1552 canary=pod-token kind=read namespace=mealie drill=true
 #
 # ALERT: a person acts, but not now (`action: review`): no notification,
 # the Homelab / Alerts dashboard only. A Backup* name does not reach the
@@ -76,6 +80,7 @@ null alertname=ArrIndexersFailing severity=warning namespace=theater source=Inde
 null alertname=KyvernoReportsStale severity=warning
 null alertname=LANNewDeviceSeen severity=warning mac=00:11:22:33:44:55
 null alertname=TetragonAgentMissing severity=warning node=homelab-w-1
+null alertname=CanaryDetectionBlind severity=warning reason=drill-stale canary=kube-token
 null alertname=BackupVerifyStale severity=warning check=postgres
 null alertname=CNPGBackupMetricsMissing severity=warning
 null alertname=PersistentVolumeFillingUp severity=warning namespace=immich persistentvolumeclaim=immich-db-1

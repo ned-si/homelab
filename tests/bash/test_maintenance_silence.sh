@@ -35,15 +35,18 @@ expect_contains "namespace: prints the id" "0b5b7c1e-6d3a-4f43-9d2c-1f0e2a3b4c5d
 log=$(cat "$KUBECTL_LOG")
 expect_contains "namespace: exec amtool in the Alertmanager pod" \
   "-n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence add" "$log"
-expect_contains "namespace: matcher" "--duration=30m namespace=keycloak" "$log"
+expect_contains "namespace: matcher, never the canary" \
+  "--duration=30m namespace=keycloak alertname!=\"CanaryTokenTouched\"" "$log"
 expect_contains "namespace: comment and author" "--author=tester --comment=maintenance: PR 123 keycloak-db image" "$log"
 
 out=$(run node/homelab-w-1 1h30m "Talos upgrade")
 expect_contains "node: ok" "rc=0" "$out"
-expect_contains "node: matcher" "--duration=1h30m node=homelab-w-1" "$(cat "$KUBECTL_LOG")"
+expect_contains "node: matcher, never the canary" \
+  "--duration=1h30m node=homelab-w-1 alertname!=\"CanaryTokenTouched\"" "$(cat "$KUBECTL_LOG")"
 
 out=$(run cluster 2h "power work")
-expect_contains "cluster: never the Watchdog" "--duration=2h alertname!=Watchdog" "$(cat "$KUBECTL_LOG")"
+expect_contains "cluster: never the Watchdog or the canary" \
+  "--duration=2h alertname!~\"Watchdog|CanaryTokenTouched\"" "$(cat "$KUBECTL_LOG")"
 
 out=$(run --expire 0b5b7c1e-6d3a-4f43-9d2c-1f0e2a3b4c5d)
 expect_contains "expire: ok" "rc=0" "$out"

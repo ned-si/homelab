@@ -298,6 +298,7 @@ grafana:
 # or `action: auto` (INFO, Grafana only); CI fails a rule without it.
 #
 #   Watchdog          -> the healthchecks.io heartbeat (key `heartbeat-url`)
+#   GatewayDown, CanaryTokenTouched -> ntfy-urgent, never muted
 #   action=review     -> "null"
 #   action=human      -> ntfy, one group per alert name
 #   chart rules       -> ntfy, by name: etcd quorum, tuppr, failed backup Job
@@ -356,6 +357,17 @@ alertmanager:
           matchers:
             - alertname = "GatewayDown"
           group_by: [alertname]
+          repeat_interval: 1h
+        # A touched canary token: someone is inside or has stolen a
+        # credential. Through quiet hours, since a night touch fires for
+        # minutes only; `drill` keeps a drill page apart from a real one.
+        # The alert-triage route, when added, must not take it (spec
+        # canary-tokens).
+        - receiver: ntfy-urgent
+          matchers:
+            - alertname = "CanaryTokenTouched"
+          group_by: [alertname, canary, drill]
+          group_wait: 30s
           repeat_interval: 1h
         # ALERT: a person acts, but not now (`action: review`). No
         # notification of any kind; the Homelab / Alerts dashboard lists them.
@@ -520,14 +532,10 @@ alertmanager:
         webhook_configs:
           - url_file: /etc/alertmanager/secrets/alertmanager-notify/ntfy-url
             send_resolved: true
-            timeout: 10s
-      - name: ntfy
-        webhook_configs:
-          - url_file: /etc/alertmanager/secrets/alertmanager-notify/ntfy-url
-            send_resolved: true
             # ntfy caps a message at 4 KiB; a batch beyond 5 alerts is cut.
             max_alerts: 5
             timeout: 10s
+            # The anchor is here, the first receiver that uses it.
             http_config: &ntfy-http
               http_headers:
                 X-Template:
@@ -536,10 +544,13 @@ alertmanager:
                   values:
                     # Folded scalars: each line break becomes one space, so
                     # lines break only inside {{ }} or where a space belongs.
+                    # `drill` and `canary` are set by CanaryTokenTouched only.
                     - >-
-                      {{if eq .status "resolved"}}Resolved{{else if eq
+                      {{if eq .commonLabels.drill "true"}}DRILL {{end}}{{if eq .status
+                      "resolved"}}Resolved{{else if eq
                       .commonLabels.severity "critical"}}CRITICAL{{else}}Warning{{end}}:
-                      {{.commonLabels.alertname}}{{if .commonLabels.namespace}}
+                      {{.commonLabels.alertname}}{{with .commonLabels.canary}}
+                      [{{.}}]{{end}}{{if .commonLabels.namespace}}
                       ({{.commonLabels.namespace}}){{end}}
                 X-Message:
                   values:
@@ -551,6 +562,13 @@ alertmanager:
                 X-Priority:
                   values:
                     - '{{if eq .status "resolved"}}2{{else if eq .commonLabels.severity "critical"}}5{{else}}4{{end}}'
+      - name: ntfy
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/alertmanager-notify/ntfy-url
+            send_resolved: true
+            max_alerts: 5
+            timeout: 10s
+            http_config: *ntfy-http
       - name: ntfy-guard
         webhook_configs:
           - url_file: /etc/alertmanager/secrets/alertmanager-notify/ntfy-guard-url

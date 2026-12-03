@@ -5,6 +5,10 @@ route it starts one snapshot Job (scripts/alert-triage-job.sh, from a shallow
 clone of main) and, when the alert name is in the fix table, that fix's Job.
 A resolved notification is logged and starts nothing.
 
+Its Alertmanager route, when added, must leave `CanaryTokenTouched` out: a
+snapshot would fetch the decoy the alert names (spec canary-tokens). The
+`ntfy-urgent` lines of tests/alertmanager/routes.txt fail CI otherwise.
+
 It holds no state: Alertmanager owns grouping, repeats (`repeat_interval`)
 and resolution. The Job name is derived from the incident and a 10-minute
 window, so Alertmanager retrying a notification hits AlreadyExists instead

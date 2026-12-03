@@ -176,6 +176,7 @@ a link to their page.
 - [LogPipelineDiscarding](LogPipelineDiscarding.md): Vector discards log events
 - [SigNozCollectorAbsent](SigNozCollectorAbsent.md): no SigNoz collector up
 - [TetragonAgentMissing](TetragonAgentMissing.md): a node without a Tetragon agent for 30 minutes
+- [CanaryDetectionBlind](CanaryDetectionBlind.md): a canary token not proved by a drill in 100 days
 
 ### Quality, not an outage
 
@@ -214,3 +215,7 @@ page nor a row here. The steps for this cluster are:
 - [RuntimeKernelModuleLoad](RuntimeKernelModuleLoad.md): a kernel module loaded from a file (T1547.006)
 - [RuntimeUnexpectedBPF](RuntimeUnexpectedBPF.md): an unexpected process loading BPF (T1014)
 - [RuntimeBlocked](RuntimeBlocked.md): an enforcing Tetragon policy blocked a process in a pod, or would have in monitor mode (T1611, T1547.006)
+
+## Security (canary tokens)
+
+- [CanaryTokenTouched](CanaryTokenTouched.md): a decoy credential read, changed or used; pages through quiet hours (T1552)

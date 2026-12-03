@@ -1,0 +1,11 @@
+{
+  "description": "A real touch of kube-token while a pod-token drill runs and a kube-token drill too: one ntfy-urgent notification per canary and drill state, the pod-token read and use in one; nothing inhibited.",
+  "alerts": [
+    {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "mitre_technique": "T1552", "canary": "kube-token", "kind": "use", "user": "system:serviceaccount:kube-system:cluster-backup", "verb": "list", "ref": "kube-system/", "drill": "false"},
+    {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "mitre_technique": "T1552", "canary": "kube-token", "kind": "read", "user": "talos:admin", "verb": "get", "ref": "kube-system/cluster-backup-token", "drill": "true"},
+    {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "mitre_technique": "T1552", "canary": "pod-token", "kind": "read", "policy": "homelab-canary-files", "namespace": "mealie", "workload": "mealie", "binary": "/bin/cat", "node": "homelab-w-1", "drill": "true"},
+    {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "mitre_technique": "T1552", "canary": "pod-token", "kind": "use", "user": "system:serviceaccount:mealie:ops-admin", "verb": "list", "ref": "mealie/", "drill": "true"}
+  ],
+  "notifications": ["ntfy-urgent CanaryTokenTouched", "ntfy-urgent CanaryTokenTouched", "ntfy-urgent CanaryTokenTouched"],
+  "uninhibited": ["CanaryTokenTouched", "CanaryTokenTouched", "CanaryTokenTouched", "CanaryTokenTouched"]
+}

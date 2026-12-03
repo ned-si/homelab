@@ -1,0 +1,44 @@
+# The canary tokens (spec canary-tokens): decoy credentials nothing
+# legitimate reads or uses. Not a Kubernetes object: tests/test_canary_tokens.py
+# checks the repository against it and scripts/canary-drill.sh reads it.
+# Names and places are public; values never are (tokens are made in the
+# cluster, the AWS key is SOPS ciphertext).
+#
+# canaries[]: one per canary.
+#   id               ^[a-z][a-z0-9-]+$, the `canary` label of CanaryTokenTouched
+#   kinds            touch kinds its drill must see: read, write, use
+#   wait_minutes     how long the drill waits for the alert (default 10)
+#   serviceaccounts  [{namespace, name}] decoy ServiceAccounts: any request
+#                    as one is a use
+#   secrets          [{namespace, name, watched}] decoy Secrets; a named read
+#                    or a write of a `watched` one off the allowlist is a touch
+#   plants           [{namespace, kind, workload, container}] containers that
+#                    mount the decoy token (Tetragon reads)
+#   iam_user         the decoy IAM user (CloudTrail uses)
+#   drill_job        the manifest of the drill Job, for a key used from a pod
+canaries: []
+
+# Identities that may read or write a watched decoy Secret without a touch,
+# each with its verbs (get, list, watch, create, patch, update, delete).
+# Not on it, on purpose: Headlamp (it shows Secret values), talos:admin
+# (the operator and the agents), the kubelets.
+allowlist:
+  - user: system:serviceaccount:argo:argocd-application-controller
+    verbs: [create, get, patch, update]
+    reason: >-
+      Argo CD applies the decoy Secrets from git. A stolen controller token
+      that reads a decoy is caught when the decoy is used.
+  - user: system:serviceaccount:argo:argocd-server
+    verbs: [get]
+    reason: The Argo CD UI's live manifest; Argo CD masks Secret values in it.
+  - user: system:kube-controller-manager
+    verbs: [get, update]
+    reason: The token controller writes the token into the decoy token Secret.
+  - user: system:apiserver
+    verbs: [patch, update]
+    reason: >-
+      The API server stamps kubernetes.io/legacy-token-last-used on a token
+      Secret after a use, which is already a touch.
+
+# The only files under deploy/ and scripts/ that may name a decoy (CI).
+allowed_refs: []
