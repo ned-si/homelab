@@ -2,22 +2,29 @@
 
 ## Overview
 
-Three decoy credentials sit where an intruder looks first: a powerful-looking
-ServiceAccount token in `kube-system` (`kube-token`), the token file every
-container-escape tool reads, planted in the nine internet-facing app pods
-(`pod-token`), and an AWS key next to the backup credentials (`aws-key`).
-Nothing legitimate reads or uses them. Three existing or small sources
-see every touch: the kube-apiserver audit log, read on each control plane by
-a dedicated Vector DaemonSet (`canary-audit`); Tetragon, with one
-observe-only TracingPolicy on the planted file path; and CloudTrail event
-history, polled by the existing `aws-cost-exporter`. Each source exports a
-Prometheus metric, one recording rule merges them, and `CanaryTokenTouched`
-pages through `ntfy-urgent`, outside quiet hours and outside every
-maintenance silence. A drill script makes each canary's
-real touches under a drill marker, so the page arrives titled `DRILL`.
+Two decoy credentials sit where an intruder looks first: the token file
+every container-escape tool reads, planted in the nine internet-facing app
+pods (`pod-token`), and an AWS key next to the backup credentials
+(`aws-key`). Nothing legitimate reads or uses them. Two existing sources
+see their touch: Tetragon, with one observe-only TracingPolicy on the
+planted file path, and CloudTrail event history, polled by the existing
+`aws-cost-exporter`. Each source exports a Prometheus metric, one
+recording rule merges them, and `CanaryTokenTouched` pages through
+`ntfy-urgent`, outside quiet hours and outside every maintenance silence.
+A drill script makes each canary's real touches under a drill marker, so
+the page arrives titled `DRILL`.
 
-Technology, locked: Kubernetes audit log at Talos's default policy (level
-`Metadata`); Vector, same image and digest as `platform/vector`; Tetragon
+Change, 2026-12-03 (operator, after task 2): the `kube-token` canary and
+the Kubernetes audit log as a detection source are dropped. On Talos the
+kubelet does not see `/var/log/audit/kube`, so the tailer needed a
+control-plane Talos change (kubelet `extraMounts`, #2127, closed) and a pod
+that reads every API request: a bigger target than the decoy protects.
+Task 2 merged as #2124 and was reverted by the auto-rollback (#2129).
+The audit-log design that was here is in git history; the sections below keep what the
+remaining canaries use. Either can come back if Talos exposes audit events
+without a node change or a privileged reader.
+
+Technology, locked: Tetragon
 1.8 TracingPolicy; kube-prometheus-stack (Prometheus rules, Alertmanager);
 the Python stdlib exporter in `platform/aws-exporter`; OpenTofu in
 `bootstrap/aws-backup` applied by the `tofu` workflow; SOPS with the repo's
@@ -26,18 +33,14 @@ age key; kustomize; bash scripts. No new image, service or AWS feature.
 ```mermaid
 flowchart LR
   subgraph cluster
-    KT[kube-system/cluster-backup-token] -. read .-> API[kube-apiserver x3]
     PT[ops-admin-token files in 9 app pods] -. read .-> TG[Tetragon agent]
-    AK[backup-verify/s3-backup-admin] -. read .-> API
-    API -- audit log --> CA[canary-audit Vector, 3 control planes]
-    CA -- canary_audit_touches_total --> P[Prometheus]
-    TG -- tetragon_policy_events_total --> P
+    TG -- tetragon_policy_events_total --> P[Prometheus]
     EX[aws-cost-exporter] -- aws_canary_key_events --> P
     KSM[kube-state-metrics] -- drill marker age --> P
     P -- CanaryTokenTouched --> AM[Alertmanager: ntfy-urgent]
   end
   AWS[CloudTrail event history, every enabled region] -- LookupEvents --> EX
-  X((intruder)) -- uses token --> API
+  X((intruder)) -- reads token file --> PT
   X -- uses key --> AWS
 ```
 
@@ -53,13 +56,11 @@ them, and each has a read signal and a use signal where both exist.
 
 | Canary | Decoy | Path it covers | Read detected by | Use detected by |
 | --- | --- | --- | --- | --- |
-| `kube-token` | ServiceAccount `kube-system/cluster-backup`, Secret `kube-system/cluster-backup-token` (type `kubernetes.io/service-account-token`) | API access: `kube-system` is the first namespace searched for tokens | audit log: a named read by an identity off the allowlist | audit log: any request as `system:serviceaccount:kube-system:cluster-backup` |
-| `pod-token` | ServiceAccount `ops-admin`, Secret `ops-admin-token`, in `immich`, `mealie`, `paperless`, `books`, `home`, `theater`, `seerr`; mounted in 9 app containers | code execution in an app pod: every escape and enumeration tool reads the token path first | Tetragon: a file read under the token path in a planted pod | audit log: any request as `system:serviceaccount:<ns>:ops-admin` |
-| `aws-key` | IAM user `ned-si-homelab-backups-admin` (no permissions), key in Secret `backup-verify/s3-backup-admin` | API access, and stolen material used from anywhere: AWS keys are the first thing automated stealers test | audit log: a named read off the allowlist | CloudTrail event history: any event by that IAM user |
+| `pod-token` | ServiceAccount `ops-admin`, Secret `ops-admin-token`, in `immich`, `mealie`, `paperless`, `books`, `home`, `theater`, `seerr`; mounted in 9 app containers | code execution in an app pod: every escape and enumeration tool reads the token path first | Tetragon: a file read under the token path in a planted pod | none since 2026-12-03 (no audit-log reader); the drill still checks the token is refused |
+| `aws-key` | IAM user `ned-si-homelab-backups-admin` (no permissions), key in Secret `backup-verify/s3-backup-admin` | API access, and stolen material used from anywhere: AWS keys are the first thing automated stealers test | none since 2026-12-03 (no audit-log reader) | CloudTrail event history: any event by that IAM user |
 
-Why these names: `cluster-backup` and `s3-backup-admin` read like the
-credentials an intruder wants (a cluster backup identity, a backup admin
-key beside the real verifier key in `backup-verify`). `ops-admin` reads
+Why these names: `s3-backup-admin` reads like the credential an intruder
+wants (a backup admin key beside the real verifier key in `backup-verify`). `ops-admin` reads
 like an operator token in each app namespace. The IAM user name matches
 the apply role's ARN pattern `ned-si-homelab-backups-*`
 (`bootstrap/github-oidc`), so the `tofu` workflow can create it without a
@@ -83,6 +84,8 @@ later plant if wanted).
 | Fake SSH key | Talos nodes have no SSH. The only SSH server is the NAS; seeing a rejected key needs `LogLevel VERBOSE` on its sshd and NAS syslog shipped to the cluster, two changes on the NAS for a path the other canaries already cover |
 | Decoy file on the NAS | NFS has no access audit. SMB auditing exists in TrueNAS SCALE, but the household's Windows and macOS machines browse the `bits_and_pieces` share and their previewers open files, so it would page on the family |
 | AWS key inside the app pods (env or `~/.aws/credentials`) | AWS SDKs read both by default: an app that ships an SDK would use the key on its own and page. The token path has no such reader |
+| `kube-token`, a decoy ServiceAccount token in `kube-system` (built as task 2, #2124, reverted by the auto-rollback, #2129) | Its touches show only in the Kubernetes audit log. On Talos that needs a control-plane kubelet mount and a pod reading every API request, a bigger target than the decoy protects. Can come back if Talos exposes audit events without a node change or a privileged reader |
+| A reader of the Kubernetes audit log (`canary-audit`, a Vector DaemonSet on the control planes) | Same reason; it also gave `pod-token` and `aws-key` their Kubernetes-side signals (a use of the planted token, a named read of the AWS key's Secret), which are dropped with it |
 | Public honeypot | Operator decision: it collects scanner noise and adds exposure |
 | canarytokens.org (free, Thinkst) | A third party learns of our tokens and alerts by email or webhook outside Alertmanager: no drill label, no grouping, one more dependency |
 | EventBridge rule and SNS for the AWS key | Bypasses Alertmanager; needs a rule in every region (CloudTrail delivers to EventBridge in the region of the call); read-only events need the opt-in rule state; no drill label or grouping |
@@ -92,12 +95,9 @@ later plant if wanted).
 
 | Path | Content | Task |
 | --- | --- | --- |
-| `platform/canary-tokens/decoys.yaml` | The canaries, decoy names, plants, the read allowlist, `allowed_refs`. Not a Kubernetes object; read by CI and the drill script | 1, then each canary's task |
-| `platform/canary-tokens/kube-token.yaml` | ServiceAccount and token Secret in `kube-system` | 2 |
-| `platform/canary-tokens/audit/` | `canary-audit` DaemonSet, ServiceAccount, ConfigMap `canary-audit-config` (`vector.yaml`), in `logging`; PodMonitor `canary-audit` in `monitoring` | 2 |
+| `platform/canary-tokens/decoys.yaml` | The canaries, decoy names, plants, `allowed_refs`. Not a Kubernetes object; read by CI and the drill script | 1, then each canary's task |
 | `platform/canary-tokens/drill/aws-key-job.yaml` | The aws-key drill Job; not in the kustomization, created by the drill script | 5 |
 | `platform/kube-prometheus-stack/routes/automation.yaml` | The restore-test event rules leave out `canary-drill-*` Jobs | 5 |
-| `clusters/homelab/platform/canary-tokens.yaml` | The Argo CD Application (project `platform`, layer platform) | 2 |
 | `components/canary-plant/` | Kustomize Component: ServiceAccount `ops-admin`, Secret `ops-admin-token` | 3 |
 | `apps/<app>/kustomization.yaml`, `apps/immich/values.yaml` | The component and the plant patch per app | 3 |
 | `platform/tetragon/canary/canary-files.yaml` | TracingPolicy `homelab-canary-files` | 3 |
@@ -109,214 +109,17 @@ later plant if wanted).
 | `platform/secrets/s3-backup-admin.sops.yaml` (+ `.example`) | The sealed AWS decoy | 5 |
 | `scripts/canary-drill.sh`, `scripts/canary-aws-seal.sh` | Drill and sealing | 1, 4 |
 | `tests/test_canary_tokens.py`, `tests/prometheus/canary_test.yaml`, `tests/bash/test_canary_drill.sh`, `tests/bash/test_canary_aws_seal.sh`, `tests/test_aws_exporter.py` | Tests | per task |
-| `policies/kyverno/exceptions/canary-audit.yaml` | hostPath exception for the tailer, as `vector.yaml` | 2 |
 
-## Detection: the Kubernetes audit log
+## Detection: the Kubernetes audit log (dropped)
 
-Facts, read-only on 2026-12-03: Talos runs kube-apiserver with its default
-audit policy (nothing in `talos/` overrides it), level `Metadata` for every
-request, so events carry the user, verb, `objectRef`, response code,
-source IPs and user agent, and never a request or response body, so never a
-Secret value. Each control plane writes `/var/log/audit/kube/kube-apiserver.log`,
-owner 65534, mode 0600, SELinux type `kube_log_t`, rotated at 100 MB into
-timestamped files, ten kept: on cp-1 one file per 20-40 minutes, about five
-hours of history. SELinux is `enabled, permissive` (`talosctl get
-securitystate`).
-
-A sample (cp-1, 20 minutes, 79,498 events) shows who reads Secrets:
-watches and lists from the kubelets, `argocd-server`,
-`argocd-application-controller`, `argocd-notifications-controller`,
-Grafana's sidecar, cert-manager (three components), kube-state-metrics,
-Cilium and its operator, Kyverno (three controllers), `system:apiserver`,
-`system:kube-controller-manager` and `talos:admin` (the operator's and the
-agents' admin identity); named reads and writes from `trivy-operator`
-(get), `argocd-application-controller` (patch, get), `talos:admin` (get,
-update), `kyverno-admission-controller` (get), the CNPG instances (get
-their own Secrets) and `cert-manager-cainjector` (get). None of them names
-a decoy, which do not exist yet.
-
-### Why a separate tailer
-
-The `vector` DaemonSet runs as uid 0 with every capability dropped, so it
-cannot open a 0600 file owned by 65534, and it runs on every node. A second
-Vector, `canary-audit`, runs as uid and gid 65534 on the three control
-planes only (node selector `node-role.kubernetes.io/control-plane`, its
-toleration), reads `/var/log/audit/kube` through a read-only `hostPath`
-(type `Directory`), and does one job. Changing the Talos audit policy or
-adding an audit webhook was rejected: a webhook backend slows or blocks the
-API server when its receiver is down, and the file already exists.
-
-Pod spec: namespace `logging` (Pod Security `privileged`, like `vector`),
-image `docker.io/timberio/vector` at the tag and digest of
-`platform/vector/values.yaml` with its own `# renovate:` comment,
-`runAsNonRoot`, `readOnlyRootFilesystem`, drop `ALL`, seccomp
-`RuntimeDefault`, `automountServiceAccountToken: false`, an `emptyDir` at
-`/vector-data-dir` for checkpoints (survives a container restart, not a pod
-recreation), requests 20m CPU and 64Mi, limit 256Mi, metrics on port 9599
-(named `prom-exporter`) in the pod network (no host network: the tailer
-listens for nothing from Talos), pod label `app.kubernetes.io/name:
-canary-audit` (not `vector`, so the existing `vector` PodMonitor ignores
-it).
-
-The PodMonitor follows `deploy/platform/vector/resources/podmonitor-vector.yaml`:
-`canary-audit` in `monitoring`, label `release: kube-prometheus-stack`,
-`namespaceSelector.matchNames: [logging]`, selector
-`app.kubernetes.io/name: canary-audit`, endpoint port `prom-exporter`,
-and two relabelings: `node` from `__meta_kubernetes_pod_node_name`
-(`action: replace`), and `job` set to `canary-audit` (`action: replace`,
-`replacement: canary-audit`, `targetLabel: job`). Without the second, the
-operator labels the targets `job="logging/canary-audit"` and every
-`job="canary-audit"` matcher below would match nothing. A PolicyException
-`policies/kyverno/exceptions/canary-audit.yaml` allows the hostPath for this
-DaemonSet only, as `vector.yaml` does. Network policy: the same treatment as
-`vector` in `logging` (ingress from Prometheus on the metrics port, no
-egress). The kind pre-production boot cannot provide the host directory:
-`ci/kind-workloads.txt` lists what kind boots, so the DaemonSet is simply
-not listed there.
-
-### The filter
-
-`vector.yaml` in the ConfigMap, sketched (VRL, the literal lists are
-checked against `decoys.yaml` by CI):
-
-```yaml
-data_dir: /vector-data-dir
-sources:
-  audit:
-    type: file
-    include: ["/var/log/audit/kube/*.log"]
-    read_from: end          # files present at start; later files from the beginning
-    ignore_older_secs: 900
-  internal:
-    type: internal_metrics
-transforms:
-  # Routes, not filters, and no abort: a filter or an aborted remap counts
-  # the other events in vector_component_discarded_events_total, which
-  # LogPipelineDiscarding watches for every Vector.
-  candidates:
-    type: route
-    inputs: [audit]
-    route:
-      decoy: 'm = string(.message) ?? ""; contains(m, "cluster-backup") || contains(m, "ops-admin") || contains(m, "s3-backup-admin")'
-  touches:
-    type: remap
-    inputs: [candidates.decoy]
-    # Every call below is infallible, so nothing is ever dropped here.
-    source: |
-      .canary = null
-      parsed, err = parse_json(string(.message) ?? "")
-      e = object(parsed) ?? {}
-      if err != null || e == {} {
-        .unparsed = true
-      } else {
-        stage = string(e.stage) ?? ""
-        verb = string(e.verb) ?? ""
-        complete = stage == "ResponseComplete" || (stage == "ResponseStarted" && verb == "watch")
-        user = string(e.user.username) ?? ""
-        code = int(e.responseStatus.code) ?? 0
-        resource = string(e.objectRef.resource) ?? ""
-        ref = (string(e.objectRef.namespace) ?? "") + "/" + (string(e.objectRef.name) ?? "")
-        users = {"system:serviceaccount:kube-system:cluster-backup": "kube-token"}
-        watched = {"kube-system/cluster-backup-token": "kube-token",
-                   "backup-verify/s3-backup-admin": "aws-key"}
-        allow = {"system:serviceaccount:argo:argocd-application-controller": ["create", "get", "patch", "update"],
-                 "system:serviceaccount:argo:argocd-server": ["get"],
-                 "system:kube-controller-manager": ["get", "update"],
-                 "system:apiserver": ["patch", "update"]}
-        user_canary = get(users, [user]) ?? null
-        ref_canary = get(watched, [ref]) ?? null
-        allowed = array(get(allow, [user]) ?? []) ?? []
-        if !complete {
-          .canary = null
-        } else if user_canary != null {
-          .canary = user_canary
-          .kind = "use"
-        } else if match(user, r'^system:serviceaccount:(immich|mealie|paperless|books|home|theater|seerr):ops-admin$') {
-          .canary = "pod-token"
-          .kind = "use"
-        } else if resource == "secrets" && ref_canary != null && code >= 200 && code < 300 && !includes(allowed, verb) {
-          .canary = ref_canary
-          .kind = if includes(["get", "list", "watch"], verb) { "read" } else { "write" }
-        }
-        if .canary != null {
-          .user = truncate(user, 128)
-          .verb = verb
-          .ref = ref
-          .event = e
-        }
-      }
-  matched:
-    type: route
-    inputs: [touches]
-    # matched._unmatched (kubelet watches of ops-admin-token, allowlisted
-    # reads, other stages) has no consumer: Vector drops it uncounted.
-    route:
-      touch: 'exists(.canary) && .canary != null'
-      unparsed: '.unparsed == true'
-  touches_metric:
-    type: log_to_metric
-    inputs: [matched.touch]
-    metrics:
-      - type: counter
-        field: kind
-        namespace: canary
-        name: audit_touches_total
-        tags: {canary: "{{ canary }}", kind: "{{ kind }}", user: "{{ user }}", verb: "{{ verb }}", ref: "{{ ref }}"}
-  unparsed_metric:
-    type: log_to_metric
-    inputs: [matched.unparsed]
-    metrics:
-      - type: counter
-        field: unparsed
-        namespace: canary
-        name: audit_unparsed_total
-sinks:
-  prometheus:
-    type: prometheus_exporter
-    inputs: [internal, touches_metric, unparsed_metric]
-    address: 0.0.0.0:9599
-    # The default (60 s) drops a series a minute after its last update;
-    # a touch series must outlive the 5-minute rule windows.
-    flush_period_secs: 86400
-  # The matched event (Metadata only, no values) on stdout: the main Vector
-  # ships pod logs to SigNoz, which outlives the five hours of audit files.
-  evidence:
-    type: console
-    inputs: [matched.touch]
-    encoding: {codec: json}
-```
-
-`vector.yaml` also carries Vector unit tests (`tests:`), run by
-`scripts/ci/vector-validate.sh` in a second mode for this ConfigMap
-(`vector validate` and `vector test` in the pinned image): a decoy
-ServiceAccount request answered 403 (use), a 2xx `get` of a watched Secret
-by `talos:admin` (read), the same `get` by `argocd-application-controller`
-(`_unmatched`), a 403 `get` by `kube-system:agent-readonly` (`_unmatched`), a
-`delete` of a watched Secret by `talos:admin` (write), a `RequestReceived`
-stage (`_unmatched`), a list of Secrets in `kube-system` with no name
-(`_unmatched`), another Secret whose name contains `ops-admin` as a
-substring (`_unmatched`), a kubelet watch of `immich/ops-admin-token`
-(`_unmatched`), a line that is not JSON (`unparsed`). Each `_unmatched`
-case also asserts that `touches` emitted the event, so none is discarded.
-
-Named reads cover `get`, and `list` or `watch` with
-`fieldSelector=metadata.name=<decoy>`: the API server fills
-`objectRef.name` from that field selector, which is how the kubelet watches
-a mounted Secret. Writes (create, patch, update, delete by an identity off
-the allowlist) are touches too: someone changing a decoy is inside.
-
-The allowlist, with reasons (final set from task 2's measurement):
-
-| Identity | Verbs | Reason |
-| --- | --- | --- |
-| `system:serviceaccount:argo:argocd-application-controller` | create, get, patch, update | Argo CD applies the decoy Secrets from git. A stolen controller token that reads a decoy is caught when the decoy is used |
-| `system:serviceaccount:argo:argocd-server` | get | The Argo CD UI's live manifest; Argo CD masks Secret values in it |
-| `system:kube-controller-manager` | get, update | The token controller writes the token into `cluster-backup-token` |
-| `system:apiserver` | patch, update | The API server stamps `kubernetes.io/legacy-token-last-used` on a token Secret after a use, which is already a touch |
-
-Not on the allowlist, on purpose: Headlamp's ServiceAccount (Headlamp
-shows Secret values), `talos:admin` and every kubelet. Delete is not on
-Argo CD's list: retiring a canary is done under a drill marker.
+Dropped on 2026-12-03 with `kube-token` (see the Overview). Facts kept for
+a later attempt: Talos writes the audit log at level `Metadata` to
+`/var/log/audit/kube/kube-apiserver.log` on each control plane (mode 0600,
+owner 65534, label `kube_log_t`, about five hours kept); the kubelet runs
+in its own mount namespace, and Talos binds `/var/log/pods` and
+`/var/log/containers` into it but not `/var/log/audit/kube`, so a hostPath
+of it fails its type check. The 16-hour measurement of named Secret reads
+is in #2124.
 
 ## Detection: Tetragon on the planted files
 
@@ -385,9 +188,8 @@ label in the server's pod labels; if the chart cannot express it, Immich is
 left out, recorded in the PR and in `decoys.yaml`, and the other eight
 plants cover the path.
 
-The kubelet reads `ops-admin-token` to mount it; that Secret is not in the
-audit filter's `watched` list, so the kubelet needs no allowlist entry. The
-Tetragon read and the audit use cover `pod-token`.
+The kubelet reads `ops-admin-token` through the API to mount it, which no
+source watches. The Tetragon read covers `pod-token`.
 
 ## Detection: CloudTrail for the AWS key
 
@@ -472,13 +274,8 @@ In `platform/kube-prometheus-stack/routes/canary-alerts.yaml`:
   annotations: # same, the description starting "DRILL (scripts/canary-drill.sh): "
 ```
 
-The second `or` term counts a series on its first sample, as the Tetragon
-recording rule does (`increase()` needs two samples). Both terms rely on
-the tailer keeping a series once it exists: `flush_period_secs: 86400` on
-its `prometheus_exporter` sink keeps a series for a day after its last
-touch, so a later touch of the same series is an increment that
-`increase()` sees, and the first-sample term does not fire again for it.
-A tailer restart resets the counters, which `increase()` handles. The drill marker is
+The two `canary_audit_touches_total` terms match nothing since
+2026-12-03; task 3 removes them. The drill marker is
 read through kube-state-metrics, which already exports
 `kube_configmap_created` for `monitoring` (56 series on 2026-12-03).
 
@@ -526,7 +323,7 @@ optional parts, empty for every other alert:
 {{.commonLabels.alertname}}{{with .commonLabels.canary}} [{{.}}]{{end}}{{if .commonLabels.namespace}} (...){{end}}
 ```
 
-A drill page reads `DRILL CRITICAL: CanaryTokenTouched [kube-token]`.
+A drill page reads `DRILL CRITICAL: CanaryTokenTouched [pod-token]`.
 Priority stays 5 for drills, so a drill proves the real page sounds.
 
 `CanaryDetectionBlind` (`severity: warning`, `action: review`, `for:
@@ -535,12 +332,6 @@ Priority stays 5 for drills, so a drill proves the real page sounds.
 Each term is written so that a missing metric fires it: a total outage
 is the worst case and must not read as silence.
 
-- `audit` (added in task 2 with the tailer): `(count(up{job="canary-audit"} == 1) or vector(0)) < 3` (no
-  target at all counts as 0), or
-  `sum by (node) (rate(vector_component_received_events_total{job="canary-audit", component_id="audit"}[10m])) == 0`
-  (the API server always writes events, so zero means the tailer reads
-  nothing). With the 10-minute window and `for: 15m`, a tailer that stops
-  reading fires within 25 minutes; Requirement 8.1 states 30 as the bound.
 - `aws` (added in task 5 with the canary): `aws_canary_configured == 0`,
   or `time() - aws_canary_last_success_timestamp_seconds > 1800`, or
   `absent(aws_canary_configured)` (the exporter down or not scraped). CI
@@ -578,21 +369,19 @@ Flow:
    notification", before touching.
 5. Touch, per canary (values only in shell variables, never echoed; curl
    reads its auth header from stdin with `-H @-`, so it is not in `ps`):
-   - `kube-token`: read the token with `kubectl -n kube-system get secret
-     cluster-backup-token -o jsonpath='{.data.token}'` (a read touch by
-     `talos:admin`); with it, `POST /apis/authentication.k8s.io/v1/selfsubjectreviews`
-     (use) and `GET /api/v1/namespaces/kube-system/secrets` (use, expected
-     403: the powerless check). Server and CA from the kubeconfig, never its
-     client key. The SelfSubjectReview answer must name
-     `system:serviceaccount:kube-system:cluster-backup` (for `pod-token`,
-     `system:serviceaccount:<ns>:ops-admin` of the first plant); any other
-     username exits 1, "request did not authenticate as the decoy" (a
-     proxy in front of the API server that rewrites authentication would
-     otherwise show only as exit 4).
+   - The use step of `pod-token`: with the token, `POST
+     /apis/authentication.k8s.io/v1/selfsubjectreviews` and `GET
+     /api/v1/namespaces/<ns>/secrets` (expected 403: the powerless check).
+     Server and CA from the kubeconfig, never its client key. The
+     SelfSubjectReview answer must name
+     `system:serviceaccount:<ns>:ops-admin` of the first plant; any other
+     username exits 1, "request did not authenticate as the decoy". No
+     source sees these requests since 2026-12-03; they prove the decoy
+     grants nothing (Requirement 7.4).
    - `pod-token`: for every plant in `decoys.yaml`, `kubectl exec` into the
      container and `cat` the token to `/dev/null` (a Tetragon read per
-     plant); from the first plant, capture the token and make the same two
-     requests as `kube-token` (use).
+     plant); from the first plant, capture the token and make the two
+     requests above.
    - `aws-key`: `kubectl -n backup-verify get secret s3-backup-admin -o name`
      (a named read; prints only the name); create the Job in
      `platform/canary-tokens/drill/aws-key-job.yaml`, then wait for it to
@@ -640,7 +429,7 @@ is noted in the PR when he confirms; it does not gate anything.
 
 | Canary | Where the value is made | What git holds |
 | --- | --- | --- |
-| `kube-token`, `pod-token` | The token controller writes the token into the Secret in the cluster | The Secret with type, annotation and no `data` |
+| `pod-token` | The token controller writes the token into the Secret in the cluster | The Secret with type, annotation and no `data` |
 | `aws-key` | AWS creates the key on `tofu apply`; it lives in the tofu state (S3, encrypted with `TOFU_STATE_PASSPHRASE`, as the other backup keys) and in the cluster Secret | `platform/secrets/s3-backup-admin.sops.yaml`: SOPS ciphertext, names readable |
 
 `scripts/canary-aws-seal.sh` (operator, after `aws login --profile
@@ -681,10 +470,9 @@ they guard.
 | trivy-operator | Only the vulnerability scanner is on; it gets image pull Secrets named by pods and ServiceAccounts | No decoy is a pull Secret and no pod runs as a decoy ServiceAccount | CI checks (Requirement 7.2) |
 | Kyverno in the cluster | Admission sees writes through its webhook; reports and cleanup controllers list and watch | Not an API read by name | lists are not touches |
 | gitleaks, trufflehog, push protection | Scan git | trufflehog would verify an AWS key with `GetCallerIdentity`, but never sees plaintext | the key never in a working file |
-| Argo CD | Applies and caches; the UI shows live manifests | Allowlisted verbs; values masked in the UI | allowlist |
-| kube-state-metrics, cert-manager, Cilium, Grafana sidecar, kubelets | List and watch Secrets | Not named reads; kubelets read `ops-admin-token`, which is not watched | lists are not touches |
-| Token controller, API server legacy-token tracking | Write token data and the last-used label | Allowlisted verbs | allowlist |
-| Operator: kubectl (`talos:admin`), Headlamp, Argo CD UI | `get secrets -A`, `scripts/status.sh` (lists), browsing | Lists are not touches. Opening a decoy by name in kubectl or Headlamp is a touch | never-touch list in the runbook |
+| Argo CD | Applies and caches; the UI shows live manifests | No source watches API reads; values masked in the UI | none needed |
+| kube-state-metrics, cert-manager, Cilium, Grafana sidecar, kubelets | List and watch Secrets | No source watches API reads | none needed |
+| Operator: kubectl (`talos:admin`), Headlamp, Argo CD UI | `get secrets -A`, `scripts/status.sh` (lists), browsing | No source watches API reads; a `cat` of the token file in a planted pod is a touch | never-touch list in the runbook |
 | Agents: scripts | `scripts/smoke.sh`, `nas-maintenance.sh`, `verify-barman-restore.sh` get real Secrets by name | No decoy name in `scripts/` outside `canary-drill.sh` | CI reference check |
 | Agents: read-only identity `kube-system/agent-readonly` (`view`) | Any read of a Secret is 403 | Only 2xx reads are touches | none needed |
 | Agents: ad-hoc commands with the admin kubeconfig | Could name a decoy | | never-touch list; the operator copies it into the agents' standing rules (local, outside git) |
@@ -714,10 +502,6 @@ they guard.
 
 | Operation | Failure | Class | Result | Logged |
 | --- | --- | --- | --- | --- |
-| Tailer opens the audit files | Permission, SELinux enforcing, path gone | Recoverable by a fix | Vector retries; no events; `CanaryDetectionBlind{reason="audit"}` within 25 min | Vector error log, on stdout |
-| Tailer parses a candidate line | Not JSON | Recoverable | Routed to `unparsed`, `canary_audit_unparsed_total` +1; nothing discarded | none (the counter is the record) |
-| Tailer pod recreated | Checkpoints in `emptyDir` lost | Recoverable | Reads from the end; seconds of events skipped | Known gap |
-| File rotation | Renamed file | Handled | Vector follows by fingerprint; new files read from the start | none |
 | Exporter: `ListRegions` | Error or AccessDenied | Recoverable | Static region list | warning, JSON line |
 | Exporter: `LookupEvents` in a region | Timeout (10 s), 5xx, `ThrottlingException` (one retry after 2 s), AccessDenied | Recoverable | That region keeps its last good result; `aws_canary_poll_errors_total{region, code}` +1; last-success not updated; blind alert after 30 min | warning, region and error code |
 | Exporter: more than 20 pages | Volume | Recoverable | Gauge from what was read (still above 0, still fires) | warning |
@@ -731,8 +515,7 @@ they guard.
 | Input | Rules | On failure |
 | --- | --- | --- |
 | `canary-drill.sh` arguments | One canary id present in `decoys.yaml`; flags `--marker-only`, `--dry-run` only | Exit 64, usage |
-| `decoys.yaml` (CI) | Canary ids `^[a-z][a-z0-9-]+$`; namespaces exist in `infrastructure/namespaces/`; allowlist entries have `user`, `verbs` within get, list, watch, create, patch, update, delete, and a non-empty `reason`; every plant names a rendered workload and container | CI fails with the entry |
-| Audit events (attacker-influenced) | Labels only from fixed fields; `user` cut to 128 characters; `ref` is always a decoy name or empty | Not JSON: counted in `canary_audit_unparsed_total`, no touch |
+| `decoys.yaml` (CI) | Canary ids `^[a-z][a-z0-9-]+$`; namespaces exist in `infrastructure/namespaces/`; every plant names a rendered workload and container | CI fails with the entry |
 | CloudTrail events | `source_ip` and `event_name` cut to 64 characters | Kept as `unparsed` if the JSON fails |
 | `CANARY_USER` | `^[A-Za-z0-9+=,.@_-]{1,64}$` | Loop off, configured 0 |
 | `CANARY_INTERVAL` | Integer 60 to 3600 | Default 300, warning |
@@ -767,11 +550,15 @@ with stubbed `kubectl`, `curl`, `tofu` and `sops` (window, arguments,
 dry-run, exit codes, nothing secret on stdout or stderr).
 
 Integration, live: the drill of each canary after its task, which is the
-only proof that the tailer reads the real files, that Tetragon resolves the
+only proof that Tetragon resolves the
 real paths and that CloudTrail delivers.
 
 ## Known gaps
 
+- Since 2026-12-03 nothing sees the Kubernetes API side: a read of a decoy
+  Secret (`ops-admin-token`, `s3-backup-admin`) or a request made with a
+  planted token pages nothing. The planted token is caught when its file
+  is read, the AWS key when it is used.
 - A bulk dump (`kubectl get secrets -A -o yaml`) returns the decoys
   without a named read. The intruder is caught when he uses one.
 - Once the app allow-lists enforce default deny (spec
@@ -786,12 +573,7 @@ real paths and that CloudTrail delivers.
 - A real touch inside a 90-minute drill window is labelled `DRILL`. Drills
   are few and in daylight, and the runbook says a `DRILL` page with no
   drill running is real.
-- A tailer pod recreation skips the seconds it is down; Tetragon can miss
-  events under load (`tetragon_bpf_missed_events_total`).
-- Talos moving SELinux to enforcing could deny the tailer; it then shows as
-  `CanaryDetectionBlind{reason="audit"}`.
-- The audit files keep about five hours; the matched events live longer in
-  SigNoz through the tailer's stdout.
+- Tetragon can miss events under load (`tetragon_bpf_missed_events_total`).
 
 ## Documentation
 
@@ -806,10 +588,15 @@ real paths and that CloudTrail delivers.
 - `docs/sre.md`: the PAGE Security row and the quiet-hours exceptions (task
   1); `CanaryDetectionBlind` in the review table.
 - `docs/threat-model.md` controls table, `docs/observability.md` (the
-  tailer, the policy), `docs/secrets.md` (the sealing step) in the task that
+  policy), `docs/secrets.md` (the sealing step) in the task that
   adds each.
 
 ## Review responses
+
+After task 2 (2026-12-03): `kube-token` and the audit-log reader dropped
+(Overview, Rejected); the `kind` lists become `[read]` for `pod-token` and
+`[use]` for `aws-key`; the allowlist, the tailer's filter, its Vector
+tests and `CanaryDetectionBlind{reason="audit"}` go.
 
 One review round (2026-12-03), every finding addressed in this revision:
 

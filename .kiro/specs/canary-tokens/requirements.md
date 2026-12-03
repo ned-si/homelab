@@ -23,7 +23,13 @@ Tetragon and the Kubernetes audit log, one alert per touch, a runbook, and
 at most a count on the public dashboard (operator, 2026-11-24: not part of
 the dashboard's Security card).
 
-This spec builds three canaries, one deterministic detection path per
+Operator decision (2026-12-03, after task 2): the `kube-token` canary and
+the Kubernetes audit log as a detection source are dropped. On Talos the
+audit log is readable only through a control-plane kubelet mount and a pod
+that reads every API request, a bigger target than a decoy protects
+([design, Rejected](design.md#rejected-decoys-and-paths)).
+
+This spec builds two canaries, one deterministic detection path per
 touch, one alert, a drill script and its marker, the checks that keep the
 decoys powerless and out of git, and the runbooks. The decisions and their
 reasons are in [design.md](design.md).
@@ -31,7 +37,7 @@ reasons are in [design.md](design.md).
 ## Glossary
 
 - **Canary**: one decoy credential and its detection, named by an id:
-  `kube-token`, `pod-token` or `aws-key`. The list and the decoy names live
+  `pod-token` or `aws-key`. The list and the decoy names live
   in `platform/canary-tokens/decoys.yaml`. Unrelated to the existing
   `nas-canary` and Paperless canary objects, which are synthetic checks.
 - **Decoy**: the object that holds the credential: a ServiceAccount and its
@@ -50,17 +56,19 @@ reasons are in [design.md](design.md).
 
 ## Requirements
 
-### Requirement 1: Three canaries on the realistic paths
+### Requirement 1: Two canaries on the realistic paths
 
 **User story:** As the operator, I want a few decoys where an intruder
 looks first, so that the likely paths are covered without decoys everywhere.
 
 #### Acceptance criteria
 
-1. THE cluster SHALL run exactly the canaries `kube-token`, `pod-token` and
-   `aws-key`, listed in `platform/canary-tokens/decoys.yaml`.
-2. `kube-token` SHALL be the ServiceAccount `kube-system/cluster-backup` and
-   its token Secret `kube-system/cluster-backup-token`.
+1. THE cluster SHALL run exactly the canaries `pod-token` and `aws-key`,
+   listed in `platform/canary-tokens/decoys.yaml`.
+2. Dropped (2026-12-03): `kube-token`, a ServiceAccount token in
+   `kube-system`. Its touches show only in the Kubernetes audit log, which
+   Talos makes readable only through a control-plane kubelet mount and a
+   pod that reads every API request.
 3. `pod-token` SHALL be a ServiceAccount `ops-admin` and its token Secret
    `ops-admin-token` in each of the namespaces `immich`, `mealie`,
    `paperless`, `books`, `home`, `theater` and `seerr`, the token mounted
@@ -81,14 +89,11 @@ a model, so that a page is a fact I can check.
 
 #### Acceptance criteria
 
-1. WHEN the Kubernetes API answers 2xx to a `get`, `list` or `watch` that
-   names a watched decoy Secret (`kube-system/cluster-backup-token`,
-   `backup-verify/s3-backup-admin`) for an identity and verb not on the
-   allowlist, THE system SHALL record a read touch; for any other verb, a
-   write touch.
-2. WHEN the Kubernetes API receives any request authenticated as a decoy
-   ServiceAccount, whatever its verb and response code, THE system SHALL
-   record a use touch.
+1. Dropped (2026-12-03): named reads and writes of decoy Secrets, seen
+   only in the Kubernetes audit log (1.2).
+2. Dropped (2026-12-03): requests authenticated as a decoy ServiceAccount,
+   for the same reason. The drills still check that a decoy token is
+   refused (7.4).
 3. WHEN a process in a planted container reads a file under
    `/var/run/secrets/kubernetes.io/serviceaccount/` or
    `/run/secrets/kubernetes.io/serviceaccount/`, THE system SHALL record a
@@ -101,11 +106,10 @@ a model, so that a page is a fact I can check.
    read permissions: no EventBridge rule, SNS topic, Lambda function,
    CloudWatch Logs group, CloudTrail trail or data event.
 6. EVERY touch SHALL reach Alertmanager through a Prometheus metric: the
-   Tetragon events, the audit tailer's counter, the AWS exporter's gauge.
-7. A Kubernetes or Tetragon touch SHALL notify within 5 minutes; an AWS
+   Tetragon events and the AWS exporter's gauge.
+7. A Tetragon touch SHALL notify within 5 minutes; an AWS
    touch within 30 minutes.
-8. A list or watch of Secrets that does not name a decoy SHALL NOT be a
-   touch.
+8. Dropped (2026-12-03) with 2.1.
 
 ### Requirement 3: One page per touch, through quiet hours
 
@@ -184,10 +188,8 @@ agents' scripts never to touch a decoy, so that every page is real.
 
 #### Acceptance criteria
 
-1. THE allowlist SHALL hold only the identities the design names
-   (Argo CD's application controller and server, the token controller, the
-   API server's legacy-token tracking), each with its verbs and reason,
-   adjusted by task 2's audit measurement.
+1. Dropped (2026-12-03) with 2.1: with no audit-log reader there is no
+   read allowlist; task 3 removes it from `decoys.yaml`.
 2. IF a manifest under `deploy/` or a script under `scripts/` names a
    decoy, outside the files listed in `decoys.yaml` `allowed_refs`, THEN CI
    SHALL fail.
@@ -217,7 +219,7 @@ that the canary never becomes the breach.
 3. THE IAM user SHALL have no inline or managed policy, no group, no login
    profile and no second key; IF `bootstrap/aws-backup` attaches any of
    these to it, THEN CI SHALL fail.
-4. THE `kube-token` and `aws-key` drills SHALL show a denied action with the
+4. THE `pod-token` and `aws-key` drills SHALL show a denied action with the
    decoy credential.
 
 ### Requirement 8: A blind canary is visible
@@ -228,9 +230,7 @@ longer fire, so that silence means no touch and not a broken pipeline.
 #### Acceptance criteria
 
 1. `CanaryDetectionBlind` (`severity: warning`, `action: review`) SHALL
-   fire with `reason: audit` within 30 minutes when the audit tailer is
-   not up on a control plane, has no target at all, or has read nothing on
-   a control plane; `reason: aws` when the AWS exporter is not configured,
+   fire with `reason: aws` when the AWS exporter is not configured,
    not scraped at all, or has had no complete poll for 30 minutes;
    `reason: drill-stale` as in Requirement 4.8, naming the canary. A
    missing metric SHALL fire the alert, never silence it.
@@ -276,4 +276,7 @@ longer fire, so that silence means no touch and not a broken pipeline.
 - Detecting a bulk dump of Secrets (`get secrets -A -o yaml`) at read time
   ([design, Known gaps](design.md#known-gaps)).
 - Changing the Talos audit policy or shipping the full audit log.
+- `kube-token` and any reader of the Kubernetes audit log (2026-12-03).
+  Either can come back if Talos exposes audit events without a node
+  change or a privileged reader.
 - Automated drills on a schedule: the drill pages the operator by design.
