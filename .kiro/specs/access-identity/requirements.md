@@ -51,6 +51,20 @@ put them in a group, and a group to reach only its apps.
    another app, THE system SHALL show "Access denied". (the check runs after
    the cookie)
 3. THE Argo CD local admin SHALL be off. (`admin.enabled: false` in `bootstrap/argocd-values.yaml`)
+4. THE realm SHALL have the subgroups of
+   `platform/keycloak/realm/groups.conf`, each under its
+   parent; they are labels without a role of their own, and their members
+   stay in the top-level group.
+   ([decisions.md](../../../docs/decisions.md#keycloak-subgroups-are-labels);
+   the `keycloak-realm-settings` log, `ok   group <path>=present`)
+5. THE group-membership mapper of the client scope `groups` SHALL keep
+   `full.path` `false`: the claim lists each of the user's direct groups by
+   its name (`friends`, `amicale`), never by its path. THE Job SHALL set
+   it and read it back with the other settings that shape the claim; a
+   missing scope `groups`, or a count of group mappers in it other than
+   one, SHALL fail the Job, which creates neither. (`ok   client scope
+   groups mapper full.path=false claim.name=groups multivalued=true
+   id.token.claim=true access.token.claim=true userinfo.token.claim=true`)
 
 ### Requirement 3: Long sessions for users, short for the platform
 

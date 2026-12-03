@@ -57,9 +57,12 @@ address goes into git, the issue or a PR.
       Check: `ci` green; the rule fails on a leaf name in a copy of
       `apps/portal/sso-alpha-config.yaml` (test case). [2.2, 4.1, 5.1, 5.2]
       (#2147)
-- [ ] 4. Close: access-identity Requirement 2 gains the criteria of
+- [x] 4. Close: access-identity Requirement 2 gains the criteria of
       Requirements 1.1 and 2.1 and its design the `groups.conf` row; this
       spec `status: done` with `closed:`, its row moved to "Change specs,
       done" in `.kiro/specs/README.md`, #2133 closed. [5.3]
       Check: the log of the last `keycloak-realm-settings` run, if it ran
-      after task 2, has no `WARN group` line.
+      after task 2, has no `WARN group` line. (#2159)
+      The last run (16:27-16:49Z) came after task 1 and before task 2
+      (17:01Z); its log has no `WARN group` line, and task 2's Admin API
+      read-back stands in for a run after it.
