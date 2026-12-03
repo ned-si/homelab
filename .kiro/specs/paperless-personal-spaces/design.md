@@ -298,7 +298,7 @@ message is outside this spec.
 | `platform/keycloak/realm/access.conf` | `paperless=admins household relatives friends`; the header comment's `relatives` and `friends` lines gain "documents" | 2 |
 | `portal/internal/web/catalogue.go`, `portal/internal/web/testdata/page-friends-*.golden.html` | Paperless `Groups` = the four groups; regenerated goldens | 2 |
 | `docs/paperless.md` | "Access": the four groups | 2 |
-| `docs/decisions.md` | new entry [Paperless: a private space for everyone](#the-decision-entry) | 2 |
+| `docs/decisions.md` | new entry [Paperless: a private space for everyone](#the-decision-entry) | 1 |
 | `docs/architecture.md` | group table: Paperless in the `relatives` and `friends` rows | 2 |
 | `README.md` | Services row: "Yes (a private space per person; the household shares by default)" | 2 |
 | `docs/threat-model.md` | Documents row: members, private by default, the account list, the superusers | 2 |

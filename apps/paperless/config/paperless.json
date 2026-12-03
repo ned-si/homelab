@@ -12,6 +12,14 @@
       "view_document", "view_correspondent", "view_note",
       "view_documenttype", "view_tag", "view_customfield", "view_savedview",
       "view_uisettings", "add_uisettings", "change_uisettings"
+    ]},
+    {"name": "members", "everyone": true, "permissions": [
+      "view_document", "add_document", "change_document", "delete_document",
+      "view_note", "add_note", "change_note", "delete_note",
+      "view_correspondent", "add_correspondent", "change_correspondent", "delete_correspondent",
+      "view_documenttype", "view_tag", "view_customfield", "view_savedview",
+      "view_uisettings", "add_uisettings", "change_uisettings",
+      "view_user", "view_group"
     ]}
   ],
   "document_types": [
@@ -60,7 +68,7 @@
     {
       "name": "share",
       "order": 10,
-      "enabled": true,
+      "enabled": false,
       "triggers": [{"type": 1, "sources": [2, 4], "filter_filename": "*"}],
       "actions": [{"type": 1, "assign_view_groups": ["readers"]}]
     },
