@@ -90,7 +90,7 @@ with acceptance criteria 10-15 as their checks.
       alone lets a newcomer reflash a board over OTA.
       [9.2, 9.3, 10] (#2020)
 
-- [ ] 5. The ready-made grid reader (**live**, restarts Home Assistant;
+- [x] 5. The ready-made grid reader (**live**, restarts Home Assistant;
       operator decision of 2026-12-03, [requirements, Summary](requirements.md#summary)):
       delete `esphome/grid-reader.yaml` and the grid reader's keys from
       the build secrets and their `.example`; `scripts/esphome.sh`,
@@ -119,6 +119,6 @@ with acceptance criteria 10-15 as their checks.
       criterion 6 (no `recorder` error), Applications `home` and the
       network-policies Application Synced and Healthy, the Home Assistant
       pod Running with 0 restarts, Job `postsync-smoke` Complete, no new
-      alerts. [2, 3, 4.2, 4.3, 5.3, 6, 8, 10]
+      alerts. [2, 3, 4.2, 4.3, 5.3, 6, 8, 10] (#2110)
 
 The last task ticked sets `status: done`, `closed:`, and closes #1987.
