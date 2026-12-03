@@ -58,59 +58,25 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       and `scripts/canary-drill.sh kube-token --dry-run`
       refuses the unknown canary with exit 64. [3,
       4.2-4.8, 6.2, 6.6, 7.1, 7.2, 8, 9.2] (#2119)
-- [ ] 2. **live** `feat(security): kube-system decoy token and audit tailer`:
-      before the PR, the read-only allowlist measurement: `talosctl read` of
-      every audit file on the three control planes through a local filter
-      that counts, per identity and verb, the named reads and the writes of
-      Secrets (Metadata level holds no values), the table in the PR body
-      and the allowlist of `decoys.yaml` adjusted to it. Then
-      `platform/canary-tokens/` (kustomization, `kube-token.yaml`,
-      `audit/` with the DaemonSet, ConfigMap and its Vector unit tests,
-      PodMonitor `canary-audit` in `monitoring` with the `node` and `job`
-      relabelings), `clusters/homelab/platform/canary-tokens.yaml`, the
-      Kyverno exception, the DaemonSet not listed in
-      `ci/kind-workloads.txt`, the second mode of
-      `scripts/ci/vector-validate.sh` (with the unit test that a kubelet
-      watch of `ops-admin-token` ends in `_unmatched`), the `reason: audit`
-      terms of `CanaryDetectionBlind`, `kube-token` in `decoys.yaml`,
-      `task render`; `docs/runbooks/canary-tokens.md` (decoys, the
-      `kube-token` drill, response, rotation, never-touch list),
-      `docs/observability.md` and `docs/threat-model.md`; the never-touch
-      line added to the agents' standing rules (local, outside git). Check:
-      the Application Synced and Healthy (if Argo CD reports the token
-      Secret OutOfSync, the same PR adds `ignoreDifferences` on `/data` for
-      it and task 3 does the same for the app Applications); `kubectl -n
-      kube-system get secrets` (a list) shows `cluster-backup-token` with 3
-      data keys; `up{job="canary-audit"}` is 1 on the three control planes
-      and `vector_component_received_events_total{component_id="audit"}`
-      still rises 30 minutes later, across a rotation on cp-1; no
-      `vector_component_discarded_events_total{job="canary-audit"}`
-      increase and `LogPipelineDiscarding` not firing; the rate of
-      `vector_audit_records_total{type="AVC"}` unchanged (if AVC records
-      name the tailer, `kube_log_t`, record them in the PR and open an
-      issue for a Talos SELinux rule before SELinux goes enforcing; not a
-      blocker while permissive); no touch other than the drill's. **Drill** `scripts/canary-drill.sh kube-token`.
-      Passing: exit 0; `CanaryTokenTouched{canary="kube-token", drill="true"}`
-      fired with `kind="read"` (`talos:admin`, `get`,
-      `kube-system/cluster-backup-token`) and `kind="use"`
-      (`system:serviceaccount:kube-system:cluster-backup`, `create`
-      selfsubjectreviews, and `list` secrets answered 403); the
-      SelfSubjectReview named the decoy; no `drill="false"` series; one
-      sent `ntfy-urgent` notification titled `DRILL CRITICAL:
-      CanaryTokenTouched [kube-token]`, none failed. [1.1, 1.2,
-      2.1, 2.2, 2.6-2.8, 5.1, 6.1, 6.3, 7.4, 9.1, 9.2, 10]
+- [x] 2. Dropped (2026-12-03): `feat(security): kube-system decoy token and
+      audit tailer` merged, then reverted: on Talos the tailer needed a
+      control-plane kubelet mount (#2127, closed) and a pod reading every
+      API request, a bigger target than the decoy protects ([design,
+      Overview](design.md#overview)). (#2124, #2129)
 - [ ] 3. **live** `feat(security): decoy tokens planted in exposed app pods`:
       `components/canary-plant/`; the component and the plant patch in the
       kustomizations of `mealie`, `paperless`, `books`, `home`, `theater`
       and `seerr`, and the chart values of `immich` (or Immich left out,
       recorded, as in [design, Tetragon](design.md#detection-tetragon-on-the-planted-files));
       `platform/tetragon/canary/canary-files.yaml`, the Tetragon
-      kustomization and its `controls.yaml` entry; `pod-token` and its
-      plants in `decoys.yaml` and the `ops-admin` pattern in the tailer's
-      filter; the plant checks in `tests/test_canary_tokens.py` (label,
+      kustomization and its `controls.yaml` entry; `pod-token` (`kinds: [read]`) and its plants in `decoys.yaml`; the
+      read allowlist out of `decoys.yaml` and the test schema, and the two
+      audit terms out of `canary:touches:active` (dropped with task 2); the plant checks in `tests/test_canary_tokens.py` (label,
       volume with `defaultMode` 0644, mount, `automountServiceAccountToken:
-      false`, no pod running as `ops-admin`); `task render`; the runbook's `pod-token` drill and
-      the plant how-to; `docs/observability.md` (Runtime) and
+      false`, no pod running as `ops-admin`); `task render`; `docs/runbooks/canary-tokens.md`
+      (decoys, the `pod-token` drill, response, rotation, the plant
+      how-to, the never-touch list) and its README line; the never-touch
+      line in the agents' standing rules (local, outside git); `docs/observability.md` (Runtime) and
       `docs/threat-model.md`. The rollout restarts the nine pods, Plex and
       Jellyfin included: `pr-merge.sh` started before 17:00Z; not merged
       by 18:15Z: stop it by its PID, `gh pr merge <n> --repo
@@ -126,8 +92,9 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       finding; the pentest in the runbook's never-touch section.
       **Drill** `scripts/canary-drill.sh pod-token`. Passing: exit 0; `CanaryTokenTouched{canary="pod-token", drill="true"}` fired with
       one `kind="read"` series per plant (its namespace, workload and the
-      `cat` binary) and a `kind="use"` series
-      (`system:serviceaccount:<ns>:ops-admin`, 403 on secrets); no
+      `cat` binary); the decoy token authenticated as
+      `system:serviceaccount:<ns>:ops-admin` and was refused (403) on
+      secrets; no
       `drill="false"` series; one sent `ntfy-urgent` notification titled
       `DRILL CRITICAL: CanaryTokenTouched [pod-token]`, none failed. [1.3, 2.2, 2.3, 2.6,
       2.7, 5.1, 6.4, 6.6, 7.2, 9.1, 9.2, 10]
@@ -150,8 +117,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       `ci/secret-rotation.tsv`, the CloudTrail loop in
       `platform/aws-exporter/exporter.py` with its tests in
       `tests/test_aws_exporter.py`, `CANARY_USER` and `CANARY_INTERVAL` in
-      its deployment, `aws-key` in `decoys.yaml`, `s3-backup-admin` in the
-      tailer's watched list, the `reason: aws` terms of
+      its deployment, `aws-key` (`kinds: [use]`) in `decoys.yaml`, the `reason: aws` terms of
       `CanaryDetectionBlind` with `absent(aws_canary_configured)` and the
       CI rule that requires it, `platform/canary-tokens/drill/aws-key-job.yaml`
       (a `batch/v1` Job, as in [design, Drills](design.md#drills)),
@@ -162,10 +128,8 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       under 10 minutes old, at least 17 regions polled, no
       `aws_canary_key_events` series. **Drill** `scripts/canary-drill.sh
       aws-key`. Passing: exit 0; `CanaryTokenTouched{canary="aws-key",
-      drill="true"}` fired with `kind="read"` (`talos:admin` `get`, and the
-      kubelet's read for the drill Job's pod) at once and `kind="use"`
-      (`GetCallerIdentity` and `ListBuckets` in `eu-central-1`) within 30
-      minutes; the drill Job completed and printed `arn:aws:iam::<account>:user/ned-si-homelab-backups-admin`
+      drill="true"}` fired with `kind="use"` (`GetCallerIdentity` and
+      `ListBuckets` in `eu-central-1`) within 30 minutes; the drill Job completed and printed `arn:aws:iam::<account>:user/ned-si-homelab-backups-admin`
       and `AccessDenied` for `s3 ls`; no `drill="false"` series; sent
       `ntfy-urgent` notifications titled `DRILL CRITICAL: CanaryTokenTouched [aws-key]`,
       none failed. [1.4, 2.1, 2.4, 2.6, 2.7, 5.2-5.5, 7.4, 8.1, 9.2, 10.4]
