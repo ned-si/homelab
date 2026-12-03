@@ -173,6 +173,16 @@ objects and rule ids only; values are never printed.
                         (repo:tag@sha256:<index digest>). Renovate's image
                         manager captures the digest and moves tag and digest
                         together; it cannot add a missing one.
+  keycloak-group-names  once platform/keycloak/realm/access.conf exists: every
+                        group a gate matches against the groups claim (oauth2-proxy
+                        allowedGroups, Argo CD policy.csv `g` lines but local
+                        accounts, Grafana role_attribute_path `contains(groups[*],
+                        '...')`, Home Assistant auth_oidc.roles, the portal's tile
+                        Groups and householdGroup) is a top-level group of
+                        access.conf or platform.conf (mfa_groups, proxy_clients,
+                        pentest_group) and no leaf name of groups.conf: the claim
+                        carries bare names, and members keep their top-level group
+                        (docs/decisions.md, Keycloak subgroups are labels)
 
 Regression rules, each failing on a bug that reached main (the PR is in its message):
   rwo-rollout           a Deployment mounting a ReadWriteOnce PVC uses Recreate or maxSurge 0
@@ -397,6 +407,12 @@ ROUTER_FORWARDS = {("theater", "qbittorrent-seed"): "192.168.1.200",
                    ("syncthing", "syncthing-protocol"): "192.168.1.201"}
 BOOTSTRAP_VARIABLES = "bootstrap/variables.tf"
 KEYCLOAK_SERVICE = ("keycloak", "keycloak")
+KEYCLOAK_REALM = "platform/keycloak/realm"
+HOME_ASSISTANT_CONFIG = "apps/home/config/configuration.yaml"
+PORTAL_CATALOGUE = "portal/internal/web/catalogue.go"
+PORTAL_I18N = "portal/internal/web/i18n.go"
+# Files whose oauth2-proxy configs sit inside a ConfigMap, not an sso-alpha-config.yaml.
+SSO_CONFIGMAPS = ("apps/theater/sso.yaml",)
 
 
 class Policy:
@@ -1037,6 +1053,74 @@ class Policy:
         envoy = re.search(r"^envoy:\n((?:[ #].*\n|\n)*)", values.read_text(), re.M)
         if not envoy or not re.search(r"^  xdsMode: \S+", envoy.group(1), re.M):
             self.fail(rule, f"{CILIUM_VALUES}: set envoy.xdsMode explicitly (the chart default changed in 1.20.4)")
+
+    def realm_groups(self) -> tuple[set[str], set[str]]:
+        """The top-level groups the realm files name, and the leaf names of groups.conf."""
+        top: set[str] = set()
+        for line in self.read_list(f"{KEYCLOAK_REALM}/access.conf") or []:
+            top.update(line.partition("=")[2].split())
+        for line in self.read_list(f"{KEYCLOAK_REALM}/platform.conf") or []:
+            key, _, value = line.partition("=")
+            if key in ("mfa_groups", "pentest_group"):
+                top.update(value.split())
+            elif key == "proxy_clients":
+                top.update(p.partition(":")[2] for p in value.split() if ":" in p)
+        leaves = {ln.rsplit("/", 1)[-1] for ln in self.read_list(f"{KEYCLOAK_REALM}/groups.conf") or []}
+        return top, leaves
+
+    def claim_gates(self) -> set[tuple[str, str]]:
+        """(file, group) for every group a gate matches against the groups claim."""
+        out: set[tuple[str, str]] = set()
+
+        def proxies(rel: str, docs: list[dict]) -> None:
+            for d in docs:
+                for p in d.get("providers") or []:
+                    out.update((rel, str(g)) for g in p.get("allowedGroups") or [])
+
+        for rel in self.tracked():
+            if rel.endswith("sso-alpha-config.yaml") and not rel.startswith("deploy/"):
+                proxies(rel, yaml_file_docs(self.root / rel))
+        for rel in SSO_CONFIGMAPS:
+            if (self.root / rel).is_file():
+                for d in yaml_file_docs(self.root / rel):
+                    if d.get("kind") == "ConfigMap":
+                        for text in (d.get("data") or {}).values():
+                            if "providers:" in str(text):
+                                proxies(rel, yaml_text_docs(str(text)))
+        if (self.root / ARGOCD_VALUES).is_file():
+            configs = (yaml_file_docs(self.root / ARGOCD_VALUES) or [{}])[0].get("configs") or {}
+            local = {k.partition(".")[2] for k in (configs.get("cm") or {}) if k.startswith("accounts.")}
+            for line in str((configs.get("rbac") or {}).get("policy.csv") or "").splitlines():
+                parts = [x.strip() for x in line.split(",")]
+                if len(parts) >= 3 and parts[0] == "g" and parts[1] not in local:
+                    out.add((ARGOCD_VALUES, parts[1]))
+        for _, line in self.lines(KPS_VALUES):
+            if "role_attribute_path:" in line:
+                out.update((KPS_VALUES, g) for g in re.findall(r"contains\(groups\[\*\],\s*'([^']+)'\)", line))
+        if (self.root / HOME_ASSISTANT_CONFIG).is_file():
+            oidc = (yaml_file_docs(self.root / HOME_ASSISTANT_CONFIG) or [{}])[0].get("auth_oidc") or {}
+            out.update((HOME_ASSISTANT_CONFIG, str(g)) for g in (oidc.get("roles") or {}).values())
+        for _, line in self.lines(PORTAL_CATALOGUE):
+            for body in re.findall(r"Groups:\s*\[\]string\{([^}]*)\}", line):
+                out.update((PORTAL_CATALOGUE, g) for g in re.findall(r'"([^"]+)"', body))
+        for _, line in self.lines(PORTAL_I18N):
+            out.update((PORTAL_I18N, g) for g in re.findall(r'^const householdGroup = "([^"]+)"', line))
+        return out
+
+    def rule_keycloak_group_names(self) -> None:
+        rule = "keycloak-group-names"
+        if not (self.root / KEYCLOAK_REALM / "access.conf").is_file():
+            return
+        self.on(rule)
+        top, leaves = self.realm_groups()
+        for rel, group in sorted(self.claim_gates()):
+            if group in leaves:
+                self.fail(rule, f"{rel}: {group} is a leaf name of {KEYCLOAK_REALM}/groups.conf: gates match "
+                                "top-level groups only, members keep theirs (docs/decisions.md, Keycloak subgroups "
+                                "are labels); a rule on a subgroup needs its own spec")
+            elif group not in top:
+                self.fail(rule, f"{rel}: {group} is not a top-level group of {KEYCLOAK_REALM}/access.conf or "
+                                "platform.conf")
 
     def rule_nas_nfs_deny(self) -> None:
         rule = "nas-nfs-deny"
@@ -1995,7 +2079,7 @@ class Policy:
                      self.rule_restic_locks,
                      self.rule_root_profiles, self.rule_bootstrap_chart_versions, self.rule_cnpg_backup,
                      self.rule_backup_bucket_lock, self.rule_kiro_tracked, self.rule_cilium_explicit_xds,
-                     self.rule_nas_nfs_deny,
+                     self.rule_keycloak_group_names, self.rule_nas_nfs_deny,
                      self.rule_monitor_selected, self.rule_public_probe_codes, self.rule_appproject_kinds, self.rule_spec_lifecycle,
                      self.rule_pentest_roe, self.rule_pentest_runbooks, self.rule_pentest_reports,
                      self.rule_expected_ingresses, self.rule_alert_tests, self.rule_alert_runbooks,

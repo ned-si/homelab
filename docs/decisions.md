@@ -663,3 +663,30 @@ quiet hours, grouping, inhibition and tests (`scripts/ci/alertmanager-test.sh`).
 Rejected: keeping the workflow posts at low priority. They arrived as pushes
 all the same (seven `renovate-render failed` on 2026-12-02 for one stuck
 approval), none needed action that day.
+
+## Keycloak subgroups are labels
+
+The audience groups `friends` and `relatives` have subgroups
+(`platform/keycloak/realm/groups.conf`, operator, 2026-12-03). A person in
+a subgroup stays a direct member of its top-level group too. Subgroups hold
+no role mapping and no gate names them: they are labels for access rules
+that come later. The group mapper keeps `full.path=false`, so the groups
+claim lists bare names, `["friends", "amicale"]`, and the new name matches
+no gate.
+
+Why: the portal's oauth2-proxy and its tile filter, Grafana, Argo CD and
+Home Assistant read the groups claim, and the claim lists only the groups a
+person is a direct member of. Keycloak's role inheritance reaches the
+client role `access` but not the claim, so a person in `friends/amicale`
+alone would pass the Keycloak gates and get a 403 at the portal. Keeping
+both memberships leaves every gate as it is. The repo-policy rule
+`keycloak-group-names` fails when a gate names a subgroup.
+
+Rejected: subgroup membership only, with every portal list and tile naming
+each subgroup (the lists grow with every subgroup); `full.path=true`
+(every claim gate rewritten to paths, and oauth2-proxy matches exact
+strings, so `/friends` still does not admit `/friends/amicale`); a mapper
+that adds the parents' names (no built-in Keycloak mapper does it, and a
+script mapper is custom code in the identity provider). A rule for one
+subgroup, such as the cousins, gets its own spec. Details: spec
+keycloak-subgroups, [add-a-person.md](runbooks/add-a-person.md).
