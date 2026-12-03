@@ -94,6 +94,7 @@ spec:
         unless tetragon:policy_events:increase5m{namespace="", binary="/usr/bin/tetragon"}
         unless tetragon:policy_events:increase5m{namespace="kube-system", workload="cilium"}
         unless tetragon:policy_events:increase5m{namespace="", binary="/usr/bin/runc"}
+        unless tetragon:policy_events:increase5m{namespace!="", hook=~"kprobe:security_(file_permission|mmap_file)"}
       labels:
         action: human
         category: security
