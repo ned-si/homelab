@@ -1,0 +1,23 @@
+# Expected finding of logging/canary-audit: disallow-host-path.
+# Matched by namespace and name prefix, so the DaemonSet and its pods are
+# covered and nothing else in the namespace is.
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: canary-audit
+  namespace: kyverno
+  annotations:
+    homelab/reason: >-
+      The canary audit tailer reads the kube-apiserver audit log in the
+      control plane's /var/log/audit/kube, read-only, as uid 65534
+      (platform/canary-tokens/audit/daemonset.yaml).
+spec:
+  policyRefs:
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: canary-audit
+      expression: >-
+        object.metadata.namespace == 'logging' &&
+        object.metadata.name.startsWith('canary-audit')
