@@ -53,7 +53,7 @@ own throwaway accounts. No e-mail is sent to anyone. Defaults:
       execute-actions or e-mail. After the next `homelab-portal` digest
       bump, a `friends` page renders the Paperless tile (golden). No new
       alerts 15 minutes after the sync. [1.1-1.3, 8.4]
-- [x] 3. Close (#PRNUM): media-home Requirement 7.3 and its design row "Paperless"
+- [x] 3. Close (#2114): media-home Requirement 7.3 and its design row "Paperless"
       describe members and the household rule; this spec `status: done`
       with `closed:`, its row moved to "Change specs, done" in
       `.kiro/specs/README.md`, and #2094 closed. [8.4]
