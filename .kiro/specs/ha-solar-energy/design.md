@@ -2,42 +2,49 @@
 
 ## Overview
 
-Two ESPHome boards on the home Wi-Fi bring the energy data to Home
-Assistant. The **solar bridge**, an original ESP32 near the solar
-inverter, reads the inverter over classic Bluetooth with a community
-ESPHome component. The **grid reader**, an ESP32 on the utility smart
-meter's DSMR P1 customer interface, reads its telegrams with ESPHome's
-core `dsmr` component. Home Assistant stays a normal pod: its core
-`esphome` integration connects to each board's encrypted native API on
-TCP 6053, at a fixed address, through one new egress rule in the existing
-`home-assistant` CiliumNetworkPolicy. The firmware is code in `esphome/`,
-built and flashed from the operator's Mac by `scripts/esphome.sh`; the
-vendor-specific part of the solar bridge's firmware lives only inside the
-SOPS-encrypted build secrets, so the public repo names no device. The
-Energy dashboard's configuration comes from git and is written over
-`/config/.storage/energy` on every start. The recorder and its backups
-already cover the data. Two `action: review` alerts and two solar
-recording rules complete it. What needs hardware or the operator is in
-two `blocked` issues.
+Two devices on the home Wi-Fi bring the energy data to Home Assistant.
+The **solar bridge**, an original ESP32 near the solar inverter, reads
+the inverter over classic Bluetooth with a community ESPHome component;
+Home Assistant's core `esphome` integration connects to its encrypted
+native API on TCP 6053. The **grid reader**, a ready-made P1 reader with
+a local API, plugs into the utility smart meter's DSMR P1 customer
+interface; the reader's core Home Assistant integration polls its local
+API (v2 over HTTPS with a token, or v1 over HTTP) every 5 seconds. Home
+Assistant stays a normal pod and reaches both by fixed address through
+`toCIDR` egress rules in the existing `home-assistant`
+CiliumNetworkPolicy. The solar bridge's firmware is code in `esphome/`,
+built and flashed from the operator's Mac by `scripts/esphome.sh`; its
+vendor-specific part lives only inside the SOPS-encrypted build secrets,
+and the grid reader's brand and integration name stay out of git, so the
+public repo names no device. The Energy dashboard's configuration comes
+from git and is written over `/config/.storage/energy` on every start.
+The recorder and its backups already cover the data. Two `action:
+review` alerts and two solar recording rules complete it. What needs
+hardware or the operator is in two `blocked` issues.
+
+Until task 5 (2026-12-03) the grid reader was a second ESPHome board
+wired to the interface; the operator replaced it with the ready-made
+reader ([The meter path](#the-meter-path)).
 
 ```mermaid
 flowchart LR
   inv[Solar inverter] -- classic Bluetooth --> sb[Solar bridge .21, ESPHome]
-  meter[Utility smart meter] -- DSMR P1, RJ12 --> gr[Grid reader .22, ESPHome]
+  meter[Utility smart meter] -- DSMR P1, RJ12 --> gr[Grid reader, DHCP reservation]
   ha[Home Assistant pod, namespace home] -- "native API, TCP 6053, encrypted\nCilium toCIDR /32" --> sb
-  ha -- "native API, TCP 6053" --> gr
+  ha -- "local API, TCP 443 (v2) or 80 (v1)\nCilium toCIDR /32" --> gr
   ha --> pg[(recorder: home-assistant-postgresql)]
   prom[Prometheus] -- /api/prometheus --> ha
   prom --> rules[home-energy rules: 2 review alerts, 2 solar recording rules]
   mac[Operator's Mac: scripts/esphome.sh] -- "USB first, then OTA 3232" --> sb
-  mac -- "USB first, then OTA" --> gr
+  app[Vendor's phone app] -. "once: Wi-Fi onboarding, local API switch" .-> gr
 ```
 
 Stack, fixed by this design: ESPHome (the Python package, pinned with
-hashes in `esphome/requirements.txt`) on original ESP32 boards
+hashes in `esphome/requirements.txt`) on an original ESP32 board
 (`esp32dev`, ESP-IDF framework); the community classic-Bluetooth inverter
-component pinned by full commit SHA; ESPHome's core `dsmr` component;
-Home Assistant's core `esphome` integration in the existing
+component pinned by full commit SHA; a ready-made P1 reader with its
+vendor firmware; Home Assistant's core `esphome` integration and the
+reader's core integration in the existing
 `ghcr.io/home-assistant/home-assistant:2026.11.3` image; Cilium
 `CiliumNetworkPolicy`; SOPS with the repo's age key; a PrometheusRule with
 promtool tests; pytest; bash; uv on the Mac.
@@ -50,10 +57,14 @@ operator's local inventory file):
 | Item | Finding |
 | --- | --- |
 | Home Assistant | 2026.11.3, container install (no Supervisor, so no add-ons), no host network, USB or Bluetooth. Integrations set up: the lights' bridge and the onboarding defaults; no `esphome`, `mqtt` or `dsmr` entry; `.storage/energy` does not exist |
-| Custom integrations | No HACS; the `custom-components` init container installs pinned releases. Not needed here: both boards use core integrations |
+| Custom integrations | No HACS; the `custom-components` init container installs pinned releases. Not needed here: both energy readers use core integrations |
 | Inverter on the LAN | Not on the network: no vendor MAC in 30 days of ARP data (`lan_device_present`), no answer to the vendor's discovery broadcast, nor at its link-local fallback address, no mDNS service. Its datasheet lists Bluetooth as standard and a network module as a retrofit |
 | Bluetooth proxy | Home Assistant's ESPHome `bluetooth_proxy` relays Bluetooth Low Energy only; the inverter speaks classic Bluetooth (serial profile), so a proxy cannot reach it |
 | Meter | DSMR P1 customer interface on RJ12, off by default, enabled remotely by the utility. Most likely plain DSMR 5 text at 115200 baud; some utilities encrypt or send binary HDLC/DLMS, which only the utility can confirm. The interface powers a small reader |
+| Utility's answer (2026-12-03) | The interface is on, free of charge, plain DSMR text, unencrypted, no key. Which register is HT and which BT: not said |
+| Ready-made reader (2026-12-03) | Wi-Fi 2.4 GHz, powered by the interface, set up once in the vendor's phone app. Local API v1 (HTTP 80, no authentication, a switch in the app) and, on recent firmware, v2 (HTTPS 443, a token granted by pressing the reader's button). No static address setting: a DHCP reservation gives it a fixed one. Its core Home Assistant integration polls every 5 seconds and prefers v2; it exposes a `Cloud connection` switch |
+| Integration entities (Home Assistant 2026.11) | Entity IDs come from the device name and the English entity names: `Power` (net, negative while exporting), `Energy import`, `Energy export`, `Energy import tariff 1`, `2`, and the same for export (only when the meter sends both tariffs; an export counter at 0 at setup is disabled), `Tariff`, `Wi-Fi SSID` (diagnostic), per-phase power, voltage and current. While the reader is unreachable every entity is `unavailable`; while the meter sends nothing the readings are `unknown`, but the Wi-Fi SSID, from the reader itself, stays available |
+| Router | DHCP pool `.50`-`.199`; it cannot reserve outside its pool ([docs/networking.md](../../../docs/networking.md)). The access points have no DHCP |
 | Network policy | `home` is enforced both ways; `home-assistant` egress allows DNS, its Postgres, Mosquitto 1883 and `world:443`. A LAN device on another port needs a `toCIDR` rule |
 | Addresses | No ARP answer in `192.168.1.0`-`.49` in 30 days except the router and the API VIP; `.20` is the Zigbee Pi's (not seen) |
 | Recorder | CNPG `home-assistant-postgresql`, `purge_keep_days: 30`, long-term statistics kept for ever, WAL and base backups, nightly dump; nothing new needed |
@@ -91,36 +102,53 @@ that spec.
 
 | Option | Verdict |
 | --- | --- |
-| **ESP32 with ESPHome `dsmr`, wired to the interface** (chosen) | Native API, no MQTT, no vendor firmware or app; the same board, toolchain, flashing and alerts as the solar bridge; about CHF 15-20 with the cable parts, wiring with screw terminals (no soldering) |
-| A ready-made reader for this interface, with its vendor firmware | No wiring, but the stock firmware publishes over MQTT or plain HTTP: MQTT needs Mosquitto on the LAN, HTTP polling sends the reader's password in clear on the LAN |
-| The same ready-made reader reflashed with ESPHome | Possible in principle; its board, pins and flashing path are undocumented for ESPHome, so it is the operator's alternative, not the default ([What the operator decides](#what-the-operator-decides)) |
-| A reader that needs the vendor's phone app | Against the no-vendor-app rule |
+| **A ready-made P1 reader with a local API and a core Home Assistant integration** (chosen, operator, 2026-12-03) | Plug and play: no soldering, no USB flash (the operator's Mac cannot flash over USB), probably cheaper all in than the board, the parts and the cable. Home Assistant polls it locally. Costs: the vendor's app once for the Wi-Fi onboarding and the local API switch, and vendor firmware on the LAN |
+| ESP32 with ESPHome `dsmr`, wired to the interface (tasks 1-4) | Native API, no vendor firmware or app; but wiring, a resistor and a capacitor, and a first flash over USB. Removed by task 5 |
+| A ready-made reader whose stock firmware publishes over MQTT, or one reflashed with ESPHome | MQTT needs Mosquitto on the LAN; reflashing needs the USB flash this choice avoids |
 | A Zigbee reader | Reported not to work with this meter type |
 
-The meter sends a telegram every second once the data request line is
-high. ESPHome's `dsmr` component checks each telegram's CRC and parses
-the OBIS values; the grid reader averages power over 10 seconds and
-publishes energy every 60 seconds.
+The meter sends a telegram every second. The reader checks and parses
+them and serves the latest values on its local API; the integration polls
+every 5 seconds. Home Assistant uses v2 (HTTPS, a per-client token) when
+the reader's firmware offers it: setting it up asks for a press of the
+reader's button within 5 minutes. v1 (plain HTTP, no authentication, read
+by anything on the LAN) only if v2 is missing; it needs the app's `Local
+API` switch, which the operator turns on anyway so either works.
 
 ## Reaching the boards from the cluster
 
-Home Assistant connects out to each board's native API; nothing on the
-LAN connects in. The pod's traffic leaves with its node's address, which
-is on the boards' subnet, so the boards need no route back. One egress
-rule in `infrastructure/network-policies/70-home.yaml`, appended to
-`home-assistant`'s `egress` after the Mosquitto rule:
+Home Assistant connects out to each reader; nothing on the LAN connects
+in. The pod's traffic leaves with its node's address, which is on the
+readers' subnet, so they need no route back. The egress rules in
+`infrastructure/network-policies/70-home.yaml`, appended to
+`home-assistant`'s `egress` after the Mosquitto rule (task 2 had `.22`
+in the first; task 5 removed it):
 
 ```yaml
-    # ESPHome native API of the energy boards (esphome/, docs/home-automation.md#energy):
-    # the solar bridge and the grid reader, fixed addresses set in their firmware.
+    # ESPHome native API of the solar bridge (esphome/, docs/home-automation.md#energy),
+    # its fixed address set in its firmware.
     - toCIDR:
         - 192.168.1.21/32
-        - 192.168.1.22/32
       toPorts:
         - ports:
             - port: "6053"
               protocol: TCP
+    # The grid reader's local API (docs/runbooks/grid-reader.md): v2 on 443, v1 on 80,
+    # at the address the router reserves for it.
+    - toCIDR:
+        - 192.168.1.<reader>/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
 ```
+
+The second rule lands with the reserved address, in the go-live PR of
+the grid hardware issue; until then Home Assistant cannot reach the
+reader on 80 (`world:443` already matches LAN hosts, #2007, but the
+explicit rule stays correct if that is fixed).
 
 The file's header gets one sentence after "by address on their own
 ports (docs/home-automation.md).", replacing "None is set up yet:" (the
@@ -131,21 +159,28 @@ is already enforced). No ingress rule, no LoadBalancer, no Mosquitto
 change. The rule is harmless before the boards exist: nothing answers on
 those addresses.
 
-Addresses: `192.168.1.21` (solar bridge) and `192.168.1.22` (grid
-reader), in the device range `192.168.1.21`-`.49` of home-automation
-(outside the DHCP pool `.50`-`.199`), set in the firmware's
-`wifi.manual_ip`. The router cannot reserve addresses, and a fixed
-address in firmware needs no operator step. Each hardware issue pings
-its address from the Mac before the first flash; an answer means the
+Addresses: `192.168.1.21` (solar bridge), in the device range
+`192.168.1.21`-`.49` of home-automation (outside the DHCP pool
+`.50`-`.199`), set in the firmware's `wifi.manual_ip`. The solar hardware
+issue pings it from the Mac before the first flash; an answer means the
 address is taken, and the issue picks the next free one in a PR that
-changes the firmware, the rule and the tests together.
+changes the firmware, the rule and the tests together. The grid reader
+has no static address setting, and the router cannot reserve outside its
+pool, so it gets a DHCP reservation inside the pool, on the router (the
+access points have no DHCP). If the router offers no reservation, the
+reader keeps its lease while it stays powered; an address change shows
+as `EnergyReaderDown{reader="grid"}`, and the runbook moves the rule and
+the integration entry to the new address.
 
 ## What stays out of git
 
 The repo is public: brands, models, counts and rooms stay out. Standard
 protocols (DSMR P1, classic Bluetooth, ESPHome) are fine; the inverter's
 community component is not, because its repository and YAML keys name
-the vendor. So the inverter package (the `external_components` source
+the vendor. Nor is the grid reader's integration, whose name is the
+vendor's: docs say "the reader's core integration", and the operator's
+local inventory names it. Its entity names (`Power`, `Energy import
+tariff 1`) are generic and appear in git. So the inverter package (the `external_components` source
 pinned by SHA and the component's sensor block) is one block string in
 the build secrets, key `stringData.inverter.yaml`, written to disk only
 inside `scripts/esphome.sh`'s temporary directory. The rest of the
@@ -165,9 +200,8 @@ the rules always match what the board publishes.
 
 | Path | Holds |
 | --- | --- |
-| `esphome/common.yaml` | The package both boards include ([below](#commonyaml)) |
+| `esphome/common.yaml` | The package the solar bridge includes ([below](#commonyaml)) |
 | `esphome/solar-bridge.yaml` | The solar bridge ([below](#solar-bridgeyaml)) |
-| `esphome/grid-reader.yaml` | The grid reader ([below](#grid-readeryaml)) |
 | `esphome/ci/inverter-stub.yaml` | The stand-in for the inverter package |
 | `esphome/requirements.in` | `esphome==<latest stable at task 1>` |
 | `esphome/requirements.txt` | Its lock, from `uv pip compile --universal --generate-hashes --python-version 3.13 esphome/requirements.in -o esphome/requirements.txt` (the command in its header) |
@@ -280,7 +314,10 @@ The inverter package, in the build secrets:
         return x;
   ```
 
-### grid-reader.yaml
+### grid-reader.yaml (tasks 1-4, removed by task 5)
+
+Kept as the record of the hand-wired option; task 5 deletes the file and
+its build secrets ([The grid reader](#the-grid-reader)).
 
 ```yaml
 # The grid reader: DSMR P1 telegrams from the utility smart meter's customer
@@ -380,12 +417,50 @@ telegrams, the grid hardware issue adds `decryption_key: !secret
 grid_reader_decryption_key` under `dsmr:` and the key to the build
 secrets (Requirement 2.3).
 
+### The grid reader
+
+No firmware of ours: the reader runs its vendor's. Setup, once (grid
+hardware issue): the operator onboards it in the vendor's app (2.4 GHz
+Wi-Fi), turns on `Local API` for it in the app's settings, and reserves
+its address on the router. Then, in Home Assistant: Settings, Devices
+and services, Add integration, the reader's integration, the reserved
+address; if Home Assistant asks for it, someone at the meter presses the
+reader's button for 2 seconds within 5 minutes (v2). Then:
+
+- Rename the device `Réseau` (device page, the pencil) and accept the
+  offer to rename its entity IDs: `sensor.p1_meter_power` becomes
+  `sensor.reseau_power`, and so on. The entity names stay the
+  integration's, shown in French by Home Assistant.
+- Enable any disabled per-tariff export counter (one at 0 kWh at setup).
+- Switch off `Cloud connection` on the device page (Requirement 2.3).
+- Read `sensor.reseau_tariff` on a weekday at noon: that tariff is HT;
+  a PR names the two grid sources `Tarif HT` and `Tarif BT`
+  (`name` key of the energy store).
+
+`configuration.yaml` excludes from the recorder what the Energy
+dashboard does not read and that changes every poll:
+
+```yaml
+recorder:
+  # The grid reader polls every 5 s: its per-phase values and its two
+  # totals (the per-tariff counters carry the same energy) are not
+  # recorded (spec ha-solar-energy, R5.3). Prometheus still reads them.
+  exclude:
+    entity_globs:
+      - sensor.reseau_*_phase_*
+    entities:
+      - sensor.reseau_energy_import
+      - sensor.reseau_energy_export
+```
+
 ### Entities
 
 Home Assistant derives each entity ID from the device name and the
 entity name (lowercase, accents dropped, other characters to `_`).
-`tests/test_home_energy.py` computes the IDs the same way, so the energy
-store, the rules and the firmware cannot drift apart.
+`tests/test_home_energy.py` computes the IDs the same way for the solar
+bridge, and holds the grid reader's IDs as a list (they come from the
+integration, after the rename), so the energy store, the rules and the
+firmware cannot drift apart.
 
 | Board | Name | Entity ID | Unit, class | Rate |
 | --- | --- | --- | --- | --- |
@@ -395,21 +470,24 @@ store, the rules and the firmware cannot drift apart.
 | Solaire | État | `sensor.solaire_etat` | text | on change |
 | Solaire | Connexion Bluetooth | `sensor.solaire_connexion_bluetooth` | text, diagnostic | on change |
 | Solaire | Signal Bluetooth | `sensor.solaire_signal_bluetooth` | dBm, diagnostic | 30 s |
-| Solaire, Réseau | Statut | `binary_sensor.solaire_statut`, `binary_sensor.reseau_statut` | connectivity | on change |
-| Solaire, Réseau | Signal Wi-Fi | `sensor.solaire_signal_wi_fi`, `sensor.reseau_signal_wi_fi` | dBm, diagnostic | 60 s |
-| Réseau | Puissance soutirée | `sensor.reseau_puissance_soutiree` | W, power, measurement | 10 s average |
-| Réseau | Puissance injectée | `sensor.reseau_puissance_injectee` | W, power, measurement | 10 s average |
-| Réseau | Puissance | `sensor.reseau_puissance` | W, import minus export | 10 s |
-| Réseau | Soutirage tarif 1, tarif 2 | `sensor.reseau_soutirage_tarif_1`, `_2` | kWh, energy, total_increasing | 60 s |
-| Réseau | Injection tarif 1, tarif 2 | `sensor.reseau_injection_tarif_1`, `_2` | kWh, energy, total_increasing | 60 s |
-| Réseau | Soutirage total | `sensor.reseau_soutirage_total` | kWh, energy, total_increasing | 60 s |
-| Réseau | Injection total | `sensor.reseau_injection_total` | kWh, energy, total_increasing | 60 s |
+| Solaire | Statut | `binary_sensor.solaire_statut` | connectivity | on change |
+| Solaire | Signal Wi-Fi | `sensor.solaire_signal_wi_fi` | dBm, diagnostic | 60 s |
+| Réseau | Power | `sensor.reseau_power` | W, import minus export | 5 s |
+| Réseau | Energy import tariff 1, tariff 2 | `sensor.reseau_energy_import_tariff_1`, `_2` | kWh, energy, total_increasing | 5 s |
+| Réseau | Energy export tariff 1, tariff 2 | `sensor.reseau_energy_export_tariff_1`, `_2` | kWh, energy, total_increasing | 5 s |
+| Réseau | Energy import, Energy export | `sensor.reseau_energy_import`, `sensor.reseau_energy_export` | kWh, totals, not recorded | 5 s |
+| Réseau | Tariff | `sensor.reseau_tariff` | enum, the active register | 5 s |
+| Réseau | Wi-Fi SSID | `sensor.reseau_wi_fi_ssid` | text, diagnostic: the reader is reachable | 5 s |
+
+The grid rows are the integration's (Home Assistant 2026.11) after the
+rename to `Réseau`; tasks 1-4 had firmware entities with French names
+(`sensor.reseau_puissance`, `_soutirage_total`, ...), never live.
 
 If Home Assistant registers an entity under another ID (a name collision,
 a naming change in a release), the live check of the hardware issue
 catches it (`hass_entity_available` has no such entity) and a PR renames
-the firmware entity or follows the new ID in the energy store, the rules
-and the test's mapping.
+the firmware entity or follows the new ID in the energy store, the rules,
+the recorder exclusion and the test's mapping.
 
 ### Build secrets
 
@@ -431,15 +509,14 @@ stringData:
     wifi_password: <its password>
     solar_bridge_api_key: <openssl rand -base64 32>
     solar_bridge_ota_password: <openssl rand -hex 16>
-    grid_reader_api_key: <openssl rand -base64 32>
-    grid_reader_ota_password: <openssl rand -hex 16>
     inverter_bluetooth_address: <XX:XX:XX:XX:XX:XX, on the inverter's type label>
     inverter_password: <the inverter's user password>
   inverter.yaml: |
     <the inverter package, design.md#solar-bridgeyaml>
 ```
 
-That is the `.example`. Task 1 seals the real file with the four keys
+That is the `.example` (task 5 removed the grid reader's two keys from
+it and from the sealed file). Task 1 seals the real file with the keys
 and passwords generated (never printed) and the inverter package
 written in full; the Wi-Fi and inverter values stay `<placeholders>`
 until the operator fills them with `task secrets:edit` (hardware issues).
@@ -451,7 +528,7 @@ Assistant (runbook).
 ### Build script
 
 `scripts/esphome.sh <command> <board> [--device <serial port or address>]`,
-boards `solar-bridge` and `grid-reader`:
+board `solar-bridge` (and `grid-reader` until task 5):
 
 | Command | Does |
 | --- | --- |
@@ -503,8 +580,8 @@ Steps, in order:
 `scripts/ci/jamulus-check.sh`: without `--all` it writes `checked=false`
 and exits 0 unless `${ESPHOME_BASE:-HEAD^1}..HEAD` touches `esphome/`,
 `scripts/esphome.sh` or `scripts/ci/esphome-check.sh`; otherwise it runs
-`ESPHOME_STUB=1 scripts/esphome.sh config solar-bridge` and the same for
-`grid-reader`. `ci.yaml` gets a job `esphome` like `jamulus`
+`ESPHOME_STUB=1 scripts/esphome.sh config solar-bridge` (and the same for
+`grid-reader` until task 5). `ci.yaml` gets a job `esphome` like `jamulus`
 (ubuntu-26.04, 15 minutes, `contents: read`, checkout with `fetch-depth:
 2`), added to the `ci` job's `needs` and loop. `esphome config` does not
 compile, so CI needs no toolchain; compiling happens on the Mac before
@@ -515,7 +592,7 @@ Renovate: `'pip-compile'` added to `enabledManagers`, with
 so it reruns the header's `uv pip compile` command, and a package rule
 `matchManagers: ['pip_requirements'], matchFileNames: ['esphome/requirements.txt'], enabled: false`
 so the file has one owner. An ESPHome update automerges on a green `ci`
-(which validates both boards). It changes no board: a board runs the
+(which validates the solar bridge). It changes no board: a board runs the
 firmware of its last flash until someone runs `upload` (runbook). The
 inverter component's SHA is inside the build secrets, invisible to
 Renovate; the runbook says how to move it.
@@ -527,7 +604,9 @@ Renovate; the runbook says how to move it.
 `apps/home/config/energy-store.json`, in the format of Home Assistant
 2026.11's energy store (`homeassistant/components/energy/data.py`:
 storage version 1, minor version 3, one unified grid source per
-import/export pair):
+import/export pair, a power sensor in at most one of them, an optional
+`name`). Since task 5: one grid source per tariff, the net power on the
+first:
 
 ```json
 {
@@ -544,9 +623,23 @@ import/export pair):
       },
       {
         "type": "grid",
-        "stat_energy_from": "sensor.reseau_soutirage_total",
-        "stat_energy_to": "sensor.reseau_injection_total",
-        "stat_rate": "sensor.reseau_puissance",
+        "name": "Tarif 1",
+        "stat_energy_from": "sensor.reseau_energy_import_tariff_1",
+        "stat_energy_to": "sensor.reseau_energy_export_tariff_1",
+        "stat_rate": "sensor.reseau_power",
+        "stat_cost": null,
+        "entity_energy_price": null,
+        "number_energy_price": null,
+        "stat_compensation": null,
+        "entity_energy_price_export": null,
+        "number_energy_price_export": null,
+        "cost_adjustment_day": 0
+      },
+      {
+        "type": "grid",
+        "name": "Tarif 2",
+        "stat_energy_from": "sensor.reseau_energy_import_tariff_2",
+        "stat_energy_to": "sensor.reseau_energy_export_tariff_2",
         "stat_cost": null,
         "entity_energy_price": null,
         "number_energy_price": null,
@@ -570,7 +663,11 @@ import/export pair):
   .storage/energy from git`; the container's comment says the Energy
   dashboard is set in git, and an edit in the UI is lost at the next
   start.
-- Before the boards exist, the Energy dashboard shows a warning per
+- If the reader exposes no per-tariff counters (a meter with one
+  register), the go-live PR replaces the two grid sources with one on
+  `sensor.reseau_energy_import` and `_export` and drops them from the
+  recorder exclusion.
+- Before the readers exist, the Energy dashboard shows a warning per
   source (no statistics yet). Nobody uses it yet; it clears when the
   entities report.
 - A later Home Assistant release with a newer store minor version
@@ -586,12 +683,16 @@ reads, are kept for ever. WAL archiving and the daily base backup (Barman
 Cloud to S3), the nightly `pg_dump` and the config volume in restic
 `home/configs` cover both; the energy store is also in git.
 
-Rows a day, from the rates in [Entities](#entities): grid power, three
-entities every 10 s (25,920); grid energy, six every 60 s (8,640); solar,
-four numeric about every 30 s over 16 hours of daylight in June (7,680);
-Wi-Fi signals, two every 60 s (2,880). About 45,100 rows a day on the
-longest days (Home Assistant writes a row only when the value changes),
-under the 60,000 of Requirement 5.3.
+Rows a day, from the rates in [Entities](#entities) (Home Assistant
+writes a row only when the value changes): grid power every 5 s
+(17,280); the active import counter at most once a poll while importing
+and the active export counter while exporting, at most 17,280 together;
+the tariff and the SSID a few; solar, four numeric about every 30 s over
+16 hours of daylight in June (7,680); its Wi-Fi signal every 60 s
+(1,440). About 43,700 rows a day at most, under the 60,000 of
+Requirement 5.3, because the totals and the per-phase entities are not
+recorded ([The grid reader](#the-grid-reader)); recording them would add
+up to 17,280 for the totals and 17,280 per per-phase entity.
 
 ## Alerts and recording rules
 
@@ -615,7 +716,7 @@ groups:
         for: 1h
         labels: {severity: warning, action: review, reader: solar}
       - alert: EnergyReaderDown
-        expr: hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 0
+        expr: hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 0
         for: 1h
         labels: {severity: warning, action: review, reader: grid}
       - alert: EnergyReadingsMissing
@@ -630,22 +731,28 @@ groups:
         labels: {severity: warning, action: review, reader: solar}
       - alert: EnergyReadingsMissing
         expr: |
-          absent_over_time(hass_sensor_power_w{entity="sensor.reseau_puissance"}[1h])
-          and on () hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 1
+          absent_over_time(hass_sensor_power_w{entity="sensor.reseau_power"}[1h])
+          and on () hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 1
         for: 10m
         labels: {severity: warning, action: review, reader: grid}
 ```
 
 Each alert has `runbook_url`, `summary` and `description` annotations as
-in `arr-alerts.yaml`; the summaries name the board ("the solar bridge",
-"the grid reader").
+in `arr-alerts.yaml`; the summaries name the reader ("the solar bridge",
+"the grid reader"). The grid rules read the reader's entities since task
+5: the Wi-Fi SSID comes from the reader itself, so it is `unavailable`
+only while Home Assistant cannot reach the reader (Home Assistant's
+exporter sets `hass_entity_available` to 0 for both `unavailable` and
+`unknown`, and drops the value series), while the power goes `unknown`
+when the meter sends nothing.
 
 - Nothing pages: a dead board loses data, not power, and days of delay
   cost nothing a person can act on now ([docs/sre.md](../../../docs/sre.md#paging)).
-- Silent before the boards exist: every expression needs a board's
-  `hass_binary_sensor_state` status series, which appears only when the
-  board is added to Home Assistant. A board offline has its status at 0,
-  so only `EnergyReaderDown` fires, not the readings alert too. Silent while Home Assistant is down: no `hass_*`
+- Silent before the readers exist: every expression needs a reader's
+  status series (the solar bridge's `hass_binary_sensor_state`, the grid
+  reader's `hass_entity_available` for its SSID), which appears only when
+  the reader is added to Home Assistant. A reader offline has its status
+  at 0, so only `EnergyReaderDown` fires, not the readings alert too. Silent while Home Assistant is down: no `hass_*`
   series at all, and Home Assistant down already pages through its probe.
 - `EnergyReadingsMissing{reader="solar"}` covers a broken Bluetooth link
   (no power series for 2 days while the board is online) and an inverter
@@ -655,9 +762,9 @@ in `arr-alerts.yaml`; the summaries name the board ("the solar bridge",
   for a board added less than 2 days ago (a board added in the evening
   has no power series until sunrise).
 - `EnergyReadingsMissing{reader="grid"}`: the meter sends every second, so
-  an hour without grid power means the interface was switched off, the
-  cable is loose or the telegrams no longer parse (a format or key change
-  by the utility).
+  an hour without grid power while the reader answers means the interface
+  was switched off, the reader sits loose in the socket, or the utility
+  changed the format or encrypted it.
 - `tests/prometheus/home_energy_test.yaml`; `tests/alertmanager/routes.txt`
   lines `null alertname=EnergyReaderDown severity=warning reader=solar`
   and `null alertname=EnergyReadingsMissing severity=warning reader=grid`;
@@ -679,8 +786,8 @@ in `arr-alerts.yaml`; the summaries name the board ("the solar bridge",
   at night while the bridge sleeps; that task decides how the page shows
   them ("A missing solar sensor leaves the solar section out" today).
 - **evcc** (home-automation task 17): reads `sensor.solaire_puissance` and
-  `sensor.reseau_puissance` from Home Assistant; grid power every 10
-  seconds meets home-automation Requirement 20.3.
+  `sensor.reseau_power` from Home Assistant; grid power every 5 seconds
+  meets home-automation Requirement 20.3.
 - **Costs**: the per-tariff counters exist, so prices can be added to the
   grid source later (a PR to the energy store).
 - **Heat pump**: home-automation, another ESPHome board on its service
@@ -703,10 +810,11 @@ in `arr-alerts.yaml`; the summaries name the board ("the solar bridge",
 | `config` init container, energy copy | `cp` fails (volume full or read-only) | Via auto-rollback of the merge, or a fix | Init container exits 1 (`set -e`), pod not Ready, Argo CD degraded, auto-rollback reverts | Kubelet events, the init container log |
 | Home Assistant, energy store | Malformed or unknown format | Yes, a PR | Energy dashboard empty or default; the rest of Home Assistant runs | Home Assistant log, `energy` error. The test prevents malformed JSON |
 | Home Assistant to a board | Board offline, Wi-Fi loss, wrong key | Yes: the integration retries with backoff; a wrong key needs the key re-entered in the UI | Entities `unavailable`, the status sensor `off`; `EnergyReaderDown` after 1 hour | Home Assistant log, warning |
+| Home Assistant to the grid reader | Reader offline, new address, local API switched off, token revoked (reader reset) | Yes: the integration retries; a new address is Reconfigure plus the egress rule; API off or token revoked raise a repair in Home Assistant (switch it on in the app, or press the button) | Entities `unavailable`; `EnergyReaderDown` after 1 hour | Home Assistant log, repairs |
 | Solar bridge to inverter | Bluetooth out of range, inverter off at night, the vendor's phone app holding the single Bluetooth link | Yes, the component reconnects; night is expected | Inverter entities unavailable; `EnergyReadingsMissing` after 2 days | Board log, `Connexion Bluetooth` entity |
 | Solar bridge, bad reading | 0 or a decrease of the total, power out of range | Yes, dropped | The previous value stays | Not logged (filter) |
-| Grid reader, telegrams | Interface off, CRC error, encrypted without key, binary format | Interface off or key: yes (utility, build secrets). Binary format: a new issue | Grid entities absent; `EnergyReadingsMissing` after 1 hour | Board log, `dsmr` warnings |
-| Grid reader, meter replaced | Counters restart lower | Yes, nothing to do | Home Assistant counts a new cycle (`total_increasing`); see the note | Board log |
+| Grid reader, telegrams | Interface off, reader loose, encrypted or binary format | Interface off: the utility. Encryption or binary: a new issue | Readings `unknown`; `EnergyReadingsMissing` after 1 hour | The vendor's app shows the meter status |
+| Grid reader, meter replaced | Counters restart lower | Yes, nothing to do | Home Assistant counts a new cycle (`total_increasing`); see the note | None |
 | Board | Power loss | Yes, boots and rejoins Wi-Fi | Entities unavailable meanwhile | Home Assistant log |
 | Board | No Home Assistant connection for 15 minutes | Yes | The board reboots (ESPHome's `reboot_timeout`) and retries | Board log |
 
@@ -726,25 +834,26 @@ only checks that the Energy dashboard shows no spike.
 | `<board>_ota_password` | Build secrets | Required, 32 hex characters | exit 1 |
 | `inverter_bluetooth_address` | Build secrets | Required for the solar bridge, `^([0-9A-F]{2}:){5}[0-9A-F]{2}$` | exit 1 for `solar-bridge` only |
 | `inverter_password` | Build secrets | Required for the solar bridge, 1-12 characters (the component's limit) | exit 1 for `solar-bridge` only |
-| `grid_reader_decryption_key` | Build secrets, only if added | 32 hex characters | exit 1 for `grid-reader` |
 | `inverter.yaml` | Build secrets | Contains `external_components` with a 40-hex `ref:`; entity names equal the stub's | exit 1 |
-| `<board>` argument | Command line | `solar-bridge` or `grid-reader` | exit 2 with usage |
+| `<board>` argument | Command line | `solar-bridge` | exit 2 with usage |
 | `--device` | Command line | Optional; `/dev/cu.*` that exists, or an IPv4 address | exit 2 |
 | Inverter readings | Firmware | Power 0-20000 W; total above 0 and not decreasing since boot | Dropped |
-| DSMR telegrams | Firmware (`dsmr`) | CRC; at most 3000 bytes; power 0-50000 W per direction | Telegram or value dropped |
-| Energy store | `tests/test_home_energy.py` | Valid JSON, version 1 minor 3, key `energy`, one solar and one grid source with the keys above, IDs from the mapping | `ci` red |
+| DSMR telegrams | The grid reader's firmware | Its own CRC check | Telegram dropped |
+| Energy store | `tests/test_home_energy.py` | Valid JSON, version 1 minor 3, key `energy`, one solar and two grid sources with the keys above, IDs from the mapping, none excluded from the recorder | `ci` red |
 
 ## Invariants
 
 | Invariant | Enforced by | Why there |
 | --- | --- | --- |
 | No device brand, model, count or room in git | The encrypted inverter package; `tests/test_esphome.py` (no `external_components` key in any YAML under `esphome/`); review | A denylist test would itself have to name the brands |
-| The boards only read the devices | Firmware: no `button`, `switch`, `number`, `select` (test on the committed files, guard on the decrypted package) | The firmware is the only code that talks to the inverter |
-| The boards make no outbound connection and offer no UI | Firmware: forbidden components (test) | The LAN is untrusted and there is no VLAN; the device is the only control point |
-| Only Home Assistant reaches the boards from the cluster, on 6053 only | `home-assistant` CiliumNetworkPolicy; other `home` pods have no such rule | The namespace is enforced; the rule is the allow-list |
-| Board access needs a secret | ESPHome: API encryption key, OTA password, per board | A LAN host can open the port |
+| The solar bridge only reads the inverter | Firmware: no `button`, `switch`, `number`, `select` (test on the committed files, guard on the decrypted package) | The firmware is the only code that talks to the inverter |
+| The solar bridge makes no outbound connection and offers no UI | Firmware: forbidden components (test) | The LAN is untrusted and there is no VLAN; the device is the only control point |
+| Only Home Assistant reaches the readers from the cluster: the bridge on 6053, the grid reader on 80 and 443 | `home-assistant` CiliumNetworkPolicy (test); other `home` pods have no such rule | The namespace is enforced; the rule is the allow-list |
+| Board access needs a secret | ESPHome: API encryption key, OTA password | A LAN host can open the port |
+| The grid reader sends no readings out | Its `Cloud connection` switch off (go-live check) | Its vendor firmware is the only control; it has no other setting for it |
+| The Energy dashboard's statistics exist | No energy store entity in the recorder exclusion (test) | Statistics come from recorded states |
 | Energy dashboard = git | The init container's overwrite on every start | Same as `.storage/http` |
-| Firmware, energy store and rules agree on entity IDs | `tests/test_home_energy.py` (one mapping), `esphome.sh` guard | Three files, one name list |
+| Firmware, reader, energy store and rules agree on entity IDs | `tests/test_home_energy.py` (one mapping), `esphome.sh` guard | Several files, one name list |
 | Consumption is never public | No grid recording rule (test); the homelab-dashboard collector's allow-list | The collector is the only public reader |
 
 ## Testing
@@ -753,35 +862,39 @@ Unit, in `ci`:
 
 - `tests/test_esphome.py`: loads the committed YAML with a loader that
   accepts `!secret` and `!include`; checks the forbidden components on
-  both boards and the stub, no write components on the solar bridge and
+  the solar bridge and the stub, no write components on the solar bridge and
   the stub, `!secret` for `api.encryption.key` and `ota[].password`, the
   `manual_ip` addresses, `manual_ip.gateway` `0.0.0.0` and no
   `dns1` or `dns2`, `mdns.disabled`, no `ap` under `wifi`, no top-level
   `external_components` key in any `esphome/**/*.yaml` except
   `esphome/secrets/` (prose in docs may name the key), and that the
   `.example` holds only placeholders. One case runs `ESPHOME_STUB=1
-  scripts/esphome.sh config grid-reader` with `sops` removed from `PATH`
+  scripts/esphome.sh config solar-bridge` with `sops` removed from `PATH`
   and expects exit 0.
 - `tests/test_home_energy.py`: the one mapping of entity names to IDs
   (slug of device and entity name, computed with `unicodedata`), checked
-  against the firmware and the stub; the energy store's format and IDs;
-  the `home-assistant` policy's `toCIDR` list equals the firmware
-  addresses, port 6053/TCP; the PrometheusRule's entity selectors exist
-  in the mapping; no recording rule selects a `reseau_` entity.
+  against the firmware and the stub, plus the grid reader's IDs; the
+  energy store's format and IDs, none excluded from the recorder; the
+  `home-assistant` policy's ESPHome rule equals the solar bridge's
+  address on 6053/TCP, and any other `toCIDR` rule is one `/32` on 80 and
+  443/TCP; the PrometheusRule's entity selectors exist in the mapping; no
+  recording rule selects a `reseau_` entity.
 - `tests/prometheus/home_energy_test.yaml` (promtool): each alert fires
   at its threshold and not before; no series: no alert; nightly zeros
-  with daytime power: no solar alert; a board offline
-  (`hass_binary_sensor_state` 0 with `hass_entity_available` 1):
-  `EnergyReaderDown` and no readings alert; a board added at 20:00 with
-  no power series yet: no solar alert.
-- `esphome` job: `esphome config` for both boards with stub secrets.
+  with daytime power: no solar alert; the solar bridge offline
+  (`hass_binary_sensor_state` 0 with `hass_entity_available` 1) or the
+  grid reader offline (its SSID `hass_entity_available` 0, no power
+  series): `EnergyReaderDown` and no readings alert; a board added at
+  20:00 with no power series yet: no solar alert.
+- `esphome` job: `esphome config` for the solar bridge with stub secrets.
 
 Integration, live, in the tasks: the init container's log line, the
 policy object, the rules in Prometheus. With hardware, in the hardware
 issues: acceptance criteria 10-15.
 
-Not testable in CI: the vendor component's behaviour and the meter's
-format. The 7-day trial and the meter's display comparison cover them.
+Not testable in CI: the vendor component's behaviour, the grid reader's
+firmware and the meter's format. The 7-day trial and the meter's display
+comparison cover them.
 
 ## Hardware and operator work
 
@@ -820,34 +933,34 @@ Wi-Fi above -75 dBm and the inverter connected; acceptance criteria 10,
 `LANNewDeviceSeen` fires once for the new board (review, expected). If
 criterion 12 fails: the [fallback](#fallback-for-the-inverter) issue.
 
-**"Energy: the meter's customer interface and the grid reader"**
+**"Energy: the meter's customer interface and the grid reader"** (#2006,
+rewritten by task 5)
 
 Operator:
 
-1. Ask the utility to enable the meter's customer interface, and to say
-   its format (DSMR text, or binary) and whether it is encrypted, with
-   the key if so. Which tariff is counter 1 and counter 2.
-2. Buy an original ESP32 board, an RJ12 6P6C cable or breakout with screw
-   terminals, a 1 kOhm resistor and a 470-1000 µF capacitor: about CHF
-   15-20.
-3. Wire it as in the runbook (5 V and the data request from the
-   interface, the capacitor across 5 V and GND, data to GPIO25 with the
-   pull-up), plug it into the meter. The interface gives at most 250 mA;
-   if the board browns out (`esphome logs` shows a brownout reset), power
-   it over USB instead.
-4. The USB flash and the Home Assistant step as for the bridge, host
-   `192.168.1.22`.
+1. Done 2026-12-03: the utility enabled the interface (plain DSMR, no
+   key).
+2. Buy the ready-made reader (the local inventory names it).
+3. Plug it into the meter's P1 port (RJ12, behind the meter's flap); the
+   port powers it.
+4. Onboard it with the vendor's phone app on the 2.4 GHz Wi-Fi, then
+   turn on `Local API` for it in the app's settings.
+5. Reserve its address on the router (DHCP, inside the pool) and give it
+   to the agent.
+6. Be at the meter when the agent adds it to Home Assistant, to press
+   its button if Home Assistant asks (v2).
 
-Agent: ping `192.168.1.22` and record `.22` and the board in the
-operator's local inventory file (not in git); the decryption key into the
-build secrets and the firmware if the
-utility encrypts (a PR); the flash; acceptance criteria 13, 14 and 15;
-the tariff names if the utility says which is which (a PR). Binary
-format: a new issue for the component it needs, and this one stays
-blocked on it.
+Agent: record the address and the reader in the local inventory file
+(not in git); the go-live PR with the reader's `toCIDR` rule (80 and 443
+to its `/32`) and the address in the runbook; add it in Home Assistant,
+rename it `Réseau` with its entity IDs, enable a disabled export
+counter, switch off its cloud connection (runbook); acceptance criteria
+13, 14 and 15; the tariff names from `sensor.reseau_tariff` (a PR). No
+per-tariff counters: the single-source fallback of
+[Energy dashboard](#energy-dashboard) (a PR).
 
-Purchases total about CHF 35-60 for both boards, the supplies and the
-cable parts.
+Purchases: the solar bridge about CHF 10-30 with a supply; the grid
+reader one device.
 
 ## What the operator decides
 
@@ -855,9 +968,10 @@ Work follows each default until the operator answers.
 
 | Question | Default |
 | --- | --- |
-| Grid reader hardware: the ESP32 wired by hand, or a ready-made reader for this interface? | The ESP32 (cheaper, same board and toolchain as the bridge, ESPHome documented). A ready-made reader reflashed with ESPHome is possible: its board and RX pin replace two lines of `grid-reader.yaml` after its pin map is read from its stock firmware |
+| Grid reader hardware: the ESP32 wired by hand, or a ready-made reader for this interface? | Decided 2026-12-03: a ready-made P1 reader with a local API, through its core integration (task 5) |
+| The grid reader's cloud connection | Off once Home Assistant reads it; on for a firmware update, then off again |
 | If the solar bridge fails its trial: the network module and an electrician? | A new spec issue with the cost, decided then |
-| Tariff names in Home Assistant | "tarif 1" and "tarif 2" until the utility says which is high and low |
+| Tariff names in Home Assistant | `Tarif 1` and `Tarif 2` until `sensor.reseau_tariff` shows which is HT, then `Tarif HT` and `Tarif BT` |
 
 ## Found on the way
 
@@ -874,14 +988,18 @@ rule; any other port needs a `toCIDR` rule (#<world:443 issue>)."
 
 ## Why it is like this
 
-- ESPHome boards, not MQTT: the native API is encrypted per board, Home
-  Assistant connects out, and Mosquitto stays in the cluster. Every MQTT
-  option needs a LAN-facing broker.
+- An ESPHome board for the inverter, not MQTT: the native API is
+  encrypted per board, Home Assistant connects out, and Mosquitto stays
+  in the cluster. Every MQTT option needs a LAN-facing broker.
+- A ready-made reader for the meter, not a second board: the meter path
+  needs no Bluetooth, so a plug-in reader with a local API and a core
+  integration does the job without wiring or a USB flash. Its vendor
+  firmware and one-time app are the price; its cloud stays off.
 - A board for Bluetooth, not host networking or a node adapter: classic
   Bluetooth has a range of metres and the nodes are not near the
   inverter; `hostNetwork` would also lift Home Assistant out of its
   normal pod.
-- Firmware built on the Mac, not in the cluster: two boards change
+- Firmware built on the Mac, not in the cluster: one board changes
   rarely. An in-cluster builder with OTA on merge would hold decrypted
   Wi-Fi credentials in a pod with LAN egress and flash a board without a
   person near it. If boards multiply, that is a new issue.
