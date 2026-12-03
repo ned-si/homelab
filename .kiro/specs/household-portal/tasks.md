@@ -179,4 +179,15 @@ the sync as before the merge. Requirements:
       user (headers through a port-forward), the text aligned with the
       header and the tiles; the friend view also by the unit tests.
       [8, 10, AC 11, AC 18] #2118, #2126.
+
+- [x] 9. Operator's fourth review, 2026-12-03 (**live** after the image
+      digest bump, issue #2138): the Plex and Wishlist entries in the
+      operator's own wording, without technical terms (`how.plex*`,
+      `how.seerr` in `i18n.go`, `howLinks` to `app.plex.tv`): a free Plex
+      account added by the operator, the two versions of films, one
+      account for the whole family at home, at most 2 screens at once
+      from outside the house, separate profiles each invited. Check: the
+      `portal` job and the golden tests pass; after the bump, the live
+      page shows the new texts in the three languages.
+      [8, 10] PR_NUMBER.
 The last task ticked sets `status: done`, `closed:`, and closes #2117.

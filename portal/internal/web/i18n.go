@@ -61,7 +61,7 @@ var faq = []faqEntry{
 
 // howLinks are the apps whose how.<ID>.apps line ends with a link, its text
 // how.<ID>.apps.link, then how.<ID>.apps.after.
-var howLinks = map[string]string{"plex": "https://plex.tv/link"}
+var howLinks = map[string]string{"plex": "https://app.plex.tv"}
 
 // householdGroup gets the how.<ID>.household line where an app shares
 // differently with the household (Mealie's meal plans, Paperless's papers).
@@ -112,11 +112,11 @@ var catalogues = map[string]catalogue{
 		"how.paperless.apps":          "The Paperless apps cannot sign in with this account. On a phone, open https://archive.lilalala.com in the browser: you can search, read and upload documents there, photos too.",
 		"how.home-assistant":          "Dashboards, devices and automations are shared by everyone at home; your profile settings are yours.",
 		"how.home-assistant.apps":     "On a phone, install the Home Assistant app (App Store or Google Play) and enter https://home.lilalala.com as the server. The app shows a 6-digit code and an address ending in /auth/oidc/device: open that address in a browser, on a computer or on this phone with the app left open, sign in, check that the code matches and confirm. The app then signs in by itself.",
-		"how.plex":                    "You see the films and series shared with your Plex account. Your watch history and watchlist are yours. One Plex account can hold several profiles (Plex Home), for a shared TV or computer at home. A profile does not see what is shared with you: each person needs their own plex.tv account and invitation, so ask the person who invited you. Adding an existing account to your Plex Home needs Plex Pass.",
-		"how.plex.apps":               "Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex and choose Sign in; it shows a code to enter at ",
-		"how.plex.apps.link":          "plex.tv/link",
-		"how.plex.apps.after":         ", signed in to your plex.tv account.",
-		"how.seerr":                   "Requests are approved automatically and added to Plex once they arrive. Your list of requests shows only your own.",
+		"how.plex":                    "Two versions exist: the original language with subtitles in English, French or Spanish, or a French version for children’s films. You can use the same Plex account on all your devices, for the whole family at home. Outside the house, one account plays on at most 2 screens at the same time. Separate Plex profiles each need their own invitation.",
+		"how.plex.apps":               "To watch, create a free Plex account, then tell me so I can add you to my server (sorry, it doesn’t work with Keycloak, not my fault). Then sign in with that Plex account in the Plex app or on ",
+		"how.plex.apps.link":          "app.plex.tv",
+		"how.plex.apps.after":         ".",
+		"how.seerr":                   "To ask for new films or series on Plex, request them here. You sign in with your Plex account, not Keycloak.",
 		"theme.light":                 "Light theme",
 		"theme.light.title":           "Light theme, remembered with a cookie",
 		"theme.dark":                  "Dark theme",
@@ -181,11 +181,11 @@ var catalogues = map[string]catalogue{
 		"how.paperless.apps":          "Les applications Paperless ne peuvent pas se connecter avec ce compte. Sur un téléphone, ouvre https://archive.lilalala.com dans le navigateur\u00a0: tu peux y chercher, lire et ajouter des documents, des photos aussi.",
 		"how.home-assistant":          "Les tableaux de bord, les appareils et les automatisations sont communs à toute la maison\u202f; les réglages de ton profil sont à toi.",
 		"how.home-assistant.apps":     "Sur un téléphone, installe l’application Home Assistant (App Store ou Google Play) et saisis https://home.lilalala.com comme serveur. L’application affiche un code à 6 chiffres et une adresse qui finit par /auth/oidc/device\u00a0: ouvre cette adresse dans un navigateur, sur un ordinateur ou sur ce téléphone en laissant l’application ouverte, connecte-toi, vérifie que le code correspond et confirme. L’application se connecte ensuite toute seule.",
-		"how.plex":                    "Tu vois les films et les séries partagés avec ton compte Plex. Ce que tu as regardé et ta liste à regarder sont à toi. Un compte Plex peut avoir plusieurs profils (Plex Home), pour une télévision ou un ordinateur partagé à la maison. Un profil ne voit pas ce qui est partagé avec toi\u00a0: chaque personne a besoin de son propre compte plex.tv et de sa propre invitation, à demander à la personne qui t’a envoyé la tienne. Ajouter à ton Plex Home un compte qui existe déjà demande Plex Pass.",
-		"how.plex.apps":               "Plex utilise ton propre compte plex.tv gratuit, pas celui-ci\u00a0: accepte l’e-mail d’invitation. Sur un téléphone ou une tablette, installe Plex et connecte-toi avec ce compte. Sur la télévision, installe Plex et choisis Se connecter\u202f; un code s’affiche, à saisir sur ",
-		"how.plex.apps.link":          "plex.tv/link",
-		"how.plex.apps.after":         " depuis ton compte plex.tv.",
-		"how.seerr":                   "Tes souhaits sont acceptés automatiquement et ajoutés à Plex dès leur arrivée. Ta liste ne montre que les tiens.",
+		"how.plex":                    "Il existe deux versions\u00a0: la langue originale avec des sous-titres en anglais, en français ou en espagnol, ou une version française pour les films pour enfants. Tu peux utiliser le même compte Plex sur tous tes appareils, pour toute la famille à la maison. Hors de la maison, un compte lit sur 2 écrans au plus en même temps. Des profils Plex séparés ont chacun besoin de leur propre invitation.",
+		"how.plex.apps":               "Pour regarder, crée un compte Plex gratuit, puis dis-le-moi pour que je t’ajoute à mon serveur (désolé, ça ne marche pas avec Keycloak, ce n’est pas ma faute). Connecte-toi ensuite avec ce compte Plex dans l’application Plex ou sur ",
+		"how.plex.apps.link":          "app.plex.tv",
+		"how.plex.apps.after":         ".",
+		"how.seerr":                   "Pour demander de nouveaux films ou séries sur Plex, demande-les ici. Tu te connectes avec ton compte Plex, pas avec Keycloak.",
 		"theme.light":                 "Thème clair",
 		"theme.light.title":           "Thème clair, mémorisé dans un cookie",
 		"theme.dark":                  "Thème sombre",
@@ -250,11 +250,11 @@ var catalogues = map[string]catalogue{
 		"how.paperless.apps":          "Las apps de Paperless no pueden iniciar sesión con esta cuenta. En el teléfono, abre https://archive.lilalala.com en el navegador: ahí puedes buscar, leer y subir documentos, también fotos.",
 		"how.home-assistant":          "Los paneles, los dispositivos y las automatizaciones son de toda la casa; los ajustes de tu perfil son tuyos.",
 		"how.home-assistant.apps":     "En el teléfono, instala la app Home Assistant (App Store o Google Play) e ingresa https://home.lilalala.com como servidor. La app muestra un código de 6 dígitos y una dirección que termina en /auth/oidc/device: abre esa dirección en un navegador, en una computadora o en este teléfono dejando la app abierta, inicia sesión, comprueba que el código coincide y confirma. Luego la app inicia sesión sola.",
-		"how.plex":                    "Ves las películas y series compartidas con tu cuenta de Plex. Lo que ya viste y tu lista para ver son tuyos. Una cuenta de Plex puede tener varios perfiles (Plex Home), para un televisor o una computadora compartidos en casa. Un perfil no ve lo que está compartido contigo: cada persona necesita su propia cuenta de plex.tv y su propia invitación, que puede pedir a quien te invitó. Agregar una cuenta existente a tu Plex Home requiere Plex Pass.",
-		"how.plex.apps":               "Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En un teléfono o una tableta, instala Plex e inicia sesión con esa cuenta. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en ",
-		"how.plex.apps.link":          "plex.tv/link",
-		"how.plex.apps.after":         " con tu cuenta de plex.tv.",
-		"how.seerr":                   "Las solicitudes se aprueban automáticamente y se agregan a Plex en cuanto llegan. Tu lista de solicitudes solo muestra las tuyas.",
+		"how.plex":                    "Hay dos versiones: el idioma original con subtítulos en inglés, francés o español, o una versión en francés para las películas infantiles. Puedes usar la misma cuenta de Plex en todos tus dispositivos, para toda la familia en casa. Fuera de casa, una cuenta reproduce en 2 pantallas a la vez como máximo. Los perfiles de Plex separados necesitan cada uno su propia invitación.",
+		"how.plex.apps":               "Para ver, crea una cuenta gratuita de Plex y avísame para que te agregue a mi servidor (perdón, no funciona con Keycloak, no es mi culpa). Luego inicia sesión con esa cuenta de Plex en la app de Plex o en ",
+		"how.plex.apps.link":          "app.plex.tv",
+		"how.plex.apps.after":         ".",
+		"how.seerr":                   "Para pedir nuevas películas o series en Plex, pídelas aquí. Inicias sesión con tu cuenta de Plex, no con Keycloak.",
 		"theme.light":                 "Tema claro",
 		"theme.light.title":           "Tema claro, guardado en una cookie",
 		"theme.dark":                  "Tema oscuro",
