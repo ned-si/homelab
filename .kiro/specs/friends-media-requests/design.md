@@ -113,6 +113,17 @@ auto-requests), issues, `MANAGE_*`. The operator can change one user in
 Seerr's Users page (quota override, remove auto-approve); the Job sets only
 defaults, which apply to new users, so it never undoes such a change.
 
+Without `REQUEST_ADVANCED` or `MANAGE_REQUESTS`, Seerr drops a request's
+profile, folder and tags server-side (`MediaRequest.request`, v3.5.2), so a
+friend's request always uses `HD-Original`; only the owner can pick
+`HD-Kids-FR`. A request never changes a title the managers already have
+with a file: Radarr's add skips a film with a file, and Sonarr's update of
+an existing series keeps its profile (`server/api/servarr/`). The one case
+that sets the profile is a film Radarr has unmonitored and without a file
+(none on 2026-12-03). To let one friend request the French children's
+version, give that user "Advanced Requests" in Seerr (Users, Edit,
+Permissions): a per-user permission, kept by the Job.
+
 Auto-approved requests use the automatic search of the managers, which
 today reaches the public indexers and freeleech-only private ones; the
 private indexer without freeleech is `Manual only`
