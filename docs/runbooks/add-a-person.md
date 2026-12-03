@@ -15,7 +15,7 @@ Preconditions:
   `admins`) or the app's local break-glass admin.
 - For Plex: the server owner's plex.tv account. For Jellyfin: a Jellyfin
   administrator.
-- For Paperless: a checkout of this repository with `sops` and the age key
+- For the Paperless household roles: a checkout of this repository with `sops` and the age key
   ([secrets.md](../secrets.md)).
 
 ## Who gets what
@@ -26,8 +26,8 @@ group can log in to no app ([architecture.md](../architecture.md#per-app-access)
 | Keycloak group | For | Apps |
 | --- | --- | --- |
 | `household` | the household members | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless, Home Assistant |
-| `relatives` | relatives | Immich, Audiobookshelf, Calibre-Web, Mealie |
-| `friends` | friends | Immich, Audiobookshelf, Calibre-Web, Mealie |
+| `relatives` | relatives | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless |
+| `friends` | friends | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless |
 | `admins` | the operator | every app, plus OTP at every password login |
 | `HomeAssistantAdmins` | Home Assistant administrators | Home Assistant, as an administrator |
 | `TheaterAdmins` | the *arr admin UIs | `https://theater.lilalala.com/arr/<app>` |
@@ -153,15 +153,16 @@ config comes from the file; per-user settings are not.
 
 ### 4. Paperless
 
-Paperless creates the account on the first login with no group, so the
-person sees an empty dashboard until they are in the member list. Follow
-[paperless.md, Add a person](../paperless.md#add-a-person): their email goes
-into `readers` (or `editors`) in `apps/secrets/paperless-config.sops.yaml`
-through a pull request.
+Paperless creates the account on the first login and puts it into
+`members`: the person gets their own, empty space and can upload at once.
+Nothing to add to the member list, except for the household roles: for
+those, follow [paperless.md, Add a person](../paperless.md#add-a-person)
+(their email goes into `readers` or `editors` in
+`apps/secrets/paperless-config.sops.yaml`, through a pull request).
 
-Expected: after the merge, the `paperless-apply` log says
-`group readers: <n> listed account(s) found` and the person sees the shared
-documents.
+Expected: the next `paperless-apply` log counts one more account in
+`group members: <n> account(s)`; for a household role, `group readers: <n>
+listed account(s) found` and the person sees the editor's documents.
 
 ### 5. Mealie
 
@@ -330,7 +331,7 @@ removed in the app too.
    | App | Where | What goes with it |
    | --- | --- | --- |
    | Immich | Administration, Users, the user's menu, Delete user | The account is disabled at once; its photos, videos and albums are deleted after 7 days (Immich's default delay). Copy anything others want to keep first: a shared album shows another person's photos but does not copy them |
-   | Paperless | the member list, as in [paperless.md](../paperless.md#add-a-person) | The account keeps no group and sees nothing; documents stay, owned by the editor |
+   | Paperless | as `nedsi-admin`, Settings, Users & Groups, the account, Active off ([paperless.md](../paperless.md#remove-a-person)); for a household role, also its member-list entry | The session ends at once; their documents stay, owned by them |
    | Mealie | Admin settings, Users, delete | Their account |
    | Audiobookshelf | Settings, Users, delete | Their progress and bookmarks |
    | Calibre-Web | Admin, Users, the user, Delete User | Their shelves and reading state; the library stays |

@@ -25,8 +25,8 @@ data:
     # Users and their group membership stay in the admin console: a new user gets
     # no app until they are added to a group.
     #   household            the household members: the household apps
-    #   relatives            relatives: photos, recipes and books
-    #   friends              friends: photos, recipes and books
+    #   relatives            relatives: photos, recipes, books and documents
+    #   friends              friends: photos, recipes, books and documents
     #   admins               the operator: every app
     #   ArgoCDAdmins         Argo CD administrators (OTP)
     #   TheaterAdmins        the theater admin UIs (OTP)
@@ -44,7 +44,7 @@ data:
     audiobookshelf=admins household relatives friends
     calibre-web=admins household relatives friends
     mealie=admins household relatives friends
-    paperless=admins household
+    paperless=admins household relatives friends
     portal=admins household relatives friends
   apply.sh: |
     #!/bin/bash
@@ -1446,5 +1446,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-tt8mh7dhdh
+  name: keycloak-realm-settings-ddchtd2gbc
   namespace: keycloak

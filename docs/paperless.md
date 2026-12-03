@@ -78,8 +78,8 @@ correspondent with the same name.
 
 ## Access
 
-Logging in goes through Keycloak only. The Keycloak groups `admins` and
-`household` may log in (`platform/keycloak/realm/access.conf`). Paperless
+Logging in goes through Keycloak only. The Keycloak groups `admins`,
+`household`, `relatives` and `friends` may log in (`platform/keycloak/realm/access.conf`). Paperless
 creates an account on the first login and puts it into the group `members`
 (`PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS`), so a new login has its own,
 empty space and can upload at once.
@@ -147,7 +147,7 @@ login yet)`. Paperless refuses nothing because of it.
 ### Add a person
 
 1. In the Keycloak admin console, realm `homelab`, put the user in the group
-   `household`.
+   `household`, `relatives` or `friends`.
 2. The person logs in once at `https://archive.lilalala.com`. They see an
    empty dashboard and can upload: that is expected.
 3. Only for the household roles: add their email (or Paperless username)

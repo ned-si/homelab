@@ -46,7 +46,7 @@ var apps = []app{
 	},
 	{
 		ID: "paperless", ClientID: "paperless", URL: "https://archive.lilalala.com",
-		Groups: []string{"admins", "household"},
+		Groups: []string{"admins", "household", "relatives", "friends"},
 		Name:   same("Paperless"),
 		Desc:   map[string]string{"en": "Scanned documents", "fr": "Documents numérisés", "es": "Documentos escaneados"},
 	},
