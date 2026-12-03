@@ -1,0 +1,20 @@
+# The pod-token canary (spec canary-tokens): a decoy ServiceAccount token
+# that nothing legitimate reads, mounted where the real token would be in the
+# namespace's internet-facing app pods. Use it from an app's kustomization
+# with a patch per planted container:
+#
+#   components:
+#     - ../../components/canary-plant
+#   patches:
+#     - target: { kind: Deployment, name: <app> }
+#       patch: <the label, the canary-token volume and its mount>
+#
+# The token controller writes the token into the Secret in the cluster, so
+# git holds no value. Every plant is listed in
+# platform/canary-tokens/decoys.yaml; tests/test_canary_tokens.py checks
+# them. Runbook: docs/runbooks/canary-tokens.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - serviceaccount.yaml
+  - secret.yaml

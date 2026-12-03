@@ -264,6 +264,7 @@ mapping names no policy, or an ID is malformed.
 | Every workload (admission and posture) | Kyverno: the upstream Pod Security Standards baseline and restricted, ten upstream best-practices policies, the homelab `require-probes` ([testing.md](testing.md)) | [controls.yaml](../policies/kyverno/upstream/controls.yaml): CIS Kubernetes Benchmark section 5, NIST SP 800-190 section 4, NSA/CISA Kubernetes Hardening Guide, NIST CSF 2.0 |
 | Every workload (Pod Security admission) | `enforce: restricted` in the platform and admin namespaces plus `home` and `system-upgrade`; `baseline` or `privileged` elsewhere, each with its reason in the header of [namespaces.yaml](../infrastructure/namespaces/namespaces.yaml); `scripts/ci/kyverno.sh` blocks what a `restricted` namespace would reject; the alert `PodSecurityEnforceDenied` pages on a denial ([runbooks/pod-security.md](runbooks/pod-security.md)) | same file |
 | Supply chain: Renovate to `main` | `disallow-latest-tag`, `check-deprecated-apis`, and the `image-digest` rule of `scripts/ci/repo_policy.py` | same file |
+| Code execution in an internet-facing app (detection) | The `pod-token` canary: a decoy ServiceAccount token, bound to nothing, at the token path of the nine app containers reachable from the internet that run their own code; Tetragon's `homelab-canary-files` sees a read and `CanaryTokenTouched` pages day and night ([runbooks/canary-tokens.md](runbooks/canary-tokens.md)) | [controls.yaml](../platform/tetragon/policies/controls.yaml): MITRE T1552.001, NIST CSF DE.CM-09 |
 
 Inside a workload, a compromised app process runs with the profile of
 [architecture.md](architecture.md#admission-policy-kyverno): non-root where the
@@ -279,6 +280,13 @@ kernel module load from a file (`finit_module`) and kills a process that
 creates a user namespace without `CAP_SYS_ADMIN`; each block pages
 `RuntimeBlocked` ([observability.md](observability.md#runtime-tetragon)).
 `init_module` is not blocked yet (#2024).
+An intruder who looks for the pod's token first finds a decoy: the Immich
+server, Mealie, Paperless, Calibre-Web, Audiobookshelf, Home Assistant,
+Jellyfin, Plex and Seerr mount one at
+`/var/run/secrets/kubernetes.io/serviceaccount`, and reading it pages
+([runbooks/canary-tokens.md](runbooks/canary-tokens.md)). The token
+authenticates and grants nothing; nothing watches its use since the audit
+log reader was dropped.
 
 CIS sections 1 to 4 (control plane, etcd, kubelet and their files) are set by
 Talos, not re-implemented here.

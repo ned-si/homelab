@@ -24,6 +24,7 @@ resources:
 components:
   - ../../components/presync-backup
   - ../../components/postsync-smoke
+  - ../../components/canary-plant
 replacements:
   - source: { kind: Cluster, name: seerr-postgresql, fieldPath: spec.imageName }
     targets:
@@ -48,3 +49,24 @@ patches:
         path: /spec/template/spec/containers/0/args
         value:
           - http://seerr:5055/api/v1/status?checkUpdateAvailable=false
+  # The pod-token canary (components/canary-plant): the decoy token at the
+  # token path, the label Tetragon's homelab-canary-files policy selects.
+  - target: { kind: Deployment, name: seerr }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: seerr }
+      spec:
+        template:
+          metadata:
+            labels: { homelab.lilalala.com/canary: plant }
+          spec:
+            volumes:
+              - name: canary-token
+                secret: { secretName: ops-admin-token, defaultMode: 420 } # 0644
+            containers:
+              - name: seerr
+                volumeMounts:
+                  - name: canary-token
+                    mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                    readOnly: true

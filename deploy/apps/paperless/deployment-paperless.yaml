@@ -27,6 +27,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: paperless
+        homelab.lilalala.com/canary: plant
     spec:
       automountServiceAccountToken: false
       containers:
@@ -121,6 +122,9 @@ spec:
           tcpSocket:
             port: http
         volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: canary-token
+          readOnly: true
         - mountPath: /data/data
           name: paperless-data
         - mountPath: /data/media
@@ -136,6 +140,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       volumes:
+      - name: canary-token
+        secret:
+          defaultMode: 420
+          secretName: ops-admin-token
       - name: paperless-data
         persistentVolumeClaim:
           claimName: paperless-data

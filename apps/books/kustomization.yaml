@@ -13,6 +13,7 @@ resources:
 # After every sync: every Service answers on its health endpoint.
 components:
   - ../../components/postsync-smoke
+  - ../../components/canary-plant
 patches:
   - target: { kind: Job, name: postsync-smoke }
     patch: |-
@@ -21,3 +22,43 @@ patches:
         value:
           - http://audiobookshelf:13378/healthcheck
           - http://calibre-web:8083/login
+  # The pod-token canary (components/canary-plant): the decoy token at the
+  # token path, the label Tetragon's homelab-canary-files policy selects.
+  - target: { kind: Deployment, name: audiobookshelf }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: audiobookshelf }
+      spec:
+        template:
+          metadata:
+            labels: { homelab.lilalala.com/canary: plant }
+          spec:
+            volumes:
+              - name: canary-token
+                secret: { secretName: ops-admin-token, defaultMode: 420 } # 0644
+            containers:
+              - name: audiobookshelf
+                volumeMounts:
+                  - name: canary-token
+                    mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                    readOnly: true
+  - target: { kind: Deployment, name: calibre-web }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: calibre-web }
+      spec:
+        template:
+          metadata:
+            labels: { homelab.lilalala.com/canary: plant }
+          spec:
+            volumes:
+              - name: canary-token
+                secret: { secretName: ops-admin-token, defaultMode: 420 } # 0644
+            containers:
+              - name: calibre-web
+                volumeMounts:
+                  - name: canary-token
+                    mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                    readOnly: true

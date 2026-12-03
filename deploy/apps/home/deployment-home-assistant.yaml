@@ -26,6 +26,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: home-assistant
+        homelab.lilalala.com/canary: plant
     spec:
       automountServiceAccountToken: false
       containers:
@@ -90,6 +91,9 @@ spec:
             port: http
           periodSeconds: 10
         volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: canary-token
+          readOnly: true
         - mountPath: /config
           name: config
         - mountPath: /tmp
@@ -221,6 +225,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       volumes:
+      - name: canary-token
+        secret:
+          defaultMode: 420
+          secretName: ops-admin-token
       - name: config
         persistentVolumeClaim:
           claimName: home-assistant-config

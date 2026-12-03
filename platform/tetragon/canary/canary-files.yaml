@@ -1,0 +1,36 @@
+# The pod-token canary (spec canary-tokens): a read of the decoy token in a
+# planted pod. Observe only, no action; CanaryTokenTouched pages on its
+# events (platform/kube-prometheus-stack/routes/canary-alerts.yaml).
+#
+# The pod selector is required: every pod with an automounted token reads
+# this path all the time. /run covers images where /var/run links to it:
+# the runtime mounts the volume at the resolved path. MAY_READ is 4.
+# Runbook: docs/runbooks/canary-tokens.md.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: homelab-canary-files
+  annotations:
+    description: Reads of the decoy ServiceAccount token in planted pods
+spec:
+  podSelector:
+    matchLabels:
+      homelab.lilalala.com/canary: plant
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values:
+                - /var/run/secrets/kubernetes.io/serviceaccount/
+                - /run/secrets/kubernetes.io/serviceaccount/
+            - index: 1
+              operator: Equal
+              values: ["4"]

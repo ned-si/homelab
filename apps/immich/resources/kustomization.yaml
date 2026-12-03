@@ -20,6 +20,9 @@ resources:
 components:
   - ../../../components/presync-backup
   - ../../../components/postsync-smoke
+  # The pod-token canary's ServiceAccount and token Secret; the plant is in
+  # ../values.yaml (server.persistence.canary-token).
+  - ../../../components/canary-plant
 patches:
   - target: { kind: Job, name: presync-backup }
     patch: |-

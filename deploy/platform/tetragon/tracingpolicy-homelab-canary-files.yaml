@@ -1,0 +1,39 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/tetragon
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/tetragon and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  annotations:
+    description: Reads of the decoy ServiceAccount token in planted pods
+  name: homelab-canary-files
+spec:
+  kprobes:
+  - args:
+    - index: 0
+      type: file
+    - index: 1
+      type: int
+    call: security_file_permission
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /var/run/secrets/kubernetes.io/serviceaccount/
+        - /run/secrets/kubernetes.io/serviceaccount/
+      - index: 1
+        operator: Equal
+        values:
+        - "4"
+    syscall: false
+  podSelector:
+    matchLabels:
+      homelab.lilalala.com/canary: plant

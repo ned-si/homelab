@@ -26,6 +26,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: audiobookshelf
+        homelab.lilalala.com/canary: plant
     spec:
       automountServiceAccountToken: false
       containers:
@@ -70,6 +71,9 @@ spec:
             drop:
             - ALL
         volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: canary-token
+          readOnly: true
         - mountPath: /config
           name: config
           subPath: config
@@ -91,6 +95,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       volumes:
+      - name: canary-token
+        secret:
+          defaultMode: 420
+          secretName: ops-admin-token
       - name: config
         persistentVolumeClaim:
           claimName: audiobookshelf-config
