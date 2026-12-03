@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from conftest import FIXTURES, SCRIPTS, git_init, write
+from conftest import FIXTURES, REPO, SCRIPTS, git_init, write
 
 LAN_GONE = "192.168." + "2.0/24"
 EXCLUDE = "external-dns.alpha.kubernetes.io/" + "exclude"
@@ -754,6 +754,69 @@ def test_cilium_explicit_xds(tmp_path):
         "FAIL cilium-explicit-xds: infrastructure/cilium/values.yaml: set envoy.xdsMode explicitly "
         "(the chart default changed in 1.20.4)"]
     assert fails(policy(tmp_path / "good", files=good)) == []
+
+
+PORTAL_PROXY = "apps/portal/sso-alpha-config.yaml"
+THEATER_SSO = ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: theater-sso\ndata:\n  alpha.yaml: |\n"
+               "    providers:\n      - id: keycloak\n        allowedGroups:\n          - admins\n"
+               "          - TheaterAdmins\n")
+GROUP_GATES = {
+    "platform/keycloak/realm/access.conf": "argocd=admins ArgoCDAdmins\nimmich=admins household relatives friends\n",
+    "platform/keycloak/realm/platform.conf": ("mfa_groups=admins ArgoCDAdmins TheaterAdmins HomeAssistantAdmins\n"
+                                              "proxy_clients=theater-sso:TheaterAdmins portal:household\n"
+                                              "pentest_group=household\n"),
+    "platform/keycloak/realm/groups.conf": "# labels\nfriends/amicale\nrelatives/swiss\nrelatives/swiss/cousins\n",
+    PORTAL_PROXY: (REPO / PORTAL_PROXY).read_text(),
+    "apps/theater/sso.yaml": THEATER_SSO,
+    "bootstrap/argocd-values.yaml": ("configs:\n  cm:\n    accounts.agent: apiKey\n  rbac:\n    policy.csv: |\n"
+                                     "      g, admins, role:admin\n      g, agent, role:readonly\n"),
+    "platform/kube-prometheus-stack/values.yaml": ("grafana:\n  grafana.ini:\n    auth.generic_oauth:\n"
+                                                   "      role_attribute_path: contains(groups[*], 'admins') && "
+                                                   "'Admin' || 'Viewer'\n"),
+    "apps/home/config/configuration.yaml": "auth_oidc:\n  roles:\n    admin: HomeAssistantAdmins\n",
+    "portal/internal/web/catalogue.go": '\t\tGroups: []string{"admins", "household", "relatives", "friends"},\n',
+    "portal/internal/web/i18n.go": 'const householdGroup = "household"\n',
+}
+
+
+def test_keycloak_group_names_pass(tmp_path):
+    # Admin and Viewer in role_attribute_path are Grafana roles, not groups; agent is a local Argo CD account.
+    assert rule_fails(policy(tmp_path, files=GROUP_GATES), "keycloak-group-names") == []
+
+
+def test_keycloak_group_names_real_tree_passes(tmp_path):
+    rels = [p for p in subprocess.run(["git", "-C", str(REPO), "ls-files"], capture_output=True, text=True,
+                                      check=True).stdout.splitlines()
+            if p.startswith("platform/keycloak/realm/") or p in GROUP_GATES
+            or (p.endswith("sso-alpha-config.yaml") and not p.startswith("deploy/"))]
+    assert "platform/keycloak/realm/groups.conf" in rels and PORTAL_PROXY in rels
+    r = policy(tmp_path, files={p: (REPO / p).read_text() for p in rels})
+    assert "keycloak-group-names" in r.stdout.splitlines()[-1]
+    assert rule_fails(r, "keycloak-group-names") == []
+
+
+@pytest.mark.parametrize("rel,old,new", [
+    (PORTAL_PROXY, "      - friends\n", "      - friends\n      - amicale\n"),
+    ("apps/theater/sso.yaml", "- TheaterAdmins\n", "- TheaterAdmins\n          - cousins\n"),
+    ("bootstrap/argocd-values.yaml", "      g, admins", "      g, swiss, role:admin\n      g, admins"),
+    ("platform/kube-prometheus-stack/values.yaml", "'admins'", "'amicale'"),
+    ("apps/home/config/configuration.yaml", "HomeAssistantAdmins", "cousins"),
+    ("portal/internal/web/catalogue.go", '"friends"', '"amicale"'),
+    ("portal/internal/web/i18n.go", '"household"', '"swiss"'),
+])
+def test_keycloak_group_names_leaf_name_fails(tmp_path, rel, old, new):
+    files = dict(GROUP_GATES)
+    assert old in files[rel]
+    files[rel] = files[rel].replace(old, new, 1)
+    got = rule_fails(policy(tmp_path, files=files), "keycloak-group-names")
+    assert len(got) == 1 and got[0].startswith(f"FAIL keycloak-group-names: {rel}: ") and "is a leaf name" in got[0]
+
+
+def test_keycloak_group_names_unknown_group_fails(tmp_path):
+    files = dict(GROUP_GATES, **{"apps/home/config/configuration.yaml": "auth_oidc:\n  roles:\n    admin: HAAdmins\n"})
+    assert rule_fails(policy(tmp_path, files=files), "keycloak-group-names") == [
+        "FAIL keycloak-group-names: apps/home/config/configuration.yaml: HAAdmins is not a top-level group of "
+        "platform/keycloak/realm/access.conf or platform.conf"]
 
 
 def nas_nfs(**spec):

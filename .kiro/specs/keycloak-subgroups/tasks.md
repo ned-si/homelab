@@ -7,7 +7,7 @@ Task 3 touches no file of the `keycloak-realm-settings` ConfigMap, so it
 does not run the realm Job. No e-mail is sent to anyone. No name or e-mail
 address goes into git, the issue or a PR.
 
-- [ ] 1. The subgroups as realm code (**live**, Keycloak): the new
+- [x] 1. The subgroups as realm code (**live**, Keycloak): the new
       `platform/keycloak/realm/groups.conf`; in `apply.sh` the
       missing-file check, its static checks, the live top-level name check
       before the first write, the subgroup creation and read-back, the
@@ -30,8 +30,8 @@ address goes into git, the issue or a PR.
       no `FAIL`, no `WARN group` line. The compared fields of the example
       tokens ([design, Verification](design.md#verification)) are
       identical to the snapshot. No new alert 15 minutes after the sync.
-      [1.1-1.7, 2.1, 2.3, 4.2]
-- [ ] 2. The memberships (**live**, Admin API, no PR; ticked with the link
+      [1.1-1.7, 2.1, 2.3, 4.2] (#2139)
+- [x] 2. The memberships (**live**, Admin API, no PR; ticked with the link
       of its #2133 comment): after the operator validates
       `.agents/private/keycloak-subgroups.md`, the steps of
       [design, Memberships](design.md#memberships).
@@ -39,6 +39,7 @@ address goes into git, the issue or a PR.
       identical for the three sample users; the next Job log has no
       `WARN group` line; a comment on #2133 with the counts per subgroup
       and the verification table, pass or fail only. [3.1-3.5]
+      ([#2133 comment](https://github.com/ned-si/homelab/issues/2133#issuecomment-7386263943))
 - [ ] 3. Docs and the claim check: the repo-policy rule
       `keycloak-group-names` with its `tests/test_repo_policy.py` cases;
       `docs/decisions.md` "Keycloak subgroups are labels";

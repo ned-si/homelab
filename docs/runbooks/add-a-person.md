@@ -34,6 +34,24 @@ group can log in to no app ([architecture.md](../architecture.md#per-app-access)
 | `ArgoCDAdmins` | Argo CD | `https://argo.lilalala.com` |
 | none | Plex and Jellyfin only | their own accounts, see [Plex](#9-plex) and [Jellyfin](#10-jellyfin) |
 
+Every friend and relative also joins one subgroup of their group
+(`platform/keycloak/realm/groups.conf`). A subgroup is a label: it opens
+no app and changes no app; the top-level group does that
+([decisions.md](../decisions.md#keycloak-subgroups-are-labels)).
+
+| Subgroup | For |
+| --- | --- |
+| `friends/amicale` | friends from the amicale |
+| `friends/band` | band members |
+| `friends/misc` | other friends |
+| `relatives/peru` | relatives in Peru |
+| `relatives/switzerland` | relatives in Switzerland |
+| `relatives/switzerland/cousins` | the younger cousins; a direct member of `relatives` and of `cousins`, not of `switzerland` |
+
+A person in a subgroup only, without the top-level group, passes
+Keycloak's own check but gets a 403 at the portal, whose proxy reads the
+group names in the token. Always join both.
+
 Opening an app outside your groups shows Keycloak's "Access denied" page
 and counts as a failed login for brute-force detection: after 10 failures
 the account waits 60 s, then longer (`sessions.conf`). Tell the person which
@@ -52,9 +70,12 @@ apps they have.
      for that (`OIDC_REQUIRES_EMAIL_VERIFICATION=false`).
    - Required user actions: leave empty.
    - Join groups: `household`, `relatives` or `friends`, as in the table
-     above. A future Home Assistant administrator also joins
-     `HomeAssistantAdmins` now, before their first Home Assistant login
-     ([step 8](#8-home-assistant)).
+     above. A friend or relative also joins their subgroup, the deepest
+     one (`friends/band`, `relatives/switzerland/cousins`): Join groups
+     shows the top-level groups, and the arrow next to `friends` or
+     `relatives` opens its subgroups. A future Home Assistant
+     administrator also joins `HomeAssistantAdmins` now, before their
+     first Home Assistant login ([step 8](#8-home-assistant)).
    - Create.
 2. Credentials, Set password: a temporary password, Temporary On. Keycloak
    adds the required action Update Password, so the person picks their own at
@@ -79,8 +100,10 @@ apps they have.
    turn it on themselves in the account console (Account security, Signing
    in). Enrolment and a lost phone: [keycloak-otp.md](keycloak-otp.md).
 
-Expected: Users, the user, Groups lists the groups you picked; Details shows
-Enabled On and Email verified On.
+Expected: Users, the user, Groups lists the groups you picked, for a
+friend both paths (`/friends` and `/friends/band`); Details shows Enabled
+On and Email verified On. Only one path for a friend or relative: Join
+group and add the missing one.
 
 Language: the login pages and Keycloak's e-mails (reset password, execute
 actions) follow the user's language (attribute `locale`).
@@ -100,6 +123,104 @@ Check with the person: they open
 `https://auth.lilalala.com/realms/homelab/account/`, log in with the
 temporary password and set a new one. Expected: the account console with
 their name.
+
+#### With the Admin API
+
+For agents and scripts: sub-step 1 (the user and both groups) through the
+Admin API, with `kubectl` to the cluster (LAN or tailnet), `curl` and
+`jq`, on the master client `realm-settings` (client credentials). An
+agent never sets a password and never sends an e-mail (no
+`execute-actions-email`, no `send-verify-email`): sub-step 2 stays with
+the operator in the console. The person's name and address go into the
+request only, never into a file in git, an issue, a pull request or a
+log.
+
+1. Port-forward and a token per request (the master realm's tokens are
+   short-lived). The secret goes from `kubectl` to `curl`'s standard
+   input, so it is never in a variable, an argument or the output:
+
+   ```sh
+   kubectl -n keycloak port-forward svc/keycloak-http 18080:8080 >/tmp/kc-pf.log 2>&1 &
+   PF=$!
+   R=http://localhost:18080/admin/realms/homelab
+   kc_token() {
+     kubectl -n keycloak get secret keycloak-automation -o jsonpath='{.data.REALM_SETTINGS_CLIENT_SECRET}' |
+       base64 -d |
+       curl -sS -m 10 -d grant_type=client_credentials -d client_id=realm-settings \
+         --data-urlencode client_secret@- \
+         http://localhost:18080/realms/master/protocol/openid-connect/token |
+       jq -r .access_token
+   }
+   api() { curl -sS -m 10 -H "Authorization: Bearer $(kc_token)" "$@"; }
+   api "$R" | jq -r .realm
+   ```
+
+   Expected: `homelab`. `null` or an error: wait for the port-forward
+   (`cat /tmp/kc-pf.log`) and run the last line again.
+2. The ids of the top-level group and of the deepest subgroup:
+
+   ```sh
+   TOP=friends SUB=friends/band
+   TOP_ID=$(api "$R/group-by-path/$TOP" | jq -r .id)
+   SUB_ID=$(api "$R/group-by-path/$SUB" | jq -r .id)
+   echo "$TOP_ID $SUB_ID"
+   ```
+
+   Expected: two UUIDs. `null`: the path is not in the realm; the
+   subgroups are the lines of `groups.conf`, and the top-level group is
+   the first part of the path.
+3. Create the user (skip for a person who already has one):
+
+   ```sh
+   api -X POST "$R/users" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}\n' --data @- <<'EOF'
+   {"username": "<username>", "email": "<email>", "firstName": "<first name>", "lastName": "<last name>",
+    "enabled": true, "emailVerified": true, "attributes": {"locale": ["fr"]}}
+   EOF
+   ```
+
+   Expected: `201`. `409`: the username or e-mail exists; look the person
+   up in step 4 instead. `400`: a field is missing (the user profile
+   requires `email`, `firstName` and `lastName`). `locale` is `fr`, `es`
+   or `en` ([Language](#1-create-the-keycloak-user)).
+4. The user's id:
+
+   ```sh
+   USER_ID=$(api "$R/users?username=<username>&exact=true" | jq -r '.[0].id')
+   echo "$USER_ID"
+   ```
+
+   Expected: one UUID. `null`: no user has that username.
+5. Join both groups:
+
+   ```sh
+   api -X PUT "$R/users/$USER_ID/groups/$TOP_ID" -o /dev/null -w '%{http_code}\n'
+   api -X PUT "$R/users/$USER_ID/groups/$SUB_ID" -o /dev/null -w '%{http_code}\n'
+   ```
+
+   Expected: `204` twice. To move a person to another subgroup, `api -X
+   DELETE "$R/users/$USER_ID/groups/<old subgroup id>"` (`204`), then
+   the second line with the new one.
+6. Read back. This is the safeguard: nothing else checks it in time. The
+   Job's `WARN group /<path>: <n> member(s) not in /<top-level>` shows
+   only in its log, at the next Keycloak sync, and no alert fires on it.
+
+   ```sh
+   api "$R/users/$USER_ID/groups" | jq -r '.[].path' | sort
+   ```
+
+   Expected: exactly the two paths, for example `/friends` and
+   `/friends/band` (a cousin: `/relatives` and
+   `/relatives/switzerland/cousins`). One missing: run step 5 again.
+7. Clean up:
+
+   ```sh
+   kill "$PF"; unset PF R TOP SUB TOP_ID SUB_ID USER_ID; unset -f kc_token api
+   ```
+
+   Expected: no output.
+
+The operator then gives the temporary password or sends the reset
+e-mail (sub-step 2) in the console, and the person continues with step 2.
 
 ### 2. First login in each app
 
@@ -326,8 +447,9 @@ not expire, Mealie and Paperless keep a session for a year,
 [architecture.md](../architecture.md#sessions)), so each app account is
 removed in the app too.
 
-1. Keycloak: Users, the user, Groups: leave every group. Sessions: Sign out.
-   Details: Enabled Off, Save.
+1. Keycloak: Users, the user, Groups: leave every group, the subgroup
+   too (Direct membership lists both). Sessions: Sign out. Details:
+   Enabled Off, Save.
 
    Expected: a login to any app shows "Access denied" or "Account is
    disabled".

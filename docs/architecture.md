@@ -313,8 +313,36 @@ its admin role (`roles.admin` in `apps/home/config/configuration.yaml`), and
 sets the role only when it creates the Home Assistant user, at the first
 login.
 
+`friends` and `relatives` have subgroups, listed in `groups.conf` with
+their parent first:
+
+| Subgroup | For |
+| --- | --- |
+| `friends/amicale` | friends from the amicale |
+| `friends/band` | band members |
+| `friends/misc` | other friends |
+| `relatives/peru` | relatives in Peru |
+| `relatives/switzerland` | relatives in Switzerland |
+| `relatives/switzerland/cousins` | the younger cousins |
+
+A subgroup is a label: it has no role mapping, no gate names it, and its
+members stay direct members of the top-level group, so they reach the
+same apps ([decisions.md](decisions.md#keycloak-subgroups-are-labels)).
+The groups claim (client scope `groups`, mapper `full.path=false`) lists
+each direct group by its bare name: a friend in `friends/amicale` gets
+`["friends", "amicale"]`. The Job creates missing subgroups and never
+deletes one; it logs `WARN group /<path>: <n> member(s) not in
+/<top-level>` for a member outside the top-level group, `WARN group
+/<path> is not in groups.conf` for a subgroup made in the console, and
+fails on a role mapped to a subgroup. The repo-policy rule
+`keycloak-group-names` fails when an oauth2-proxy, Argo CD, Grafana, Home
+Assistant or the portal names a subgroup.
+
 A new user gets no app until they are in a group: Users, the user, Groups,
-Join group. To give a group another app, add it to the client's line in
+Join group; a friend or relative joins the top-level group and the
+subgroup
+([add-a-person.md](runbooks/add-a-person.md#1-create-the-keycloak-user)).
+To give a group another app, add it to the client's line in
 `access.conf` and merge. A different audience gets a new group named for
 its members, never a grant to one person
 ([add-a-person.md](runbooks/add-a-person.md#open-an-app-to-more-people)).
