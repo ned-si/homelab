@@ -12,8 +12,7 @@ mkdir -p "$bin"
 export STUB_LOG=$tmp/calls.log
 
 # helm: prints $STUB_RENDER. docker: `pull` ok; `run` copies the mounted
-# config to $STUB_SEEN and fails when it contains BAD, or FAILTEST for
-# `test`. vector: the BAD part, local.
+# config to $STUB_SEEN and fails when it contains BAD. vector: same, local.
 cat > "$bin/helm" <<'EOF'
 #!/bin/bash
 echo "helm $*" >> "$STUB_LOG"
@@ -32,15 +31,12 @@ cat > "$bin/docker" <<'EOF'
 #!/bin/bash
 echo "docker $*" >> "$STUB_LOG"
 [ "$1" = run ] || exit 0
-sub=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = -v ]; then src=${2%%:*}; fi
-  case "$1" in validate|test) sub=$1 ;; esac
   shift
 done
 cp "$src/vector.yaml" "$STUB_SEEN"
-! grep -q BAD "$STUB_SEEN" || exit 1
-[ "$sub" != test ] || ! grep -q FAILTEST "$STUB_SEEN"
+! grep -q BAD "$STUB_SEEN"
 EOF
 cat > "$bin/vector" <<'EOF'
 #!/bin/bash
@@ -103,11 +99,10 @@ data:
 EOF
 }
 
-run_validate() { # "[--canary-audit] repo" -> "rc|output"
+run_validate() { # repo -> "rc|output"
   local rc=0 out
   : > "$STUB_LOG"
-  # shellcheck disable=SC2086 # "[--canary-audit] repo", one word each
-  out=$(bash "$REPO_ROOT/scripts/ci/vector-validate.sh" $1 2>&1) || rc=$?
+  out=$(bash "$REPO_ROOT/scripts/ci/vector-validate.sh" "$1" 2>&1) || rc=$?
   printf '%s|%s' "$rc" "$out"
 }
 
@@ -158,62 +153,5 @@ mkrepo "$bad" 0.61.0-distroless-libc latest
 out=$(run_validate "$bad")
 expect_eq "image without a digest fails" "1" "${out%%|*}"
 expect_contains "missing digest is reported" "image.sha not a sha256 digest" "$out"
-
-# --canary-audit: the tailer's own file, validated and unit-tested in the
-# agent's image; no helm.
-canary_files() { # dir image config-line
-  mkdir -p "$1/platform/canary-tokens/audit"
-  cat > "$1/platform/canary-tokens/audit/daemonset.yaml" <<EOF
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: canary-audit
----
-apiVersion: apps/v1
-kind: DaemonSet
-metadata:
-  name: canary-audit
-spec:
-  template:
-    spec:
-      containers:
-        - name: vector
-          image: $2
-EOF
-  printf 'sources:\n  audit: {type: file, include: [/x/*.log]}\n# %s\n' "$3" \
-    > "$1/platform/canary-tokens/audit/vector.yaml"
-}
-IMG=docker.io/timberio/vector:0.61.0-distroless-libc@$SHA
-
-canary_files "$repo" "$IMG" ok
-out=$(run_validate "--canary-audit $repo")
-expect_eq "canary-audit: valid config and tests pass" "0" "${out%%|*}"
-expect_contains "canary-audit: validated in the agent's image" \
-  ":/cfg:ro $IMG validate --no-environment /cfg/vector.yaml" "$(cat "$STUB_LOG")"
-expect_contains "canary-audit: unit tests run in the agent's image" \
-  ":/cfg:ro $IMG test /cfg/vector.yaml" "$(cat "$STUB_LOG")"
-expect_contains "canary-audit: the tailer's file is checked" "type: file" "$(cat "$STUB_SEEN")"
-expect_eq "canary-audit: no helm render" "" "$(grep '^helm' "$STUB_LOG" || true)"
-
-canary_files "$repo" "$IMG" BAD
-out=$(run_validate "--canary-audit $repo")
-expect_eq "canary-audit: invalid config fails" "1" "${out%%|*}"
-expect_contains "canary-audit: rejection is reported" "vector 0.61.0 rejects the canary-audit config" "$out"
-
-canary_files "$repo" "$IMG" FAILTEST
-out=$(run_validate "--canary-audit $repo")
-expect_eq "canary-audit: failing unit tests fail" "1" "${out%%|*}"
-expect_contains "canary-audit: test failure is reported" "the canary-audit unit tests fail on vector 0.61.0" "$out"
-
-canary_files "$repo" "docker.io/timberio/vector:0.60.0-distroless-libc@$SHA" ok
-out=$(run_validate "--canary-audit $repo")
-expect_eq "canary-audit: another image than the agent's fails" "1" "${out%%|*}"
-expect_contains "canary-audit: image mismatch is reported" "not the agent's image $IMG" "$out"
-
-canary_files "$repo" "$IMG" ok
-out=$(VECTOR_BIN=vector run_validate "--canary-audit $repo")
-expect_eq "canary-audit: VECTOR_BIN of the image version passes" "0" "${out%%|*}"
-expect_contains "canary-audit: VECTOR_BIN runs the tests on the copied file" "vector test /" "$(cat "$STUB_LOG")"
-expect_contains "canary-audit: VECTOR_BIN reads the copy, not /cfg" "/vector-validate." "$(grep '^vector test' "$STUB_LOG")"
 
 finish

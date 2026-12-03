@@ -26,5 +26,4 @@ resources:
   - hubble-access.yaml
   - signoz.yaml
   - tetragon.yaml
-  - canary-tokens.yaml
   - pentest.yaml

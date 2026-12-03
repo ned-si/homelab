@@ -10,7 +10,7 @@
 # platform/canary-tokens/decoys.yaml, docs/runbooks/alerts/CanaryTokenTouched.md.
 #
 # CanaryDetectionBlind: one rule per reason, each firing on a missing metric.
-# The aws reason ships with its source (the spec's task 5). CI
+# The audit and aws reasons ship with their source (tasks 2 and 5). CI
 # (tests/test_canary_tokens.py) wants one drill-stale `absent` term per
 # canary of decoys.yaml.
 ---
@@ -81,38 +81,12 @@ spec:
               in {{ $labels.namespace }}/{{ $labels.workload }} on {{ $labels.node }}.{{ end }}{{ with $labels.event_name }}{{ . }}
               in {{ $labels.region }} from {{ $labels.source_ip }}.{{ end }}
 
-        # The audit tailer is not up on all three control planes (no
-        # target at all counts as 0), or reads nothing on one: the API
-        # server always writes events. 10-minute window plus `for`: within
-        # 25 minutes.
-        - alert: CanaryDetectionBlind
-          expr: |
-            (count(up{job="canary-audit"} == 1) or vector(0)) < 3
-            or
-            sum by (node) (rate(vector_component_received_events_total{job="canary-audit", component_id="audit"}[10m])) == 0
-          for: 15m
-          labels:
-            severity: warning
-            action: review
-            reason: audit
-          annotations:
-            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
-            summary: The canary audit tailer is blind{{ with $labels.node }} on {{ . }}{{ end }}
-            description: >-
-              canary-audit is not up on every control plane, or reads no
-              audit events{{ with $labels.node }} on {{ . }}{{ end }}: a
-              Kubernetes read, write or use of a decoy would not page.
-
-        # A canary not drilled for 100 days, or never (one `absent` term per
-        # canary of decoys.yaml).
+        # A canary not drilled for 100 days, or never.
         - alert: CanaryDetectionBlind
           expr: |
             label_replace(
               min by (configmap) (time() - kube_configmap_created{namespace="monitoring", configmap=~"canary-drill-.+"}) > 8640000,
               "canary", "$1", "configmap", "canary-drill-(.+)")
-            or
-            label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-kube-token"}),
-              "canary", "kube-token", "", "")
           for: 15m
           labels:
             severity: warning

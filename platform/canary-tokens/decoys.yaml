@@ -16,22 +16,12 @@
 #                    mount the decoy token (Tetragon reads)
 #   iam_user         the decoy IAM user (CloudTrail uses)
 #   drill_job        the manifest of the drill Job, for a key used from a pod
-canaries:
-  # A powerful-looking ServiceAccount token in kube-system, the first
-  # namespace searched for tokens (kube-token.yaml).
-  - id: kube-token
-    kinds: [read, use]
-    serviceaccounts:
-      - {namespace: kube-system, name: cluster-backup}
-    secrets:
-      - {namespace: kube-system, name: cluster-backup-token, watched: true}
+canaries: []
 
 # Identities that may read or write a watched decoy Secret without a touch,
 # each with its verbs (get, list, watch, create, patch, update, delete).
 # Not on it, on purpose: Headlamp (it shows Secret values), talos:admin
-# (the operator and the agents), the kubelets. Measured on 2026-12-03 over
-# every audit file of the three control planes (16 hours): no identity but
-# the kubelets read a Secret by name in kube-system.
+# (the operator and the agents), the kubelets.
 allowlist:
   - user: system:serviceaccount:argo:argocd-application-controller
     verbs: [create, get, patch, update]
@@ -51,7 +41,4 @@ allowlist:
       Secret after a use, which is already a touch.
 
 # The only files under deploy/ and scripts/ that may name a decoy (CI).
-allowed_refs:
-  - deploy/platform/canary-tokens/configmap-canary-audit-config-62bdhh8bmm.yaml
-  - deploy/platform/canary-tokens/secret-cluster-backup-token.yaml
-  - deploy/platform/canary-tokens/serviceaccount-cluster-backup.yaml
+allowed_refs: []

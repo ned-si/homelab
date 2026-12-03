@@ -344,46 +344,6 @@ kubectl --request-timeout=10s -n tetragon exec ds/tetragon -c tetragon -- tetra 
 Expected: 4/4 ready, six policies, each `enabled` in the agent; the two
 `homelab-block-*` in their mode above.
 
-## Canary tokens
-
-Decoy credentials ([runbooks/canary-tokens.md](runbooks/canary-tokens.md),
-`platform/canary-tokens`, Argo CD app `canary-tokens`). The Kubernetes
-source is `canary-audit`, a second Vector DaemonSet in `logging` on the
-three control planes, same image and digest as `vector`. It reads the
-kube-apiserver audit log that Talos writes at its default policy, level
-`Metadata` (who, verb, object, response code, source IPs; never a request
-or response body), from `/var/log/audit/kube` through a read-only
-hostPath. The files are mode 0600 and owned by 65534, so the pod runs as
-uid and gid 65534; it has no ServiceAccount token and no host network.
-
-Its filter (`platform/canary-tokens/audit/vector.yaml`, with Vector unit
-tests that `scripts/ci/vector-validate.sh --canary-audit` runs in CI) keeps
-the lines that name a decoy and counts each touch in
-`canary_audit_touches_total{canary, kind, user, verb, ref}`: a request as a
-decoy ServiceAccount (`use`), a 2xx named read of a watched decoy Secret by
-an identity off the allowlist (`read`), any other verb on it (`write`).
-Lines that name a decoy and are not JSON count in
-`canary_audit_unparsed_total`. Each matched event is also printed on the
-pod's stdout, so the main Vector keeps it in SigNoz beyond the five hours
-of audit files on the node. Nothing is dropped through a filter, so
-`LogPipelineDiscarding` stays meaningful for this Vector too.
-
-The PodMonitor `monitoring/canary-audit` scrapes port 9599 with
-`job="canary-audit"` and `node`. `CanaryTokenTouched` pages on a touch
-through `ntfy-urgent`, day and night;
-[CanaryDetectionBlind](runbooks/alerts/CanaryDetectionBlind.md)
-`reason="audit"` (no notification) fires when the tailer is not up on all
-three control planes or reads nothing on one.
-
-```sh
-kubectl --request-timeout=10s -n logging get ds canary-audit
-kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/query?query=sum%20by%20(node)%20(rate(vector_component_received_events_total%7Bjob%3D%22canary-audit%22%2Ccomponent_id%3D%22audit%22%7D%5B10m%5D))' |
-  jq -r '.data.result[] | "\(.metric.node) \(.value[1])"'
-```
-
-Expected: `DESIRED 3`, `READY 3`, then one line per control plane with the
-audit events read per second (tens to hundreds).
-
 ## SigNoz
 
 SigNoz Community Edition (`platform/signoz`, chart `signoz` 0.146.0, Argo CD
