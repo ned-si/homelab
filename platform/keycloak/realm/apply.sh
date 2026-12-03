@@ -1,9 +1,9 @@
 #!/bin/bash
-# Apply sessions.conf, platform.conf, clients.conf and access.conf to the
-# `homelab` realm (and to the `master` realm: the OTP rules, brute-force
-# detection, events and no password grants of platform.conf), then read them
-# back and fail unless every managed value is the expected one. CHECK_ONLY=1
-# runs the static checks of the files and exits.
+# Apply sessions.conf, platform.conf, clients.conf, access.conf and
+# groups.conf to the `homelab` realm (and to the `master` realm: the OTP
+# rules, brute-force detection, events and no password grants of
+# platform.conf), then read them back and fail unless every managed value is
+# the expected one. CHECK_ONLY=1 runs the static checks of the files and exits.
 #
 # Runs in the Keycloak image (kcadm.sh, bash, grep, sed; no awk, jq or curl).
 # `kcadm.sh update -s` fetches an object, changes only the given fields and
@@ -21,6 +21,7 @@ CONF=${CONF:-/realm/sessions.conf}
 PLATFORM_CONF=${PLATFORM_CONF:-/realm/platform.conf}
 CLIENTS_CONF=${CLIENTS_CONF:-/realm/clients.conf}
 ACCESS_CONF=${ACCESS_CONF:-/realm/access.conf}
+GROUPS_CONF=${GROUPS_CONF:-/realm/groups.conf}
 FLOW=browser-loa
 MASTER_FLOW=browser-otp
 ROLE=access
@@ -224,6 +225,49 @@ case " $(conf smtp) " in
     bad=1
     ;;
 esac
+# groups.conf lines: <group>/<subgroup>[/<subgroup>...], parents first. The
+# line helpers end in `|| true`, so a file left out of the ConfigMap would
+# read as "no subgroups" without this check.
+group_lines() { sed -e 's/#.*//' -e 's/[[:space:]]//g' "$GROUPS_CONF" | grep -v '^$' || true; }
+if ! [ -f "$GROUPS_CONF" ] || [ -z "$(group_lines)" ]; then
+  echo "FAIL groups.conf: missing or empty" >&2
+  exit 1
+fi
+# The names apply.sh resolves among the top-level groups.
+top_names=" $(access_lines | sed 's/^[^=]*=//' | tr '\n' ' ') $(conf mfa_groups) $(conf proxy_clients | tr ' ' '\n' | sed 's/^[^:]*://' | tr '\n' ' ') $(conf pentest_group) "
+seen_paths=" "
+seen_leaves=" "
+while IFS= read -r p; do
+  if ! [[ "$p" =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)+$ ]]; then
+    echo "FAIL groups.conf: not <group>/<subgroup>: $p" >&2
+    bad=1
+    continue
+  fi
+  top=${p%%/*}
+  parent=${p%/*}
+  leaf=${p##*/}
+  if [[ " $(conf mfa_groups) " == *" $top "* ]]; then
+    echo "FAIL groups.conf: $p: $top is in mfa_groups" >&2
+    bad=1
+  elif [[ " $(access_lines | sed 's/^[^=]*=//' | tr '\n' ' ') " != *" $top "* ]]; then
+    echo "FAIL groups.conf: $p: $top is not a group of access.conf" >&2
+    bad=1
+  fi
+  if [ "$parent" != "$top" ] && [[ "$seen_paths" != *" $parent "* ]]; then
+    echo "FAIL groups.conf: $p: parent $parent is not on an earlier line" >&2
+    bad=1
+  fi
+  if [[ "$seen_leaves" == *" $leaf "* ]]; then
+    echo "FAIL groups.conf: $p: leaf name $leaf is used twice" >&2
+    bad=1
+  fi
+  if [[ "$top_names" == *" $leaf "* ]]; then
+    echo "FAIL groups.conf: $p: leaf name $leaf is a top-level group (access.conf or platform.conf)" >&2
+    bad=1
+  fi
+  seen_paths="$seen_paths$p "
+  seen_leaves="$seen_leaves$leaf "
+done < <(group_lines)
 [ "$bad" = 0 ] || exit 1
 if [ -n "${CHECK_ONLY:-}" ]; then
   echo "ok   static checks"
@@ -260,6 +304,19 @@ for i in $(seq 1 30); do
   sleep 10
 done
 echo "ok   login as $login_as"
+
+# --- groups.conf: no leaf name is a live top-level group, before any write -----
+# The groups claim carries bare names (full.path=false): a leaf named like a
+# top-level group would pass that group's gates.
+live_top=" $(kc get groups -r "$REALM" -q first=0 -q max=1000 --format csv --noquotes --fields name | tr '\n' ' ') "
+clash=0
+while IFS= read -r p; do
+  if [[ "$live_top" == *" ${p##*/} "* ]]; then
+    echo "FAIL group /$p: ${p##*/} is a top-level group" >&2
+    clash=1
+  fi
+done < <(group_lines)
+[ "$clash" = 0 ] || exit 1
 
 # --- sessions.conf: realm fields ---------------------------------------------
 realm_val() { # realm JSON, top-level field -> value
@@ -1007,6 +1064,108 @@ for c in $access_clients; do
   got=""
   if [ "$(override "$live" direct_grant)" = "$did" ]; then got=$df; fi
   check "client $c direct_grant flow" "$df" "$got"
+done
+
+# --- groups.conf: subgroups ------------------------------------------------------
+# Created when missing, never deleted. A subgroup holds no role: its members
+# get their apps from the top-level group, which they stay in.
+group_id() { # path -> id; empty when absent
+  kc get "group-by-path/$1" -r "$REALM" --fields id 2>/dev/null |
+    sed -n 's/^ *"id" : "\(.*\)",\{0,1\}$/\1/p' | head -n 1 || true
+}
+member_ids() { # group id -> " id id ... " of its direct members
+  printf ' %s ' "$(kc get "groups/$1/members" -r "$REALM" -q first=0 -q max=1000 -q briefRepresentation=true \
+    --format csv --noquotes --fields id | tr '\n' ' ')"
+}
+while IFS= read -r p; do
+  if [ -z "$(group_id "$p")" ]; then
+    pid=$(group_id "${p%/*}")
+    if [ -n "$pid" ]; then
+      echo "creating group /$p"
+      kc create "groups/$pid/children" -r "$REALM" -s name="${p##*/}" >/dev/null
+    fi
+  fi
+  gid=$(group_id "$p")
+  if [ -n "$gid" ]; then got=present; else got=absent; fi
+  check "group /$p" present "$got"
+  [ -n "$gid" ] || continue
+  live=$(kc get "groups/$gid/role-mappings" -r "$REALM")
+  case "$live" in *'Mappings"'*) got=present ;; *) got=none ;; esac
+  check "group /$p role mappings" none "$got"
+  top_members=$(member_ids "$(group_id "${p%%/*}")")
+  n=0
+  for u in $(member_ids "$gid"); do
+    [[ "$top_members" == *" $u "* ]] || n=$((n + 1))
+  done
+  [ "$n" = 0 ] || echo "WARN group /$p: $n member(s) not in /${p%%/*}" >&2
+done < <(group_lines)
+listed=" $(group_lines | tr '\n' ' ') "
+for parent in $( (group_lines | sed 's|/.*||'; group_lines) | sort -u); do
+  pid=$(group_id "$parent")
+  [ -n "$pid" ] || continue
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    [[ "$listed" == *" $parent/$n "* ]] || echo "WARN group /$parent/$n is not in groups.conf" >&2
+  done < <(kc get "groups/$pid/children" -r "$REALM" -q first=0 -q max=1000 --format csv --noquotes --fields name)
+done
+
+# --- groups.conf: the shape of the groups claim ---------------------------------
+# Every gate matches bare top-level names, so the claim keeps full.path=false.
+# The scope and its one mapper must exist; the Job creates neither.
+want_mapper="full.path=false claim.name=groups multivalued=true id.token.claim=true access.token.claim=true userinfo.token.claim=true"
+sid=$(name_id client-scopes groups)
+if [ -z "$sid" ]; then
+  echo "FAIL client scope groups: absent" >&2
+  rc=1
+else
+  mappers=$(kc get "client-scopes/$sid/protocol-mappers/models" -r "$REALM" --format csv --noquotes \
+    --fields id,protocolMapper | grep -E ',oidc-group-membership-mapper$' | cut -d, -f1 || true)
+  n=$(printf '%s\n' "$mappers" | grep -c . || true)
+  if [ "$n" != 1 ]; then
+    echo "FAIL client scope groups: $n group mappers" >&2
+    rc=1
+  else
+    mapper_shape() {
+      local live kv out=""
+      live=$(kc get "client-scopes/$sid/protocol-mappers/models/$mappers" -r "$REALM")
+      for kv in $want_mapper; do out="$out${out:+ }${kv%%=*}=$(cfg_val "$live" "${kv%%=*}")"; done
+      printf '%s' "$out"
+    }
+    if [ "$(mapper_shape)" != "$want_mapper" ]; then
+      args=()
+      for kv in $want_mapper; do args+=(-s "config.\"${kv%%=*}\"=${kv#*=}"); done
+      kc update "client-scopes/$sid/protocol-mappers/models/$mappers" -r "$REALM" "${args[@]}"
+      unset args
+    fi
+    got=$(mapper_shape)
+    if [ "$got" = "$want_mapper" ]; then
+      echo "ok   client scope groups mapper $got"
+    else
+      echo "FAIL client scope groups mapper: want $want_mapper, got $got" >&2
+      rc=1
+    fi
+  fi
+fi
+# Who receives the claim: read only, compared with groups_scope_clients.
+scope_names() { # client internal id, default|optional -> " name name ... "
+  printf ' %s ' "$(kc get "clients/$1/$2-client-scopes" -r "$REALM" --format csv --noquotes --fields name | tr '\n' ' ')"
+}
+for c in $access_clients; do
+  id=$(client_id "$c")
+  [ -n "$id" ] || continue
+  d=0
+  o=0
+  if [[ "$(scope_names "$id" default)" == *" groups "* ]]; then d=1; fi
+  if [[ "$(scope_names "$id" optional)" == *" groups "* ]]; then o=1; fi
+  case "$d$o" in
+    10) got=default ;;
+    01) got=optional ;;
+    11) got=default+optional ;;
+    *) got=absent ;;
+  esac
+  want=absent
+  if [[ " $(conf groups_scope_clients) " == *" $c "* ]]; then want=default; fi
+  check "client $c scope groups" "$want" "$got"
 done
 
 # --- platform.conf: the pentest test user and its setup client -----------------
