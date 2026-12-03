@@ -18,16 +18,21 @@ later:
 | `friends` | `friends/amicale`, `friends/band`, `friends/misc` |
 | `relatives` | `relatives/peru`, `relatives/switzerland`, `relatives/switzerland/cousins` |
 
-Every current member of `friends` goes to `friends/amicale`. Every member
-of `relatives` goes to `relatives/peru` when their Keycloak language
-(attribute `locale`) is `es`, otherwise to `relatives/switzerland`.
+Every current member of `friends` and `relatives` goes to the subgroup the
+operator's validated mapping gives them. The proposal puts friends in
+`friends/amicale`, and relatives in `relatives/peru` when their Keycloak
+language (attribute `locale`) is `es`, otherwise in
+`relatives/switzerland`; the operator may correct any line.
 `friends/band`, `friends/misc` and `relatives/switzerland/cousins` start
 empty; cousins get their own access later. The top-level groups keep their
 names.
 
 Nobody's access changes. Members keep their top-level group and also join
 their subgroup, so every gate sees what it sees today; the subgroups are
-labels only ([design, The decision](design.md#the-decision)).
+labels only ([design, The decision](design.md#the-decision)). A member of
+a nested subgroup (`relatives/switzerland/cousins`) is a direct member of
+the top-level audience group and of the deepest subgroup only; roles on
+the intermediate subgroup reach them by inheritance.
 
 Non-goals:
 
@@ -83,7 +88,9 @@ drift them.
    every top-level group named in `access.conf` and `platform.conf`
    (`mfa_groups`, `proxy_clients`, `pentest_group`) and from every live
    top-level group; otherwise the Job SHALL fail before its first write.
-   (static checks, `tests/bash/test_keycloak_realm.sh`)
+   (static checks, `tests/bash/test_keycloak_realm.sh`; the live check
+   right after the login, `FAIL group <path>: <leaf> is a top-level
+   group`)
 5. THE parent of a subgroup SHALL be an audience group listed in
    `access.conf` and not in `mfa_groups`, or a subgroup listed on an
    earlier line. (static checks)
@@ -91,6 +98,8 @@ drift them.
    NOT name a leaf name: `apply.sh` resolves those names among the
    top-level groups only, and would create a new top-level group instead.
    (static checks)
+7. WHEN `groups.conf` is missing or empty, THE Job SHALL fail before its
+   first write. (`FAIL groups.conf: missing or empty`)
 
 ### Requirement 2: The groups claim keeps its shape
 
@@ -103,13 +112,21 @@ never changes who gets in.
 1. THE group-membership mapper of the client scope `groups` SHALL keep
    `full.path` `false`: the claim lists each of the user's direct groups by
    its name (`friends`, `amicale`), never by its path. THE Job SHALL set
-   it and read it back. (`ok   client scope groups mapper full.path=false`)
+   it and read it back with the other settings that shape the claim; a
+   missing scope `groups`, or a count of group mappers in it other than
+   one, SHALL fail the Job, which creates neither. (`ok   client scope
+   groups mapper full.path=false claim.name=groups multivalued=true
+   id.token.claim=true access.token.claim=true userinfo.token.claim=true`)
 2. EVERY group name a gate in the repo matches against the claim SHALL be a
    top-level group of the realm files, never a leaf name of `groups.conf`.
    (repo-policy `keycloak-group-names`, `tests/test_repo_policy.py`)
-3. THE realm SHALL send the groups claim to the clients that have the
-   scope `groups` today and to no other. (Admin API, default and optional
-   client scopes of each client; [design, Evidence](design.md#evidence))
+3. THE scope `groups` SHALL be a default client scope of `argocd`,
+   `grafana-oauth`, `headlamp`, `home-assistant`, `hubble`, `portal`,
+   `signoz`, `syncthing` and `theater-sso`, and neither default nor
+   optional on the other clients of `access.conf`. THE Job SHALL read
+   both lists of each `access.conf` client and fail on any other value.
+   (`ok   client <client> scope groups=default|absent`;
+   [design, Evidence](design.md#evidence))
 
 ### Requirement 3: Placement without an access change
 
@@ -122,17 +139,22 @@ I have, while the operator labels me.
    mapping (person, current group, new subgroup) to the operator's
    git-ignored file `.agents/private/keycloak-subgroups.md`, and the
    operator SHALL validate it.
-2. WHEN the mapping is validated, EVERY member of `friends` SHALL join
-   `friends/amicale`, and EVERY member of `relatives` SHALL join
-   `relatives/peru` if their `locale` is `es`, else
-   `relatives/switzerland`. Nobody SHALL leave a group.
-   `friends/band`, `friends/misc` and `relatives/switzerland/cousins`
-   SHALL stay empty.
+2. WHEN the mapping is validated, EVERY member of `friends` and
+   `relatives` SHALL join the subgroup the validated mapping gives them;
+   the proposal defaults to `friends/amicale` for friends, and to
+   `relatives/peru` for `locale=es`, else `relatives/switzerland`, for
+   relatives. The subgroup column of the validated file SHALL always win
+   over the default. IF someone was added to, removed from or moved
+   between `friends` and `relatives` since the validation, THE agent SHALL
+   stop and ask. Nobody SHALL leave a group. `friends/band`,
+   `friends/misc` and `relatives/switzerland/cousins` SHALL stay empty
+   unless the validated mapping says otherwise.
 3. FOR one member of each subgroup that gets members (`friends/amicale`,
    `relatives/peru`, `relatives/switzerland`), THE groups claim after the
-   change SHALL be the claim before plus the leaf name, THE
-   `resource_access` of the access token SHALL be identical on every
-   client, and EVERY gate decision of the
+   change SHALL be the claim before plus the leaf name (compared as
+   sets), THE `resource_access`, `realm_access`, `aud` and `scope` of the
+   access token SHALL be identical on every client of `access.conf`, and
+   EVERY gate decision of the
    [inventory](design.md#consumer-inventory) SHALL be unchanged; checked
    through the Admin API without logging in as the person.
    ([design, Verification](design.md#verification))
@@ -149,13 +171,17 @@ in one step and have them reach the same apps as their audience.
 #### Acceptance criteria
 
 1. THE runbook [add-a-person.md](../../../docs/runbooks/add-a-person.md)
-   SHALL say to join the audience group and the subgroup together, in the
-   admin console and through the Admin API (the steps an agent runs), with
-   the expected result of each step.
-2. WHEN a member of a subgroup is not a member of its top-level group, THE
-   Job SHALL log `WARN group <path>: <n> member(s) not in /<parent>`, with
-   the count and no name: that person would pass the Keycloak gates
-   (inherited roles) but not the portal gate (claim).
+   SHALL say to join the audience group and the deepest subgroup
+   together, in the admin console and through the Admin API (the steps an
+   agent runs), with the expected result of each step:
+   `GET /users/<id>/groups` lists both paths. That check is the
+   safeguard.
+2. WHEN a member of a subgroup is not a direct member of its top-level
+   group, THE Job SHALL log `WARN group /<path>: <n> member(s) not in
+   /<top-level>`, with the count and no name: that person would pass the
+   Keycloak gates (inherited roles) but not the portal gate (claim). The
+   line appears only in the Job log, at the next `keycloak` sync, and
+   nothing alerts on it.
 
 ### Requirement 5: The decision is documented
 

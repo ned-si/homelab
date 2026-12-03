@@ -91,6 +91,8 @@ a subgroup) changes for it.
 | Immich | `apps/secrets/immich-config.sops.yaml` (`oauth`, structure in the `.example`) | no claim: scope `openid email profile`, no role or quota claim, client without the scope `groups` | Keycloak gate only | none |
 | Seerr | `apps/seerr/` | not in Keycloak: Plex sign-in only, no realm client ([friends-media-requests design](../friends-media-requests/design.md)) | plex.tv accounts the server is shared with | none |
 | Pentest user | `platform/keycloak/realm/platform.conf` `pentest_user`, `pentest_group=household` | the Job keeps it in `household` only | `household` | none |
+| OTP step of `browser-loa` and the `access-<client>` flows | `platform.conf` `mfa_role=mfa-required`, `mfa_groups=admins ArgoCDAdmins TheaterAdmins HomeAssistantAdmins`, applied by `apply.sh` | realm role `mfa-required`, effective | the four admin groups | none: no subgroup sits under an admin group, and subgroups get no role (Requirements 1.3, 1.5) |
+| Plex, Jellyfin | not in Keycloak: their own accounts so the TV apps can sign in; Plex sharing is set on plex.tv | no claim | plex.tv shares, Jellyfin users | none |
 
 The only gates that would break for a member of a subgroup alone are the
 portal's two (proxy and tiles). Everything else either reads the Keycloak
@@ -127,8 +129,8 @@ static checks reject a leaf name in those places (Requirement 1.6).
 ```text
 # Subgroups of the `homelab` realm, applied by apply.sh after access.conf.
 # One path per line, parents first. A subgroup is a label: it gets no role
-# (it inherits its parent's), and its members stay in the parent too, so
-# every gate keeps matching the top-level name (docs/decisions.md,
+# (it inherits its parent's), and its members stay in the top-level group
+# too, so every gate keeps matching the top-level name (docs/decisions.md,
 # "Keycloak subgroups are labels"). The groups claim carries the last part
 # of the path only (full.path=false), so leaf names are unique and never a
 # top-level group's name. The Job creates missing subgroups, never deletes.
@@ -149,6 +151,11 @@ relatives/switzerland/cousins
 
 ### `platform/keycloak/realm/apply.sh`
 
+`GROUPS_CONF` defaults to `/realm/groups.conf`. A missing file, or one
+with no path line, fails at once with `FAIL groups.conf: missing or
+empty`: the `*_lines` helpers end in `|| true`, so without this check a
+file left out of the ConfigMap would read as "no subgroups".
+
 Static checks, before any kcadm call (`CHECK_ONLY=1` stops after them):
 
 - each line matches `^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)+$`;
@@ -158,20 +165,43 @@ Static checks, before any kcadm call (`CHECK_ONLY=1` stops after them):
   `access.conf`, `mfa_groups`, `proxy_clients` or `pentest_group`
   (that also covers Requirement 1.6).
 
+Live, right after the login and before the first write (the
+`set_fields "$(session_lines)"` call):
+
+| Step | kcadm (Admin API) | Check line |
+| --- | --- | --- |
+| A leaf name equal to a live top-level group | `get groups --fields id,name` | `FAIL group <path>: <leaf> is a top-level group` |
+
 Live, after the `access.conf` block:
 
 | Step | kcadm (Admin API) | Check line |
 | --- | --- | --- |
-| A leaf name equal to a live top-level group fails before any write | `get groups --fields id,name` | `FAIL group <path>: <leaf> is a top-level group` |
 | Create a missing subgroup | `get group-by-path/<path>`; if absent, `create groups/<parent id>/children -s name=<leaf>` | `ok   group /<path>=present` |
 | No role mapping on a subgroup | `get groups/<id>/role-mappings` | `ok   group /<path> role mappings=none` |
-| Unlisted live subgroup | `get groups/<id>/children` of each listed parent | `WARN group /<path> is not in groups.conf` |
-| Member outside the parent | `get groups/<id>/members --fields id`, compared with the top-level group's | `WARN group /<path>: <n> member(s) not in /<parent>` |
-| The claim's shape | the `groups` mapper of client scope `groups`: `update client-scopes/<id>/protocol-mappers/models/<id> -s 'config."full.path"=false'`, then read back | `ok   client scope groups mapper full.path=false` |
+| Unlisted live subgroup | `get groups/<id>/children -q first=0 -q max=1000` of each listed parent | `WARN group /<path> is not in groups.conf` |
+| Member outside the top-level group | `get groups/<id>/members --fields id -q first=0 -q max=1000`, compared with the direct members of the path's top-level group | `WARN group /<path>: <n> member(s) not in /<top-level>` |
+| The claim's shape | `get client-scopes`, the scope named `groups`; absent: `FAIL client scope groups: absent`, nothing created. Its mappers from `get client-scopes/<id>/protocol-mappers/models` with `protocolMapper=oidc-group-membership-mapper`; a count other than 1: `FAIL client scope groups: <n> group mappers`. `update client-scopes/<id>/protocol-mappers/models/<mapper id>` only when a value below differs, then read back | `ok   client scope groups mapper full.path=false claim.name=groups multivalued=true id.token.claim=true access.token.claim=true userinfo.token.claim=true` |
+| Who gets the claim | `get clients/<id>/default-client-scopes` and `.../optional-client-scopes` of each `access.conf` client, compared with `groups_scope_clients` in `platform.conf` (the nine clients of Requirement 2.3); read only, any other value fails | `ok   client <client> scope groups=default` or `=absent` |
+
+Paged calls pass `first` and `max` explicitly, so a large group cannot
+hide a subgroup or a member behind Keycloak's default page size. A member
+of a nested subgroup is a direct member of the top-level group and of the
+deepest subgroup only, so the membership check compares with the
+top-level group, never with the intermediate parent.
 
 The Job never prints a user name; the membership check prints counts only.
-`GROUPS_CONF` defaults to `/realm/groups.conf`; `platform/keycloak/kustomization.yaml`
-adds the file to the `keycloak-realm-settings` ConfigMap.
+`platform/keycloak/kustomization.yaml` adds the file to the
+`keycloak-realm-settings` ConfigMap, and `tests/bash` checks that it is
+listed there.
+
+### `platform/keycloak/realm/access.conf` and `platform.conf`
+
+- `access.conf` header: one line pointing to `groups.conf`. It is in task
+  1: the ConfigMap name carries a hash, so any change to a realm file
+  runs the Job and writes to the realm.
+- `platform.conf`: `groups_scope_clients=argocd grafana-oauth headlamp
+  home-assistant hubble portal signoz syncthing theater-sso`, with a
+  comment that these clients receive the groups claim.
 
 ### Repo-policy rule `keycloak-group-names`
 
@@ -184,7 +214,9 @@ It collects every group name a gate in the repo matches against the claim:
 - the `g, <subject>, role:...` lines of `policy.csv` in
   `bootstrap/argocd-values.yaml`, except Argo CD local accounts
   (`accounts.<name>`);
-- the quoted names in Grafana's `role_attribute_path`;
+- the captures of `contains\(groups\[\*\],\s*'([^']+)'\)` in Grafana's
+  `role_attribute_path` (so the role names `Admin` and `Viewer` are not
+  collected);
 - the values of `auth_oidc.roles` in `apps/home/config/configuration.yaml`;
 - the `Groups` of `portal/internal/web/catalogue.go` and
   `householdGroup` in `i18n.go`.
@@ -205,8 +237,6 @@ future rule on a subgroup adds an explicit allow entry with its spec.
   step 1 joins the audience group and the subgroup; a new section "With
   the Admin API" for agents (below); the remove section leaves the
   subgroup too.
-- `platform/keycloak/realm/access.conf` header: one line pointing to
-  `groups.conf`.
 - The operator's local `homelab-context` skill: one line pointing to the
   runbook (local file, not in a pull request).
 
@@ -218,17 +248,20 @@ No pull request: memberships stay out of git. The agent runs on a weekday,
 (client credentials; secret `keycloak/keycloak-automation`, key
 `REALM_SETTINGS_CLIENT_SECRET`, never printed).
 
-1. Regenerate the mapping from the live realm (members of `friends` and
-   `relatives`, each user's `locale`) into
-   `.agents/private/keycloak-subgroups.md` and compare it with the
-   validated one. Any difference: stop and ask.
+1. Rebuild the list of people from the live realm (user id and top-level
+   group, for the direct members of `friends` and `relatives`) and
+   compare it with the people of the validated
+   `.agents/private/keycloak-subgroups.md`. Someone added, removed or
+   moved since the validation: stop and ask. The subgroup column of the
+   validated file always wins; `locale` only shaped the proposal.
 2. Snapshot, per person: `GET /users/<id>/groups`, and for the three
-   sample users the example ID and access tokens on every client of the
-   inventory (`GET /clients/<id>/evaluate-scopes/generate-example-id-token`
+   sample users the example ID and access tokens on the 14 clients of
+   `access.conf` (`GET /clients/<id>/evaluate-scopes/generate-example-id-token`
    and `.../generate-example-access-token`, `?userId=<id>&scope=openid`),
    into `.agents/private/`.
-3. For each person: `PUT /users/<id>/groups/<subgroup id>`, then
-   `GET /users/<id>/groups` lists the top-level group and the subgroup.
+3. For each person: `PUT /users/<id>/groups/<subgroup id>`, the deepest
+   subgroup of the mapping, then `GET /users/<id>/groups` lists the
+   top-level group and the subgroup.
 4. Verify (below). Any difference: `DELETE /users/<id>/groups/<subgroup id>`
    for every membership added in step 3, check `GET /users/<id>/groups`
    equals the snapshot, and stop.
@@ -237,22 +270,29 @@ No pull request: memberships stay out of git. The agent runs on a weekday,
 
 A new person later, through the Admin API (the runbook's agent section):
 `POST /users` (or the console), then `PUT /users/<id>/groups/<id of the
-audience group>` and `PUT /users/<id>/groups/<id of the subgroup>`, the
-ids from `GET /group-by-path/<path>`; expected: `GET /users/<id>/groups`
-lists both paths. No execute-actions e-mail from an agent.
+audience group>` and `PUT /users/<id>/groups/<id of the deepest
+subgroup>`, the ids from `GET /group-by-path/<path>`; expected:
+`GET /users/<id>/groups` lists both paths. That read-back is the
+safeguard: the Job's `WARN group` line for a member outside the top-level
+group shows only in its log, at the next `keycloak` sync, and nothing
+alerts on it. No execute-actions e-mail from an agent.
 
 ## Verification
 
 For one member of `friends/amicale`, of `relatives/peru` and of
-`relatives/switzerland`, before and after, with Keycloak's example tokens
-(no login as the person, no session created):
+`relatives/switzerland`, before and after, with Keycloak's example ID and
+access tokens on the 14 clients of `access.conf` (no login as the person,
+no session created). The comparison reads `groups` (as a set),
+`resource_access`, `realm_access`, `aud` and `scope`, and ignores `exp`,
+`iat`, `jti`, `auth_time`, `sid`, `session_state` and `nonce`, which
+change on every token.
 
 | Check | Source | Expected after |
 | --- | --- | --- |
 | Direct groups | `GET /users/<id>/groups` | before plus the subgroup path |
-| Groups claim, each client with the scope `groups` | example ID token and access token | before plus the leaf name, same order of the rest |
+| Groups claim, each client with the scope `groups` | example ID token and access token | the same set plus the leaf name |
 | No claim on the five clients without the scope | example tokens of `immich`, `mealie`, `paperless`, `audiobookshelf`, `calibre-web` | still no `groups` claim |
-| `resource_access` on every client | example access token | identical |
+| `resource_access`, `realm_access`, `aud`, `scope` on every client | example access token | identical |
 | Keycloak gate per client | `GET /users/<id>/role-mappings/clients/<id>/composite` contains `access` | identical |
 | oauth2-proxy gates | claim ∩ `allowedGroups` of each proxy in the inventory | identical admit or deny |
 | Portal tiles and texts | claim against `catalogue.go` and `householdGroup` | identical tiles and texts |
@@ -266,9 +306,9 @@ row, never a name.
 
 | Step | Change | Live effect | Rollback |
 | --- | --- | --- | --- |
-| Task 1 | `groups.conf`, `apply.sh`, the kustomization, tests, render; merged on a weekday 08:00-21:00Z (Keycloak) | six empty subgroups; the mapper write is a no-op (already `false`) | revert the PR; then delete the six empty subgroups in the console (the Job never deletes) |
+| Task 1 | `groups.conf`, `apply.sh`, `platform.conf`, the `access.conf` header, the kustomization, tests, render; merged on a weekday 08:00-21:00Z (Keycloak) | six empty subgroups; the mapper write is a no-op (already `false`) | revert the PR; then delete the six empty subgroups in the console (the Job never deletes) |
 | Task 2 | memberships through the Admin API, after the operator validates the mapping | claims gain one name; no gate decision changes | `DELETE` each added membership (step 4 above) |
-| Task 3 | docs, repo-policy rule, runbook | none | revert |
+| Task 3 | docs, repo-policy rule, runbook; no file of the `keycloak-realm-settings` ConfigMap | none | revert |
 
 Blast radius: Keycloak's realm `homelab`, every SSO app. Task 1 runs the
 Job, whose failure fails the `keycloak` sync and triggers the automatic
@@ -276,16 +316,20 @@ rollback; that is why it merges in the weekday window.
 
 ## Testing
 
-- `tests/bash/test_keycloak_realm.sh`: the repo's `groups.conf` passes;
-  a malformed path, a parent not in `access.conf`, a parent in
-  `mfa_groups`, a deeper path before its parent, a duplicate leaf name, a
-  leaf name equal to a top-level group, and a leaf name in `access.conf`
-  each fail with their message.
+- `tests/bash/test_keycloak_realm.sh`: `run()` passes
+  `GROUPS_CONF="${4:-$REALM_DIR/groups.conf}"`. The repo's `groups.conf`
+  passes; a missing or empty file, a malformed path, a parent not in
+  `access.conf`, a parent in `mfa_groups`, a deeper path before its
+  parent, a duplicate leaf name, a leaf name equal to a top-level group,
+  and a leaf name in `access.conf` each fail with their message. A check
+  that `platform/keycloak/kustomization.yaml` lists `realm/groups.conf`.
 - `tests/test_repo_policy.py`: `keycloak-group-names` passes on the repo
   and fails on a leaf name in an `allowedGroups` list, in `catalogue.go`
   and in `policy.csv`, and on a gate naming a group the realm files do not
-  define.
-- Live, task 1: the Job log lines of the table above; the snapshot
-  comparison of [Verification](#verification) gives identical results for
-  the three sample users (no membership yet, so the tokens must match
-  exactly).
+  define; a case shows that `Admin` and `Viewer` in Grafana's
+  `role_attribute_path` are ignored.
+- Live, task 1: before the merge, a snapshot of the example ID and access
+  tokens of the three sample users on the 14 `access.conf` clients; after
+  the sync, the Job log lines of the tables above, and the comparison of
+  [Verification](#verification) gives identical compared fields (no
+  membership yet, so the claim has no extra name).
