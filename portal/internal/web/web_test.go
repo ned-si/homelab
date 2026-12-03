@@ -286,41 +286,40 @@ func TestPages(t *testing.T) {
 	golden(t, "testdata/notfound.golden.html", rec.Body.Bytes())
 }
 
-func TestFAQFollowsTiles(t *testing.T) {
+func TestFAQSameForAll(t *testing.T) {
 	h := newHarness(t)
-	always := []string{"signin", "account", "forgot", "denied", "ask"}
-	for _, tc := range []struct {
-		groups []string
-		plex   bool
-	}{
-		{nil, false},
-		{[]string{"friends"}, true},
-		{[]string{"household"}, true},
-		{[]string{"HomeAssistantAdmins"}, false},
-	} {
-		d := h.s.view(identity{groups: parseGroups(tc.groups)}, english)
+	want := []string{"signin", "account", "forgot", "denied", "ask"}
+	for _, groups := range [][]string{nil, {"friends"}, {"relatives"}, {"household"}, {"HomeAssistantAdmins"}} {
+		d := h.s.view(identity{groups: parseGroups(groups)}, english)
 		var qs []string
 		for _, f := range d.FAQ {
 			qs = append(qs, f.Q)
 		}
-		for _, k := range always {
-			if !slices.Contains(qs, english.T["faq."+k+".q"]) {
-				t.Errorf("%v: no %s entry", tc.groups, k)
+		var wq []string
+		for _, k := range want {
+			wq = append(wq, english.T["faq."+k+".q"])
+		}
+		if !slices.Equal(qs, wq) {
+			t.Errorf("%v: questions %q, want %q", groups, qs, wq)
+		}
+	}
+}
+
+// TestNoHomeAssistantText: nothing about Home Assistant reaches a
+// page whose groups have no Home Assistant tile.
+func TestNoHomeAssistantText(t *testing.T) {
+	h := newHarness(t)
+	for _, g := range []string{"", "friends", "relatives"} {
+		for _, l := range []*locale{english, french, spanish} {
+			hdr := []string{nameHeader, "nina"}
+			if g != "" {
+				hdr = append(hdr, groupsHeader, g)
 			}
-		}
-		if got := slices.Contains(qs, english.T["faq.plex.q"]); got != tc.plex {
-			t.Errorf("%v: Plex entry %v, want %v", tc.groups, got, tc.plex)
-		}
-		shown := map[string]bool{}
-		for _, tl := range d.Tiles {
-			shown[tl.ID] = true
-		}
-		for _, e := range faq {
-			if e.show == "" {
-				continue
-			}
-			if got := slices.Contains(qs, english.T["faq."+e.key+".q"]); got != shown[e.show] {
-				t.Errorf("%v: %s entry %v, want it with its tile (%v)", tc.groups, e.key, got, shown[e.show])
+			body := h.do("GET", l.Path, hdr...).Body.String()
+			for _, no := range []string{"Home Assistant", "home.lilalala.com", "/auth/oidc/device", "home-assistant"} {
+				if strings.Contains(body, no) {
+					t.Errorf("%q %s: the page has %q", g, l.Code, no)
+				}
 			}
 		}
 	}
@@ -350,6 +349,12 @@ func TestHowFollowsTiles(t *testing.T) {
 				}
 				if d.How[i].Name != tl.Name || d.How[i].Text != want || want == "" {
 					t.Errorf("%v %s: line %d = %+v, want %s: %q", tc.groups, l.Code, i, d.How[i], tl.Name, want)
+				}
+				if got := d.How[i].Apps; got != l.T["how."+tl.ID+".apps"] {
+					t.Errorf("%v %s: %s apps line %q", tc.groups, l.Code, tl.ID, got)
+				}
+				if d.How[i].Href != howLinks[tl.ID] {
+					t.Errorf("%v %s: %s link %q, want %q", tc.groups, l.Code, tl.ID, d.How[i].Href, howLinks[tl.ID])
 				}
 			}
 		}
@@ -382,6 +387,11 @@ func TestCatalogues(t *testing.T) {
 	for _, a := range apps {
 		if catalogues["en"]["how."+a.ID] == "" {
 			t.Errorf("app %s: no how line", a.ID)
+		}
+	}
+	for id := range howLinks {
+		if catalogues["en"]["how."+id+".apps"] == "" || catalogues["en"]["how."+id+".apps.link"] == "" {
+			t.Errorf("app %s: a link with no apps line or no text", id)
 		}
 	}
 	for code, c := range catalogues {

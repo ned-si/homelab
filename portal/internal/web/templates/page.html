@@ -21,7 +21,8 @@
 <p class="intro">{{index .T "how.intro"}}</p>
 <dl class="how">
 {{- range .How}}
-<dt>{{.Name}}</dt><dd>{{.Text}}</dd>
+<dt>{{.Name}}</dt>
+<dd><p>{{.Text}}</p>{{if .Apps}}<p>{{.Apps}}{{if .Href}}<a href="{{.Href}}">{{.Link}}</a>{{.After}}{{end}}</p>{{end}}</dd>
 {{- end}}
 </dl>
 {{- end}}

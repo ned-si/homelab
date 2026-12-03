@@ -1,7 +1,8 @@
 ---
 kind: change
-status: active
+status: done
 created: 2026-12-01
+closed: 2026-12-03
 issue: 2117
 ---
 # Requirements: household-portal
@@ -40,9 +41,12 @@ metrics in Prometheus. Light and dark themes, chosen by a cookie with no
 JavaScript, as on the dashboard and the blog.
 
 The operator's third review (2026-12-03) adds "How it works" before the
-FAQ, one line per app on what is personal and what is shared, and FAQ
-entries on each app outside the browser: the phone or TV app, the server
-address and the sign-in to use, as far as each app's login supports it.
+FAQ: one entry per app on what is personal and what is shared, then how to
+use that app outside the browser (the phone or TV app, the server address
+and the sign-in to use, as far as each app's login supports it). Each line
+is true for the reader and describes no other group; the FAQ keeps the
+general questions. The text runs the full width of the page, as the header
+and the tiles do.
 
 Non-goals are listed under [Out of scope](#out-of-scope).
 
@@ -222,14 +226,13 @@ my friends use too, and at the Wishlist to ask for films and series.
 **User story:** As a member, I want the everyday questions answered on the
 same page, so I do not have to ask for each one.
 
-1. THE portal SHALL render, under the tiles, a fixed FAQ in the page's
-   language with these entries, in this order: signing in; changing your
-   password or language; a forgotten password; Immich, Mealie,
-   Audiobookshelf, Calibre-Web, Paperless and Home Assistant on a phone;
-   Plex on a TV or phone; "Access denied"; who to ask. Each entry SHALL be
-   collapsed by default and open on its own (`<details>`, no JavaScript).
-2. EACH app entry (Immich to Plex) SHALL show only when that app's tile
-   shows; the other entries SHALL always show, also with no tiles.
+1. THE portal SHALL render, after "How it works", a fixed FAQ in the
+   page's language with these entries, in this order: signing in; changing
+   your password or language; a forgotten password; "Access denied"; who
+   to ask. Each entry SHALL be collapsed by default and open on its own
+   (`<details>`, no JavaScript).
+2. THE FAQ SHALL be the same for every user, also with no tiles: what is
+   particular to an app is in its "How it works" entry (Requirement 10).
 3. THE answers SHALL match the realm: the "Forgot Password?" link on the
    sign-in page (`resetPasswordAllowed`), the account console for a
    password or language change, both public without the tailnet, and the
@@ -237,14 +240,6 @@ same page, so I do not have to ask for each one.
 4. THE "who to ask" entry SHALL say "the person who created your account"
    and SHALL name no person, e-mail address or phone number, in the page or
    in the repository.
-5. EACH app entry SHALL say which app to install, if any, the server
-   address to enter and the sign-in to choose (the app's Keycloak button,
-   the Home Assistant device code, or the Plex account), and SHALL promise
-   only what that app's login supports with a homelab account today, as
-   recorded with its source in the design
-   ([The apps outside the browser](design.md#the-apps-outside-the-browser)).
-   Where no app can sign in with the account, the entry SHALL say so and
-   point to the website in the phone's browser.
 
 ## Requirement 9: What's available
 
@@ -280,16 +275,37 @@ hold, so I know what is there before opening an app.
 **User story:** As a member, I want to know, app by app, what only I see
 and what I share, before I put something in.
 
-1. BEFORE the FAQ, the portal SHALL show "How it works": one short line
-   per tile shown, in tile order, saying what is personal and what is
-   shared in that app. No line SHALL show for an app whose tile does not
-   show; with no tiles, the block SHALL not show.
+1. BEFORE the FAQ, the portal SHALL show "How it works": one entry per
+   tile shown, in tile order, saying what is personal and what is shared
+   in that app. No entry SHALL show for an app whose tile does not show;
+   with no tiles, the block SHALL not show.
 2. WHERE an app shares differently with the household (Mealie's meal plans
    and shopping lists, Paperless's household papers), a member of
-   `household` SHALL get the household line and everyone else the line for
-   relatives and friends.
-3. THE lines SHALL match how the apps are set up live (checked read-only
-   on 2026-12-03, and the Paperless personal spaces of #2094).
+   `household` SHALL get the household line and everyone else the generic
+   line. Each line SHALL be true for its reader and SHALL not describe
+   another group.
+3. THE lines SHALL match how the apps are set up live (checked on
+   2026-12-03: the Paperless personal spaces of #2094, a Mealie household
+   of their own for each guest, #2123), and SHALL claim no per-user limit
+   that is not set.
+4. UNDER its sharing line, EACH app entry SHALL say how to use the app
+   outside the browser: which app to install, if any, the server address
+   to enter and the sign-in to choose (the app's Keycloak button, the Home
+   Assistant device code, or the Plex account), promising only what that
+   app's login supports with a homelab account today, as recorded with its
+   source in the design
+   ([The apps outside the browser](design.md#the-apps-outside-the-browser)).
+   Where no app can sign in with the account, the entry SHALL say so and
+   point to the website in the browser.
+5. THE Plex entry SHALL say that one Plex account can hold several
+   profiles (Plex Home) for a shared TV or computer, and that a profile
+   does not see what is shared with the account: each person needs their
+   own plex.tv account and invitation.
+6. NOTHING about Home Assistant SHALL reach a page without the Home
+   Assistant tile.
+7. THE intro, the "How it works" entries, the note under the tiles and the
+   FAQ SHALL run the full width of the page, the width of the header and
+   the tile grid, at every breakpoint.
 
 ## Non-Functional Requirements
 
@@ -337,9 +353,9 @@ and what I share, before I put something in.
 10. Two `X-Forwarded-Groups` header lines and one comma-joined line give the
     same tiles; a request with a 16 KiB `Cookie` header returns `200`.
 11. The FAQ shows its fixed entries in the page's language, each a closed
-    `<details>`; each app entry follows its tile (a unit test per group
-    set); no page or repository file names who to ask beyond "the person
-    who created your account".
+    `<details>`, the same for every group set (a unit test); no page or
+    repository file names who to ask beyond "the person who created your
+    account".
 12. `portal-publish` is green after merge: its log shows the cosign verify,
     `gh attestation verify oci://ghcr.io/ned-si/homelab-portal@<digest>
     --owner ned-si` passes, and the `:main` index lists `linux/amd64` and
@@ -360,10 +376,14 @@ and what I share, before I put something in.
     `HomeAssistantAdmins` see the Home Assistant tile, never `relatives` or
     `friends`, and the realm has no `relatives` or `friends` member in
     those three groups (checked read-only in the admin API).
-18. "How it works" shows one line per tile, in tile order, in the three
-    languages; a `household` user gets the household lines for Mealie and
-    Paperless and a `friends` user the others (a unit test); a user with no
-    tiles sees no block.
+18. "How it works" shows one entry per tile, in tile order, in the three
+    languages, each with its line on using the app outside the browser; a
+    `household` user gets the household lines for Mealie and Paperless and
+    a `friends` user the others (a unit test); a user with no tiles sees no
+    block; no page for no group, `relatives` or `friends` holds "Home
+    Assistant", its address or its device-code path (a unit test). At 1920
+    and 390 px the text blocks start and end where the header and the tile
+    grid do.
 
 ## Out of scope
 

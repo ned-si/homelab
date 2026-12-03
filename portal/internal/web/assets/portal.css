@@ -1,4 +1,5 @@
-/* The portal's own rules, after layout.css. Colours come from /theme.css. */
+/* The portal's own rules, after layout.css. Colours come from /theme.css.
+   Text runs the full width of main, as the header and the tiles do. */
 
 html { background: var(--bg); color: var(--fg); }
 a { color: var(--link); }
@@ -53,7 +54,7 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
 .tiles .plex a { background-image: url(/assets/tiles/plex.svg); }
 .tiles .seerr a { background-image: url(/assets/tiles/seerr.svg); }
 
-.note { max-width: 42rem; margin: 1rem 0 0; color: var(--muted); }
+.note { margin: 1rem 0 0; color: var(--muted); }
 
 .stats {
   display: grid;
@@ -75,12 +76,13 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
 .stats .num { font-size: 1.6rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stats .sub { color: var(--muted); font-size: 0.9rem; }
 
-.intro { max-width: 42rem; margin: 0 0 1rem; color: var(--muted); }
-.how { max-width: 42rem; margin: 0; }
+.intro { margin: 0 0 1rem; color: var(--muted); }
+.how { margin: 0; }
 .how dt { font-weight: 700; }
-.how dd { margin: 0.15rem 0 0.9rem; }
+.how dd { margin: 0.15rem 0 1.1rem; }
+.how dd p { margin: 0 0 0.4rem; }
 
-.faq { max-width: 42rem; border-bottom: 1px solid var(--rule); }
+.faq { border-bottom: 1px solid var(--rule); }
 .faq summary { padding: 0.6rem 0; font-weight: 700; cursor: pointer; }
 .faq summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
 .faq p { margin: 0 0 0.9rem; }

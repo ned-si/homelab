@@ -47,26 +47,21 @@ var langLinks = []langLink{
 type faqEntry struct {
 	key  string
 	href string
-	show string // the app ID whose tile it follows; "" for always
 }
 
-// faq is the fixed list under the tiles (design, "FAQ"). The app entries
-// say only what each app's login supports today (design, "The apps outside
-// the browser").
+// faq is the fixed list under "How it works", the same for everyone
+// (design, "FAQ"). What is particular to an app is in its how.<ID> lines.
 var faq = []faqEntry{
 	{key: "signin"},
 	{key: "account", href: "https://auth.lilalala.com/realms/homelab/account/"},
 	{key: "forgot"},
-	{key: "immich", show: "immich"},
-	{key: "mealie", show: "mealie"},
-	{key: "audiobookshelf", show: "audiobookshelf"},
-	{key: "calibre-web", show: "calibre-web"},
-	{key: "paperless", show: "paperless"},
-	{key: "home-assistant", show: "home-assistant"},
-	{key: "plex", href: "https://plex.tv/link", show: "plex"},
 	{key: "denied"},
 	{key: "ask"},
 }
+
+// howLinks are the apps whose how.<ID>.apps line ends with a link, its text
+// how.<ID>.apps.link, then how.<ID>.apps.after.
+var howLinks = map[string]string{"plex": "https://plex.tv/link"}
 
 // householdGroup gets the how.<ID>.household line where an app shares
 // differently with the household (Mealie's meal plans, Paperless's papers).
@@ -97,38 +92,31 @@ var catalogues = map[string]catalogue{
 		"faq.account.after":           ": Account security, then Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top.",
 		"faq.forgot.q":                "Forgotten password",
 		"faq.forgot.a":                "On the sign-in page, choose “Forgot Password?” and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer.",
-		"faq.immich.q":                "Immich on a phone",
-		"faq.immich.a":                "Install the Immich app (App Store or Google Play). For the server address, enter https://media.lilalala.com, then choose “Login with OAuth” and sign in with this account. The app backs up your phone’s photos only once you turn backup on.",
-		"faq.mealie.q":                "Mealie on a phone",
-		"faq.mealie.a":                "There is no app to install: open https://cook.lilalala.com in the phone’s browser and sign in. To keep it on the home screen, choose Share, then Add to Home Screen (iPhone), or the browser menu, then Add to Home screen (Android).",
-		"faq.audiobookshelf.q":        "Audiobookshelf on a phone",
-		"faq.audiobookshelf.a":        "On Android, install Audiobookshelf from Google Play. For the server address, enter https://audiobooks.lilalala.com, then choose “Login with Keycloak”. On an iPhone, the official app is a closed beta that is full: listen in the browser at https://audiobooks.lilalala.com. Other iPhone apps cannot sign in with this account yet.",
-		"faq.calibre-web.q":           "Calibre-Web on a phone or e-reader",
-		"faq.calibre-web.a":           "Reading apps that connect to a library (OPDS, KOReader, Kobo sync) do not work with this account. Open https://ebooks.lilalala.com in the device’s browser: read the book there, or download it and open it in your reading app.",
-		"faq.paperless.q":             "Paperless on a phone",
-		"faq.paperless.a":             "The Paperless apps cannot sign in with this account. Open https://archive.lilalala.com in the phone’s browser: you can search, read and upload documents there, photos too.",
-		"faq.home-assistant.q":        "Home Assistant on a phone",
-		"faq.home-assistant.a":        "Install the Home Assistant app (App Store or Google Play) and enter https://home.lilalala.com as the server. The app shows a 6-digit code and an address ending in /auth/oidc/device: open that address in a browser, on a computer or on this phone with the app left open, sign in, check that the code matches and confirm. The app then signs in by itself.",
-		"faq.plex.q":                  "Plex on a TV or phone",
-		"faq.plex.a":                  "Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex and choose Sign in; it shows a code to enter at ",
-		"faq.plex.link":               "plex.tv/link",
-		"faq.plex.after":              ", signed in to your plex.tv account.",
 		"faq.denied.q":                "“Access denied”",
 		"faq.denied.a":                "You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout under Forgotten password.",
 		"faq.ask.q":                   "Who to ask",
 		"faq.ask.a":                   "The person who created your account.",
 		"how.heading":                 "How it works",
-		"how.intro":                   "What is yours and what is shared, app by app.",
+		"how.intro":                   "App by app: what is yours, what is shared, and how to use it outside the browser.",
 		"how.immich":                  "Your photos and videos are yours alone. You share an album, or your whole library with another person, only if you choose to.",
-		"how.mealie":                  "The recipes are shared with everyone, and you can add your own. Favourites and ratings are yours. Meal plans and shopping lists are shared with the other relatives and friends, not with the household.",
-		"how.mealie.household":        "The recipes are shared with everyone. Favourites and ratings are yours. Meal plans and shopping lists belong to the household: relatives and friends do not see them.",
+		"how.immich.apps":             "On a phone, install the Immich app (App Store or Google Play). For the server address, enter https://media.lilalala.com, then choose “Login with OAuth” and sign in with this account. The app backs up your phone’s photos only once you turn backup on.",
+		"how.mealie":                  "The recipes are shared with everyone, the ones you add too, but nobody else can edit yours. Favourites and ratings are yours; a recipe’s stars show everyone’s average. You can create your own meal plans and shopping lists: nobody else sees them.",
+		"how.mealie.household":        "The recipes are shared with everyone, the ones you add too, and only the household can edit its own. Favourites and ratings are yours; a recipe’s stars show everyone’s average. Meal plans and shopping lists are shared with the household.",
+		"how.mealie.apps":             "On a phone, there is no app to install: open https://cook.lilalala.com in the browser and sign in. To keep it on the home screen, choose Share, then Add to Home Screen (iPhone), or the browser menu, then Add to Home screen (Android).",
 		"how.audiobookshelf":          "The audiobooks are shared. Your listening progress, bookmarks and playlists are yours.",
+		"how.audiobookshelf.apps":     "On Android, install Audiobookshelf from Google Play. For the server address, enter https://audiobooks.lilalala.com, then choose “Login with Keycloak”. On an iPhone, the official app is a closed beta that is full: listen in the browser at https://audiobooks.lilalala.com. Other iPhone apps cannot sign in with this account yet.",
 		"how.calibre-web":             "One library for everyone, to read or download. Your read status, shelves and reading position are yours.",
+		"how.calibre-web.apps":        "Reading apps that connect to a library (OPDS, KOReader, Kobo sync) do not work with this account. On a phone or e-reader, open https://ebooks.lilalala.com in the browser: read the book there, or download it and open it in your reading app.",
 		"how.paperless":               "What you upload is visible only to you. You can share a document with someone if you want.",
-		"how.paperless.household":     "What you upload is visible only to you unless you share it. The household’s shared papers can be read by the household, except those tagged “private”.",
-		"how.home-assistant":          "For the household only. Dashboards, devices and automations are shared by everyone at home; your profile settings are yours.",
-		"how.plex":                    "The films and series are shared with everyone invited. Your watch history and watchlist are yours.",
-		"how.seerr":                   "What you request is added to Plex for everyone once it arrives.",
+		"how.paperless.household":     "The household’s papers, filed by the person who keeps them, are read by the whole household, except those tagged “private”. Anything else is visible only to the person who uploaded it, unless they share it.",
+		"how.paperless.apps":          "The Paperless apps cannot sign in with this account. On a phone, open https://archive.lilalala.com in the browser: you can search, read and upload documents there, photos too.",
+		"how.home-assistant":          "Dashboards, devices and automations are shared by everyone at home; your profile settings are yours.",
+		"how.home-assistant.apps":     "On a phone, install the Home Assistant app (App Store or Google Play) and enter https://home.lilalala.com as the server. The app shows a 6-digit code and an address ending in /auth/oidc/device: open that address in a browser, on a computer or on this phone with the app left open, sign in, check that the code matches and confirm. The app then signs in by itself.",
+		"how.plex":                    "You see the films and series shared with your Plex account. Your watch history and watchlist are yours. One Plex account can hold several profiles (Plex Home), for a shared TV or computer at home. A profile does not see what is shared with you: each person needs their own plex.tv account and invitation, so ask the person who invited you. Adding an existing account to your Plex Home needs Plex Pass.",
+		"how.plex.apps":               "Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex and choose Sign in; it shows a code to enter at ",
+		"how.plex.apps.link":          "plex.tv/link",
+		"how.plex.apps.after":         ", signed in to your plex.tv account.",
+		"how.seerr":                   "Requests are approved automatically and added to Plex once they arrive. Your list of requests shows only your own.",
 		"theme.light":                 "Light theme",
 		"theme.light.title":           "Light theme, remembered with a cookie",
 		"theme.dark":                  "Dark theme",
@@ -173,38 +161,31 @@ var catalogues = map[string]catalogue{
 		"faq.account.after":           "\u00a0: Sécurité du compte, puis Connexion, pour le mot de passe\u202f; Informations personnelles pour la langue de la page de connexion et des e-mails. Cette page a son propre choix\u00a0: EN, FR, ES en haut.",
 		"faq.forgot.q":                "Mot de passe oublié",
 		"faq.forgot.a":                "Sur la page de connexion, choisis «\u00a0Mot de passe oublié\u202f?\u00a0» et saisis ton adresse e-mail\u00a0: tu reçois un lien pour choisir un nouveau mot de passe. Utilise-le vite, il n’est valable que peu de temps. Après 10 mots de passe erronés, le compte attend une minute avant l’essai suivant, puis plus longtemps.",
-		"faq.immich.q":                "Immich sur un téléphone",
-		"faq.immich.a":                "Installe l’application Immich (App Store ou Google Play). Comme adresse du serveur, saisis https://media.lilalala.com, puis choisis «\u00a0Login with OAuth\u00a0» et connecte-toi avec ce compte. L’application ne sauvegarde les photos du téléphone qu’une fois la sauvegarde activée.",
-		"faq.mealie.q":                "Mealie sur un téléphone",
-		"faq.mealie.a":                "Il n’y a pas d’application à installer\u00a0: ouvre https://cook.lilalala.com dans le navigateur du téléphone et connecte-toi. Pour le garder sur l’écran d’accueil, choisis Partager, puis Sur l’écran d’accueil (iPhone), ou le menu du navigateur, puis Ajouter à l’écran d’accueil (Android).",
-		"faq.audiobookshelf.q":        "Audiobookshelf sur un téléphone",
-		"faq.audiobookshelf.a":        "Sur Android, installe Audiobookshelf depuis Google Play. Comme adresse du serveur, saisis https://audiobooks.lilalala.com, puis choisis «\u00a0Login with Keycloak\u00a0». Sur iPhone, l’application officielle est une bêta fermée et complète\u00a0: écoute dans le navigateur, sur https://audiobooks.lilalala.com. Les autres applications iPhone ne peuvent pas encore se connecter avec ce compte.",
-		"faq.calibre-web.q":           "Calibre-Web sur un téléphone ou une liseuse",
-		"faq.calibre-web.a":           "Les applications de lecture qui se connectent à une bibliothèque (OPDS, KOReader, synchronisation Kobo) ne fonctionnent pas avec ce compte. Ouvre https://ebooks.lilalala.com dans le navigateur du téléphone ou de la liseuse\u00a0: lis-y le livre, ou télécharge-le et ouvre-le dans ton application de lecture.",
-		"faq.paperless.q":             "Paperless sur un téléphone",
-		"faq.paperless.a":             "Les applications Paperless ne peuvent pas se connecter avec ce compte. Ouvre https://archive.lilalala.com dans le navigateur du téléphone\u00a0: tu peux y chercher, lire et ajouter des documents, des photos aussi.",
-		"faq.home-assistant.q":        "Home Assistant sur un téléphone",
-		"faq.home-assistant.a":        "Installe l’application Home Assistant (App Store ou Google Play) et saisis https://home.lilalala.com comme serveur. L’application affiche un code à 6 chiffres et une adresse qui finit par /auth/oidc/device\u00a0: ouvre cette adresse dans un navigateur, sur un ordinateur ou sur ce téléphone en laissant l’application ouverte, connecte-toi, vérifie que le code correspond et confirme. L’application se connecte ensuite toute seule.",
-		"faq.plex.q":                  "Plex sur une télévision ou un téléphone",
-		"faq.plex.a":                  "Plex utilise ton propre compte plex.tv gratuit, pas celui-ci\u00a0: accepte l’e-mail d’invitation. Sur un téléphone ou une tablette, installe Plex et connecte-toi avec ce compte. Sur la télévision, installe Plex et choisis Se connecter\u202f; un code s’affiche, à saisir sur ",
-		"faq.plex.link":               "plex.tv/link",
-		"faq.plex.after":              " depuis ton compte plex.tv.",
 		"faq.denied.q":                "«\u00a0Accès refusé\u00a0»",
 		"faq.denied.a":                "Ta connexion a réussi, mais cette application n’est pas l’une des tiennes\u00a0: seules les applications de cette page te sont ouvertes. Chaque tentative de ce genre compte comme un mot de passe erroné pour le blocage décrit sous Mot de passe oublié.",
 		"faq.ask.q":                   "À qui demander",
 		"faq.ask.a":                   "À la personne qui a créé ton compte.",
 		"how.heading":                 "Comment ça marche",
-		"how.intro":                   "Ce qui est à toi et ce qui est partagé, application par application.",
+		"how.intro":                   "Application par application\u00a0: ce qui est à toi, ce qui est partagé, et comment l’utiliser hors du navigateur.",
 		"how.immich":                  "Tes photos et tes vidéos ne sont qu’à toi. Tu partages un album, ou toute ta photothèque avec une autre personne, seulement si tu le choisis.",
-		"how.mealie":                  "Les recettes sont partagées avec tout le monde, et tu peux ajouter les tiennes. Tes favoris et tes notes sont à toi. Les menus et les listes de courses sont partagés avec les autres proches et amis, pas avec le foyer.",
-		"how.mealie.household":        "Les recettes sont partagées avec tout le monde. Tes favoris et tes notes sont à toi. Les menus et les listes de courses appartiennent au foyer\u00a0: les proches et les amis ne les voient pas.",
+		"how.immich.apps":             "Sur un téléphone, installe l’application Immich (App Store ou Google Play). Comme adresse du serveur, saisis https://media.lilalala.com, puis choisis «\u00a0Login with OAuth\u00a0» et connecte-toi avec ce compte. L’application ne sauvegarde les photos du téléphone qu’une fois la sauvegarde activée.",
+		"how.mealie":                  "Les recettes sont partagées avec tout le monde, celles que tu ajoutes aussi, mais personne d’autre ne peut modifier les tiennes. Tes favoris et tes notes sont à toi\u202f; les étoiles d’une recette montrent la moyenne des notes de tout le monde. Tu peux créer tes propres menus et listes de courses\u00a0: personne d’autre ne les voit.",
+		"how.mealie.household":        "Les recettes sont partagées avec tout le monde, celles que tu ajoutes aussi, et seul le foyer peut modifier les siennes. Tes favoris et tes notes sont à toi\u202f; les étoiles d’une recette montrent la moyenne des notes de tout le monde. Les menus et les listes de courses sont partagés avec le foyer.",
+		"how.mealie.apps":             "Sur un téléphone, il n’y a pas d’application à installer\u00a0: ouvre https://cook.lilalala.com dans le navigateur et connecte-toi. Pour le garder sur l’écran d’accueil, choisis Partager, puis Sur l’écran d’accueil (iPhone), ou le menu du navigateur, puis Ajouter à l’écran d’accueil (Android).",
 		"how.audiobookshelf":          "Les livres audio sont partagés. Ta progression d’écoute, tes signets et tes listes de lecture sont à toi.",
+		"how.audiobookshelf.apps":     "Sur Android, installe Audiobookshelf depuis Google Play. Comme adresse du serveur, saisis https://audiobooks.lilalala.com, puis choisis «\u00a0Login with Keycloak\u00a0». Sur iPhone, l’application officielle est une bêta fermée et complète\u00a0: écoute dans le navigateur, sur https://audiobooks.lilalala.com. Les autres applications iPhone ne peuvent pas encore se connecter avec ce compte.",
 		"how.calibre-web":             "Une seule bibliothèque pour tout le monde, à lire ou à télécharger. Ce que tu as lu, tes étagères et ta page en cours sont à toi.",
+		"how.calibre-web.apps":        "Les applications de lecture qui se connectent à une bibliothèque (OPDS, KOReader, synchronisation Kobo) ne fonctionnent pas avec ce compte. Sur un téléphone ou une liseuse, ouvre https://ebooks.lilalala.com dans le navigateur\u00a0: lis-y le livre, ou télécharge-le et ouvre-le dans ton application de lecture.",
 		"how.paperless":               "Ce que tu ajoutes n’est visible que par toi. Tu peux partager un document avec quelqu’un si tu le souhaites.",
-		"how.paperless.household":     "Ce que tu ajoutes n’est visible que par toi, sauf si tu le partages. Les papiers partagés du foyer sont lisibles par le foyer, sauf ceux qui portent l’étiquette «\u00a0private\u00a0».",
-		"how.home-assistant":          "Pour le foyer uniquement. Les tableaux de bord, les appareils et les automatisations sont communs à toute la maison\u202f; les réglages de ton profil sont à toi.",
-		"how.plex":                    "Les films et les séries sont partagés avec toutes les personnes invitées. Ce que tu as regardé et ta liste à regarder sont à toi.",
-		"how.seerr":                   "Les films et les séries que tu souhaites sont ajoutés à Plex pour tout le monde dès leur arrivée.",
+		"how.paperless.household":     "Les papiers du foyer, classés par la personne qui s’en occupe, sont lisibles par tout le foyer, sauf ceux qui portent l’étiquette «\u00a0private\u00a0». Le reste n’est visible que par la personne qui l’a ajouté, sauf si elle le partage.",
+		"how.paperless.apps":          "Les applications Paperless ne peuvent pas se connecter avec ce compte. Sur un téléphone, ouvre https://archive.lilalala.com dans le navigateur\u00a0: tu peux y chercher, lire et ajouter des documents, des photos aussi.",
+		"how.home-assistant":          "Les tableaux de bord, les appareils et les automatisations sont communs à toute la maison\u202f; les réglages de ton profil sont à toi.",
+		"how.home-assistant.apps":     "Sur un téléphone, installe l’application Home Assistant (App Store ou Google Play) et saisis https://home.lilalala.com comme serveur. L’application affiche un code à 6 chiffres et une adresse qui finit par /auth/oidc/device\u00a0: ouvre cette adresse dans un navigateur, sur un ordinateur ou sur ce téléphone en laissant l’application ouverte, connecte-toi, vérifie que le code correspond et confirme. L’application se connecte ensuite toute seule.",
+		"how.plex":                    "Tu vois les films et les séries partagés avec ton compte Plex. Ce que tu as regardé et ta liste à regarder sont à toi. Un compte Plex peut avoir plusieurs profils (Plex Home), pour une télévision ou un ordinateur partagé à la maison. Un profil ne voit pas ce qui est partagé avec toi\u00a0: chaque personne a besoin de son propre compte plex.tv et de sa propre invitation, à demander à la personne qui t’a envoyé la tienne. Ajouter à ton Plex Home un compte qui existe déjà demande Plex Pass.",
+		"how.plex.apps":               "Plex utilise ton propre compte plex.tv gratuit, pas celui-ci\u00a0: accepte l’e-mail d’invitation. Sur un téléphone ou une tablette, installe Plex et connecte-toi avec ce compte. Sur la télévision, installe Plex et choisis Se connecter\u202f; un code s’affiche, à saisir sur ",
+		"how.plex.apps.link":          "plex.tv/link",
+		"how.plex.apps.after":         " depuis ton compte plex.tv.",
+		"how.seerr":                   "Tes souhaits sont acceptés automatiquement et ajoutés à Plex dès leur arrivée. Ta liste ne montre que les tiens.",
 		"theme.light":                 "Thème clair",
 		"theme.light.title":           "Thème clair, mémorisé dans un cookie",
 		"theme.dark":                  "Thème sombre",
@@ -249,38 +230,31 @@ var catalogues = map[string]catalogue{
 		"faq.account.after":           ": Seguridad de la cuenta y luego Inicio de sesión, para la contraseña; Información personal para el idioma de la página de inicio de sesión y de los correos. Esta página tiene su propia elección: EN, FR, ES arriba.",
 		"faq.forgot.q":                "Contraseña olvidada",
 		"faq.forgot.a":                "En la página de inicio de sesión, elige “¿Has olvidado tu contraseña?” y escribe tu correo electrónico: recibes un enlace para elegir una contraseña nueva. Úsalo pronto, solo vale por poco tiempo. Después de 10 contraseñas incorrectas, la cuenta espera un minuto antes del siguiente intento, y luego más tiempo.",
-		"faq.immich.q":                "Immich en el teléfono",
-		"faq.immich.a":                "Instala la app Immich (App Store o Google Play). Como dirección del servidor, ingresa https://media.lilalala.com, luego elige “Login with OAuth” e inicia sesión con esta cuenta. La app solo hace copia de seguridad de las fotos del teléfono cuando la activas.",
-		"faq.mealie.q":                "Mealie en el teléfono",
-		"faq.mealie.a":                "No hay ninguna app que instalar: abre https://cook.lilalala.com en el navegador del teléfono e inicia sesión. Para tenerla en la pantalla de inicio, elige Compartir y luego Agregar a pantalla de inicio (iPhone), o el menú del navegador y luego Agregar a la pantalla principal (Android).",
-		"faq.audiobookshelf.q":        "Audiobookshelf en el teléfono",
-		"faq.audiobookshelf.a":        "En Android, instala Audiobookshelf desde Google Play. Como dirección del servidor, ingresa https://audiobooks.lilalala.com y luego elige “Login with Keycloak”. En iPhone, la app oficial es una beta cerrada que ya está llena: escucha en el navegador, en https://audiobooks.lilalala.com. Las demás apps de iPhone todavía no pueden iniciar sesión con esta cuenta.",
-		"faq.calibre-web.q":           "Calibre-Web en el teléfono o un lector electrónico",
-		"faq.calibre-web.a":           "Las apps de lectura que se conectan a una biblioteca (OPDS, KOReader, sincronización con Kobo) no funcionan con esta cuenta. Abre https://ebooks.lilalala.com en el navegador del dispositivo: lee el libro ahí, o descárgalo y ábrelo en tu app de lectura.",
-		"faq.paperless.q":             "Paperless en el teléfono",
-		"faq.paperless.a":             "Las apps de Paperless no pueden iniciar sesión con esta cuenta. Abre https://archive.lilalala.com en el navegador del teléfono: ahí puedes buscar, leer y subir documentos, también fotos.",
-		"faq.home-assistant.q":        "Home Assistant en el teléfono",
-		"faq.home-assistant.a":        "Instala la app Home Assistant (App Store o Google Play) e ingresa https://home.lilalala.com como servidor. La app muestra un código de 6 dígitos y una dirección que termina en /auth/oidc/device: abre esa dirección en un navegador, en una computadora o en este teléfono dejando la app abierta, inicia sesión, comprueba que el código coincide y confirma. Luego la app inicia sesión sola.",
-		"faq.plex.q":                  "Plex en el televisor o el teléfono",
-		"faq.plex.a":                  "Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En un teléfono o una tableta, instala Plex e inicia sesión con esa cuenta. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en ",
-		"faq.plex.link":               "plex.tv/link",
-		"faq.plex.after":              " con tu cuenta de plex.tv.",
 		"faq.denied.q":                "“Acceso denegado”",
 		"faq.denied.a":                "Iniciaste sesión, pero esa aplicación no es una de las tuyas: solo las aplicaciones de esta página están abiertas para ti. Cada intento así cuenta como una contraseña incorrecta para el bloqueo descrito en Contraseña olvidada.",
 		"faq.ask.q":                   "A quién preguntar",
 		"faq.ask.a":                   "A la persona que creó tu cuenta.",
 		"how.heading":                 "Cómo funciona",
-		"how.intro":                   "Lo que es tuyo y lo que es de todos, aplicación por aplicación.",
+		"how.intro":                   "Aplicación por aplicación: lo que es tuyo, lo que es de todos y cómo usarla fuera del navegador.",
 		"how.immich":                  "Tus fotos y videos son solo tuyos. Compartes un álbum, o toda tu biblioteca con otra persona, solo si tú lo decides.",
-		"how.mealie":                  "Las recetas se comparten con todos y puedes agregar las tuyas. Tus favoritos y calificaciones son tuyos. Los menús y las listas de compras se comparten con los demás familiares y amigos, no con el hogar.",
-		"how.mealie.household":        "Las recetas se comparten con todos. Tus favoritos y calificaciones son tuyos. Los menús y las listas de compras son del hogar: los familiares y amigos no los ven.",
+		"how.immich.apps":             "En el teléfono, instala la app Immich (App Store o Google Play). Como dirección del servidor, ingresa https://media.lilalala.com, luego elige “Login with OAuth” e inicia sesión con esta cuenta. La app solo hace copia de seguridad de las fotos del teléfono cuando la activas.",
+		"how.mealie":                  "Las recetas se comparten con todos, también las que agregas, pero nadie más puede editar las tuyas. Tus favoritos y calificaciones son tuyos; las estrellas de una receta muestran el promedio de todos. Puedes crear tus propios menús y listas de compras: nadie más los ve.",
+		"how.mealie.household":        "Las recetas se comparten con todos, también las que agregas, y solo el hogar puede editar las suyas. Tus favoritos y calificaciones son tuyos; las estrellas de una receta muestran el promedio de todos. Los menús y las listas de compras se comparten con el hogar.",
+		"how.mealie.apps":             "En el teléfono no hay ninguna app que instalar: abre https://cook.lilalala.com en el navegador e inicia sesión. Para tenerla en la pantalla de inicio, elige Compartir y luego Agregar a pantalla de inicio (iPhone), o el menú del navegador y luego Agregar a la pantalla principal (Android).",
 		"how.audiobookshelf":          "Los audiolibros se comparten. Tu progreso de escucha, tus marcadores y tus listas de reproducción son tuyos.",
+		"how.audiobookshelf.apps":     "En Android, instala Audiobookshelf desde Google Play. Como dirección del servidor, ingresa https://audiobooks.lilalala.com y luego elige “Login with Keycloak”. En iPhone, la app oficial es una beta cerrada que ya está llena: escucha en el navegador, en https://audiobooks.lilalala.com. Las demás apps de iPhone todavía no pueden iniciar sesión con esta cuenta.",
 		"how.calibre-web":             "Una sola biblioteca para todos, para leer o descargar. Lo que ya leíste, tus estantes y tu página actual son tuyos.",
+		"how.calibre-web.apps":        "Las apps de lectura que se conectan a una biblioteca (OPDS, KOReader, sincronización con Kobo) no funcionan con esta cuenta. En el teléfono o un lector electrónico, abre https://ebooks.lilalala.com en el navegador: lee el libro ahí, o descárgalo y ábrelo en tu app de lectura.",
 		"how.paperless":               "Lo que subes solo lo ves tú. Puedes compartir un documento con alguien si quieres.",
-		"how.paperless.household":     "Lo que subes solo lo ves tú, salvo que lo compartas. Los papeles compartidos del hogar los puede leer el hogar, salvo los que llevan la etiqueta “private”.",
-		"how.home-assistant":          "Solo para el hogar. Los paneles, los dispositivos y las automatizaciones son de toda la casa; los ajustes de tu perfil son tuyos.",
-		"how.plex":                    "Las películas y series se comparten con todas las personas invitadas. Lo que ya viste y tu lista para ver son tuyos.",
-		"how.seerr":                   "Lo que pides se agrega a Plex para todos en cuanto llega.",
+		"how.paperless.household":     "Los papeles del hogar, archivados por la persona que se encarga de ellos, los puede leer todo el hogar, salvo los que llevan la etiqueta “private”. Lo demás solo lo ve quien lo subió, salvo que lo comparta.",
+		"how.paperless.apps":          "Las apps de Paperless no pueden iniciar sesión con esta cuenta. En el teléfono, abre https://archive.lilalala.com en el navegador: ahí puedes buscar, leer y subir documentos, también fotos.",
+		"how.home-assistant":          "Los paneles, los dispositivos y las automatizaciones son de toda la casa; los ajustes de tu perfil son tuyos.",
+		"how.home-assistant.apps":     "En el teléfono, instala la app Home Assistant (App Store o Google Play) e ingresa https://home.lilalala.com como servidor. La app muestra un código de 6 dígitos y una dirección que termina en /auth/oidc/device: abre esa dirección en un navegador, en una computadora o en este teléfono dejando la app abierta, inicia sesión, comprueba que el código coincide y confirma. Luego la app inicia sesión sola.",
+		"how.plex":                    "Ves las películas y series compartidas con tu cuenta de Plex. Lo que ya viste y tu lista para ver son tuyos. Una cuenta de Plex puede tener varios perfiles (Plex Home), para un televisor o una computadora compartidos en casa. Un perfil no ve lo que está compartido contigo: cada persona necesita su propia cuenta de plex.tv y su propia invitación, que puede pedir a quien te invitó. Agregar una cuenta existente a tu Plex Home requiere Plex Pass.",
+		"how.plex.apps":               "Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En un teléfono o una tableta, instala Plex e inicia sesión con esa cuenta. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en ",
+		"how.plex.apps.link":          "plex.tv/link",
+		"how.plex.apps.after":         " con tu cuenta de plex.tv.",
+		"how.seerr":                   "Las solicitudes se aprueban automáticamente y se agregan a Plex en cuanto llegan. Tu lista de solicitudes solo muestra las tuyas.",
 		"theme.light":                 "Tema claro",
 		"theme.light.title":           "Tema claro, guardado en una cookie",
 		"theme.dark":                  "Tema oscuro",
@@ -327,10 +301,12 @@ type pageData struct {
 	FAQ   []faqItem
 }
 
-// howItem is one app's line of "How it works": what is personal and what
-// is shared.
+// howItem is one app's entry of "How it works": what is personal and what
+// is shared, then how to use it outside the browser (design, "The apps
+// outside the browser").
 type howItem struct {
-	Name, Text string
+	Name, Text              string
+	Apps, Href, Link, After string
 }
 
 // faqItem is one rendered question.
@@ -348,8 +324,8 @@ func (s *Server) frame(l *locale, title string) pageData {
 	return d
 }
 
-// view is the portal page for id in l: its tiles, the library figures and
-// the FAQ entries that apply to them.
+// view is the portal page for id in l: its tiles, the library figures, one
+// "How it works" entry per tile and the FAQ.
 func (s *Server) view(id identity, l *locale) pageData {
 	d := s.frame(l, "title")
 	d.Name = id.name
@@ -366,12 +342,14 @@ func (s *Server) view(id identity, l *locale) pageData {
 		if id.groups[householdGroup] && l.T[k+"."+householdGroup] != "" {
 			k += "." + householdGroup
 		}
-		d.How = append(d.How, howItem{Name: t.Name, Text: l.T[k]})
+		it := howItem{Name: t.Name, Text: l.T[k], Apps: l.T["how."+t.ID+".apps"]}
+		if href := howLinks[t.ID]; href != "" {
+			p := "how." + t.ID + ".apps"
+			it.Href, it.Link, it.After = href, l.T[p+".link"], l.T[p+".after"]
+		}
+		d.How = append(d.How, it)
 	}
 	for _, e := range faq {
-		if e.show != "" && !shown[e.show] {
-			continue
-		}
 		p := "faq." + e.key
 		it := faqItem{Q: l.T[p+".q"], A: l.T[p+".a"]}
 		if e.href != "" {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Your apps | lilalala</title>
-<link rel="stylesheet" href="/assets/portal.4a5d5e26.css" integrity="sha256-Sl1eJjoZeLDtElsEKBndy9QQg59XvhrK5kn1FFjNGvg=">
+<link rel="stylesheet" href="/assets/portal.3a0c618d.css" integrity="sha256-OgxhjQ3PtbmfCiHjdY5zwOhYng51ksA5vCvh05YGZVI=">
 <link rel="stylesheet" href="/theme.css">
 <link rel="alternate" hreflang="en" href="https://lilalala.com/">
 <link rel="alternate" hreflang="fr" href="https://lilalala.com/fr/">
@@ -51,16 +51,24 @@
 <li><span class="num">49,000&#43;</span> <span class="what">photos</span> <span class="sub">1,800&#43; videos</span></li>
 </ul>
 <h2 id="how">How it works</h2>
-<p class="intro">What is yours and what is shared, app by app.</p>
+<p class="intro">App by app: what is yours, what is shared, and how to use it outside the browser.</p>
 <dl class="how">
-<dt>Immich</dt><dd>Your photos and videos are yours alone. You share an album, or your whole library with another person, only if you choose to.</dd>
-<dt>Mealie</dt><dd>The recipes are shared with everyone, and you can add your own. Favourites and ratings are yours. Meal plans and shopping lists are shared with the other relatives and friends, not with the household.</dd>
-<dt>Audiobookshelf</dt><dd>The audiobooks are shared. Your listening progress, bookmarks and playlists are yours.</dd>
-<dt>Calibre-Web</dt><dd>One library for everyone, to read or download. Your read status, shelves and reading position are yours.</dd>
-<dt>Paperless</dt><dd>What you upload is visible only to you. You can share a document with someone if you want.</dd>
-<dt>Home Assistant</dt><dd>For the household only. Dashboards, devices and automations are shared by everyone at home; your profile settings are yours.</dd>
-<dt>Plex</dt><dd>The films and series are shared with everyone invited. Your watch history and watchlist are yours.</dd>
-<dt>Wishlist</dt><dd>What you request is added to Plex for everyone once it arrives.</dd>
+<dt>Immich</dt>
+<dd><p>Your photos and videos are yours alone. You share an album, or your whole library with another person, only if you choose to.</p><p>On a phone, install the Immich app (App Store or Google Play). For the server address, enter https://media.lilalala.com, then choose “Login with OAuth” and sign in with this account. The app backs up your phone’s photos only once you turn backup on.</p></dd>
+<dt>Mealie</dt>
+<dd><p>The recipes are shared with everyone, the ones you add too, but nobody else can edit yours. Favourites and ratings are yours; a recipe’s stars show everyone’s average. You can create your own meal plans and shopping lists: nobody else sees them.</p><p>On a phone, there is no app to install: open https://cook.lilalala.com in the browser and sign in. To keep it on the home screen, choose Share, then Add to Home Screen (iPhone), or the browser menu, then Add to Home screen (Android).</p></dd>
+<dt>Audiobookshelf</dt>
+<dd><p>The audiobooks are shared. Your listening progress, bookmarks and playlists are yours.</p><p>On Android, install Audiobookshelf from Google Play. For the server address, enter https://audiobooks.lilalala.com, then choose “Login with Keycloak”. On an iPhone, the official app is a closed beta that is full: listen in the browser at https://audiobooks.lilalala.com. Other iPhone apps cannot sign in with this account yet.</p></dd>
+<dt>Calibre-Web</dt>
+<dd><p>One library for everyone, to read or download. Your read status, shelves and reading position are yours.</p><p>Reading apps that connect to a library (OPDS, KOReader, Kobo sync) do not work with this account. On a phone or e-reader, open https://ebooks.lilalala.com in the browser: read the book there, or download it and open it in your reading app.</p></dd>
+<dt>Paperless</dt>
+<dd><p>What you upload is visible only to you. You can share a document with someone if you want.</p><p>The Paperless apps cannot sign in with this account. On a phone, open https://archive.lilalala.com in the browser: you can search, read and upload documents there, photos too.</p></dd>
+<dt>Home Assistant</dt>
+<dd><p>Dashboards, devices and automations are shared by everyone at home; your profile settings are yours.</p><p>On a phone, install the Home Assistant app (App Store or Google Play) and enter https://home.lilalala.com as the server. The app shows a 6-digit code and an address ending in /auth/oidc/device: open that address in a browser, on a computer or on this phone with the app left open, sign in, check that the code matches and confirm. The app then signs in by itself.</p></dd>
+<dt>Plex</dt>
+<dd><p>You see the films and series shared with your Plex account. Your watch history and watchlist are yours. One Plex account can hold several profiles (Plex Home), for a shared TV or computer at home. A profile does not see what is shared with you: each person needs their own plex.tv account and invitation, so ask the person who invited you. Adding an existing account to your Plex Home needs Plex Pass.</p><p>Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex and choose Sign in; it shows a code to enter at <a href="https://plex.tv/link">plex.tv/link</a>, signed in to your plex.tv account.</p></dd>
+<dt>Wishlist</dt>
+<dd><p>Requests are approved automatically and added to Plex once they arrive. Your list of requests shows only your own.</p></dd>
 </dl>
 <h2 id="faq">Questions</h2>
 <details class="faq">
@@ -74,34 +82,6 @@
 <details class="faq">
 <summary>Forgotten password</summary>
 <p>On the sign-in page, choose “Forgot Password?” and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer.</p>
-</details>
-<details class="faq">
-<summary>Immich on a phone</summary>
-<p>Install the Immich app (App Store or Google Play). For the server address, enter https://media.lilalala.com, then choose “Login with OAuth” and sign in with this account. The app backs up your phone’s photos only once you turn backup on.</p>
-</details>
-<details class="faq">
-<summary>Mealie on a phone</summary>
-<p>There is no app to install: open https://cook.lilalala.com in the phone’s browser and sign in. To keep it on the home screen, choose Share, then Add to Home Screen (iPhone), or the browser menu, then Add to Home screen (Android).</p>
-</details>
-<details class="faq">
-<summary>Audiobookshelf on a phone</summary>
-<p>On Android, install Audiobookshelf from Google Play. For the server address, enter https://audiobooks.lilalala.com, then choose “Login with Keycloak”. On an iPhone, the official app is a closed beta that is full: listen in the browser at https://audiobooks.lilalala.com. Other iPhone apps cannot sign in with this account yet.</p>
-</details>
-<details class="faq">
-<summary>Calibre-Web on a phone or e-reader</summary>
-<p>Reading apps that connect to a library (OPDS, KOReader, Kobo sync) do not work with this account. Open https://ebooks.lilalala.com in the device’s browser: read the book there, or download it and open it in your reading app.</p>
-</details>
-<details class="faq">
-<summary>Paperless on a phone</summary>
-<p>The Paperless apps cannot sign in with this account. Open https://archive.lilalala.com in the phone’s browser: you can search, read and upload documents there, photos too.</p>
-</details>
-<details class="faq">
-<summary>Home Assistant on a phone</summary>
-<p>Install the Home Assistant app (App Store or Google Play) and enter https://home.lilalala.com as the server. The app shows a 6-digit code and an address ending in /auth/oidc/device: open that address in a browser, on a computer or on this phone with the app left open, sign in, check that the code matches and confirm. The app then signs in by itself.</p>
-</details>
-<details class="faq">
-<summary>Plex on a TV or phone</summary>
-<p>Plex uses your own free plex.tv account, not this one: accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex and choose Sign in; it shows a code to enter at <a href="https://plex.tv/link">plex.tv/link</a>, signed in to your plex.tv account.</p>
 </details>
 <details class="faq">
 <summary>“Access denied”</summary>
