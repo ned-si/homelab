@@ -3,8 +3,8 @@
 # attestations (.kiro/specs/image-provenance/design.md#inventory-task-1).
 # scripts/ci/image_provenance.py over deploy/ and the Helm renders, against
 # ci/image-signers.yaml. Read-only: it asks registries and Sigstore, never
-# writes to the repository. Not a required check; a scheduled failure posts
-# to ntfy at low priority.
+# writes to the repository. Not a required check; a scheduled failure is
+# GitHubWorkflowFailed on the Alerts dashboard.
 name: image-provenance
 
 on:
@@ -78,18 +78,3 @@ jobs:
           path: ${{ runner.temp }}/image-provenance.json
           retention-days: 14
           if-no-files-found: ignore
-
-      # A copy of the site-publish step: priority low, held in quiet hours
-      # (docs/sre.md). A mismatch is something to look at, not a page.
-      - name: Notify ntfy on failure
-        if: ${{ failure() && github.event_name == 'schedule' }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          delay=$(scripts/ci/ntfy-quiet-delay.sh)
-          curl -fsS -m 10 -o /dev/null ${delay:+-H "Delay: ${delay}m"} \
-            -H "Title: image-provenance failed" -H "Priority: low" -H "Tags: warning" \
-            -H "Click: $RUN_URL" \
-            -d "An image signature does not match ci/image-signers.yaml, or a registry failed; see $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"

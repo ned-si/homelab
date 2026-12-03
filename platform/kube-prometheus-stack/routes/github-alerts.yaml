@@ -1,0 +1,32 @@
+# GitHub Actions failures on main, from the github-exporter. These workflows
+# posted to ntfy themselves until 2026-12-03; now Alertmanager is the only
+# path to the operator's phone (docs/decisions.md "One paging path:
+# Alertmanager"). None is urgent: a failed publish keeps the previous image,
+# and the tofu guards apply nothing that deletes, so `action: review`.
+# Tests: tests/prometheus/github_test.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-github
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.github
+      rules:
+        - alert: GitHubWorkflowFailed
+          expr: |
+            max by (workflow, event) (
+              github_workflow_last_success{scope="main", conclusion="failure",
+                workflow=~"dashboard-publish|dast|fuzz|image-provenance|jamulus-publish|portal-publish|secret-age|site-publish|tailscale-policy|tofu"}
+            ) == 0
+          for: 15m
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/GitHubWorkflowFailed.md
+            summary: "The latest {{ $labels.workflow }} run on main failed"
+            description: "Read its latest run on github.com/ned-si/homelab/actions; it clears on the next successful run."

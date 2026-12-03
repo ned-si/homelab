@@ -78,9 +78,10 @@ still hear when the house is down.
 1. WHILE it is 23:00-08:00 Europe/Zurich, EVERY ntfy route SHALL mute
    (`quiet-hours`); a group still firing at 08:00 notifies once.
    (`alertmanager-test.sh` checks every ntfy route and the 08:00 flush)
-2. WHILE quiet hours last, THE GitHub Actions failure posts SHALL carry a
-   `Delay` until 08:00. (`scripts/ci/ntfy-quiet-delay.sh`,
-   `tests/bash/test_ntfy_quiet_delay.sh`)
+2. THE GitHub Actions workflows SHALL NOT post to ntfy; a failure on `main`
+   SHALL be `GitHubWorkflowFailed` (`action: review`). (2026-12-03,
+   `tests/prometheus/github_test.yaml`; docs/decisions.md "One paging path:
+   Alertmanager")
 3. THE `Watchdog` SHALL ping healthchecks.io every 5 minutes; WHEN it stops,
    healthchecks.io SHALL notify ntfy directly, quiet hours included.
 4. THE node and NAS outage alerts SHALL also reach the unmuted guard topic

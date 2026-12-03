@@ -179,19 +179,3 @@ jobs:
       - name: Log out of GHCR
         if: ${{ always() }}
         run: docker logout ghcr.io
-
-      # A copy of the site-publish step: priority low, held in quiet hours
-      # (docs/sre.md). The topic is the secret.
-      - name: Notify ntfy on failure
-        if: ${{ failure() }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          SHA: ${{ github.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          delay=$(scripts/ci/ntfy-quiet-delay.sh)
-          curl -fsS -m 10 -o /dev/null ${delay:+-H "Delay: ${delay}m"} \
-            -H "Title: dashboard-publish failed" -H "Priority: low" -H "Tags: warning" \
-            -H "Click: $RUN_URL" \
-            -d "dashboard-publish failed on ${SHA:0:7}; nothing deployed; see $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"

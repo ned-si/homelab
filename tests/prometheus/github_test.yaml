@@ -1,0 +1,38 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/github-alerts.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-github.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # tofu's scheduled run on main fails at minute 5; site-publish succeeds;
+  # renovate-render (pull requests only) and ci are not watched.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_last_success{workflow="tofu", event="schedule", scope="main", conclusion="success"}'
+        values: '1x4 _x40'
+      - series: 'github_workflow_last_success{workflow="tofu", event="schedule", scope="main", conclusion="failure"}'
+        values: '_x4 0x40'
+      - series: 'github_workflow_last_success{workflow="site-publish", event="workflow_run", scope="main", conclusion="success"}'
+        values: '1x45'
+      - series: 'github_workflow_last_success{workflow="renovate-render", event="pull_request", scope="any", conclusion="failure"}'
+        values: '0x45'
+      - series: 'github_workflow_last_success{workflow="ci", event="push", scope="main", conclusion="failure"}'
+        values: '0x45'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GitHubWorkflowFailed
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: GitHubWorkflowFailed
+        exp_alerts:
+          - exp_labels:
+              workflow: tofu
+              event: schedule
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/GitHubWorkflowFailed.md
+              summary: "The latest tofu run on main failed"
+              description: "Read its latest run on github.com/ned-si/homelab/actions; it clears on the next successful run."

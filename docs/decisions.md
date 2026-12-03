@@ -640,3 +640,26 @@ Rejected: one shared archive for everyone, which mixes private papers; a
 second Paperless instance for the others, which doubles the backups and
 restore tests. Details: spec paperless-personal-spaces,
 [paperless.md](paperless.md).
+
+## One paging path: Alertmanager
+
+Only Alertmanager pushes to the operator's phone (operator, 2026-12-03), on
+the ntfy routes of [sre.md](sre.md#paging): a page is urgent and actionable,
+everything else is an alert or an event on the dashboards. The one exception
+is healthchecks.io, which notifies when Alertmanager itself has gone quiet.
+
+- GitHub Actions workflows post nothing to ntfy. A failure on `main` of a
+  publish, `dast`, `fuzz`, `secret-age`, `tailscale-policy` or `tofu` is
+  `GitHubWorkflowFailed` (`action: review`), read from the github-exporter.
+- SigNoz's own alerting stays unused: no alert rules, no notification
+  channels, e-mail off (`SIGNOZ_EMAILING_ENABLED=false`); checked
+  2026-12-03. Its alerts, if ever wanted, are written as PrometheusRules.
+- Grafana alerting has no rules and no contact points.
+
+Why: eleven workflows and three tools each could reach the phone with their
+own rules, quiet hours and priorities. Alertmanager already has the classes,
+quiet hours, grouping, inhibition and tests (`scripts/ci/alertmanager-test.sh`).
+
+Rejected: keeping the workflow posts at low priority. They arrived as pushes
+all the same (seven `renovate-render failed` on 2026-12-02 for one stuck
+approval), none needed action that day.

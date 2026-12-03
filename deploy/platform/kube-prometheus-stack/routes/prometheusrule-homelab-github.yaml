@@ -1,0 +1,36 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/kube-prometheus-stack/routes
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/kube-prometheus-stack/routes and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    release: kube-prometheus-stack
+  name: homelab-github
+  namespace: monitoring
+spec:
+  groups:
+  - name: homelab.github
+    rules:
+    - alert: GitHubWorkflowFailed
+      annotations:
+        description: Read its latest run on github.com/ned-si/homelab/actions; it
+          clears on the next successful run.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/GitHubWorkflowFailed.md
+        summary: The latest {{ $labels.workflow }} run on main failed
+      expr: |
+        max by (workflow, event) (
+          github_workflow_last_success{scope="main", conclusion="failure",
+            workflow=~"dashboard-publish|dast|fuzz|image-provenance|jamulus-publish|portal-publish|secret-age|site-publish|tailscale-policy|tofu"}
+        ) == 0
+      for: 15m
+      labels:
+        action: review
+        severity: warning
