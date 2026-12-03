@@ -326,6 +326,12 @@ In `enforce` mode a match is blocked and pages `RuntimeBlocked`. In
 `monitor` mode a match is a would-be block: it is counted and pages
 `RuntimeBlocked`, nothing is killed or refused.
 
+The canary policy, `homelab-canary-files` in `platform/tetragon/canary/`,
+only records: a read of the decoy ServiceAccount token in a pod labelled
+`homelab.lilalala.com/canary: plant` (MITRE T1552.001). Its events page
+`CanaryTokenTouched` day and night; the Runtime* alerts ignore it. Plants,
+drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
+
 - Events: JSON on the `export-stdout` container's stdout, which Vector
   collects. Exported: every policy event and process exec outside the host and
   `kube-system`/`tetragon`. The export file is on the `/run` tmpfs, 10 MiB and
@@ -341,7 +347,7 @@ kubectl --request-timeout=10s get tracingpolicies
 kubectl --request-timeout=10s -n tetragon exec ds/tetragon -c tetragon -- tetra tracingpolicy list
 ```
 
-Expected: 4/4 ready, six policies, each `enabled` in the agent; the two
+Expected: 4/4 ready, seven policies, each `enabled` in the agent; the two
 `homelab-block-*` in their mode above.
 
 ## SigNoz

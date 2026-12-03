@@ -27,6 +27,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: mealie
+        homelab.lilalala.com/canary: plant
     spec:
       automountServiceAccountToken: false
       containers:
@@ -126,6 +127,9 @@ spec:
           tcpSocket:
             port: http
         volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: canary-token
+          readOnly: true
         - mountPath: /app/data
           name: mealie-data
       securityContext:
@@ -135,6 +139,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       volumes:
+      - name: canary-token
+        secret:
+          defaultMode: 420
+          secretName: ops-admin-token
       - name: mealie-data
         persistentVolumeClaim:
           claimName: mealie-pvc

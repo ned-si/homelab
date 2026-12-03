@@ -24,10 +24,6 @@ spec:
           tetragon:policy_events:increase5m{policy="homelab-canary-files"},
           "canary", "pod-token", "", ""), "kind", "read", "", "")
         or
-        sum by (canary, kind, user, verb, ref) (increase(canary_audit_touches_total[5m])) > 0
-        or
-        sum by (canary, kind, user, verb, ref) (canary_audit_touches_total unless canary_audit_touches_total offset 5m)
-        or
         label_replace(max by (canary, region, event_name, source_ip) (aws_canary_key_events) > 0,
           "kind", "use", "", "")
       record: canary:touches:active
@@ -79,6 +75,8 @@ spec:
         label_replace(
           min by (configmap) (time() - kube_configmap_created{namespace="monitoring", configmap=~"canary-drill-.+"}) > 8640000,
           "canary", "$1", "configmap", "canary-drill-(.+)")
+        or
+        label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-pod-token"}), "canary", "pod-token", "", "")
       for: 15m
       labels:
         action: review

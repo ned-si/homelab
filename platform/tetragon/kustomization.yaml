@@ -1,6 +1,7 @@
-# The vendored TracingPolicies (policies/, see its SOURCE, observe only) and
+# The vendored TracingPolicies (policies/, see its SOURCE, observe only),
 # the homelab enforcing ones (enforce/, each with its entry in
-# enforce/exceptions.yaml), rendered into deploy/platform/tetragon and synced
+# enforce/exceptions.yaml) and the canary policy (canary/, observe only),
+# rendered into deploy/platform/tetragon and synced
 # by the `tetragon` Application beside the chart. CI:
 # tests/test_security_controls.py.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -12,3 +13,4 @@ resources:
   - policies/library.yaml
   - enforce/block-userns.yaml
   - enforce/block-module-load.yaml
+  - canary/canary-files.yaml

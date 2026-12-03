@@ -148,6 +148,7 @@ def test_dashboard_route_and_server_headers_match():
 
 
 ENFORCE = TETRAGON.parent / "enforce"
+CANARY = TETRAGON.parent / "canary"  # observe only (spec canary-tokens)
 EXCEPTIONS = ENFORCE / "exceptions.yaml"
 ALERTS = REPO / "platform" / "kube-prometheus-stack" / "routes" / "tetragon-alerts.yaml"
 PROMTOOL_TESTS = REPO / "tests" / "prometheus" / "tetragon_test.yaml"
@@ -179,7 +180,7 @@ def policies_in(root: Path) -> dict[str, dict]:
 
 
 def tracing_policies() -> dict[str, dict]:
-    return policies_in(TETRAGON) | policies_in(ENFORCE)
+    return policies_in(TETRAGON) | policies_in(ENFORCE) | policies_in(CANARY)
 
 
 def deployed_policies() -> dict[str, dict]:
@@ -483,9 +484,11 @@ def test_cluster_runs_every_tracing_policy():
     if not tracing_policies():
         pytest.skip("no TracingPolicy yet")
     root = TETRAGON.parent
-    listed = {(root / r).resolve() for r in docs(root / "kustomization.yaml")[0]["resources"] if r.startswith(("policies/", "enforce/"))}
-    files = {p.resolve() for d in (TETRAGON, ENFORCE) for p in d.rglob("*.yaml") if p.name not in ("controls.yaml", "exceptions.yaml")}
-    assert listed == files, f"platform/tetragon/kustomization.yaml vs policies/ and enforce/: {sorted(str(p) for p in listed ^ files)}"
+    listed = {(root / r).resolve() for r in docs(root / "kustomization.yaml")[0]["resources"]
+              if r.startswith(("policies/", "enforce/", "canary/"))}
+    files = {p.resolve() for d in (TETRAGON, ENFORCE, CANARY) for p in d.rglob("*.yaml")
+             if p.name not in ("controls.yaml", "exceptions.yaml")}
+    assert listed == files, f"platform/tetragon/kustomization.yaml vs policies/, enforce/ and canary/: {sorted(str(p) for p in listed ^ files)}"
 
 
 def test_tracing_policies_mapped():

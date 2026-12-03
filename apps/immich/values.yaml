@@ -43,6 +43,10 @@ server:
       # Off the control planes when there is room: etcd shares their eMMC and
       # CPU, and a library scan or thumbnail run takes every core it gets.
       pod:
+        # Tetragon's homelab-canary-files policy watches the decoy token in
+        # pods with this label (docs/runbooks/canary-tokens.md).
+        labels:
+          homelab.lilalala.com/canary: plant
         affinity:
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
@@ -89,6 +93,16 @@ server:
       existingClaim: immich-data
       globalMounts:
         - path: /usr/src/app/upload
+    # The pod-token canary: the decoy token (components/canary-plant, from
+    # resources/kustomization.yaml) where the real one would be; 0644 as a
+    # real automounted token. docs/runbooks/canary-tokens.md.
+    canary-token:
+      type: secret
+      name: ops-admin-token
+      defaultMode: 420 # 0644
+      globalMounts:
+        - path: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
   # No Ingress: media.lilalala.com is served by the shared Gateway
   # (resources/httproute.yaml).
   ingress:

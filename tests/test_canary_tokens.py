@@ -1,10 +1,12 @@
 """Canary tokens: the repository agrees with decoys.yaml (spec canary-tokens).
 
 platform/canary-tokens/decoys.yaml lists the canaries, their decoys and
-plants, the read allowlist and the only files that may name a decoy. CI
-checks, over git:
+plants and the only files that may name a decoy. CI checks, over git:
 
 - the schema of decoys.yaml (design, Input validation);
+- every plant: a rendered workload (Immich: its chart values) whose pod has
+  the canary label, the decoy token volume (mode 0644) mounted read-only at
+  the token path in the planted container, and no automounted token;
 - no manifest under deploy/ and no script under scripts/ names a decoy
   outside `allowed_refs` (Requirement 6.2);
 - no RoleBinding or ClusterRoleBinding under deploy/ names a decoy
@@ -34,7 +36,6 @@ ID = re.compile(r"^[a-z][a-z0-9-]+$")
 K8S_NAME = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 IAM_USER = re.compile(r"^[A-Za-z0-9+=,.@_-]{1,64}$")
 KINDS = {"read", "write", "use"}
-VERBS = {"get", "list", "watch", "create", "patch", "update", "delete"}
 WORKLOAD_KINDS = {"Deployment", "StatefulSet", "DaemonSet"}
 BUILTIN_NAMESPACES = {"kube-system"}
 POD_KINDS = {"Pod", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"}
@@ -54,8 +55,8 @@ def namespaces() -> set[str]:
 
 def schema_errors(spec: dict, known_ns: set[str], root: Path) -> list[str]:
     errs = []
-    if set(spec) != {"canaries", "allowlist", "allowed_refs"}:
-        errs.append(f"top-level keys {sorted(spec)}, want canaries, allowlist, allowed_refs")
+    if set(spec) != {"canaries", "allowed_refs"}:
+        errs.append(f"top-level keys {sorted(spec)}, want canaries, allowed_refs")
     seen = set()
     for c in spec.get("canaries") or []:
         cid = c.get("id", "")
@@ -92,10 +93,6 @@ def schema_errors(spec: dict, known_ns: set[str], root: Path) -> list[str]:
             errs.append(f"{cid}: iam_user {c['iam_user']!r} is not an IAM user name")
         if "drill_job" in c and not (root / str(c["drill_job"])).is_file():
             errs.append(f"{cid}: drill_job {c['drill_job']} does not exist")
-    for a in spec.get("allowlist") or []:
-        verbs = a.get("verbs") or []
-        if not a.get("user") or not verbs or not set(verbs) <= VERBS or not str(a.get("reason") or "").strip():
-            errs.append(f"allowlist entry {a}: want user, verbs within {sorted(VERBS)} and a reason")
     refs = spec.get("allowed_refs") or []
     if len(refs) != len(set(refs)):
         errs.append("allowed_refs has duplicates")
@@ -105,20 +102,72 @@ def schema_errors(spec: dict, known_ns: set[str], root: Path) -> list[str]:
     return errs
 
 
+PLANT_LABEL = ("homelab.lilalala.com/canary", "plant")
+TOKEN_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+TOKEN_MODE = 0o644  # a real automounted token's; stricter would hide reads from Tetragon
+
+
 def plant_errors(spec: dict, docs: list[dict]) -> list[str]:
-    """Every plant names a rendered workload and one of its containers."""
+    """Every plant names a rendered workload and one of its containers, planted."""
     by_key = {(d.get("kind"), (d.get("metadata") or {}).get("namespace"), (d.get("metadata") or {}).get("name")): d
               for d in docs if isinstance(d, dict)}
     errs = []
     for c in spec.get("canaries") or []:
+        secrets = {(s["namespace"], s["name"]) for s in c.get("secrets") or []}
         for p in c.get("plants") or []:
+            where = f"{c['id']}: plant {p['namespace']}/{p['workload']}"
             d = by_key.get((p["kind"], p["namespace"], p["workload"]))
             if d is None:
                 errs.append(f"{c['id']}: plant {p['kind']} {p['namespace']}/{p['workload']} is not under deploy/")
                 continue
-            names = [x.get("name") for x in pod_spec(d).get("containers") or []]
-            if p["container"] not in names:
-                errs.append(f"{c['id']}: plant {p['namespace']}/{p['workload']} has no container {p['container']}")
+            ps = pod_spec(d)
+            container = next((x for x in ps.get("containers") or [] if x.get("name") == p["container"]), None)
+            if container is None:
+                errs.append(f"{where} has no container {p['container']}")
+                continue
+            labels = (((d.get("spec") or {}).get("template") or {}).get("metadata") or {}).get("labels") or {}
+            if labels.get(PLANT_LABEL[0]) != PLANT_LABEL[1]:
+                errs.append(f"{where}: pod label {PLANT_LABEL[0]}: {PLANT_LABEL[1]} missing")
+            if ps.get("automountServiceAccountToken") is not False:
+                errs.append(f"{where}: automountServiceAccountToken must be false (the token path holds the decoy)")
+            mounts = [m for m in container.get("volumeMounts") or [] if m.get("mountPath") == TOKEN_DIR]
+            if len(mounts) != 1 or mounts[0].get("readOnly") is not True:
+                errs.append(f"{where}: want one readOnly mount at {TOKEN_DIR} in {p['container']}")
+                continue
+            vol = next((v for v in ps.get("volumes") or [] if v.get("name") == mounts[0].get("name")), {})
+            sec = vol.get("secret") or {}
+            if (p["namespace"], sec.get("secretName")) not in secrets:
+                errs.append(f"{where}: the volume at {TOKEN_DIR} is not a decoy Secret of {c['id']}")
+            elif sec.get("defaultMode") != TOKEN_MODE:
+                errs.append(f"{where}: defaultMode {sec.get('defaultMode')}, want 0644 ({TOKEN_MODE})")
+    return errs
+
+
+def helm_plant_errors(spec: dict, values: dict, namespace: str) -> list[str]:
+    """Immich's plant, from its chart values (bjw-s common, server controller).
+
+    The chart is not rendered under deploy/; the live drill proves the render.
+    """
+    errs = []
+    for c in spec.get("canaries") or []:
+        secrets = {s["name"] for s in c.get("secrets") or [] if s["namespace"] == namespace}
+        for p in c.get("plants") or []:
+            if p["namespace"] != namespace:
+                continue
+            server = values.get("server") or {}
+            pod = (((server.get("controllers") or {}).get("main") or {}).get("pod") or {})
+            if (pod.get("labels") or {}).get(PLANT_LABEL[0]) != PLANT_LABEL[1]:
+                errs.append(f"{c['id']}: {namespace} values: server pod label {PLANT_LABEL[0]} missing")
+            planted = [v for v in (server.get("persistence") or {}).values()
+                       if isinstance(v, dict) and v.get("type") == "secret" and v.get("name") in secrets]
+            if len(planted) != 1:
+                errs.append(f"{c['id']}: {namespace} values: want one server persistence entry of a decoy Secret")
+                continue
+            v = planted[0]
+            if v.get("defaultMode") != TOKEN_MODE:
+                errs.append(f"{c['id']}: {namespace} values: defaultMode {v.get('defaultMode')}, want 0644")
+            if v.get("globalMounts") != [{"path": TOKEN_DIR, "readOnly": True}]:
+                errs.append(f"{c['id']}: {namespace} values: want globalMounts [{TOKEN_DIR}, readOnly]")
     return errs
 
 
@@ -236,8 +285,7 @@ def fixture_spec(**canary) -> dict:
          "serviceaccounts": [{"namespace": "kube-system", "name": "decoy-sa"}],
          "secrets": [{"namespace": "kube-system", "name": "decoy-sa-token", "watched": True}]}
     c.update(canary)
-    return {"canaries": [c], "allowlist": [{"user": "system:apiserver", "verbs": ["patch"], "reason": "x"}],
-            "allowed_refs": []}
+    return {"canaries": [c], "allowed_refs": []}
 
 
 def test_schema_fixture_ok(tmp_path):
@@ -262,23 +310,56 @@ def test_schema_fixture_errors(tmp_path, change, want):
     assert any(want in e for e in errs), errs
 
 
-def test_schema_allowlist_and_refs(tmp_path):
+def test_schema_refs(tmp_path):
     spec = fixture_spec()
-    spec["allowlist"] = [{"user": "x", "verbs": ["exec"], "reason": "r"}, {"user": "y", "verbs": ["get"], "reason": " "}]
     spec["allowed_refs"] = ["docs/x.md", "scripts/missing.sh"]
     errs = schema_errors(spec, BUILTIN_NAMESPACES, tmp_path)
-    assert sum("allowlist entry" in e for e in errs) == 2, errs
     assert sum("allowed_refs" in e for e in errs) == 2, errs
+    spec = fixture_spec()
+    spec["allowlist"] = []
+    assert any("top-level keys" in e for e in schema_errors(spec, BUILTIN_NAMESPACES, tmp_path))
+
+
+def planted(name: str, label: bool = True, mode: int = 0o644, read_only: bool = True, automount=False,
+            secret: str = "decoy-pod-token") -> dict:
+    return {"kind": "Deployment", "metadata": {"namespace": "mealie", "name": name},
+            "spec": {"template": {
+                "metadata": {"labels": {"homelab.lilalala.com/canary": "plant"} if label else {}},
+                "spec": {"automountServiceAccountToken": automount,
+                         "volumes": [{"name": "canary-token", "secret": {"secretName": secret, "defaultMode": mode}}],
+                         "containers": [{"name": name, "volumeMounts": [
+                             {"name": "canary-token", "mountPath": TOKEN_DIR, "readOnly": read_only}]}]}}}}
 
 
 def test_plant_fixture():
-    spec = fixture_spec(plants=[{"namespace": "mealie", "kind": "Deployment", "workload": "mealie", "container": "mealie"},
-                                {"namespace": "mealie", "kind": "Deployment", "workload": "mealie", "container": "x"},
-                                {"namespace": "books", "kind": "Deployment", "workload": "gone", "container": "c"}])
-    docs = [{"kind": "Deployment", "metadata": {"namespace": "mealie", "name": "mealie"},
-             "spec": {"template": {"spec": {"containers": [{"name": "mealie"}]}}}}]
-    errs = plant_errors(spec, docs)
+    def spec_for(*workloads):
+        return fixture_spec(secrets=[{"namespace": "mealie", "name": "decoy-pod-token", "watched": False}],
+                            plants=[{"namespace": ns, "kind": "Deployment", "workload": w, "container": c}
+                                    for ns, w, c in workloads])
+    spec = spec_for(("mealie", "ok", "ok"), ("mealie", "ok", "x"), ("books", "gone", "c"))
+    errs = plant_errors(spec, [planted("ok")])
     assert len(errs) == 2 and "no container x" in errs[0] and "books/gone" in errs[1], errs
+    for doc, want in ((planted("a", label=False), "pod label"), (planted("a", mode=0o600), "defaultMode 384"),
+                      (planted("a", read_only=False), "readOnly mount"), (planted("a", automount=None), "automount"),
+                      (planted("a", secret="real"), "not a decoy Secret")):
+        errs = plant_errors(spec_for(("mealie", "a", "a")), [doc])
+        assert len(errs) == 1 and want in errs[0], (want, errs)
+
+
+def test_helm_plant_fixture():
+    spec = fixture_spec(secrets=[{"namespace": "immich", "name": "decoy-pod-token", "watched": False}],
+                        plants=[{"namespace": "immich", "kind": "Deployment", "workload": "immich-server",
+                                 "container": "main"}])
+    good = {"server": {"controllers": {"main": {"pod": {"labels": {"homelab.lilalala.com/canary": "plant"}}}},
+                       "persistence": {"canary-token": {"type": "secret", "name": "decoy-pod-token", "defaultMode": 0o644,
+                                                        "globalMounts": [{"path": TOKEN_DIR, "readOnly": True}]}}}}
+    assert helm_plant_errors(spec, good, "immich") == []
+    bad = json.loads(json.dumps(good))
+    bad["server"]["controllers"]["main"]["pod"]["labels"] = {}
+    bad["server"]["persistence"]["canary-token"]["defaultMode"] = 0o400
+    errs = helm_plant_errors(spec, bad, "immich")
+    assert len(errs) == 2 and "label" in errs[0] and "defaultMode" in errs[1], errs
+    assert "want one server persistence" in helm_plant_errors(spec, {"server": {}}, "immich")[1]
 
 
 def test_reference_fixture(tmp_path):
@@ -344,9 +425,17 @@ def test_decoys_schema(spec):
     assert schema_errors(spec, namespaces(), REPO) == []
 
 
+# Plants rendered from an upstream chart, not under deploy/: namespace -> values.
+HELM_PLANTS = {"immich": REPO / "apps" / "immich" / "values.yaml"}
+
+
 def test_decoys_plants(spec):
-    plants = [p["workload"] for c in spec["canaries"] for p in c.get("plants") or []]
-    assert plant_errors(spec, deploy_docs(plants)) == []
+    rendered = {"canaries": [c | {"plants": [p for p in c.get("plants") or [] if p["namespace"] not in HELM_PLANTS]}
+                             for c in spec["canaries"]]}
+    plants = [p["workload"] for c in rendered["canaries"] for p in c["plants"]]
+    assert plant_errors(rendered, deploy_docs(plants)) == []
+    for ns, values in HELM_PLANTS.items():
+        assert helm_plant_errors(spec, yq_json(values)[0], ns) == []
 
 
 def test_no_decoy_named_outside_allowed_refs(spec):

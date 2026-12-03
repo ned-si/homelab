@@ -26,6 +26,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: seerr
+        homelab.lilalala.com/canary: plant
     spec:
       automountServiceAccountToken: false
       containers:
@@ -95,6 +96,9 @@ spec:
             - ALL
           readOnlyRootFilesystem: true
         volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: canary-token
+          readOnly: true
         - mountPath: /app/config
           name: config
         - mountPath: /tmp
@@ -109,6 +113,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       volumes:
+      - name: canary-token
+        secret:
+          defaultMode: 420
+          secretName: ops-admin-token
       - name: config
         persistentVolumeClaim:
           claimName: seerr-config

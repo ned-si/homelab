@@ -10,35 +10,69 @@
 #   wait_minutes     how long the drill waits for the alert (default 10)
 #   serviceaccounts  [{namespace, name}] decoy ServiceAccounts: any request
 #                    as one is a use
-#   secrets          [{namespace, name, watched}] decoy Secrets; a named read
-#                    or a write of a `watched` one off the allowlist is a touch
+#   secrets          [{namespace, name, watched}] decoy Secrets; the drill
+#                    reads a `watched` one by name
 #   plants           [{namespace, kind, workload, container}] containers that
 #                    mount the decoy token (Tetragon reads)
 #   iam_user         the decoy IAM user (CloudTrail uses)
 #   drill_job        the manifest of the drill Job, for a key used from a pod
-canaries: []
+canaries:
+  # The decoy token in the internet-facing app pods that run their own code:
+  # Tetragon's homelab-canary-files policy sees a read of it
+  # (components/canary-plant, docs/runbooks/canary-tokens.md). Immich's plant
+  # comes from the chart (apps/immich/values.yaml), not deploy/.
+  - id: pod-token
+    kinds: [read]
+    serviceaccounts:
+      - { namespace: immich, name: ops-admin }
+      - { namespace: mealie, name: ops-admin }
+      - { namespace: paperless, name: ops-admin }
+      - { namespace: books, name: ops-admin }
+      - { namespace: home, name: ops-admin }
+      - { namespace: theater, name: ops-admin }
+      - { namespace: seerr, name: ops-admin }
+    secrets:
+      - { namespace: immich, name: ops-admin-token, watched: false }
+      - { namespace: mealie, name: ops-admin-token, watched: false }
+      - { namespace: paperless, name: ops-admin-token, watched: false }
+      - { namespace: books, name: ops-admin-token, watched: false }
+      - { namespace: home, name: ops-admin-token, watched: false }
+      - { namespace: theater, name: ops-admin-token, watched: false }
+      - { namespace: seerr, name: ops-admin-token, watched: false }
+    # The first plant's token is the one the drill uses.
+    plants:
+      - { namespace: mealie, kind: Deployment, workload: mealie, container: mealie }
+      - { namespace: paperless, kind: Deployment, workload: paperless, container: paperless }
+      - { namespace: books, kind: Deployment, workload: calibre-web, container: calibre-web }
+      - { namespace: books, kind: Deployment, workload: audiobookshelf, container: audiobookshelf }
+      - { namespace: home, kind: Deployment, workload: home-assistant, container: home-assistant }
+      - { namespace: theater, kind: Deployment, workload: jellyfin, container: jellyfin }
+      - { namespace: theater, kind: Deployment, workload: plex, container: plex }
+      - { namespace: seerr, kind: Deployment, workload: seerr, container: seerr }
+      - { namespace: immich, kind: Deployment, workload: immich-server, container: main }
 
-# Identities that may read or write a watched decoy Secret without a touch,
-# each with its verbs (get, list, watch, create, patch, update, delete).
-# Not on it, on purpose: Headlamp (it shows Secret values), talos:admin
-# (the operator and the agents), the kubelets.
-allowlist:
-  - user: system:serviceaccount:argo:argocd-application-controller
-    verbs: [create, get, patch, update]
-    reason: >-
-      Argo CD applies the decoy Secrets from git. A stolen controller token
-      that reads a decoy is caught when the decoy is used.
-  - user: system:serviceaccount:argo:argocd-server
-    verbs: [get]
-    reason: The Argo CD UI's live manifest; Argo CD masks Secret values in it.
-  - user: system:kube-controller-manager
-    verbs: [get, update]
-    reason: The token controller writes the token into the decoy token Secret.
-  - user: system:apiserver
-    verbs: [patch, update]
-    reason: >-
-      The API server stamps kubernetes.io/legacy-token-last-used on a token
-      Secret after a use, which is already a touch.
-
-# The only files under deploy/ and scripts/ that may name a decoy (CI).
-allowed_refs: []
+# The only files under deploy/ and scripts/ that may name a decoy (CI): the
+# rendered decoys and the planted workloads.
+allowed_refs:
+  - deploy/apps/books/deployment-audiobookshelf.yaml
+  - deploy/apps/books/deployment-calibre-web.yaml
+  - deploy/apps/books/secret-ops-admin-token.yaml
+  - deploy/apps/books/serviceaccount-ops-admin.yaml
+  - deploy/apps/home/deployment-home-assistant.yaml
+  - deploy/apps/home/secret-ops-admin-token.yaml
+  - deploy/apps/home/serviceaccount-ops-admin.yaml
+  - deploy/apps/immich/resources/secret-ops-admin-token.yaml
+  - deploy/apps/immich/resources/serviceaccount-ops-admin.yaml
+  - deploy/apps/mealie/deployment-mealie.yaml
+  - deploy/apps/mealie/secret-ops-admin-token.yaml
+  - deploy/apps/mealie/serviceaccount-ops-admin.yaml
+  - deploy/apps/paperless/deployment-paperless.yaml
+  - deploy/apps/paperless/secret-ops-admin-token.yaml
+  - deploy/apps/paperless/serviceaccount-ops-admin.yaml
+  - deploy/apps/seerr/deployment-seerr.yaml
+  - deploy/apps/seerr/secret-ops-admin-token.yaml
+  - deploy/apps/seerr/serviceaccount-ops-admin.yaml
+  - deploy/apps/theater/deployment-jellyfin.yaml
+  - deploy/apps/theater/deployment-plex.yaml
+  - deploy/apps/theater/secret-ops-admin-token.yaml
+  - deploy/apps/theater/serviceaccount-ops-admin.yaml
