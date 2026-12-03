@@ -16,6 +16,15 @@
 {{- end}}
 </ul>
 {{- end}}
+{{- if .How}}
+<h2 id="how">{{index .T "how.heading"}}</h2>
+<p class="intro">{{index .T "how.intro"}}</p>
+<dl class="how">
+{{- range .How}}
+<dt>{{.Name}}</dt><dd>{{.Text}}</dd>
+{{- end}}
+</dl>
+{{- end}}
 {{- else}}
 <p class="none">{{index .T "tiles.none"}}</p>
 {{- end}}

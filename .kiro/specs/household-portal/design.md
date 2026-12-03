@@ -182,7 +182,7 @@ Rendering shows a tile when the user's forwarded groups and the entry's
 | `mealie` | `mealie` | `https://cook.lilalala.com` | `admins household relatives friends` |
 | `audiobookshelf` | `audiobookshelf` | `https://audiobooks.lilalala.com` | `admins household relatives friends` |
 | `calibre-web` | `calibre-web` | `https://ebooks.lilalala.com` | `admins household relatives friends` |
-| `paperless` | `paperless` | `https://archive.lilalala.com` | `admins household` |
+| `paperless` | `paperless` | `https://archive.lilalala.com` | `admins household relatives friends` (#2111) |
 | `home-assistant` | `home-assistant` | `https://home.lilalala.com` | `admins HomeAssistantAdmins household` |
 | `plex` | (none) | `https://app.plex.tv` | `admins household relatives friends` |
 | `seerr` | (none) | `https://wishlist.lilalala.com` | `admins household relatives friends` |
@@ -263,9 +263,17 @@ JavaScript; links are plain `<a>` elements.
 | 1 | Signing in | One account opens every app on this page except Plex and Wishlist, which use your Plex account. At your first sign-in, use the temporary password you were given; you then choose your own. The sign-in page has a language selector. | always |
 | 2 | Changing your password or language | In your account, `https://auth.lilalala.com/realms/homelab/account/`: Account security, Signing in, for the password; Personal info for the language of the sign-in page and the e-mails. This page has its own choice: EN, FR, ES at the top. | always |
 | 3 | Forgotten password | On the sign-in page, choose "Forgot Password?" and enter your e-mail address: you receive a link to choose a new password. Use it soon, it is valid for a short time only. After 10 wrong passwords the account waits a minute before the next try, then longer. | always |
-| 4 | Plex on a TV | Plex uses your own free plex.tv account, not this one. Accept the invitation e-mail. On the TV, install Plex, choose Sign in and enter the code shown at `https://plex.tv/link`. | with the Plex tile |
-| 5 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
-| 6 | Who to ask | The person who created your account. | always |
+| 4 | Immich on a phone | The Immich app; server `https://media.lilalala.com`; "Login with OAuth"; backup only once turned on. | with the Immich tile |
+| 5 | Mealie on a phone | No app: the website in the phone's browser, added to the home screen. | with the Mealie tile |
+| 6 | Audiobookshelf on a phone | Android: the Audiobookshelf app, server `https://audiobooks.lilalala.com`, "Login with Keycloak". iPhone: the official app is a full closed beta, so the browser; other iPhone apps cannot sign in yet. | with the Audiobookshelf tile |
+| 7 | Calibre-Web on a phone or e-reader | OPDS, KOReader and Kobo sync do not work with the account; the browser, to read or download. | with the Calibre-Web tile |
+| 8 | Paperless on a phone | The Paperless apps cannot sign in with the account; the browser, to search, read and upload. | with the Paperless tile |
+| 9 | Home Assistant on a phone | The Home Assistant app, server `https://home.lilalala.com`, then the device code at `/auth/oidc/device` in a browser. | with the Home Assistant tile |
+| 10 | Plex on a TV or phone | Plex uses your own free plex.tv account, not this one. Accept the invitation e-mail. On a phone or tablet, install Plex and sign in with that account. On the TV, install Plex, choose Sign in and enter the code shown at `https://plex.tv/link`. | with the Plex tile |
+| 11 | "Access denied" | You are signed in, but that app is not one of yours: only the apps on this page are open to you. Each such attempt counts as a wrong password for the lockout of entry 3. | always |
+| 12 | Who to ask | The person who created your account. | always |
+
+The full strings are in `i18n.go`; the table gives their substance.
 
 The facts behind the answers: the realm has `resetPasswordAllowed` on, so
 the sign-in page shows "Forgot Password?" and Keycloak mails the link
@@ -278,6 +286,56 @@ lockout is `failureFactor=10` with a temporary wait
 (`platform/keycloak/realm/sessions.conf`); "Access denied" counts as a
 failure (`docs/runbooks/add-a-person.md`). Entry 6 names no person, e-mail
 or phone number, in the page or the repository: the repository is public.
+
+### The apps outside the browser
+
+Entries 4 to 10 (operator's third review, 2026-12-03). Each says only what
+the app's login supports for an account created by a Keycloak login, which
+has no local password in any app. Checked on 2026-12-03:
+
+| App | Login outside the browser | Source |
+| --- | --- | --- |
+| Immich | The mobile app does the OAuth login: `app.immich:///oauth-callback` is in the `immich` client's redirect URIs (`clients.conf`); the server's button text is "Login with OAuth" (`/api/server/config`, live) | [Immich OAuth docs](https://docs.immich.app/administration/oauth/) |
+| Mealie | No official app; the web app installs to the home screen (`/manifest.webmanifest` answers `200`, live) | Mealie's site and repository list no mobile app |
+| Audiobookshelf | The official app does OpenID through `/auth/openid/mobile-redirect` (in `clients.conf`); the server allows only `audiobookshelf://oauth` (`authOpenIDMobileRedirectURIs`, read-only from its database), so third-party apps cannot do OpenID. The official app is on Google Play; on iOS it is a TestFlight beta that is full | [ABS OIDC docs](https://audiobookshelf.org/docs/documentation/server-management/oidc-authentication/), [audiobookshelf-app README](https://github.com/advplyr/audiobookshelf-app) |
+| Calibre-Web | OPDS and KOReader sync use HTTP Basic against the local password, which OAuth accounts lack and cannot set (role 258 has no "Allow Changing Password"); Kobo sync and remote login are off (`config_kobo_sync=0`, `config_remote_login=0`, read-only from `app.db`) | [CWA #1269](https://github.com/crocodilestick/Calibre-Web-Automated/issues/1269) |
+| Paperless | Paperless-ngx has no app login flow for SSO accounts; apps such as Swift Paperless need a password or a hand-copied API token | [swift-paperless #50](https://github.com/paulgessinger/swift-paperless/issues/50), [paperless-ngx discussion #11669](https://github.com/paperless-ngx/paperless-ngx/discussions/11669) |
+| Home Assistant | hass-oidc-auth v1.4.0 (pinned in `apps/home/home-assistant.yaml`) signs the companion app in with a device code at `/auth/oidc/device` (answers `200`, live) | [hass-oidc-auth FAQ](https://github.com/christiaangoossens/hass-oidc-auth/blob/main/docs/faq.md), [v1.4.0 release](https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v1.4.0) |
+| Plex | The plex.tv account, in every Plex app; `plex.tv/link` for TVs | `docs/runbooks/add-a-person.md`, Plex |
+
+Re-check this table when an app's login changes (a new major, a new
+redirect URI, Kobo sync turned on): the entries follow it.
+
+## How it works
+
+Before the FAQ, the block "How it works" (`how.heading`, an intro line and
+a `<dl>`) lists one line per tile shown, in tile order: the app's name and
+what is personal and what is shared. The line is `how.<ID>`; where the
+household shares differently, `how.<ID>.household` replaces it for a
+member of `household`:
+
+| App | Line (English source) | Household line |
+| --- | --- | --- |
+| Immich | Your photos and videos are yours alone; you share an album, or your whole library with another person, only if you choose to. | |
+| Mealie | Recipes shared with everyone, you can add your own; favourites and ratings yours; meal plans and shopping lists shared with the other relatives and friends, not the household. | Recipes shared; favourites and ratings yours; meal plans and shopping lists belong to the household. |
+| Audiobookshelf | The audiobooks are shared; progress, bookmarks and playlists are yours. | |
+| Calibre-Web | One library to read or download; read status, shelves and reading position are yours. | |
+| Paperless | What you upload is visible only to you; you can share a document. | The same, and the household's shared papers are read by the household except those tagged `private`. |
+| Home Assistant | Household only; dashboards, devices and automations shared at home; profile settings yours. | |
+| Plex | Films and series shared with everyone invited; watch history and watchlist yours. | |
+| Wishlist | What you request is added to Plex for everyone once it arrives. | |
+
+The facts: Mealie's one group `Home` holds every recipe, new SSO users
+land in the household `Guests` and the household's members in `Family`
+(`DEFAULT_HOUSEHOLD`, `docs/runbooks/add-a-person.md`); Paperless puts
+every account in `members` with its own documents, and `readers` read the
+`editors`' documents unless tagged `private` (spec
+`paperless-personal-spaces`); Calibre-Web keeps read status, shelves and
+reading position per user in `app.db`, Audiobookshelf progress, bookmarks
+and playlists per user, and Home Assistant is gated to `household`
+(checked read-only on 2026-12-03). The lines
+use the household group alone: an `admins` member outside `household`
+gets the other line.
 
 ## Language
 
@@ -710,7 +768,9 @@ SigNoz through Vector like every namespace.
   cookie with `Vary: Cookie`; the `404`/`405` routing; every header and the
   exact CSP; a request with a 16 KiB `Cookie` header answers `200` through a
   real `http.Server` with the production limits; the FAQ entries per group
-  set (the Plex entry only with its tile); one illustration per tile,
+  set (each app entry only with its tile); the "How it works" lines per
+  group set and language (one per tile, the household lines only for
+  `household`); one illustration per tile,
   linked by the stylesheet and served as `image/svg+xml`; and
   `catalogue_test.go` (the four rules). Golden files for `page.html` per
   group set (none, `household`, `friends`, `admins`) × language (`fr`,

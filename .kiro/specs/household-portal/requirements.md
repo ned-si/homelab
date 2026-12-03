@@ -1,9 +1,8 @@
 ---
 kind: change
-status: done
+status: active
 created: 2026-12-01
-closed: 2026-12-02
-issue: 2072
+issue: 2117
 ---
 # Requirements: household-portal
 
@@ -39,6 +38,11 @@ at the top (operator's second review, 2026-12-02). Under the tiles, a row
 of library totals says what is available, from the usage exporter's
 metrics in Prometheus. Light and dark themes, chosen by a cookie with no
 JavaScript, as on the dashboard and the blog.
+
+The operator's third review (2026-12-03) adds "How it works" before the
+FAQ, one line per app on what is personal and what is shared, and FAQ
+entries on each app outside the browser: the phone or TV app, the server
+address and the sign-in to use, as far as each app's login supports it.
 
 Non-goals are listed under [Out of scope](#out-of-scope).
 
@@ -220,11 +224,12 @@ same page, so I do not have to ask for each one.
 
 1. THE portal SHALL render, under the tiles, a fixed FAQ in the page's
    language with these entries, in this order: signing in; changing your
-   password or language; a forgotten password; Plex on a TV;
-   "Access denied"; who to ask. Each entry SHALL be collapsed by default
-   and open on its own (`<details>`, no JavaScript).
-2. THE Plex entry SHALL show only when the Plex tile shows; the other
-   entries SHALL always show, also with no tiles.
+   password or language; a forgotten password; Immich, Mealie,
+   Audiobookshelf, Calibre-Web, Paperless and Home Assistant on a phone;
+   Plex on a TV or phone; "Access denied"; who to ask. Each entry SHALL be
+   collapsed by default and open on its own (`<details>`, no JavaScript).
+2. EACH app entry (Immich to Plex) SHALL show only when that app's tile
+   shows; the other entries SHALL always show, also with no tiles.
 3. THE answers SHALL match the realm: the "Forgot Password?" link on the
    sign-in page (`resetPasswordAllowed`), the account console for a
    password or language change, both public without the tailnet, and the
@@ -232,6 +237,14 @@ same page, so I do not have to ask for each one.
 4. THE "who to ask" entry SHALL say "the person who created your account"
    and SHALL name no person, e-mail address or phone number, in the page or
    in the repository.
+5. EACH app entry SHALL say which app to install, if any, the server
+   address to enter and the sign-in to choose (the app's Keycloak button,
+   the Home Assistant device code, or the Plex account), and SHALL promise
+   only what that app's login supports with a homelab account today, as
+   recorded with its source in the design
+   ([The apps outside the browser](design.md#the-apps-outside-the-browser)).
+   Where no app can sign in with the account, the entry SHALL say so and
+   point to the website in the phone's browser.
 
 ## Requirement 9: What's available
 
@@ -262,6 +275,22 @@ hold, so I know what is there before opening an app.
    available, or the last read is older than 24 h, the section SHALL not
    show. A failed read SHALL keep the last figures.
 
+## Requirement 10: How it works
+
+**User story:** As a member, I want to know, app by app, what only I see
+and what I share, before I put something in.
+
+1. BEFORE the FAQ, the portal SHALL show "How it works": one short line
+   per tile shown, in tile order, saying what is personal and what is
+   shared in that app. No line SHALL show for an app whose tile does not
+   show; with no tiles, the block SHALL not show.
+2. WHERE an app shares differently with the household (Mealie's meal plans
+   and shopping lists, Paperless's household papers), a member of
+   `household` SHALL get the household line and everyone else the line for
+   relatives and friends.
+3. THE lines SHALL match how the apps are set up live (checked read-only
+   on 2026-12-03, and the Paperless personal spaces of #2094).
+
 ## Non-Functional Requirements
 
 - **Platform**: arm64 pod, single replica, Pod Security `restricted`,
@@ -283,8 +312,8 @@ hold, so I know what is there before opening an app.
    Calibre-Web, Paperless, Home Assistant, Plex and Wishlist, each linking
    to its public address; no user sees a Jellyfin tile.
 3. A `relatives` or `friends` user sees tiles for Immich, Mealie,
-   Audiobookshelf, Calibre-Web, Plex and Wishlist, and does **not** see
-   Paperless or Home Assistant.
+   Audiobookshelf, Calibre-Web, Paperless (since #2111), Plex and
+   Wishlist, and does **not** see Home Assistant.
 4. No user, in any group, sees a tile for a theater admin UI (the download
    apps); grepping the rendered pages for the theater hostname or the *arr
    names returns nothing.
@@ -308,8 +337,9 @@ hold, so I know what is there before opening an app.
 10. Two `X-Forwarded-Groups` header lines and one comma-joined line give the
     same tiles; a request with a 16 KiB `Cookie` header returns `200`.
 11. The FAQ shows its fixed entries in the page's language, each a closed
-    `<details>`; the Plex entry follows its tile; no page or repository
-    file names who to ask beyond "the person who created your account".
+    `<details>`; each app entry follows its tile (a unit test per group
+    set); no page or repository file names who to ask beyond "the person
+    who created your account".
 12. `portal-publish` is green after merge: its log shows the cosign verify,
     `gh attestation verify oci://ghcr.io/ned-si/homelab-portal@<digest>
     --owner ned-si` passes, and the `:main` index lists `linux/amd64` and
@@ -330,6 +360,10 @@ hold, so I know what is there before opening an app.
     `HomeAssistantAdmins` see the Home Assistant tile, never `relatives` or
     `friends`, and the realm has no `relatives` or `friends` member in
     those three groups (checked read-only in the admin API).
+18. "How it works" shows one line per tile, in tile order, in the three
+    languages; a `household` user gets the household lines for Mealie and
+    Paperless and a `friends` user the others (a unit test); a user with no
+    tiles sees no block.
 
 ## Out of scope
 
