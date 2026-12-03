@@ -26,7 +26,7 @@ spec:
     - repoURL: https://charts.signoz.io
       chart: signoz
       # renovate: datasource=helm depName=signoz registryUrl=https://charts.signoz.io
-      targetRevision: 0.151.0
+      targetRevision: 1.0.1
       helm:
         releaseName: signoz
         valueFiles:
