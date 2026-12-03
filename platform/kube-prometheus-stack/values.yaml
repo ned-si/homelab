@@ -320,6 +320,10 @@ grafana:
 # `receivers` and `inhibit_rules` are replaced. The first two inhibit rules
 # are the chart's. Tests: scripts/ci/alertmanager-test.sh.
 alertmanager:
+  # `receiver_name` on the notification counters: scripts/canary-drill.sh
+  # proves a drill page went out through ntfy-urgent (spec canary-tokens).
+  enableFeatures:
+    - receiver-name-in-metrics
   alertmanagerSpec:
     secrets:
       - alertmanager-notify
