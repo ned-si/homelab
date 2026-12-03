@@ -67,7 +67,10 @@ release (`minimumReleaseAge`, `.github/renovate.json5`).
 - Break-glass: the local `owner` account at
   `https://home.lilalala.com/?skip_oidc_redirect=true`, password in the
   operator's password manager.
-- Mobile app: server `https://home.lilalala.com`, then "Login with Keycloak".
+- Mobile app: server `https://home.lilalala.com`; the app shows a 6-digit
+  code and the address `https://home.lilalala.com/auth/oidc/device`, which
+  the person opens in a browser, signs in to with Keycloak and confirms
+  (hass-oidc-auth's device sign-in).
 
 ## Metrics
 

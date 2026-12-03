@@ -311,6 +311,48 @@ func TestFAQFollowsTiles(t *testing.T) {
 		if got := slices.Contains(qs, english.T["faq.plex.q"]); got != tc.plex {
 			t.Errorf("%v: Plex entry %v, want %v", tc.groups, got, tc.plex)
 		}
+		shown := map[string]bool{}
+		for _, tl := range d.Tiles {
+			shown[tl.ID] = true
+		}
+		for _, e := range faq {
+			if e.show == "" {
+				continue
+			}
+			if got := slices.Contains(qs, english.T["faq."+e.key+".q"]); got != shown[e.show] {
+				t.Errorf("%v: %s entry %v, want it with its tile (%v)", tc.groups, e.key, got, shown[e.show])
+			}
+		}
+	}
+}
+
+func TestHowFollowsTiles(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		groups    []string
+		household bool
+	}{
+		{nil, false},
+		{[]string{"friends"}, false},
+		{[]string{"relatives"}, false},
+		{[]string{"household"}, true},
+		{[]string{"HomeAssistantAdmins"}, false},
+	} {
+		for _, l := range []*locale{english, french, spanish} {
+			d := h.s.view(identity{groups: parseGroups(tc.groups)}, l)
+			if len(d.How) != len(d.Tiles) {
+				t.Fatalf("%v %s: %d lines for %d tiles", tc.groups, l.Code, len(d.How), len(d.Tiles))
+			}
+			for i, tl := range d.Tiles {
+				want := l.T["how."+tl.ID]
+				if v := l.T["how."+tl.ID+".household"]; tc.household && v != "" {
+					want = v
+				}
+				if d.How[i].Name != tl.Name || d.How[i].Text != want || want == "" {
+					t.Errorf("%v %s: line %d = %+v, want %s: %q", tc.groups, l.Code, i, d.How[i], tl.Name, want)
+				}
+			}
+		}
 	}
 }
 
@@ -335,6 +377,11 @@ func TestCatalogues(t *testing.T) {
 		}
 		if e.href != "" && catalogues["en"]["faq."+e.key+".link"] == "" {
 			t.Errorf("faq %s: a link with no text", e.key)
+		}
+	}
+	for _, a := range apps {
+		if catalogues["en"]["how."+a.ID] == "" {
+			t.Errorf("app %s: no how line", a.ID)
 		}
 	}
 	for code, c := range catalogues {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Tus aplicaciones | lilalala</title>
-<link rel="stylesheet" href="/assets/portal.e6b30b02.css" integrity="sha256-5rMLAv8SHpKm18uEru6nO&#43;AUXxgRRnVGyFiKHnHONRM=">
+<link rel="stylesheet" href="/assets/portal.4a5d5e26.css" integrity="sha256-Sl1eJjoZeLDtElsEKBndy9QQg59XvhrK5kn1FFjNGvg=">
 <link rel="stylesheet" href="/theme.css">
 <link rel="alternate" hreflang="en" href="https://lilalala.com/">
 <link rel="alternate" hreflang="fr" href="https://lilalala.com/fr/">
@@ -50,6 +50,18 @@
 <li><span class="num">14</span> <span class="what">audiolibros</span> <span class="sub">250&#43; horas de escucha</span></li>
 <li><span class="num">49 000&#43;</span> <span class="what">fotos</span> <span class="sub">1 800&#43; videos</span></li>
 </ul>
+<h2 id="how">Cómo funciona</h2>
+<p class="intro">Lo que es tuyo y lo que es de todos, aplicación por aplicación.</p>
+<dl class="how">
+<dt>Immich</dt><dd>Tus fotos y videos son solo tuyos. Compartes un álbum, o toda tu biblioteca con otra persona, solo si tú lo decides.</dd>
+<dt>Mealie</dt><dd>Las recetas se comparten con todos y puedes agregar las tuyas. Tus favoritos y calificaciones son tuyos. Los menús y las listas de compras se comparten con los demás familiares y amigos, no con el hogar.</dd>
+<dt>Audiobookshelf</dt><dd>Los audiolibros se comparten. Tu progreso de escucha, tus marcadores y tus listas de reproducción son tuyos.</dd>
+<dt>Calibre-Web</dt><dd>Una sola biblioteca para todos, para leer o descargar. Lo que ya leíste, tus estantes y tu página actual son tuyos.</dd>
+<dt>Paperless</dt><dd>Lo que subes solo lo ves tú. Puedes compartir un documento con alguien si quieres.</dd>
+<dt>Home Assistant</dt><dd>Solo para el hogar. Los paneles, los dispositivos y las automatizaciones son de toda la casa; los ajustes de tu perfil son tuyos.</dd>
+<dt>Plex</dt><dd>Las películas y series se comparten con todas las personas invitadas. Lo que ya viste y tu lista para ver son tuyos.</dd>
+<dt>Wishlist</dt><dd>Lo que pides se agrega a Plex para todos en cuanto llega.</dd>
+</dl>
 <h2 id="faq">Preguntas</h2>
 <details class="faq">
 <summary>Iniciar sesión</summary>
@@ -64,8 +76,32 @@
 <p>En la página de inicio de sesión, elige “¿Has olvidado tu contraseña?” y escribe tu correo electrónico: recibes un enlace para elegir una contraseña nueva. Úsalo pronto, solo vale por poco tiempo. Después de 10 contraseñas incorrectas, la cuenta espera un minuto antes del siguiente intento, y luego más tiempo.</p>
 </details>
 <details class="faq">
-<summary>Plex en el televisor</summary>
-<p>Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en <a href="https://plex.tv/link">plex.tv/link</a> con tu cuenta de plex.tv.</p>
+<summary>Immich en el teléfono</summary>
+<p>Instala la app Immich (App Store o Google Play). Como dirección del servidor, ingresa https://media.lilalala.com, luego elige “Login with OAuth” e inicia sesión con esta cuenta. La app solo hace copia de seguridad de las fotos del teléfono cuando la activas.</p>
+</details>
+<details class="faq">
+<summary>Mealie en el teléfono</summary>
+<p>No hay ninguna app que instalar: abre https://cook.lilalala.com en el navegador del teléfono e inicia sesión. Para tenerla en la pantalla de inicio, elige Compartir y luego Agregar a pantalla de inicio (iPhone), o el menú del navegador y luego Agregar a la pantalla principal (Android).</p>
+</details>
+<details class="faq">
+<summary>Audiobookshelf en el teléfono</summary>
+<p>En Android, instala Audiobookshelf desde Google Play. Como dirección del servidor, ingresa https://audiobooks.lilalala.com y luego elige “Login with Keycloak”. En iPhone, la app oficial es una beta cerrada que ya está llena: escucha en el navegador, en https://audiobooks.lilalala.com. Las demás apps de iPhone todavía no pueden iniciar sesión con esta cuenta.</p>
+</details>
+<details class="faq">
+<summary>Calibre-Web en el teléfono o un lector electrónico</summary>
+<p>Las apps de lectura que se conectan a una biblioteca (OPDS, KOReader, sincronización con Kobo) no funcionan con esta cuenta. Abre https://ebooks.lilalala.com en el navegador del dispositivo: lee el libro ahí, o descárgalo y ábrelo en tu app de lectura.</p>
+</details>
+<details class="faq">
+<summary>Paperless en el teléfono</summary>
+<p>Las apps de Paperless no pueden iniciar sesión con esta cuenta. Abre https://archive.lilalala.com en el navegador del teléfono: ahí puedes buscar, leer y subir documentos, también fotos.</p>
+</details>
+<details class="faq">
+<summary>Home Assistant en el teléfono</summary>
+<p>Instala la app Home Assistant (App Store o Google Play) e ingresa https://home.lilalala.com como servidor. La app muestra un código de 6 dígitos y una dirección que termina en /auth/oidc/device: abre esa dirección en un navegador, en una computadora o en este teléfono dejando la app abierta, inicia sesión, comprueba que el código coincide y confirma. Luego la app inicia sesión sola.</p>
+</details>
+<details class="faq">
+<summary>Plex en el televisor o el teléfono</summary>
+<p>Plex usa tu propia cuenta gratuita de plex.tv, no esta: acepta el correo de invitación. En un teléfono o una tableta, instala Plex e inicia sesión con esa cuenta. En el televisor, instala Plex y elige Iniciar sesión; aparece un código que debes ingresar en <a href="https://plex.tv/link">plex.tv/link</a> con tu cuenta de plex.tv.</p>
 </details>
 <details class="faq">
 <summary>“Acceso denegado”</summary>

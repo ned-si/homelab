@@ -160,4 +160,16 @@ the sync as before the merge. Requirements:
       unit tests (the realm has no test user in `friends`). [1.4, 3, 9,
       AC 5, AC 16, AC 17] #2075, #2084.
 
-The last task ticked sets `status: done`, `closed:`, and closes #2072.
+- [ ] 8. Operator's third review, 2026-12-03 (**live** after the image
+      digest bump): "How it works" before the FAQ, one line per tile with
+      the household lines for Mealie and Paperless (`how.*` in `i18n.go`,
+      `page.html`, `portal.css`); the FAQ entries for Immich, Mealie,
+      Audiobookshelf, Calibre-Web, Paperless and Home Assistant on a
+      phone, and Plex on a TV or phone, each with its tile, written from
+      the login-support table ([design](design.md#the-apps-outside-the-browser)).
+      Check: the `portal` job and the golden tests pass; after the bump,
+      the live page in the three languages and both themes, as a
+      `household` user, shows the block and the entries, collapsed; the
+      friend view by the unit tests. [8, 10, AC 11, AC 18] #2117.
+
+The last task ticked sets `status: done`, `closed:`, and closes #2117.

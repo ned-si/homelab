@@ -54,8 +54,15 @@ settings in its database, so they are set once in Settings, Authentication:
 The local `root` account stays as the break-glass login. Its password is in
 the operator's password manager.
 
-Mobile apps: server address `https://audiobooks.lilalala.com`, then "Login
-with OpenID".
+Mobile apps: the official app (Android; iOS is a full TestFlight beta),
+server address `https://audiobooks.lilalala.com`, then "Login with
+Keycloak". Third-party apps need their own redirect URI in "Allowed mobile
+redirect URIs" for OpenID; only the official one is there.
+
+OPDS and KOReader sync in Calibre-Web Automated use HTTP Basic against the
+account's local password, which an OAuth account does not have
+([CWA #1269](https://github.com/crocodilestick/Calibre-Web-Automated/issues/1269)),
+and Kobo sync is off: SSO users read in the browser or download.
 
 Calibre-Web Automated: Keycloak client `calibre-web` (confidential, redirect
 URI `https://ebooks.lilalala.com/login/generic/authorized`). Its OAuth settings
