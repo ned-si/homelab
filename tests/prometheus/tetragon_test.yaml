@@ -29,6 +29,12 @@ tests:
         values: '0+1x60'
       - series: 'tetragon_policy_events_total{policy="monitor-kernel-modules",hook="kprobe:security_kernel_module_request",namespace="democratic-csi",workload="iscsi-democratic-csi-node",binary="/usr/sbin/iscsiadm",node="homelab-w-1"}'
         values: '0+1x60'
+      # A `find /` and a `grep -r /` in app pods walk /sys/fs/bpf
+      # (2026-12-02, they paged).
+      - series: 'tetragon_policy_events_total{policy="bpf-library-policy",hook="kprobe:security_file_permission",namespace="theater",workload="lazylibrarian",binary="/usr/bin/find",node="homelab-cp-2"}'
+        values: '_x10 2+0x50'
+      - series: 'tetragon_policy_events_total{policy="bpf-library-policy",hook="kprobe:security_mmap_file",namespace="books",workload="calibre-web",binary="/usr/bin/grep",node="homelab-cp-2"}'
+        values: '_x10 1+0x50'
       # A new allowlisted series (its first event): still nothing.
       - series: 'tetragon_policy_events_total{policy="bpf-library-policy",hook="kprobe:bpf_check",namespace="kube-system",workload="cilium",binary="/usr/bin/cilium-agent",node="homelab-cp-1"}'
         values: '_x30 1+0x30'
@@ -244,10 +250,13 @@ tests:
               summary: A process is gaining capabilities or a user namespace (escape to host)
               description: kprobe:security_capset by /bin/sh in immich/valkey on homelab-w-1.
 
-  # BPF from a container that is neither Tetragon nor Cilium.
+  # BPF from a container that is neither Tetragon nor Cilium. The same pod's
+  # bpffs file event alongside does not hide the load.
   - interval: 1m
     input_series:
       - series: 'tetragon_policy_events_total{policy="bpf-library-policy",hook="kprobe:bpf_check",namespace="theater",workload="qbittorrent",binary="/usr/bin/bpftool",node="homelab-w-1"}'
+        values: '0 0 3 3 3 3 3'
+      - series: 'tetragon_policy_events_total{policy="bpf-library-policy",hook="kprobe:security_file_permission",namespace="theater",workload="qbittorrent",binary="/usr/bin/bpftool",node="homelab-w-1"}'
         values: '0 0 3 3 3 3 3'
     alert_rule_test:
       - eval_time: 4m

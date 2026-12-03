@@ -9,6 +9,8 @@ A BPF program or map was loaded outside the allowlist (Tetragon, also as the hos
 
 A Cilium or Tetragon update that runs BPF from a new helper binary or workload name shows up here first.
 
+A pod reading or mapping a file under `/sys/fs/bpf` does not page: an app container sees only the empty directory of its read-only `/sys`, which any `find /` or `grep -r /` walks. Those events stay on the Security dashboard. The same file events from a host process still page.
+
 ## Confirm
 
 The alert names the hook, the binary and the namespace/workload (none: a

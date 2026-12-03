@@ -99,6 +99,10 @@ spec:
               {{ with $labels.namespace }}{{ . }}/{{ $labels.workload }}{{ else }}the host{{ end }}
               on {{ $labels.node }}.
 
+        # Pages on a load (bpf_check, a map, a perf event). A pod touching
+        # /sys/fs/bpf is a file event: a `find /` or `grep -r /` walks the
+        # empty directory of its read-only /sys (2026-12-02, it paged four
+        # times); it stays on the Security dashboard. The host still pages.
         - alert: RuntimeUnexpectedBPF
           expr: |
             tetragon:policy_events:increase5m{policy="bpf-library-policy"}
@@ -106,6 +110,7 @@ spec:
             unless tetragon:policy_events:increase5m{namespace="", binary="/usr/bin/tetragon"}
             unless tetragon:policy_events:increase5m{namespace="kube-system", workload="cilium"}
             unless tetragon:policy_events:increase5m{namespace="", binary="/usr/bin/runc"}
+            unless tetragon:policy_events:increase5m{namespace!="", hook=~"kprobe:security_(file_permission|mmap_file)"}
           labels:
             severity: critical
             category: security
