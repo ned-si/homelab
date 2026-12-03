@@ -189,5 +189,5 @@ the sync as before the merge. Requirements:
       from outside the house, separate profiles each invited. Check: the
       `portal` job and the golden tests pass; after the bump, the live
       page shows the new texts in the three languages.
-      [8, 10] PR_NUMBER.
+      [8, 10] #2140.
 The last task ticked sets `status: done`, `closed:`, and closes #2117.
