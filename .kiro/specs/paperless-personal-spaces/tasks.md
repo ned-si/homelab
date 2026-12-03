@@ -10,7 +10,7 @@ read-only except the live check of task 1, which creates and deletes its
 own throwaway accounts. No e-mail is sent to anyone. Defaults:
 [requirements.md](requirements.md#decided-defaults).
 
-- [ ] 1. Private spaces, gate still closed (**live**, restarts Paperless):
+- [x] 1. Private spaces, gate still closed (**live**, restarts Paperless, #2108):
       in `apps/paperless/config/paperless.json`, the group `members`
       (`"everyone": true`, the 21 permissions) and `share`
       `"enabled": false`. In `apply.py`: `MEMBERS_ALLOWED`, the
