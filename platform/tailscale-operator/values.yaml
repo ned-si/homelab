@@ -13,7 +13,7 @@ operatorConfig:
   image:
     repository: tailscale/k8s-operator
     # renovate: datasource=docker depName=tailscale/k8s-operator
-    tag: v1.104.7@sha256:51ba104ff02afcc39f93189415c8b2f44fb6037e8592d626bfa52c3c8afc02f6
+    tag: v1.106.3@sha256:b51174bd3fd1bb5076e6d9134257bde440e991de114a4b7022475374b44404b8
     pullPolicy: IfNotPresent
   logging: info
   resources:
@@ -46,7 +46,7 @@ proxyConfig:
   image:
     repository: tailscale/tailscale
     # renovate: datasource=docker depName=tailscale/tailscale
-    tag: v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    tag: v1.106.3@sha256:c5566a976f36ba480daa74c8cb059eba6004e902c9998c08ab876a643ce050b4
   defaultTags: "tag:k8s"
   firewallMode: auto
   # Applied to every Ingress and Service proxy that names no other class.
