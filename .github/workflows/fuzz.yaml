@@ -2,7 +2,7 @@
 # fuzz: Atheris fuzzing of the parsers in scripts/ci/repo_policy.py that gate
 # every merge (targets: tests/fuzz/targets.py; corpus replayed by the unit
 # tests). 60 s per target on pull requests that touch them; 10 min nightly,
-# with a finding posted to ntfy. Not part of `ci`.
+# a finding is GitHubWorkflowFailed on the Alerts dashboard. Not part of `ci`.
 name: fuzz
 
 on:
@@ -69,19 +69,3 @@ jobs:
           else
             scripts/ci/fuzz.sh 600
           fi
-
-      # Same channel as every other scheduled failure. The topic is the
-      # secret, so it is never printed. In quiet hours ntfy holds it until
-      # 08:00 Zurich (docs/sre.md).
-      - name: Notify ntfy on failure
-        if: ${{ failure() && github.event_name == 'schedule' }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          delay=$(scripts/ci/ntfy-quiet-delay.sh)
-          curl -fsS -m 10 -o /dev/null ${delay:+-H "Delay: ${delay}m"} \
-            -H "Title: fuzzing found a parser bug" -H "Priority: low" -H "Tags: bug" \
-            -H "Click: $RUN_URL" \
-            -d "A repo-policy parser failed a fuzz property; the run summary has the input. $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"

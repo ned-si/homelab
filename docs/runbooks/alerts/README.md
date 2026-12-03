@@ -180,6 +180,7 @@ a link to their page.
 
 ### Quality, not an outage
 
+- [GitHubWorkflowFailed](GitHubWorkflowFailed.md): the latest run on main of a publish, scan or apply workflow failed
 - [PaperlessIngestSlow](PaperlessIngestSlow.md): two canary uploads in a row over 5 minutes to findable
 - [ArrIndexersFailing](ArrIndexersFailing.md): Prowlarr indexers failing for 6 hours
 - [LANNewDeviceSeen](LANNewDeviceSeen.md): new hardware on the LAN

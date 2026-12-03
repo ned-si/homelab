@@ -243,9 +243,6 @@ What quiet hours do not cover:
   night touch would never notify, and an intruder's hours matter.
 - healthchecks.io posts to ntfy directly when the heartbeat stops, so a dead
   cluster or a dead house internet still notifies at night.
-- The GitHub Actions failure posts (`dast`, `renovate-render`, `secret-age`, `fuzz`) go to ntfy
-  directly, at priority low. In quiet hours they carry a `Delay` until 08:00
-  Zurich (`scripts/ci/ntfy-quiet-delay.sh`), so ntfy delivers them then.
 - `HomelabNodeNotReady` and `HomelabNASUnreachable` also go, unmuted, to a
   second topic (`ntfy-guard-url`, the topic plus `-guard`) that nobody
   subscribes to. The auto-rollback outage guard reads it, so it keeps

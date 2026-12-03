@@ -67,17 +67,3 @@ jobs:
           oauth-secret: ${{ secrets.TS_POLICY_OAUTH_SECRET }}
           policy-file: bootstrap/tailscale/policy.hujson
           action: apply
-
-      # Same channel as every other scheduled failure; the topic is the
-      # secret and is never printed.
-      - name: Notify ntfy on failure
-        if: ${{ failure() && github.event_name != 'pull_request' }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          curl -fsS -m 10 -o /dev/null \
-            -H "Title: tailnet policy apply failed" -H "Priority: default" -H "Tags: lock" \
-            -H "Click: $RUN_URL" \
-            -d "bootstrap/tailscale/policy.hujson was not applied; the tailnet keeps its previous policy. $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"

@@ -5,7 +5,7 @@
 #   push to main  plan, then apply bootstrap/aws-backup
 #   daily         the same: drift in aws-backup is corrected by the apply
 #
-# Guards post to ntfy and fail the run: a plan that deletes, replaces or
+# Guards fail the run (GitHubWorkflowFailed): a plan that deletes, replaces or
 # forgets is never applied (use scripts/tofu.sh), and pending changes in the
 # plan-only bootstrap/github-oidc and bootstrap/tofu-state wait for a hand
 # apply. AWS access is GitHub OIDC; no cluster credentials (docs/decisions.md
@@ -142,19 +142,6 @@ jobs:
           echo "::error::plan-only module(s) with pending changes: $PENDING; apply by hand with scripts/tofu.sh"
           exit 1
 
-      - name: Notify ntfy on failure
-        if: ${{ failure() && github.event_name != 'pull_request' }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PENDING: ${{ steps.plan.outputs.plan_only }}
-        run: |
-          curl -fsS -m 10 -o /dev/null \
-            -H "Title: tofu plan failed or drifted" -H "Priority: high" -H "Tags: warning" \
-            -H "Click: $RUN_URL" \
-            -d "tofu plan on main failed or a plan-only module has changes (${PENDING:-none}); see $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"
-
   apply:
     needs: plan
     if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.aws_backup != 'no-changes' && needs.plan.outputs.aws_backup != '' }}
@@ -198,16 +185,3 @@ jobs:
       - name: Drift corrected
         if: ${{ success() && github.event_name == 'schedule' && steps.apply.outputs.status == 'changes' }}
         run: echo "Drift in bootstrap/aws-backup corrected; the changes are in the tofu apply summary."
-
-      - name: Notify ntfy on failure or a refused destroy
-        if: ${{ failure() }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          STATUS: ${{ steps.apply.outputs.status }}
-        run: |
-          curl -fsS -m 10 -o /dev/null \
-            -H "Title: tofu apply failed (aws-backup)" -H "Priority: high" -H "Tags: warning" \
-            -H "Click: $RUN_URL" \
-            -d "tofu apply of bootstrap/aws-backup did not run or failed (plan: ${STATUS:-error}); a destructive plan needs a hand apply. $RUN_URL" \
-            "https://ntfy.sh/$NTFY_TOPIC"

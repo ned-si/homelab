@@ -52,3 +52,5 @@ resources:
   - jamulus-alerts.yaml
   # The energy readers: EnergyReaderDown, EnergyReadingsMissing, the solar rules.
   - home-energy.yaml
+  # GitHub Actions failures on main: GitHubWorkflowFailed.
+  - github-alerts.yaml
