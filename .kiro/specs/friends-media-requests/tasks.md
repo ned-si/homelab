@@ -100,7 +100,8 @@ When this spec merges, #731 is closed as superseded by #1949 and loses its
       list". Then this spec's header `status: done`, `closed:`, its row
       moved to "Change specs, done" in `.kiro/specs/README.md`, and #1949
       closed. Check: links resolve in `ci`; `docs/seerr.md` alone lets the
-      operator change one user's quota. [all]
+      operator change one user's quota or give one user "Advanced
+      Requests" ([design, Approval and quotas](design.md#approval-and-quotas)). [all]
 
 - [x] 9. The public route (**live**, after task 5 has run):
       `apps/seerr/httproute.yaml` (to `seerr:5055`, the standard response
