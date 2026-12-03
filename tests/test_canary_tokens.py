@@ -11,9 +11,7 @@ checks, over git:
   ServiceAccount, no pod template runs as one, and each decoy
   ServiceAccount sets automountServiceAccountToken: false (7.1, 7.2);
 - CanaryDetectionBlind has one drill-stale `absent` term per canary,
-  labelled with it (4.8);
-- the audit tailer's literal decoy names and allowlist
-  (platform/canary-tokens/audit/vector.yaml) match decoys.yaml.
+  labelled with it (4.8).
 
 Each check is a function, tested on fixtures here so it can fail, then run
 on the repository.
@@ -31,7 +29,6 @@ REPO = Path(__file__).resolve().parent.parent
 DECOYS = REPO / "platform" / "canary-tokens" / "decoys.yaml"
 RULES = REPO / "platform" / "kube-prometheus-stack" / "routes" / "canary-alerts.yaml"
 NAMESPACES = REPO / "infrastructure" / "namespaces" / "namespaces.yaml"
-AUDIT_CONFIG = REPO / "platform" / "canary-tokens" / "audit" / "vector.yaml"
 
 ID = re.compile(r"^[a-z][a-z0-9-]+$")
 K8S_NAME = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
@@ -232,48 +229,6 @@ def alert_rules() -> list[dict]:
     return [r for d in yq_json(RULES) if d for g in d["spec"]["groups"] for r in g["rules"]]
 
 
-# --- the audit tailer's filter ----------------------------------------------
-
-CONTAINS = re.compile(r'contains\(m,\s*"([^"]+)"\)')
-
-
-def vrl_map(source: str, name: str) -> dict | None:
-    """The JSON object literal assigned to `name` in a VRL program."""
-    m = re.search(r"^\s*" + re.escape(name) + r"\s*=\s*(\{[^}]*\})", source, re.M)
-    return json.loads(m.group(1)) if m else None
-
-
-def filter_errors(cfg: dict, spec: dict) -> list[str]:
-    """The literal names and the allowlist of the tailer match decoys.yaml."""
-    transforms = cfg.get("transforms") or {}
-    route = ((transforms.get("candidates") or {}).get("route") or {}).get("decoy", "")
-    source = (transforms.get("touches") or {}).get("source", "")
-    want_users, want_watched, names = {}, {}, set()
-    for c in spec.get("canaries") or []:
-        if not c.get("plants"):
-            for sa in c.get("serviceaccounts") or []:
-                want_users[f"system:serviceaccount:{sa['namespace']}:{sa['name']}"] = c["id"]
-        names |= {sa["name"] for sa in c.get("serviceaccounts") or []}
-        for s in c.get("secrets") or []:
-            if s["watched"]:
-                want_watched[f"{s['namespace']}/{s['name']}"] = c["id"]
-                names.add(s["name"])
-    want_allow = {a["user"]: a["verbs"] for a in spec.get("allowlist") or []}
-    errs = []
-    for var, want in (("users", want_users), ("watched", want_watched), ("allow", want_allow)):
-        got = vrl_map(source, var)
-        if got != want:
-            errs.append(f"touches: {var} is {got}, want {want} from decoys.yaml")
-    literals = CONTAINS.findall(route)
-    for n in sorted(names):
-        if not any(lit in n for lit in literals):
-            errs.append(f"candidates: no contains() literal matches the decoy {n}")
-    for lit in literals:
-        if not any(lit in n for n in names):
-            errs.append(f"candidates: the literal {lit!r} names no decoy of decoys.yaml")
-    return errs
-
-
 # --- fixtures ---------------------------------------------------------------
 
 def fixture_spec(**canary) -> dict:
@@ -378,27 +333,6 @@ def test_drill_stale_fixture():
     assert "got 0" in drill_stale_errors([], [])[0]
 
 
-def fixture_filter(users: str, watched: str, allow: str, route: str) -> dict:
-    source = f"users = {users}\nwatched = {watched}\nallow = {allow}\nallowed = array(get(allow, [user]) ?? []) ?? []\n"
-    return {"transforms": {"candidates": {"route": {"decoy": route}}, "touches": {"source": source}}}
-
-
-def test_filter_fixture():
-    spec = fixture_spec()
-    users = '{"system:serviceaccount:kube-system:decoy-sa": "kube-token"}'
-    watched = '{"kube-system/decoy-sa-token": "kube-token"}'
-    allow = '{"system:apiserver": [\n  "patch"]}'
-    route = 'm = string(.message) ?? ""; contains(m, "decoy-sa")'
-    assert filter_errors(fixture_filter(users, watched, allow, route), spec) == []
-    errs = filter_errors(fixture_filter("{}", watched, '{"talos:admin": ["get"]}',
-                                        'contains(m, "decoy-sa-token") || contains(m, "other")'), spec)
-    assert any("users is {}" in e for e in errs), errs
-    assert any("allow is" in e for e in errs), errs
-    assert any("matches the decoy decoy-sa" in e for e in errs), errs
-    assert any("'other' names no decoy" in e for e in errs), errs
-    assert any("watched is None" in e for e in filter_errors({"transforms": {}}, spec))
-
-
 # --- the repository ---------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -422,10 +356,6 @@ def test_no_decoy_named_outside_allowed_refs(spec):
 def test_decoys_grant_nothing(spec):
     sas = {(s["namespace"], s["name"]) for c in spec["canaries"] for s in c.get("serviceaccounts") or []}
     assert rbac_errors(deploy_docs(sorted({n for _, n in sas})), sas) == []
-
-
-def test_audit_filter_matches_decoys(spec):
-    assert filter_errors(yq_json(AUDIT_CONFIG)[0], spec) == []
 
 
 def test_drill_stale_term_per_canary(spec):

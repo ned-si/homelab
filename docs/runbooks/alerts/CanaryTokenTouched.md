@@ -87,8 +87,7 @@ A real touch is a security incident: a credential is exposed.
   `get secrets -A`) says how. Revoke that identity, and rotate the decoy by
   deleting its token Secret under a drill marker
   (`scripts/canary-drill.sh <canary> --marker-only` first): Argo CD
-  recreates it and the token controller writes a new token
-  ([canary-tokens.md](../canary-tokens.md#rotation)).
+  recreates it and the token controller writes a new token.
 - `aws-key` `use`: the key left the cluster (a backup, an etcd snapshot,
   the tofu state, the operator's Mac). Assume the Secrets next to it went
   too: rotate the real backup keys, then the decoy key with `tofu apply
