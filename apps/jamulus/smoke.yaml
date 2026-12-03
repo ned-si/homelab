@@ -30,7 +30,7 @@ spec:
       containers:
         - name: smoke
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-jamulus
-          image: ghcr.io/ned-si/homelab-jamulus:main@sha256:5f0bdb5e5dc08ad260946cac7719ad2ce2ba166a720e42f67328be12dd2701ec
+          image: ghcr.io/ned-si/homelab-jamulus:main@sha256:797aef586e50423a7bb5bcf87d193e06640adcbfba0675228f0c3419682ad68a
           command: [bash, -c, 'for i in 1 2 3 4 5 6; do jamulus-ping jamulus 41124 && exit 0; sleep 5; done; exit 1']
           resources:
             requests:
