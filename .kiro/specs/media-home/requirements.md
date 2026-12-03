@@ -11,7 +11,7 @@ The household's films, series, music, books and home automation. Namespace
 `theater` holds the media stack (Plex, Jellyfin, the *arr apps, Prowlarr,
 qBittorrent, Bazarr, Recyclarr, LazyLibrarian); `books` holds Audiobookshelf
 and Calibre-Web Automated; `home` holds Home Assistant, Mosquitto and
-Zigbee2MQTT; `paperless` holds Paperless-ngx, the household's documents;
+Zigbee2MQTT; `paperless` holds Paperless-ngx, a private document space per person;
 `jamulus` holds the Jamulus server for playing music together live, built
 by the change spec [self-hosted-jamulus](../self-hosted-jamulus/).
 The household reaches these apps from the portal at `lilalala.com`
@@ -176,10 +176,14 @@ Built by the change spec [paperless-documents](../paperless-documents/).
    from `apps/paperless/config/paperless.json`, applied idempotently by
    `paperless-apply`. (`tests/test_paperless_apply.py`, with the corpus in
    `tests/paperless/corpus/`)
-3. One editor (group `editors`) SHALL own every document; the group
-   `readers` SHALL view every document without the tag `private` and change
-   nothing; an account not on the SOPS member list SHALL see nothing.
-   (`apply.py`, nightly `paperless-apply-nightly`)
+3. EVERY account (Keycloak groups `household`, `relatives`, `friends`)
+   SHALL be in the group `members` and SHALL see only what it owns, what
+   was shared with it and the shared taxonomy; the group `readers` SHALL
+   view every document of an `editors` member without the tag `private`,
+   and nothing of other owners unless they shared it. Changed by the
+   change spec [paperless-personal-spaces](../paperless-personal-spaces/).
+   (`apply.py`, nightly `paperless-apply-nightly`,
+   `scripts/paperless-isolation-check.py`)
 4. EVERY night, `paperless-backup` SHALL snapshot a consistent SQLite copy,
    the media, the data directory and a `document_exporter` export of the
    same copy; EVERY month, `backup-verify-paperless` SHALL import the export

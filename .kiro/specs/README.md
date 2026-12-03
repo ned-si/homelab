@@ -72,7 +72,6 @@ Change specs, active:
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
-| [paperless-personal-spaces](paperless-personal-spaces/) | 2026-12-03 | #2094 | task 1: private spaces and the live check, then the gate (task 2) and the close |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
@@ -94,6 +93,7 @@ Change specs, done:
 | [merge-through-github-queue](merge-through-github-queue/) | 2026-11-27 | 2026-11-27 |
 | [nas-on-truenas-scale](nas-on-truenas-scale/) | 2026-11-16 | 2026-11-18, snapshot destroy in #1497 |
 | [paperless-documents](paperless-documents/) | 2026-11-03 | 2026-11-04 |
+| [paperless-personal-spaces](paperless-personal-spaces/) | 2026-12-03 | 2026-12-03 |
 | [pentest-programme](pentest-programme/) | 2026-11-03 | 2026-11-16, task 6 deferred |
 | [per-app-hardening](per-app-hardening/) | 2026-11-04 | 2026-11-13 |
 | [pod-security-restricted](pod-security-restricted/) | 2026-11-04 | 2026-11-06 |
