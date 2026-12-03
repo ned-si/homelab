@@ -213,13 +213,17 @@ risk ([decisions.md](decisions.md#seerr-one-plex-login-an-accepted-risk)).
   (`infrastructure/network-policies/95-nas-egress.yaml`): pod traffic leaves
   with the node's address, so the export allow-lists alone would admit any
   pod (pentest 2026-11-10, P1).
-- Control (the energy boards, `esphome/`): the solar bridge and the grid
-  reader only read their device. Their firmware has no web server, hotspot,
-  mDNS, MQTT or internet client, and no route off the subnet. The native API
-  needs a per-board encryption key and OTA a per-board password. Only
-  `home-assistant` reaches them from the cluster, on TCP 6053
-  ([home-automation.md](home-automation.md#energy)). Residual: anything on
-  the LAN can reach their two ports and still needs the keys.
+- Control (the energy readers, [home-automation.md](home-automation.md#energy)):
+  the solar bridge (`esphome/`) only reads the inverter; its firmware has
+  no web server, hotspot, mDNS, MQTT or internet client, and no route off
+  the subnet; its native API needs an encryption key and OTA a password.
+  The grid reader runs its vendor's firmware with its cloud connection
+  off. Only `home-assistant` reaches them from the cluster: the bridge on
+  TCP 6053, the reader on 80 and 443. Residual: anything on the LAN can
+  reach the bridge's ports and still needs its keys; the reader's local
+  API v1, if Home Assistant uses it, answers anyone on the LAN without
+  authentication (read-only readings), and its vendor firmware is not
+  ours to audit.
 - Planned: the NAS clients off the deprecated REST API (#1490); Kubernetes API login
   through Keycloak OIDC with the admin certificate kept as break-glass;
   central logs including the audit log; SELinux enforcing on Talos, which

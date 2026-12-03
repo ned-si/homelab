@@ -1,7 +1,8 @@
-# The energy boards (esphome/): the solar bridge and the grid reader, read
-# through Home Assistant's /api/prometheus. Review only: the house runs the
-# same with a board off, so nothing pages (docs/sre.md). Every expression
-# needs a board's status series, so all stay silent before a board exists.
+# The energy readers: the solar bridge (esphome/) and the grid reader
+# (docs/runbooks/grid-reader.md), read through Home Assistant's
+# /api/prometheus. Review only: the house runs the same with a reader off, so
+# nothing pages (docs/sre.md). Every expression needs a reader's status
+# series, so all stay silent before a reader is added.
 # The two solar recording rules are the only house values the public
 # dashboard may read; no rule reads a grid entity (spec ha-solar-energy, R9).
 # Tests: tests/prometheus/home_energy_test.yaml.
@@ -36,8 +37,11 @@ spec:
             description: >-
               Home Assistant has no connection to the solar bridge (192.168.1.21).
               Solar production is not recorded meanwhile; nothing else is affected.
+        # The Wi-Fi SSID comes from the reader itself: unavailable only while
+        # Home Assistant cannot reach it. The power goes unknown (also 0 in
+        # hass_entity_available) when the meter sends nothing.
         - alert: EnergyReaderDown
-          expr: hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 0
+          expr: hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 0
           for: 1h
           labels:
             severity: warning
@@ -47,8 +51,8 @@ spec:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReaderDown.md
             summary: "The grid reader has been offline in Home Assistant for 1 hour"
             description: >-
-              Home Assistant has no connection to the grid reader (192.168.1.22). Grid
-              import and export are not recorded meanwhile; nothing else is affected.
+              Home Assistant cannot reach the grid reader's local API. Grid import
+              and export are not recorded meanwhile; nothing else is affected.
         # 2 days: a snowy or very dark winter day can stay at 0 W. The offset
         # term keeps it silent for a board added less than 2 days ago.
         - alert: EnergyReadingsMissing
@@ -71,12 +75,13 @@ spec:
               The solar bridge answers Home Assistant, but no inverter power above 0 W
               came through for 2 days: a broken Bluetooth link, or an inverter that
               produces nothing.
-        # The meter sends every second: an hour without grid power means the
-        # interface is off, the cable is loose or the telegrams do not parse.
+        # The meter sends every second: an hour without grid power while the
+        # reader answers means the interface is off, the reader is loose or the
+        # telegrams changed.
         - alert: EnergyReadingsMissing
           expr: |
-            absent_over_time(hass_sensor_power_w{entity="sensor.reseau_puissance"}[1h])
-            and on () hass_binary_sensor_state{entity="binary_sensor.reseau_statut"} == 1
+            absent_over_time(hass_sensor_power_w{entity="sensor.reseau_power"}[1h])
+            and on () hass_entity_available{entity="sensor.reseau_wi_fi_ssid"} == 1
           for: 10m
           labels:
             severity: warning
@@ -86,6 +91,6 @@ spec:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/EnergyReadingsMissing.md
             summary: "The grid reader is online but has read no grid power for 1 hour"
             description: >-
-              The grid reader answers Home Assistant, but no meter telegram came
-              through for 1 hour: the interface is off, the cable is loose, or the
-              telegrams no longer parse.
+              The grid reader answers Home Assistant, but no meter reading came
+              through for 1 hour: the interface is off, the reader sits loose in
+              the meter's socket, or the utility changed the format.

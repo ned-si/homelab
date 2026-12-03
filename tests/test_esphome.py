@@ -1,4 +1,4 @@
-"""The energy boards' firmware keeps its invariants.
+"""The solar bridge's firmware keeps its invariants.
 
 Read only, no outbound client or UI, secrets from !secret, fixed addresses
 with no route off the subnet, and no vendor component in git
@@ -23,7 +23,7 @@ from conftest import REPO
 ESPHOME = REPO / "esphome"
 SCRIPT = REPO / "scripts" / "esphome.sh"
 STUB = ESPHOME / "ci" / "inverter-stub.yaml"
-BOARDS = {"solar-bridge": "192.168.1.21", "grid-reader": "192.168.1.22"}
+BOARDS = {"solar-bridge": "192.168.1.21"}
 FORBIDDEN = {"mqtt", "http_request", "web_server", "captive_portal", "dashboard_import"}
 WRITES = {"button", "switch", "number", "select"}
 
@@ -100,7 +100,7 @@ def test_fixed_address_without_route_or_dns(board, address):
 
 def test_no_external_components_in_git():
     files = [p for p in ESPHOME.rglob("*.yaml") if "secrets" not in p.relative_to(ESPHOME).parts]
-    assert len(files) >= 4
+    assert len(files) >= 3
     for p in files:
         assert "external_components" not in load(p), p
 
@@ -152,19 +152,20 @@ def run(env: dict, *args: str) -> subprocess.CompletedProcess:
 
 def test_stub_config_needs_no_sops(env):
     e, tmpdir, log = env
-    r = run(e, "config", "grid-reader")
+    r = run(e, "config", "solar-bridge")
     assert r.returncode == 0, r.stderr
-    assert "config ok: grid-reader" in r.stdout
-    assert re.fullmatch(r"config \S+/grid-reader\.yaml\n", log.read_text())
+    assert "config ok: solar-bridge" in r.stdout
+    assert re.fullmatch(r"config \S+/solar-bridge\.yaml\n", log.read_text())
     assert not list(tmpdir.iterdir())
 
 
 def test_stub_refuses_upload(env):
     e, tmpdir, log = env
-    assert run(e, "upload", "grid-reader").returncode == 2
+    assert run(e, "upload", "solar-bridge").returncode == 2
     assert not log.exists()
 
 
-def test_unknown_board(env):
+@pytest.mark.parametrize("board", ["heat-pump", "grid-reader"])
+def test_unknown_board(env, board):
     e, _, _ = env
-    assert run(e, "config", "heat-pump").returncode == 2
+    assert run(e, "config", board).returncode == 2

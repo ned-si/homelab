@@ -189,8 +189,8 @@ a link to their page.
 
 ### Home energy
 
-- [EnergyReaderDown](EnergyReaderDown.md): an energy board has been offline in Home Assistant for 1 hour
-- [EnergyReadingsMissing](EnergyReadingsMissing.md): an energy board is online but its readings stopped
+- [EnergyReaderDown](EnergyReaderDown.md): an energy reader has been offline in Home Assistant for 1 hour
+- [EnergyReadingsMissing](EnergyReadingsMissing.md): an energy reader is online but its readings stopped
 
 ## Chart rules that page
 

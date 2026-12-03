@@ -1,12 +1,15 @@
-"""Firmware, energy store and network policy agree on the energy boards.
+"""Firmware, energy store, recorder and network policy agree on the energy readers.
 
 One mapping of (device, entity name) to entity ID, derived the way Home
 Assistant derives it (lowercase, accents dropped, other characters to
-`_`), so the store and the rules cannot drift from what the boards publish
+`_`): the solar bridge's from its firmware, the grid reader's from its core
+integration after the rename to `Réseau`. The store and the rules cannot
+drift from what the readers publish
 (.kiro/specs/ha-solar-energy/design.md#entities).
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import subprocess
@@ -16,10 +19,11 @@ from conftest import REPO
 from test_esphome import BOARDS, ESPHOME, load, parts
 
 STORE = REPO / "apps" / "home" / "config" / "energy-store.json"
+CONFIG = REPO / "apps" / "home" / "config" / "configuration.yaml"
 POLICY = REPO / "deploy" / "infrastructure" / "network-policies" / "ciliumnetworkpolicy-home-assistant.yaml"
 DOMAINS = {"sensor": "sensor", "text_sensor": "sensor", "binary_sensor": "binary_sensor"}
 
-MAPPING = {
+FIRMWARE = {
     ("Solaire", "Puissance"): "sensor.solaire_puissance",
     ("Solaire", "Production du jour"): "sensor.solaire_production_du_jour",
     ("Solaire", "Production totale"): "sensor.solaire_production_totale",
@@ -28,19 +32,20 @@ MAPPING = {
     ("Solaire", "Signal Bluetooth"): "sensor.solaire_signal_bluetooth",
     ("Solaire", "Statut"): "binary_sensor.solaire_statut",
     ("Solaire", "Signal Wi-Fi"): "sensor.solaire_signal_wi_fi",
-    ("Réseau", "Statut"): "binary_sensor.reseau_statut",
-    ("Réseau", "Signal Wi-Fi"): "sensor.reseau_signal_wi_fi",
-    ("Réseau", "Puissance soutirée"): "sensor.reseau_puissance_soutiree",
-    ("Réseau", "Puissance injectée"): "sensor.reseau_puissance_injectee",
-    ("Réseau", "Puissance"): "sensor.reseau_puissance",
-    ("Réseau", "Soutirage tarif 1"): "sensor.reseau_soutirage_tarif_1",
-    ("Réseau", "Soutirage tarif 2"): "sensor.reseau_soutirage_tarif_2",
-    ("Réseau", "Injection tarif 1"): "sensor.reseau_injection_tarif_1",
-    ("Réseau", "Injection tarif 2"): "sensor.reseau_injection_tarif_2",
-    ("Réseau", "Soutirage total"): "sensor.reseau_soutirage_total",
-    ("Réseau", "Injection total"): "sensor.reseau_injection_total",
 }
-IDS = set(MAPPING.values())
+# The grid reader's core integration names its entities in English.
+READER = {
+    ("Réseau", "Power"): "sensor.reseau_power",
+    ("Réseau", "Energy import"): "sensor.reseau_energy_import",
+    ("Réseau", "Energy export"): "sensor.reseau_energy_export",
+    ("Réseau", "Energy import tariff 1"): "sensor.reseau_energy_import_tariff_1",
+    ("Réseau", "Energy import tariff 2"): "sensor.reseau_energy_import_tariff_2",
+    ("Réseau", "Energy export tariff 1"): "sensor.reseau_energy_export_tariff_1",
+    ("Réseau", "Energy export tariff 2"): "sensor.reseau_energy_export_tariff_2",
+    ("Réseau", "Tariff"): "sensor.reseau_tariff",
+    ("Réseau", "Wi-Fi SSID"): "sensor.reseau_wi_fi_ssid",
+}
+IDS = set(FIRMWARE.values()) | set(READER.values())
 
 
 def slug(text: str) -> str:
@@ -50,7 +55,7 @@ def slug(text: str) -> str:
 
 
 def named(node):
-    """Every map with a `name` under an entity list (also nested, as dsmr's)."""
+    """Every map with a `name` under an entity list (also nested, as the inverter package's)."""
     if isinstance(node, dict):
         if "name" in node:
             yield node["name"]
@@ -74,7 +79,11 @@ def firmware_entities() -> dict[tuple[str, str], str]:
 
 
 def test_mapping_matches_the_firmware():
-    assert firmware_entities() == MAPPING
+    assert firmware_entities() == FIRMWARE
+
+
+def test_reader_ids_follow_home_assistant():
+    assert all(v == f"sensor.{slug(d)}_{slug(n)}" for (d, n), v in READER.items())
 
 
 def test_store_format():
@@ -84,34 +93,61 @@ def test_store_format():
     assert data["device_consumption"] == []
     solar = [s for s in data["energy_sources"] if s["type"] == "solar"]
     grid = [s for s in data["energy_sources"] if s["type"] == "grid"]
-    assert len(solar) == 1 and len(grid) == 1 and len(data["energy_sources"]) == 2
+    assert len(solar) == 1 and len(grid) == 2 and len(data["energy_sources"]) == 3
     assert solar[0] == {"type": "solar", "stat_energy_from": "sensor.solaire_production_totale",
                         "stat_rate": "sensor.solaire_puissance", "config_entry_solar_forecast": None}
-    g = grid[0]
-    assert set(g) == {"type", "stat_energy_from", "stat_energy_to", "stat_rate", "stat_cost",
-                      "entity_energy_price", "number_energy_price", "stat_compensation",
-                      "entity_energy_price_export", "number_energy_price_export", "cost_adjustment_day"}
-    assert (g["stat_energy_from"], g["stat_energy_to"], g["stat_rate"]) == (
-        "sensor.reseau_soutirage_total", "sensor.reseau_injection_total", "sensor.reseau_puissance")
-    assert all(g[k] is None for k in ("stat_cost", "entity_energy_price", "number_energy_price",
-                                      "stat_compensation", "entity_energy_price_export",
-                                      "number_energy_price_export"))
+    common = {"type", "name", "stat_energy_from", "stat_energy_to", "stat_cost", "entity_energy_price",
+              "number_energy_price", "stat_compensation", "entity_energy_price_export",
+              "number_energy_price_export", "cost_adjustment_day"}
+    # One source per tariff; the net power on the first only (Home Assistant
+    # rejects a power sensor in two grid sources).
+    assert set(grid[0]) == common | {"stat_rate"} and set(grid[1]) == common
+    assert grid[0]["stat_rate"] == "sensor.reseau_power"
+    for n, g in enumerate(grid, 1):
+        assert (g["name"], g["stat_energy_from"], g["stat_energy_to"]) == (
+            f"Tarif {n}", f"sensor.reseau_energy_import_tariff_{n}", f"sensor.reseau_energy_export_tariff_{n}")
+        assert all(g[k] is None for k in ("stat_cost", "entity_energy_price", "number_energy_price",
+                                          "stat_compensation", "entity_energy_price_export",
+                                          "number_energy_price_export"))
 
 
-def test_store_ids_come_from_the_firmware():
+def store_ids() -> set[str]:
     sources = json.loads(STORE.read_text())["data"]["energy_sources"]
-    ids = {v for s in sources for k, v in s.items() if k.startswith("stat_") and v}
-    assert ids and ids <= IDS
+    return {v for s in sources for k, v in s.items() if k.startswith("stat_") and v}
 
 
-def test_policy_allows_exactly_the_boards():
+def test_store_ids_come_from_the_mapping():
+    assert store_ids() and store_ids() <= IDS
+
+
+def test_recorder_keeps_what_the_dashboard_reads():
+    """Statistics come from recorded states; the exclusion bounds the 5 s poll (R5.3)."""
+    out = subprocess.run(["yq", "-o=json", ".recorder.exclude", str(CONFIG)], check=True,
+                         capture_output=True, text=True)
+    exclude = json.loads(out.stdout)
+    assert exclude == {"entity_globs": ["sensor.reseau_*_phase_*"],
+                       "entities": ["sensor.reseau_energy_import", "sensor.reseau_energy_export"]}
+    for entity in store_ids():
+        assert entity not in exclude["entities"]
+        assert not any(fnmatch.fnmatchcase(entity, g) for g in exclude["entity_globs"]), entity
+
+
+def test_policy_allows_exactly_the_readers():
     out = subprocess.run(["yq", "-o=json", ".", str(POLICY)], check=True, capture_output=True, text=True)
     egress = json.loads(out.stdout)["spec"]["egress"]
     rules = [r for r in egress if "toCIDR" in r]
-    assert len(rules) == 1
-    addresses = {f"{load(ESPHOME / f'{b}.yaml')['substitutions']['address']}/32" for b in BOARDS}
-    assert set(rules[0]["toCIDR"]) == addresses and len(rules[0]["toCIDR"]) == 2
-    assert rules[0]["toPorts"] == [{"ports": [{"port": "6053", "protocol": "TCP"}]}]
+    esphome = [r for r in rules if r["toPorts"] == [{"ports": [{"port": "6053", "protocol": "TCP"}]}]]
+    assert len(esphome) == 1
+    addresses = [f"{load(ESPHOME / f'{b}.yaml')['substitutions']['address']}/32" for b in BOARDS]
+    assert esphome[0]["toCIDR"] == addresses
+    # The grid reader's local API, once its reserved address is known (#2006).
+    reader = [r for r in rules if r not in esphome]
+    assert len(reader) <= 1
+    for r in reader:
+        assert len(r["toCIDR"]) == 1 and r["toCIDR"][0].endswith("/32")
+        assert r["toCIDR"][0] not in addresses
+        assert r["toPorts"] == [{"ports": [{"port": "80", "protocol": "TCP"},
+                                           {"port": "443", "protocol": "TCP"}]}]
 
 
 RULE = REPO / "deploy" / "platform" / "kube-prometheus-stack" / "routes" / "prometheusrule-homelab-home-energy.yaml"
@@ -123,7 +159,7 @@ def rule_groups() -> list[dict]:
     return json.loads(out.stdout)["spec"]["groups"]
 
 
-def test_rule_selectors_come_from_the_firmware():
+def test_rule_selectors_come_from_the_mapping():
     exprs = [r["expr"] for g in rule_groups() for r in g["rules"]]
     found = {e for x in exprs for e in SELECTOR.findall(x)}
     assert found and found <= IDS

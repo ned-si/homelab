@@ -203,7 +203,7 @@ dashboard lists them with their runbook:
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing` |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
-| A home energy board or its readings (no user impact; the house runs the same) | `EnergyReaderDown`, `EnergyReadingsMissing` |
+| A home energy reader or its readings (no user impact; the house runs the same) | `EnergyReaderDown`, `EnergyReadingsMissing` |
 
 When a review alert's problem gets worse, the matching page takes over: a
 volume filling up becomes `PersistentVolumeNearlyFull`, a worn eMMC
