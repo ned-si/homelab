@@ -1,0 +1,89 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/mealie
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/mealie and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  labels:
+    app.kubernetes.io/name: mealie-households
+  name: mealie-households
+  namespace: mealie
+spec:
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: mealie-households
+        spec:
+          automountServiceAccountToken: false
+          containers:
+          - command:
+            - python3
+            - -u
+            - /app/households.py
+            env:
+            - name: MEALIE_URL
+              value: http://mealie:9000
+            - name: MEALIE_TOKEN_FILE
+              value: /secret/MEALIE_API_TOKEN
+            - name: LANDING_HOUSEHOLD
+              value: Guests
+            - name: HOME
+              value: /tmp
+            image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
+            imagePullPolicy: IfNotPresent
+            name: households
+            resources:
+              limits:
+                memory: 128Mi
+              requests:
+                cpu: 20m
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+            volumeMounts:
+            - mountPath: /app
+              name: app
+              readOnly: true
+            - mountPath: /secret
+              name: token
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          restartPolicy: Never
+          securityContext:
+            runAsGroup: 1000
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+          - configMap:
+              name: mealie-households-dbff7tdhmb
+            name: app
+          - name: token
+            secret:
+              secretName: mealie-households
+          - emptyDir:
+              sizeLimit: 16Mi
+            name: tmp
+  schedule: 17 * * * *
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  suspend: false

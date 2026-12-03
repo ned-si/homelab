@@ -40,6 +40,16 @@ spec:
         - ports:
             - port: "9000"
               protocol: TCP
+
+    # The hourly mealie-households Job, the admin API.
+    # apps/mealie/households.yaml -- MEALIE_URL http://mealie:9000.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mealie-households
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
   egress:
     # Cluster DNS.
     - toEndpoints:
@@ -316,6 +326,42 @@ spec:
     egress: false
   egress:
     # The 2 egress would-be drops per week of spec task 5.
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mealie
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mealie-households
+  namespace: mealie
+spec:
+  description: >-
+    The hourly mealie-households Job calls the Mealie admin API on mealie:9000.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mealie-households
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # Cluster DNS, to resolve `mealie`.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+
+    # apps/mealie/households.yaml -- MEALIE_URL http://mealie:9000.
     - toEndpoints:
         - matchLabels:
             app.kubernetes.io/name: mealie

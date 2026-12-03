@@ -13,6 +13,15 @@ resources:
   - backup.yaml
   # WAL archiving and daily base backups to S3 (Barman Cloud plugin).
   - cnpg-backup.yaml
+  # A household of their own for each guest, hourly (households.yaml).
+  - households.yaml
+
+# Input of mealie-households. The name hash makes a change here a new
+# ConfigMap, so the Job always runs with the script it was synced with.
+configMapGenerator:
+  - name: mealie-households
+    files:
+      - households/households.py
 
 # Before every sync: the database backup, unless one is < 24 h old.
 # After every sync: the Service answers on the health endpoint.
