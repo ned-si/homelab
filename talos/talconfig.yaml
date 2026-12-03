@@ -56,6 +56,8 @@ controlPlane:
     - "@./patches/kube-proxy.yaml"
     - "@./patches/controlplane-metrics.yaml"
     - "@./patches/etcd-subnet.yaml"
+    # The audit log for the canary audit tailer (docs/talos.md, "Machine config").
+    - "@./patches/kubelet-audit-mount.yaml"
   # Image Factory schematic 21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646.
   # scripts/ci/talos-validate.sh fails if the generated installer image has another ID.
   # tuppr keeps each node's running schematic: a change here reaches the

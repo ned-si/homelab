@@ -1,0 +1,14 @@
+# The kube-apiserver audit log into the kubelet's mount namespace, read-only,
+# so the canary-audit DaemonSet can mount it as a hostPath
+# (platform/canary-tokens/audit). Without it the kubelet sees no
+# /var/log/audit/kube and the pod never starts. Control planes only: the
+# audit log exists only there.
+machine:
+  kubelet:
+    extraMounts:
+      - destination: /var/log/audit/kube
+        type: bind
+        source: /var/log/audit/kube
+        options:
+          - bind
+          - ro

@@ -13,7 +13,7 @@ version change is rolled out by tuppr ([Upgrades](#upgrades)).
 | Path | Contents |
 | --- | --- |
 | [`talos/talconfig.yaml`](../talos/talconfig.yaml) | Cluster, versions, Image Factory schematic, the four nodes |
-| [`talos/patches/`](../talos/patches) | Patches talhelper applies: `sysctls.yaml` and `logging.yaml` (every node), `kube-proxy.yaml` and `controlplane-metrics.yaml` (control planes) |
+| [`talos/patches/`](../talos/patches) | Patches talhelper applies: `sysctls.yaml` and `logging.yaml` (every node), `kube-proxy.yaml`, `controlplane-metrics.yaml` and `kubelet-audit-mount.yaml` (control planes) |
 | [`talos/patches/talosctl/`](../talos/patches/talosctl) | Documents talhelper 3.1.17 cannot parse yet (`SecurityProfileConfig`; in `controlplane/`, `KubeTalosAPIAccessConfig` for tuppr); `scripts/talos-genconfig.sh` applies them with `talosctl machineconfig patch` |
 | `talos/talsecret.sops.yaml` | Cluster CAs, keys and tokens, SOPS-encrypted (created once, [below](#cluster-secrets-once)) |
 | `talos/clusterconfig/` | Generated machine configs and `talosconfig`. Git-ignored: they hold the keys in plaintext |
@@ -85,6 +85,12 @@ A fresh node boots into maintenance mode on a DHCP address, printed on the UART.
   9965) answer only the pod CIDR, the four node addresses and the VIP. Any
   other LAN device gets no answer. Inspect a node's rules with
   `talosctl -n <ip> get nftableschain -o yaml`.
+- Audit log (`patches/kubelet-audit-mount.yaml`, control planes): the kubelet
+  runs in its own mount namespace and sees only the host paths Talos binds
+  into it, which do not include `/var/log/audit/kube`. The patch binds that
+  directory read-only, so the canary audit tailer can mount it as a hostPath
+  ([runbooks/canary-tokens.md](runbooks/canary-tokens.md)). Talos creates the
+  directory (owner 65534) before the kubelet starts.
 - Sysctls: `kernel.panic=10`, `kernel.panic_on_oops=1`. A kernel oops reboots
   the node instead of hanging it.
 - Workload isolation: `SecurityProfileConfig workloadIsolation: false`. Talos
