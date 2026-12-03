@@ -69,7 +69,7 @@ clickhouse:
       registry: docker.io
       repository: altinity/clickhouse-operator
       # renovate: datasource=docker depName=docker.io/altinity/clickhouse-operator
-      tag: 0.28.0@sha256:47e00cc63b4a143ab29e3a6b2c01182367fdb70ef1c14ef365426d48e638fdda
+      tag: 0.28.0@sha256:11c19bc69e96bc07af6506fbcfaa8b1a21502ba318d9f8ef046875bd5d2e96e0
     metricsExporter:
       image:
         registry: docker.io
