@@ -360,3 +360,9 @@ def test_decoys_grant_nothing(spec):
 
 def test_drill_stale_term_per_canary(spec):
     assert drill_stale_errors(alert_rules(), [c["id"] for c in spec["canaries"]]) == []
+
+
+def test_alertmanager_counts_per_receiver():
+    """The drill attributes its page by receiver_name="ntfy-urgent" (exit 6 without)."""
+    values = yq_json(REPO / "platform" / "kube-prometheus-stack" / "values.yaml")[0]
+    assert "receiver-name-in-metrics" in (values["alertmanager"].get("enableFeatures") or [])
