@@ -505,6 +505,15 @@ data "aws_iam_policy_document" "metrics" {
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.backups.arn]
   }
+
+  # The exporter's canary loop reads CloudTrail event history in every
+  # enabled region for the decoy user below. No resource-level permissions.
+  statement {
+    sid       = "CanaryEventsRead"
+    effect    = "Allow"
+    actions   = ["cloudtrail:LookupEvents", "account:ListRegions"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_user_policy" "metrics" {
@@ -515,4 +524,23 @@ resource "aws_iam_user_policy" "metrics" {
 
 resource "aws_iam_access_key" "metrics" {
   user = aws_iam_user.metrics.name
+}
+
+# ---------------------------------------------------------------------------
+# The aws-key canary (docs/runbooks/canary-tokens.md): a decoy user with one
+# key and no policy, group or login, so every call but GetCallerIdentity is
+# an implicit deny. Any CloudTrail event by it pages. No explicit deny: its
+# error message would hint at a trap. tests/test_canary_tokens.py fails on
+# anything attached to it.
+# ---------------------------------------------------------------------------
+resource "aws_iam_user" "canary" {
+  name = "${var.bucket_name}-admin"
+  tags = {
+    Purpose = "canary decoy: docs/runbooks/canary-tokens.md"
+    Managed = "opentofu"
+  }
+}
+
+resource "aws_iam_access_key" "canary" {
+  user = aws_iam_user.canary.name
 }

@@ -90,3 +90,9 @@ output "next_steps" {
        slow. See docs/backups.md.
   EOT
 }
+
+output "canary_access_key" {
+  description = "The aws-key canary's decoy key { id, secret }, for scripts/canary-aws-seal.sh only."
+  value       = { id = aws_iam_access_key.canary.id, secret = aws_iam_access_key.canary.secret }
+  sensitive   = true
+}

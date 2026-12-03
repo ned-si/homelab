@@ -13,7 +13,9 @@ plants and the only files that may name a decoy. CI checks, over git:
   ServiceAccount, no pod template runs as one, and each decoy
   ServiceAccount sets automountServiceAccountToken: false (7.1, 7.2);
 - CanaryDetectionBlind has one drill-stale `absent` term per canary,
-  labelled with it (4.8).
+  labelled with it (4.8);
+- bootstrap/aws-backup gives the decoy IAM user one access key and no
+  policy, group, login or other credential (7.3).
 
 Each check is a function, tested on fixtures here so it can fail, then run
 on the repository.
@@ -23,11 +25,15 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "scripts" / "ci"))
+import repo_policy  # noqa: E402  (scripts/ci is not a package)
+
 DECOYS = REPO / "platform" / "canary-tokens" / "decoys.yaml"
 RULES = REPO / "platform" / "kube-prometheus-stack" / "routes" / "canary-alerts.yaml"
 NAMESPACES = REPO / "infrastructure" / "namespaces" / "namespaces.yaml"
@@ -238,6 +244,41 @@ def rbac_errors(docs: list[dict], sas: set[tuple[str, str]]) -> list[str]:
     return errs
 
 
+AWS_BACKUP = REPO / "bootstrap" / "aws-backup"
+CANARY_IAM_USER = "ned-si-homelab-backups-admin"
+# Everything that would give the decoy IAM user a permission, a group, a
+# login or another credential (7.3).
+IAM_ATTACH_TYPES = ("aws_iam_user_policy", "aws_iam_user_policy_attachment", "aws_iam_policy_attachment",
+                    "aws_iam_user_group_membership", "aws_iam_group_membership", "aws_iam_user_login_profile",
+                    "aws_iam_user_ssh_key", "aws_iam_service_specific_credential", "aws_iam_signing_certificate")
+
+
+def tofu_guard_errors(texts: dict[str, str]) -> list[str]:
+    """The decoy user aws_iam_user.canary has one access key and nothing else.
+
+    A block refers to it by `aws_iam_user.canary`, its name expression or the
+    name itself; comments do not count."""
+    def blocks(rtype: str, name: str = r'[^"]+') -> list[tuple[str, str]]:
+        return [(f, re.sub(r"(#|//).*$", "", b, flags=re.M)) for f, t in texts.items()
+                for b in repo_policy.hcl_blocks(t, rf'resource\s+"{rtype}"\s+"{name}"')]
+
+    users = blocks("aws_iam_user", "canary")
+    if len(users) != 1:
+        return [f"want one resource aws_iam_user.canary, got {len(users)}"]
+    body = users[0][1]
+    name = re.search(r'^\s*name\s*=\s*("[^"\n]+")', body, re.M)
+    if not name or re.search(r"^\s*(count|for_each)\s*=", body, re.M):
+        return ["aws_iam_user.canary: want a quoted name and no count or for_each"]
+    refers = re.compile(r"aws_iam_user\.canary\b|" + re.escape(name.group(1)) + "|" + re.escape(CANARY_IAM_USER))
+    errs = [f"{f}: a {rtype} refers to the decoy user aws_iam_user.canary"
+            for rtype in IAM_ATTACH_TYPES for f, b in blocks(rtype) if refers.search(b)]
+    keys = [b for _, b in blocks("aws_iam_access_key") if refers.search(b)]
+    if len(keys) != 1 or re.search(r"^\s*(count|for_each)\s*=", keys[0], re.M):
+        errs.append(f"want exactly one aws_iam_access_key for aws_iam_user.canary, without count or for_each, "
+                    f"got {len(keys)}")
+    return errs
+
+
 def deploy_docs(names: list[str]) -> list[dict]:
     """The deploy/ objects of every file that mentions one of `names`."""
     if not names:
@@ -414,6 +455,54 @@ def test_drill_stale_fixture():
     assert "got 0" in drill_stale_errors([], [])[0]
 
 
+CANARY_TF = '''
+resource "aws_iam_user" "restic" {
+  for_each = local.restic_writers
+  name     = "${var.bucket_name}-restic-${each.key}"
+}
+
+resource "aws_iam_user_policy" "restic" {
+  for_each = local.restic_writers
+  user     = aws_iam_user.restic[each.key].name # not aws_iam_user.canary
+}
+
+resource "aws_iam_access_key" "restic" {
+  for_each = local.restic_writers
+  user     = aws_iam_user.restic[each.key].name
+}
+
+resource "aws_iam_user" "canary" {
+  name = "${var.bucket_name}-admin"
+}
+
+resource "aws_iam_access_key" "canary" {
+  user = aws_iam_user.canary.name
+}
+'''
+
+
+def test_tofu_guard_fixture():
+    assert tofu_guard_errors({"main.tf": CANARY_TF}) == []
+    for extra, want in (
+        ('resource "aws_iam_user_policy" "x" {\n  user = aws_iam_user.canary.name\n}\n', "aws_iam_user_policy"),
+        ('resource "aws_iam_user_policy_attachment" "x" {\n  user = "${var.bucket_name}-admin"\n}\n',
+         "aws_iam_user_policy_attachment"),
+        ('resource "aws_iam_user_group_membership" "x" {\n  user = "ned-si-homelab-backups-admin"\n}\n',
+         "aws_iam_user_group_membership"),
+        ('resource "aws_iam_group_membership" "x" {\n  users = [aws_iam_user.canary.name]\n}\n',
+         "aws_iam_group_membership"),
+        ('resource "aws_iam_user_login_profile" "x" {\n  user = aws_iam_user.canary.name\n}\n', "login_profile"),
+        ('resource "aws_iam_access_key" "second" {\n  user = aws_iam_user.canary.name\n}\n', "got 2"),
+    ):
+        errs = tofu_guard_errors({"main.tf": CANARY_TF, "extra.tf": extra})
+        assert len(errs) == 1 and want in errs[0], (want, errs)
+    counted = CANARY_TF.replace("user = aws_iam_user.canary.name", "count = 2\n  user  = aws_iam_user.canary.name")
+    assert "without count" in tofu_guard_errors({"main.tf": counted})[0]
+    no_key = CANARY_TF.replace("user = aws_iam_user.canary.name", "user = aws_iam_user.other.name")
+    assert "got 0" in tofu_guard_errors({"main.tf": no_key})[0]
+    assert "got 0" in tofu_guard_errors({"main.tf": CANARY_TF.replace('"canary"', '"decoy"')})[0]
+
+
 # --- the repository ---------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -455,3 +544,10 @@ def test_alertmanager_counts_per_receiver():
     """The drill attributes its page by receiver_name="ntfy-urgent" (exit 6 without)."""
     values = yq_json(REPO / "platform" / "kube-prometheus-stack" / "values.yaml")[0]
     assert "receiver-name-in-metrics" in (values["alertmanager"].get("enableFeatures") or [])
+
+
+def test_aws_decoy_user_has_only_its_key():
+    texts = {p.name: p.read_text() for p in sorted(AWS_BACKUP.glob("*.tf"))}
+    assert tofu_guard_errors(texts) == []
+    vars_ = (REPO / "scripts" / "ci" / "tofu-run.sh").read_text()
+    assert '"bucket_name=ned-si-homelab-backups"' in vars_, "the decoy user name is <bucket_name>-admin"
