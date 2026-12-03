@@ -1,7 +1,8 @@
 ---
 kind: change
-status: active
+status: done
 created: 2026-12-03
+closed: 2026-12-03
 issue: 2133
 ---
 # Requirements: keycloak-subgroups
