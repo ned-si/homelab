@@ -415,8 +415,10 @@ ClickHouse's container log goes to SigNoz from Warning up only (`pods_route`
 in `platform/vector/values.yaml`): its info lines are written into the same
 volume, so a ClickHouse stuck in a retry loop would fill it.
 
-The alert for this volume is
-`PersistentVolumeNearlyFull` on `data-volumeclaim-template-chi-signoz-clickhouse-cluster-0-0-0`.
+The alert for this volume is `SigNozVolumeNearlyFull` (`action: review`, no
+notification): `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
+skip namespace `signoz`, as its telemetry is disposable and serves no
+user-facing app.
 
 ### SigNoz trial
 

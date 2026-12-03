@@ -89,3 +89,18 @@ spec:
       labels:
         action: review
         severity: warning
+    - alert: SigNozVolumeNearlyFull
+      annotations:
+        description: Telemetry only. Expired log parts free space on their own; check
+          the ClickHouse system tables before growing the volume.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SigNozVolumeNearlyFull.md
+        summary: SigNoz volume {{ $labels.persistentvolumeclaim }} is over 85% full
+      expr: |
+        (
+          kubelet_volume_stats_available_bytes{namespace="signoz"}
+          / kubelet_volume_stats_capacity_bytes{namespace="signoz"}
+        ) < 0.15
+      for: 30m
+      labels:
+        action: review
+        severity: warning
