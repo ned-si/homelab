@@ -82,6 +82,24 @@ Bulk sealing: `task secrets:seal:all` fills every template from
 proves each file decrypts. Keep the password manager as the record of every
 value; `secrets.local.env` is a working file.
 
+The AWS canary key is the exception: it never passes through
+`secrets.local.env` or the password manager. AWS creates it on the `tofu`
+apply (IAM user `ned-si-homelab-backups-admin`, no permissions), and the
+operator seals it from the state:
+
+```sh
+aws login --profile homelab --region eu-central-1
+scripts/canary-aws-seal.sh             # --rotate to replace the sealed file
+```
+
+It pipes `tofu output -json canary_access_key` into `sops --encrypt` and
+writes `platform/secrets/s3-backup-admin.sops.yaml` (Secret
+`backup-verify/s3-backup-admin`), then proves the file decrypts. Expected:
+the path on stdout and nothing else; on any failure exit 1 and no file (an
+existing one is kept). No plaintext file is written, and no scanner
+allowlist names the decoy: a scanner that flags it means plaintext leaked,
+so rotate it ([canary-tokens.md](runbooks/canary-tokens.md)).
+
 ## Read-only automation access
 
 Tools that only inspect the platform (MCP servers, agents) get read-only
@@ -192,6 +210,7 @@ new value in the password manager.
 | Automatic rollback GitHub token | GitHub, fine-grained token, `ned-si/homelab` only, Contents + Pull requests + Issues + Commit statuses read and write | `platform/secrets/argocd-notifications.sops.yaml`, `github-token`, and the Actions secret `AUTO_ROLLBACK_TOKEN` | the same value in both places; see [decisions.md](decisions.md#automatic-rollback) |
 | S3 backup keys, `RESTIC_PASSWORD` | `bootstrap/aws-backup` outputs | `platform/secrets/s3-backup.sops.yaml` | the same `RESTIC_PASSWORD` in every namespace; changing it needs `restic key add` on every repository first |
 | Usage exporter keys (180 days) | Immich: Account Settings, API Keys, permission `server.statistics` only. Jellyfin: Dashboard, API Keys, app `usage-exporter`; Jellyfin keys cannot be scoped, so this one is admin-level. Plex: `PLEX_TOKEN` is a copy of `apps/secrets/plex-token.sops.yaml` and rotates with it (Plex has no read-only token). Audiobookshelf and Calibre-Web: the local users `usage-exporter`, read-only, made as in [books.md](books.md#login) | `platform/secrets/usage-exporter.sops.yaml`, `IMMICH_API_KEY`, `JELLYFIN_API_KEY`, `PLEX_TOKEN`, `AUDIOBOOKSHELF_API_KEY`, `CALIBRE_WEB_USER` (not secret), `CALIBRE_WEB_PASSWORD`; `secrets.local.env` keys `USAGE_IMMICH_API_KEY`, `USAGE_JELLYFIN_API_KEY`, `USAGE_PLEX_TOKEN`, `USAGE_AUDIOBOOKSHELF_API_KEY`, `USAGE_CALIBRE_WEB_PASSWORD` | re-seal per the template; once `secrets-platform` has synced, bump `restartedAt` in `platform/usage-exporter/deployment.yaml` in a second pull request (in the same one the pod can restart before the Secret changes); check `usage_source_up` is 1, then delete the old key in the app. Only the exporter pod is allowed to Jellyfin by `jellyfin-usage` (`infrastructure/network-policies/15-theater-metrics.yaml`), which only binds once theater enforcement is on; Jellyfin is public at `cinema.lilalala.com`, so a leaked key works from anywhere until it is deleted |
+| AWS canary key (IAM user `ned-si-homelab-backups-admin`, on a touch or a leak only) | `bootstrap/aws-backup` output `canary_access_key`; in no password manager | `platform/secrets/s3-backup-admin.sops.yaml`, Secret `backup-verify/s3-backup-admin` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`) | A decoy that grants nothing ([canary-tokens.md](runbooks/canary-tokens.md)). New key by hand, the `tofu` workflow refuses a replacement: `scripts/tofu.sh bootstrap/aws-backup apply -replace=aws_iam_access_key.canary`, then `scripts/canary-aws-seal.sh --rotate`, merge, run the `aws-key` drill |
 | CNPG S3 key (IAM user `ned-si-homelab-backups-cnpg`) | `bootstrap/aws-backup` outputs `cnpg_access_key_id`, `cnpg_secret_access_key`; `secrets.local.env` keys `CNPG_S3_ACCESS_KEY_ID`, `CNPG_S3_SECRET_ACCESS_KEY` | `platform/secrets/cnpg-backup-s3.sops.yaml`, Secret `cnpg-backup-s3` (`ACCESS_KEY_ID`, `ACCESS_SECRET_KEY`) in immich, keycloak, mealie, theater, home, seerr | rotate with a new `aws_iam_access_key`, re-seal, then check `ContinuousArchiving` on every cluster |
 
 ## Rotating the age key

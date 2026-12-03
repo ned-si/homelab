@@ -98,7 +98,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       `drill="false"` series; one sent `ntfy-urgent` notification titled
       `DRILL CRITICAL: CanaryTokenTouched [pod-token]`, none failed. [1.3, 2.2, 2.3, 2.6,
       2.7, 5.1, 6.4, 6.6, 7.2, 9.1, 9.2, 10] (#2137)
-- [ ] 4. `feat(bootstrap): AWS decoy user and CloudTrail read`: in
+- [x] 4. `feat(bootstrap): AWS decoy user and CloudTrail read`: in
       `bootstrap/aws-backup/main.tf`, `aws_iam_user.canary`
       (`ned-si-homelab-backups-admin`, tag `Purpose` naming the runbook)
       and `aws_iam_access_key.canary`, no policy; `cloudtrail:LookupEvents`
@@ -108,7 +108,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       and `tests/bash/test_canary_aws_seal.sh`; `docs/secrets.md` (the
       sealing step). Check: the PR's `tofu` plan adds two resources and
       changes one policy, destroys nothing; after the merge the `tofu`
-      workflow applies green. [1.4, 2.5, 5.2, 7.3]
+      workflow applies green. [1.4, 2.5, 5.2, 7.3] (#2142)
 - [ ] 5. **live**, operator step `feat(security): AWS decoy key and CloudTrail polling`:
       the operator, in this task's worktree, runs `aws login --profile
       homelab` then `scripts/canary-aws-seal.sh`, which writes
