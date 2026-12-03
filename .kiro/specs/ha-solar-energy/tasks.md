@@ -90,4 +90,35 @@ with acceptance criteria 10-15 as their checks.
       alone lets a newcomer reflash a board over OTA.
       [9.2, 9.3, 10] (#2020)
 
+- [ ] 5. The ready-made grid reader (**live**, restarts Home Assistant;
+      operator decision of 2026-12-03, [requirements, Summary](requirements.md#summary)):
+      delete `esphome/grid-reader.yaml` and the grid reader's keys from
+      the build secrets and their `.example`; `scripts/esphome.sh`,
+      `scripts/ci/esphome-check.sh` and the `esphome` job's comment for
+      the solar bridge only; `tests/test_esphome.py` for one board;
+      the ESPHome `toCIDR` rule to `192.168.1.21/32` only and the header
+      of `infrastructure/network-policies/70-home.yaml`; the recorder
+      exclusion in `apps/home/config/configuration.yaml`
+      ([design, The grid reader](design.md#the-grid-reader)); the energy
+      store with the two tariff sources
+      ([design, Energy dashboard](design.md#energy-dashboard)); the grid
+      rules and their promtool tests
+      ([design, Alerts](design.md#alerts-and-recording-rules));
+      `tests/test_home_energy.py` (the grid reader's IDs, the store, the
+      recorder exclusion, the policy rule for the reader); `task render`;
+      the new runbook `docs/runbooks/grid-reader.md` and its index row;
+      `docs/runbooks/esphome-devices.md` without the grid reader; both
+      alert runbooks; the Energy section, the device rows and the mermaid
+      of `docs/home-automation.md`; `docs/threat-model.md` (The LAN),
+      `docs/secrets.md`, the README and `structure.md` `esphome/` rows,
+      the area spec `media-home`. Then #2006 rewritten for the
+      ready-made reader (operator and agent steps, criteria 13-15), this
+      spec's header `status: done`, `closed:`, its index row back under
+      "Change specs, done", and #1987 closed.
+      Check: acceptance criteria 1, 2, 5 and 7 in `ci`; after the sync,
+      criterion 6 (no `recorder` error), Applications `home` and the
+      network-policies Application Synced and Healthy, the Home Assistant
+      pod Running with 0 restarts, Job `postsync-smoke` Complete, no new
+      alerts. [2, 3, 4.2, 4.3, 5.3, 6, 8, 10]
+
 The last task ticked sets `status: done`, `closed:`, and closes #1987.
