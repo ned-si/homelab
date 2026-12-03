@@ -131,7 +131,7 @@ spec:
           type: RuntimeDefault
       volumes:
       - configMap:
-          name: keycloak-realm-settings-tt8mh7dhdh
+          name: keycloak-realm-settings-ddchtd2gbc
         name: realm
       - emptyDir: {}
         name: tmp

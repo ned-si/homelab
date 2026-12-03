@@ -107,6 +107,10 @@ recipes and the books.
 
 ### Requirement 3: Paperless stays one editor and one reader
 
+Superseded by [paperless-personal-spaces](../paperless-personal-spaces/)
+(operator, 2026-12-02): the gate admits `household`, `relatives` and
+`friends`, each with a private space.
+
 **User story:** As the editor, I want only the reader to see the household's
 documents, whoever else joins `household` later.
 
@@ -232,7 +236,7 @@ one PR.
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Paperless (operator, 2026-11-04) | The operator as editor, the other adult as reader, nobody else | Gate `household`; the SOPS member list stays the real control (Requirement 3) |
+| Paperless (operator, 2026-11-04) | The operator as editor, the other adult as reader, nobody else | Gate `household`; the SOPS member list stays the real control (Requirement 3). Superseded by paperless-personal-spaces |
 | Mealie, Audiobookshelf, Calibre-Web (operator, 2026-11-05) | `household`, `relatives` and `friends` | Relatives keep the recipes and the books; friends get the same access as relatives |
 | Relatives and friends (operator, 2026-11-05) | Two groups with the same apps for now | Their Immich access will differ later (#1073); people sorted now do not move again |
 | Home Assistant (operator, 2026-11-04) | `household` | Confirmed on 2026-11-04 |
