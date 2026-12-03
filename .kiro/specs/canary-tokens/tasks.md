@@ -22,7 +22,7 @@ never read a decoy by name except through `scripts/canary-drill.sh`.
 Requirement numbers in brackets. The spec PR itself comments the spec
 path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
 
-- [ ] 1. `feat(security): CanaryTokenTouched alert, route and drill script`:
+- [x] 1. `feat(security): CanaryTokenTouched alert, route and drill script`:
       `platform/kube-prometheus-stack/routes/canary-alerts.yaml` (the two
       recording rules, both `CanaryTokenTouched` rules, `CanaryDetectionBlind`
       with its `drill-stale` reason only (`audit` comes with the tailer in
@@ -57,7 +57,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       waits for a PR that gives the script another per-receiver count),
       and `scripts/canary-drill.sh kube-token --dry-run`
       refuses the unknown canary with exit 64. [3,
-      4.2-4.8, 6.2, 6.6, 7.1, 7.2, 8, 9.2]
+      4.2-4.8, 6.2, 6.6, 7.1, 7.2, 8, 9.2] (#2119)
 - [ ] 2. **live** `feat(security): kube-system decoy token and audit tailer`:
       before the PR, the read-only allowlist measurement: `talosctl read` of
       every audit file on the three control planes through a local filter
