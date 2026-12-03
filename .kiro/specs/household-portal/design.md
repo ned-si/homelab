@@ -296,7 +296,7 @@ password in any app. Checked on 2026-12-03:
 | Calibre-Web | OPDS and KOReader sync use HTTP Basic against the local password, which OAuth accounts lack and cannot set (role 258 has no "Allow Changing Password"); Kobo sync and remote login are off (`config_kobo_sync=0`, `config_remote_login=0`, read-only from `app.db`) | [CWA #1269](https://github.com/crocodilestick/Calibre-Web-Automated/issues/1269) |
 | Paperless | Paperless-ngx has no app login flow for SSO accounts; apps such as Swift Paperless need a password or a hand-copied API token | [swift-paperless #50](https://github.com/paulgessinger/swift-paperless/issues/50), [paperless-ngx discussion #11669](https://github.com/paperless-ngx/paperless-ngx/discussions/11669) |
 | Home Assistant | hass-oidc-auth v1.4.0 (pinned in `apps/home/home-assistant.yaml`) signs the companion app in with a device code at `/auth/oidc/device` (answers `200`, live) | [hass-oidc-auth FAQ](https://github.com/christiaangoossens/hass-oidc-auth/blob/main/docs/faq.md), [v1.4.0 release](https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v1.4.0) |
-| Plex | The plex.tv account, in every Plex app; `plex.tv/link` for TVs | `docs/runbooks/add-a-person.md`, Plex |
+| Plex | A free Plex account, added to the server by the operator, in the Plex app or on `app.plex.tv` | `docs/runbooks/add-a-person.md`, Plex |
 
 Re-check this table when an app's login changes (a new major, a new
 redirect URI, Kobo sync turned on): the lines follow it. Wishlist has no
@@ -308,7 +308,7 @@ Before the FAQ, the block "How it works" (`how.heading`, an intro line and
 a `<dl>`) holds one entry per tile shown, in tile order: the app's name,
 then a paragraph on what is personal and what is shared (`how.<ID>`), then
 one on using the app outside the browser (`how.<ID>.apps`, from the table
-above; Plex ends with the `plex.tv/link` link, `howLinks` in `i18n.go`).
+above; Plex ends with the `app.plex.tv` link, `howLinks` in `i18n.go`).
 Where the household shares differently, `how.<ID>.household` replaces the
 sharing line for a member of `household`. Every line is written for its
 reader and describes no other group (operator, 2026-12-03). Since the
@@ -323,8 +323,8 @@ page without its tile.
 | Calibre-Web | One library to read or download; read status, shelves and reading position are yours. | |
 | Paperless | What you upload is visible only to you; you can share a document. | The household's papers, filed by the person who keeps them, are read by the household except those tagged `private`; anything else only by whoever uploaded it, unless shared. |
 | Home Assistant | Dashboards, devices and automations shared at home; profile settings yours. | |
-| Plex | The films and series shared with your Plex account; watch history and watchlist yours; one account can hold several profiles (Plex Home) for a shared TV or computer, but a profile does not see what is shared with you, so each person needs their own plex.tv account and invitation; adding an existing account to a Plex Home needs Plex Pass. | |
-| Wishlist | Requests approved automatically and added to Plex once they arrive; your list shows only your own requests. | |
+| Plex | Two versions: the original language with English, French or Spanish subtitles, or French for children's films; one account on every device, for the whole family at home; at most 2 screens at once from outside the house; separate profiles each need their own invitation. | |
+| Wishlist | Request new films or series for Plex here; sign in with the Plex account, not Keycloak. | |
 
 The facts, checked on 2026-12-03:
 
@@ -353,6 +353,11 @@ The facts, checked on 2026-12-03:
   [Plex forum](https://forums.plex.tv/t/plex-home/934354/2)); inviting an
   existing account into a Plex Home needs Plex Pass
   ([Example Plex Home Setup](https://support.plex.tv/articles/204234313-example-plex-home-setup/)).
+  The two versions are the quality profiles `HD-Original` and `HD-Kids-FR`
+  ([docs/theater.md](../../../docs/theater.md#quality-profiles)); the 2
+  remote screens are `WanPerUserStreamCount`
+  ([docs/theater.md](../../../docs/theater.md#plex-remote-streams)). The Plex texts are the
+  operator's own wording, without technical terms (2026-12-03).
 - Seerr: the default permissions are request and auto-approve, without
   viewing other users' requests (`apps/seerr/settings.yaml`).
 
