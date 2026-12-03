@@ -46,7 +46,7 @@ spec:
               # renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
               image: ghcr.io/mealie-recipes/mealie:v3.32.0@sha256:fcf6e2da559d9cc5f8409218c735a5d95d41ba3dfb1796013807acea8258a112
               imagePullPolicy: IfNotPresent
-              command: ["python3", "-u", "/app/households.py"]
+              command: ["python3", "-u", "/scripts/households.py"]
               env:
                 - name: MEALIE_URL
                   value: http://mealie:9000
@@ -68,8 +68,10 @@ spec:
                 capabilities:
                   drop: ["ALL"]
               volumeMounts:
+                # Not /app: the image declares the volume /app/data, which
+                # cannot be mounted inside a read-only ConfigMap volume.
                 - name: app
-                  mountPath: /app
+                  mountPath: /scripts
                   readOnly: true
                 - name: token
                   mountPath: /secret
