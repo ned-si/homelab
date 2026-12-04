@@ -94,7 +94,7 @@ size. Requirement numbers in brackets.
       `SELECT getSetting('use_query_condition_cache')` as that user
       returns 0; the ClickHouse pod's start time unchanged; SigNoz's
       explorers answer. [6.3, 8.6] (#2189)
-- [ ] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
+- [x] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
       image of task 3 (digest in both Deployments),
       `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-fanout.o11y-compare.svc:4318`,
       `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`,
@@ -105,7 +105,7 @@ size. Requirement numbers in brackets.
       metrics of both services in Loki, Tempo, the `o11y-compare`
       Prometheus and SigNoz (Grafana Explore and SigNoz explorers), and
       `otelcol_exporter_send_failed_*` at 0; `homelab` probes stay up.
-      [1.1, 2.1-2.3, 8.3, 8.6]
+      [1.1, 2.1-2.3, 8.3, 8.6] (#2217)
 - [ ] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
       `platform/o11y-compare/loadgen/loadgen.py` and its Deployment
       (`LOADGEN_TARGET`, `LOADGEN_INTERVAL_S`, `LOADGEN_SEED`), the web
