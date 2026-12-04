@@ -34,6 +34,12 @@ needs one ([README](../README.md)).
 - [x] 22. metrics-server with verified kubelet TLS: kubelet serving
       certificates by CSR and kubelet-serving-cert-approver, applied one node
       at a time after the approver runs. [6.1-6.3] (#522)
+- [x] 23. Canary tokens (spec [canary-tokens](../canary-tokens/)):
+      `CanaryTokenTouched` through `ntfy-urgent` with drill marking, decoy
+      tokens in the exposed app pods watched by Tetragon, an AWS decoy key
+      watched through CloudTrail, `CanaryDetectionBlind`; the kube-system
+      decoy and its audit-log reader dropped. [3.1, 4.2, 7] (#2119, #2122,
+      #2124, #2129, #2134, #2137, #2142, #2164)
 
 ## Moved to the backlog (2026-10-26)
 
