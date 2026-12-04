@@ -46,7 +46,9 @@ Application's objects in one file (legacy apps under <out>/legacy/<app>/,
 helm-CLI releases under <out>/helm-releases/<name>/), <out>/index.json and
 <out>/files.txt. stdout carries application names and object counts only: the
 legacy inline Helm values contain credentials, so rendered content is never
-printed, and errors print the failing command's first stderr line only.
+printed, and errors print the failing command's first stderr line only, except
+`helm template`, whose full stderr is printed: its multi-line schema errors
+name the failing value path on later lines, and it reads only committed values.
 Exit 1 on any render error.
 
 Requires: python3 (stdlib only), yq v4, helm, kubectl (for kustomize).
@@ -94,13 +96,14 @@ def first_line(text: str) -> str:
     return "(no output)"
 
 
-def run(cmd: list[str], env: dict | None = None, cwd: str | None = None) -> str:
+def run(cmd: list[str], env: dict | None = None, cwd: str | None = None, full_stderr: bool = False) -> str:
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=cwd)
     except FileNotFoundError as exc:
         raise RenderError(f"{cmd[0]} not found") from exc
     if p.returncode != 0:
-        raise RenderError(f"{cmd[0]} {cmd[1] if len(cmd) > 1 else ''} failed: {first_line(p.stderr)}")
+        detail = ((p.stderr or "").strip() or "(no output)") if full_stderr else first_line(p.stderr)
+        raise RenderError(f"{cmd[0]} {cmd[1] if len(cmd) > 1 else ''} failed: {detail}")
     return p.stdout
 
 
@@ -244,7 +247,7 @@ class Renderer:
             cmd += ["--api-versions", av]
         if include_crds:
             cmd.append("--include-crds")
-        return yaml_docs(run(cmd + extra, env=self.env))
+        return yaml_docs(run(cmd + extra, env=self.env, full_stderr=True))
 
     def render_helm_source(self, app_name: str, src: dict, namespace: str, refs: dict[str, dict]) -> list[dict]:
         helm = src.get("helm") or {}
