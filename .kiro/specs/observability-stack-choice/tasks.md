@@ -226,7 +226,10 @@ size. Requirement numbers in brackets.
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
       issue, task 4a's condition-cache setting reverted in its own
-      weekday PR, #734 updated or closed; header `status: done`. [Out of
+      weekday PR, the `o11y-bench` service accounts deleted in Grafana
+      and SigNoz when `o11y-compare` goes
+      ([switch-off](../../../docs/observability.md#stack-comparison)),
+      #734 updated or closed; header `status: done`. [Out of
       scope: the migration itself]
 
 ## To settle at implementation

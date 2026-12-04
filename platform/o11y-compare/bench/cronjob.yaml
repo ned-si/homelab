@@ -1,0 +1,94 @@
+# Never scheduled: scripts/o11y-compare-measure.py --bench creates one Job
+# from it with BENCH_WINDOW set (docs/runbooks/o11y-compare.md). Reads
+# Grafana and SigNoz with the Viewer logins of Secret o11y-bench; writes
+# nothing.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: o11y-bench
+  labels:
+    app.kubernetes.io/name: o11y-bench
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: o11y-bench
+  labels:
+    app.kubernetes.io/name: o11y-bench
+spec:
+  # Suspended for good; the schedule is required but never fires.
+  schedule: "0 0 1 1 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # A second try would measure a different cache state.
+      backoffLimit: 0
+      # 504 runs 2 s apart are about 17 min of gaps alone; the rest is
+      # for slow queries over a 72 h window. BENCH_WAIT_S in
+      # scripts/o11y-compare-measure.py matches it.
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: o11y-bench
+        spec:
+          serviceAccountName: o11y-bench
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          # On the ClickHouse node, with the stores (design, "Components").
+          affinity:
+            podAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: clickhouse
+                    namespaces: [signoz]
+                    topologyKey: kubernetes.io/hostname
+          containers:
+            - name: bench
+              # renovate: datasource=docker depName=python
+              image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+              command: ["python3", "-u", "/app/bench.py"]
+              env:
+                # Set per Job by the measurement script.
+                - name: BENCH_WINDOW
+                  value: ""
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: secrets
+                  mountPath: /secrets
+                  readOnly: true
+          volumes:
+            - name: app
+              configMap:
+                name: o11y-bench
+            - name: secrets
+              secret:
+                secretName: o11y-bench

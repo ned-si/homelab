@@ -1,0 +1,854 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/o11y-compare/bench
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/o11y-compare/bench and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  bench.py: |
+    """o11y-bench: query time of the experiment's queries on Grafana and SigNoz.
+
+    Runs as a Job created from the suspended CronJob o11y-compare/o11y-bench by
+    scripts/o11y-compare-measure.py --bench. For each entry of queries.json: one
+    warm-up run per contender, then ROUNDS rounds that alternate the contender
+    order, GAP_S apart. Every run of a query uses the same absolute [start, end):
+    end = W1, start = W1 - range, clipped to W0.
+
+    Output on stdout, one JSON object per line: one per run (query, contender,
+    round, warmup, ms, status, bytes, rows), one summary per query and contender
+    (first_ms is the warm-up run; p50_ms, p95_ms and max_ms are nearest-rank over
+    the successful measured runs; errors over all runs; failed when more than
+    FAIL_ABOVE runs fail), then one final line with cache: off.
+
+    Configuration (environment): BENCH_WINDOW (or --window) "<W0>/<W1>" in RFC
+    3339; BENCH_QUERIES (/app/queries.json); BENCH_SECRETS (/secrets, files
+    grafana-token and signoz-api-key); BENCH_GRAFANA_URL, BENCH_SIGNOZ_URL.
+    Exit 2 on a bad window, a bad queries.json (before any request), an empty
+    token, or a 401/403 (naming the Secret key).
+
+    Stdlib only. Design: .kiro/specs/observability-stack-choice/design.md,
+    "How query time is measured".
+    """
+    from __future__ import annotations
+
+    import argparse
+    import json
+    import math
+    import os
+    import sys
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    from datetime import datetime, timezone
+    from typing import Callable
+
+    CONTENDERS = ("grafana", "signoz")
+    RANGES = {"1h": 3600, "24h": 86400, "72h": 259200}
+    ROUNDS = 20
+    GAP_S = 2.0
+    TIMEOUT_S = 60
+    FAIL_ABOVE = 2
+    KEYS = {"grafana": "grafana-token", "signoz": "signoz-api-key"}
+    DEFAULTS = {
+        "BENCH_QUERIES": "/app/queries.json",
+        "BENCH_SECRETS": "/secrets",
+        "BENCH_GRAFANA_URL": "http://kube-prometheus-stack-grafana.monitoring.svc",
+        "BENCH_SIGNOZ_URL": "http://signoz.signoz.svc:8080",
+    }
+    # T5's trace: the first collect.cycle trace at or after W0, from Tempo's own
+    # search API through Grafana's data source proxy (documented JSON shape).
+    TRACE_SEARCH = '{resource.service.name="homelab-dashboard-collector" && name="collect.cycle"}'
+    TRACE_DATASOURCE = "o11y-tempo"
+
+
+    class ConfigError(Exception):
+        """A bad input: exit 2 before or instead of the rounds."""
+
+
+    class AuthError(Exception):
+        """A 401 or 403: exit 2 naming the Secret key."""
+
+
+    def log(**fields) -> None:
+        print(json.dumps(fields, sort_keys=True), flush=True)
+
+
+    def parse_time(text: str) -> datetime:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            raise ValueError("no time zone")
+        return t.astimezone(timezone.utc)
+
+
+    def parse_window(text: str | None) -> tuple[datetime, datetime]:
+        if not text or "/" not in text:
+            raise ConfigError("window: set BENCH_WINDOW or --window to <W0>/<W1> (RFC 3339)")
+        a, b = text.split("/", 1)
+        try:
+            w0, w1 = parse_time(a), parse_time(b)
+        except ValueError as e:
+            raise ConfigError(f"window: {text!r} is not two RFC 3339 times ({e})") from None
+        if w1 <= w0:
+            raise ConfigError(f"window: {text!r} ends before it starts")
+        return w0, w1
+
+
+    def read_token(secrets: str, key: str) -> str:
+        try:
+            with open(os.path.join(secrets, key)) as f:
+                token = f.read().strip()
+        except OSError:
+            token = ""
+        if not token:
+            raise ConfigError(f"Secret o11y-bench key {key} is empty or missing")
+        return token
+
+
+    def validate(doc) -> list[str]:
+        if not isinstance(doc, dict) or not isinstance(doc.get("queries"), list) or not doc["queries"]:
+            return ["queries.json: no queries list"]
+        errors, seen = [], set()
+        for i, q in enumerate(doc["queries"]):
+            qid = q.get("id") if isinstance(q, dict) else None
+            where = f"queries[{i}] {qid or '?'}"
+            if not qid:
+                errors.append(f"{where}: no id")
+            elif qid in seen:
+                errors.append(f"{where}: duplicate id")
+            seen.add(qid)
+            if not isinstance(q, dict):
+                continue
+            if q.get("range") not in RANGES:
+                errors.append(f"{where}: range {q.get('range')!r} is not one of {sorted(RANGES)}")
+            g = q.get("grafana")
+            if not isinstance(g, dict) or not g.get("datasource_uid") or not g.get("targets"):
+                errors.append(f"{where}: missing grafana body")
+            s = q.get("signoz")
+            if not isinstance(s, dict) or not (s.get("compositeQuery") or {}).get("queries"):
+                errors.append(f"{where}: missing signoz body")
+            elif s.get("noCache") is not True:
+                errors.append(f"{where}: signoz body without noCache: true")
+        return errors
+
+
+    def interval(q: dict, w0: datetime, w1: datetime) -> tuple[int, int]:
+        """[start, end) in ms: end = W1, start = W1 - range, clipped to W0."""
+        end = int(w1.timestamp() * 1000)
+        start = max(end - RANGES[q["range"]] * 1000, int(w0.timestamp() * 1000))
+        return start, end
+
+
+    def _fill(obj, placeholder: str | None, trace_id: str | None):
+        if not placeholder or trace_id is None:
+            return obj
+        return json.loads(json.dumps(obj).replace(placeholder, trace_id))
+
+
+    def grafana_body(q: dict, start: int, end: int, placeholder=None, trace_id=None) -> dict:
+        g = q["grafana"]
+        ds = {"uid": g["datasource_uid"]}
+        extra = {}
+        if q.get("step_s"):
+            extra = {"intervalMs": q["step_s"] * 1000,
+                     "maxDataPoints": max(1, (end - start) // (q["step_s"] * 1000))}
+        targets = [{"refId": chr(ord("A") + j), "datasource": ds, **extra, **t}
+                   for j, t in enumerate(_fill(g["targets"], placeholder, trace_id))]
+        return {"queries": targets, "from": str(start), "to": str(end)}
+
+
+    def signoz_body(q: dict, start: int, end: int, placeholder=None, trace_id=None) -> dict:
+        return {**_fill(q["signoz"], placeholder, trace_id), "start": start, "end": end}
+
+
+    def grafana_rows(doc: dict, request_type: str) -> tuple[int, str | None]:
+        """Series (time_series, scalar) or rows (raw) of the first target; an error message if any."""
+        results = doc.get("results") if isinstance(doc, dict) else None
+        if not isinstance(results, dict) or not results:
+            return 0, "no results"
+        for ref, r in sorted(results.items()):
+            if r.get("error") or int(r.get("status") or 200) >= 400:
+                return 0, f"{ref}: {r.get('error') or r.get('status')}"
+        counts = []
+        for _, r in sorted(results.items()):
+            frames = r.get("frames") or []
+            lengths = [len(((f.get("data") or {}).get("values") or [[]])[0] or []) for f in frames]
+            counts.append(sum(lengths) if request_type == "raw" else sum(1 for n in lengths if n))
+        return counts[0], None
+
+
+    def signoz_rows(doc: dict) -> tuple[int, str | None]:
+        if not isinstance(doc, dict) or doc.get("status") != "success":
+            err = doc.get("error") if isinstance(doc, dict) else None
+            return 0, str((err or {}).get("message") if isinstance(err, dict) else err or "status not success")
+        results = ((doc.get("data") or {}).get("data") or {}).get("results")
+        if not isinstance(results, list):
+            return 0, "no results"
+        n = 0
+        for r in results:
+            if "aggregations" in r:
+                n += max([len(b.get("series") or []) for b in r.get("aggregations") or []] or [0])
+            elif "rows" in r:
+                n += len(r.get("rows") or [])
+            else:
+                n += len(r.get("data") or [])
+        return n, None
+
+
+    def post(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_S) -> tuple[int | str, bytes, float]:
+        """One POST: (status or 'timeout'/'error', body, wall ms from send to body read)."""
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST")
+        req.add_header("Content-Type", "application/json")
+        for k, v in headers.items():
+            req.add_header(k, v)
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                status: int | str = resp.status
+        except urllib.error.HTTPError as e:
+            raw, status = e.read(), e.code
+        except TimeoutError:
+            raw, status = b"", "timeout"
+        except (urllib.error.URLError, OSError) as e:
+            raw, status = str(getattr(e, "reason", e)).encode(), "timeout" if "timed out" in str(e) else "error"
+        return status, raw, (time.perf_counter() - t0) * 1000
+
+
+    class Bench:
+        def __init__(self, env: dict, tokens: dict, out: Callable = log, sleep: Callable = time.sleep,
+                     rounds: int | None = None, gap_s: float | None = None):
+            self.grafana = env["BENCH_GRAFANA_URL"].rstrip("/")
+            self.signoz = env["BENCH_SIGNOZ_URL"].rstrip("/")
+            self.tokens = tokens
+            self.out, self.sleep = out, sleep
+            self.rounds = ROUNDS if rounds is None else rounds
+            self.gap_s = GAP_S if gap_s is None else gap_s
+
+        def _headers(self, contender: str) -> dict:
+            if contender == "grafana":
+                return {"Authorization": f"Bearer {self.tokens['grafana']}"}
+            return {"SIGNOZ-API-KEY": self.tokens["signoz"]}
+
+        def call(self, contender: str, q: dict, start: int, end: int, placeholder=None, trace_id=None) -> dict:
+            if contender == "grafana":
+                url, body = self.grafana + "/api/ds/query", grafana_body(q, start, end, placeholder, trace_id)
+            else:
+                url, body = self.signoz + "/api/v5/query_range", signoz_body(q, start, end, placeholder, trace_id)
+            status, raw, ms = post(url, body, self._headers(contender))
+            if status in (401, 403):
+                raise AuthError(f"{contender} answered {status}: check Secret o11y-bench key {KEYS[contender]}")
+            run = {"ms": round(ms, 1), "status": status, "bytes": len(raw), "rows": 0, "error": None}
+            if status != 200:
+                run["error"] = raw[:200].decode(errors="replace") or str(status)
+                return run
+            try:
+                doc = json.loads(raw)
+            except ValueError:
+                run["error"] = "no JSON body"
+                return run
+            request_type = q["signoz"].get("requestType", "time_series")
+            run["rows"], run["error"] = grafana_rows(doc, request_type) if contender == "grafana" else signoz_rows(doc)
+            return run
+
+        def trace_id(self, w0: datetime, w1: datetime) -> str:
+            """Trace ID of the first collect.cycle trace starting at or after W0."""
+            start = int(w0.timestamp())
+            end = min(start + 3600, int(w1.timestamp()))
+            query = urllib.parse.urlencode({"q": TRACE_SEARCH, "start": start, "end": end, "limit": 100, "spss": 1})
+            url = f"{self.grafana}/api/datasources/proxy/uid/{TRACE_DATASOURCE}/api/search?{query}"
+            req = urllib.request.Request(url, headers=self._headers("grafana"))
+            try:
+                with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+                    doc = json.loads(resp.read())
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    raise AuthError(f"grafana answered {e.code}: check Secret o11y-bench key {KEYS['grafana']}") from None
+                raise ConfigError(f"T5: trace search answered {e.code}") from None
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                raise ConfigError(f"T5: trace search failed: {e}") from None
+            starts = [(int(t.get("startTimeUnixNano") or 0), t["traceID"]) for t in doc.get("traces") or []
+                      if t.get("traceID") and int(t.get("startTimeUnixNano") or 0) >= start * 10**9]
+            if not starts:
+                raise ConfigError(f"T5: no collect.cycle trace in the hour after {w0.isoformat()}")
+            return min(starts)[1]
+
+        def query(self, q: dict, w0: datetime, w1: datetime, placeholder=None, trace_id=None) -> list[dict]:
+            start, end = interval(q, w0, w1)
+            runs: dict[str, list[dict]] = {c: [] for c in CONTENDERS}
+            order = [(0, list(CONTENDERS))]
+            order += [(r, list(CONTENDERS) if r % 2 else list(reversed(CONTENDERS))) for r in range(1, self.rounds + 1)]
+            first = True
+            for rnd, contenders in order:
+                for c in contenders:
+                    if not first:
+                        self.sleep(self.gap_s)
+                    first = False
+                    run = self.call(c, q, start, end, placeholder, trace_id)
+                    run.update(query=q["id"], contender=c, round=rnd, warmup=rnd == 0)
+                    runs[c].append(run)
+                    self.out(**run)
+            summaries = [summarise(q["id"], c, runs[c], start, end) for c in CONTENDERS]
+            for s in summaries:
+                self.out(**s)
+            return summaries
+
+
+    def nearest_rank(values: list[float], p: float) -> float | None:
+        """The smallest value with at least p% of the values at or below it."""
+        if not values:
+            return None
+        ordered = sorted(values)
+        return ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)]
+
+
+    def summarise(qid: str, contender: str, runs: list[dict], start: int, end: int) -> dict:
+        measured = [r["ms"] for r in runs if not r["warmup"] and r["error"] is None]
+        errors = sum(1 for r in runs if r["error"] is not None)
+        ok_rows = [r["rows"] for r in runs if r["error"] is None]
+        return {
+            "summary": qid, "contender": contender, "start_ms": start, "end_ms": end,
+            "first_ms": runs[0]["ms"] if runs else None,
+            "p50_ms": nearest_rank(measured, 50), "p95_ms": nearest_rank(measured, 95),
+            "max_ms": max(measured) if measured else None,
+            "runs": len(runs), "errors": errors, "rows": ok_rows[-1] if ok_rows else None,
+            "failed": errors > FAIL_ABOVE,
+        }
+
+
+    def main(argv: list[str] | None = None, env: dict | None = None, sleep: Callable = time.sleep,
+             out: Callable = log) -> int:
+        env = {**DEFAULTS, **(os.environ if env is None else env)}
+        parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+        parser.add_argument("--window", default=env.get("BENCH_WINDOW"), help="<W0>/<W1>, RFC 3339")
+        args = parser.parse_args(argv)
+        try:
+            w0, w1 = parse_window(args.window)
+            try:
+                with open(env["BENCH_QUERIES"]) as f:
+                    doc = json.load(f)
+            except (OSError, ValueError) as e:
+                raise ConfigError(f"queries.json: {e}") from None
+            errors = validate(doc)
+            if errors:
+                raise ConfigError("; ".join(errors))
+            tokens = {c: read_token(env["BENCH_SECRETS"], KEYS[c]) for c in CONTENDERS}
+            bench = Bench(env, tokens, out=out, sleep=sleep)
+            placeholder = doc.get("trace_id_placeholder")
+            out(msg="started", window=f"{w0.isoformat()}/{w1.isoformat()}", queries=len(doc["queries"]),
+                rounds=bench.rounds)
+            trace_id = None
+            if placeholder and any(placeholder in json.dumps(q) for q in doc["queries"]):
+                trace_id = bench.trace_id(w0, w1)
+            failed = []
+            for q in doc["queries"]:
+                for s in bench.query(q, w0, w1, placeholder, trace_id):
+                    if s["failed"]:
+                        failed.append(f"{s['summary']}/{s['contender']}")
+        except (ConfigError, AuthError) as e:
+            out(level="ERROR", msg=str(e))
+            return 2
+        # No results cache answers a run: every SigNoz body carries noCache
+        # (validated above), Loki runs with cache_results false, Prometheus,
+        # Tempo and Grafana OSS have none (design, "How query time is measured").
+        out(msg="done", cache="off", queries=len(doc["queries"]), failed=failed)
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+  queries.json: |
+    {
+      "about": "Experiment A panels and benchmark queries, the single source of both dashboards (scripts/o11y-dashboards-render.py) and of the benchmark. grafana.targets are /api/ds/query targets without refId and datasource; signoz is the /api/v5/query_range body without start and end, which the benchmark adds. units are display units only. trace_id_placeholder stands for the trace ID the benchmark reads before its rounds. Design: .kiro/specs/observability-stack-choice/design.md#dashboards.",
+      "experiment": "a",
+      "trace_id_placeholder": "__TRACE_ID__",
+      "queries": [
+        {
+          "id": "M1",
+          "title": "Web requests per second by status code",
+          "signal": "metrics",
+          "range": "24h",
+          "step_s": 60,
+          "panel": true,
+          "units": {"grafana": "reqps", "signoz": "reqps"},
+          "grafana": {
+            "datasource_uid": "o11y-prom",
+            "targets": [
+              {
+                "expr": "sum by (code) (rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))",
+                "interval": "60s",
+                "legendFormat": "{{code}}",
+                "range": true
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "promql",
+                  "spec": {
+                    "name": "A",
+                    "query": "sum by (code) (rate({\"homelab_dashboard_http_requests_total\", \"service.name\"=\"homelab-dashboard-web\"}[5m]))",
+                    "step": 60,
+                    "disabled": false,
+                    "legend": "{{code}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "M2",
+          "title": "Web p95 duration",
+          "signal": "metrics",
+          "range": "24h",
+          "step_s": 60,
+          "panel": true,
+          "units": {"grafana": "s", "signoz": "s"},
+          "grafana": {
+            "datasource_uid": "o11y-prom",
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, sum by (le) (rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\"}[5m])))",
+                "interval": "60s",
+                "legendFormat": "p95",
+                "range": true
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "promql",
+                  "spec": {
+                    "name": "A",
+                    "query": "histogram_quantile(0.95, sum by (le) (rate({\"homelab_dashboard_http_request_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-web\"}[5m])))",
+                    "step": 60,
+                    "disabled": false,
+                    "legend": "p95"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "M3",
+          "title": "Collector block duration p95 by block",
+          "signal": "metrics",
+          "range": "72h",
+          "step_s": 300,
+          "panel": true,
+          "units": {"grafana": "s", "signoz": "s"},
+          "grafana": {
+            "datasource_uid": "o11y-prom",
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.95, sum by (block, le) (rate(homelab_dashboard_collect_duration_seconds_bucket{service_name=\"homelab-dashboard-collector\"}[15m])))",
+                "interval": "300s",
+                "legendFormat": "{{block}}",
+                "range": true
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "promql",
+                  "spec": {
+                    "name": "A",
+                    "query": "histogram_quantile(0.95, sum by (block, le) (rate({\"homelab_dashboard_collect_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-collector\"}[15m])))",
+                    "step": 300,
+                    "disabled": false,
+                    "legend": "{{block}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "L1",
+          "title": "Log records per minute by severity",
+          "signal": "logs",
+          "range": "24h",
+          "step_s": 60,
+          "panel": true,
+          "units": {"grafana": "short", "signoz": "short"},
+          "grafana": {
+            "datasource_uid": "o11y-loki",
+            "targets": [
+              {
+                "expr": "sum by (severity_text) (count_over_time({service_name=~\"homelab-dashboard-.+\"}[1m]))",
+                "queryType": "range",
+                "step": "60s",
+                "legendFormat": "{{severity_text}}"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "logs",
+                    "stepInterval": 60,
+                    "aggregations": [{"expression": "count()"}],
+                    "filter": {"expression": "scope_name = 'homelab-dashboard'"},
+                    "groupBy": [{"name": "severity_text", "fieldContext": "log", "fieldDataType": "string"}],
+                    "disabled": false,
+                    "legend": "{{severity_text}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "L2",
+          "title": "Last 100 records with severity WARN or higher, or status 400 or more",
+          "signal": "logs",
+          "range": "24h",
+          "panel": true,
+          "grafana": {
+            "datasource_uid": "o11y-loki",
+            "targets": [
+              {
+                "expr": "{service_name=~\"homelab-dashboard-.+\"} | severity_text=~\"WARN|ERROR\" or status=~\"[45][0-9][0-9]\"",
+                "queryType": "range",
+                "maxLines": 100,
+                "direction": "backward"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "raw",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "logs",
+                    "filter": {"expression": "scope_name = 'homelab-dashboard' AND (severity_text IN ('WARN', 'ERROR') OR status >= 400)"},
+                    "order": [{"key": {"name": "timestamp"}, "direction": "desc"}, {"key": {"name": "id"}, "direction": "desc"}],
+                    "limit": 100,
+                    "disabled": false,
+                    "legend": ""
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "L3",
+          "title": "Records whose body contains push",
+          "signal": "logs",
+          "range": "72h",
+          "panel": true,
+          "grafana": {
+            "datasource_uid": "o11y-loki",
+            "targets": [
+              {
+                "expr": "{service_name=~\"homelab-dashboard-.+\"} |= \"push\"",
+                "queryType": "range",
+                "maxLines": 100,
+                "direction": "backward"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "raw",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "logs",
+                    "filter": {"expression": "scope_name = 'homelab-dashboard' AND body CONTAINS 'push'"},
+                    "order": [{"key": {"name": "timestamp"}, "direction": "desc"}, {"key": {"name": "id"}, "direction": "desc"}],
+                    "limit": 100,
+                    "disabled": false,
+                    "legend": ""
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "L4",
+          "title": "Request records with path=/snapshot.json, count by status",
+          "signal": "logs",
+          "range": "72h",
+          "panel": true,
+          "grafana": {
+            "datasource_uid": "o11y-loki",
+            "targets": [
+              {
+                "expr": "sum by (status) (count_over_time({service_name=~\"homelab-dashboard-.+\"} | path=\"/snapshot.json\" [$__range]))",
+                "queryType": "instant",
+                "legendFormat": "{{status}}"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "scalar",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "logs",
+                    "aggregations": [{"expression": "count()"}],
+                    "filter": {"expression": "scope_name = 'homelab-dashboard' AND path = '/snapshot.json'"},
+                    "groupBy": [{"name": "status", "fieldContext": "attribute"}],
+                    "disabled": false,
+                    "legend": "{{status}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "T1",
+          "title": "Spans per minute by service",
+          "signal": "traces",
+          "range": "24h",
+          "step_s": 60,
+          "panel": true,
+          "units": {"grafana": "short", "signoz": "short"},
+          "grafana": {
+            "datasource_uid": "o11y-tempo",
+            "targets": [
+              {
+                "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | count_over_time() by (resource.service.name)",
+                "queryType": "traceql",
+                "metricsQueryType": "range",
+                "step": "60s"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "stepInterval": 60,
+                    "aggregations": [{"expression": "count()"}],
+                    "filter": {"expression": "service.name LIKE 'homelab-dashboard-%'"},
+                    "groupBy": [{"name": "service.name", "fieldContext": "resource", "fieldDataType": "string"}],
+                    "disabled": false,
+                    "legend": "{{service.name}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "T2",
+          "title": "p95 span duration by span name",
+          "signal": "traces",
+          "range": "24h",
+          "step_s": 60,
+          "panel": true,
+          "units": {"grafana": "s", "signoz": "ns"},
+          "grafana": {
+            "datasource_uid": "o11y-tempo",
+            "targets": [
+              {
+                "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | quantile_over_time(duration, 0.95) by (name)",
+                "queryType": "traceql",
+                "metricsQueryType": "range",
+                "step": "60s"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "time_series",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "stepInterval": 60,
+                    "aggregations": [{"expression": "p95(duration_nano)"}],
+                    "filter": {"expression": "service.name LIKE 'homelab-dashboard-%'"},
+                    "groupBy": [{"name": "name", "fieldContext": "span", "fieldDataType": "string"}],
+                    "disabled": false,
+                    "legend": "{{name}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "T3",
+          "title": "collect.block spans with app.block=security over 500 ms, newest 20",
+          "signal": "traces",
+          "range": "72h",
+          "panel": true,
+          "grafana": {
+            "datasource_uid": "o11y-tempo",
+            "targets": [
+              {
+                "query": "{name=\"collect.block\" && span.app.block=\"security\" && duration > 500ms} with (most_recent=true)",
+                "queryType": "traceql",
+                "limit": 20,
+                "tableType": "spans"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "raw",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "filter": {"expression": "name = 'collect.block' AND app.block = 'security' AND duration_nano > 500000000"},
+                    "order": [{"key": {"name": "timestamp"}, "direction": "desc"}],
+                    "limit": 20,
+                    "disabled": false,
+                    "legend": ""
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "T4",
+          "title": "prometheus.query count and mean duration by app.figure",
+          "signal": "traces",
+          "range": "72h",
+          "panel": true,
+          "grafana": {
+            "datasource_uid": "o11y-tempo",
+            "targets": [
+              {
+                "query": "{name=\"prometheus.query\"} | count_over_time() by (span.app.figure)",
+                "queryType": "traceql",
+                "metricsQueryType": "instant"
+              },
+              {
+                "query": "{name=\"prometheus.query\"} | avg_over_time(duration) by (span.app.figure)",
+                "queryType": "traceql",
+                "metricsQueryType": "instant"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "scalar",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "aggregations": [{"expression": "count()", "alias": "count"}, {"expression": "avg(duration_nano)", "alias": "mean_duration_ns"}],
+                    "filter": {"expression": "name = 'prometheus.query'"},
+                    "groupBy": [{"name": "app.figure", "fieldContext": "attribute", "fieldDataType": "string"}],
+                    "disabled": false,
+                    "legend": "{{app.figure}}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "T5",
+          "title": "One trace by ID",
+          "signal": "traces",
+          "range": "72h",
+          "panel": false,
+          "grafana": {
+            "datasource_uid": "o11y-tempo",
+            "targets": [
+              {
+                "query": "__TRACE_ID__",
+                "queryType": "traceId"
+              }
+            ]
+          },
+          "signoz": {
+            "schemaVersion": "v1",
+            "requestType": "raw",
+            "noCache": true,
+            "compositeQuery": {
+              "queries": [
+                {
+                  "type": "builder_query",
+                  "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "filter": {"expression": "trace_id = '__TRACE_ID__'"},
+                    "order": [{"key": {"name": "timestamp"}, "direction": "asc"}],
+                    "limit": 1000,
+                    "disabled": false,
+                    "legend": ""
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+kind: ConfigMap
+metadata:
+  name: o11y-bench-9647d685t6
+  namespace: o11y-compare

@@ -35,5 +35,13 @@ spec:
     - ports:
       - port: "4320"
         protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: o11y-bench
+        k8s:io.kubernetes.pod.namespace: o11y-compare
+    toPorts:
+    - ports:
+      - port: "8080"
+        protocol: TCP
   - fromEntities:
     - host

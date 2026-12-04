@@ -555,6 +555,14 @@ Expected: `would create` or `would replace 'O11y compare / homelab-dashboard'`,
 then `created` or `replaced` with the dashboard id. On a failed step it prints
 `error: <step>: <reason>` and exits 1.
 
+The CronJob `o11y-bench` (`platform/o11y-compare/bench/`) is suspended for
+good: `scripts/o11y-compare-measure.py --bench` creates one Job from it per
+measurement, which runs every `queries.json` query on both stacks with the
+Viewer logins of Secret `o11y-compare/o11y-bench`. The measurement itself
+(soak check, disk, query time, works checklist) and switching the
+experiment off with `OTEL_SDK_DISABLED`:
+[runbooks/o11y-compare.md](runbooks/o11y-compare.md).
+
 ```sh
 kubectl --request-timeout=10s -n o11y-compare get pods,pvc
 ```
@@ -562,14 +570,41 @@ kubectl --request-timeout=10s -n o11y-compare get pods,pvc
 Expected: `otel-fanout`, `loki-0`, `tempo-0`, `prometheus-o11y-compare-0`
 and `o11y-loadgen-<hash>` Running and Ready; three PVCs `Bound`.
 
-To switch it off, one PR removes `clusters/homelab/platform/o11y-compare.yaml`,
-its line in `clusters/homelab/platform/kustomization.yaml`, the namespace in
-`infrastructure/namespaces/namespaces.yaml` and its `enforce-default-deny`.
+To switch it off, one PR removes, then runs `task render`:
+
+- `clusters/homelab/platform/o11y-compare.yaml`, its line in
+  `clusters/homelab/platform/kustomization.yaml`, the namespace in
+  `infrastructure/namespaces/namespaces.yaml` and its `enforce-default-deny`
+  in `90-enforcement.yaml`;
+- the benchmark Secret: the `./o11y-bench.sops.yaml` line of
+  `platform/secrets/secret-generator.yaml`,
+  `platform/secrets/o11y-bench.sops.yaml` and its `.example`, its line in
+  `scripts/seal-secrets-from-env.sh` and its row in `ci/secret-rotation.tsv`.
+  Left in, `secrets-platform` fails every sync once the namespace is gone
+  (`CreateNamespace` creates only its own destination), which pages
+  `ArgoCDSyncStuck` and starts an auto-rollback;
+- the `OTEL_*` env of both roles, `apps/homelab-dashboard/web.yaml` and
+  `collector.yaml` (or set `OTEL_SDK_DISABLED: "true"`), so the SDK stops
+  retrying a missing Service;
+- the rules that name `o11y-compare`: in
+  `infrastructure/network-policies/56-homelab-dashboard.yaml` (egress to
+  `otel-fanout`, ingress from `o11y-loadgen`), `88-monitoring.yaml` (ingress
+  from `o11y-bench`, egress to the stores) and
+  `platform/signoz/resources/network-policy.yaml` (`o11y-bench`,
+  `otel-fanout`);
+- `deploy/platform/o11y-compare/loadgen` in `ci/kind-workloads.txt` and
+  `o11y-compare/o11y-bench` in `ci/non-backup-cronjobs.txt`.
+
 Argo CD deletes the Application but not its objects (no resources
-finalizer) and never prunes the namespace; after the merge, remove them with
-`kubectl delete namespace o11y-compare` and
-`kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a`,
-and delete the SigNoz dashboard in its UI.
+finalizer) and never prunes the namespace. After the merge:
+
+- remove them with `kubectl delete namespace o11y-compare` and
+  `kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a`;
+- delete the SigNoz dashboard in its UI;
+- delete the service accounts `o11y-bench` with their tokens, in Grafana
+  (Administration > Users and access > Service accounts) and in SigNoz
+  (Settings > Service accounts). The Grafana token also works at
+  `https://grafana.lilalala.com/api` from outside.
 
 ## Notifications
 

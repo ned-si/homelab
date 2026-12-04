@@ -1,0 +1,829 @@
+#!/usr/bin/env python3
+"""Measure the observability stack comparison (spec observability-stack-choice).
+
+    KUBECONFIG=kubeconfig-homelab scripts/o11y-compare-measure.py --check \\
+        --go-live-a <t> --out <dir>
+    ... --disk  --window <W0>/<W1> --go-live-a <t> --baseline <file> --out <dir>
+    ... --bench --window <W0>/<W1> --go-live-a <t> --out <dir>
+    ... --works --window <W0>/<W1> --go-live-a <t> --out <dir>
+    Experiment B: add --go-live-b <t> to each.
+
+--check   per contender and signal: first and last hour with data, sent and
+          failed counters, the complete periods (no failed send; logs and
+          traces stored within 1% of sent), restarts of the pipeline pods
+          (listed, never period-ending) and, in A, suggested_window.
+          Writes check.json.
+--disk    bytes and items per contender and signal over the window (design
+          "How disk is measured"): ClickHouse scratch copies in database
+          o11y_bench, SigNoz full footprints with their source check, Loki,
+          Tempo and Prometheus volume and TSDB differences. Monday to Friday
+          08:00-19:00Z, ClickHouse volume under 80%. Writes disk.json.
+--bench   runs one Job from cronjob/o11y-bench on the window, waits up to
+          60 min, records the nodes, their CPU and the ClickHouse query
+          condition cache setting. Writes bench.json.
+--works   the works-checklist items a script can answer. Writes works.json.
+
+--out must be an existing directory git cannot commit (outside every work
+tree, or git-ignored). --window needs a check.json in --out from --check.
+Exit 2 on a bad input, 1 when a cluster step fails (named on stderr; files
+already written stay, a rerun is safe). Every cluster call is kubectl with
+--request-timeout; the Prometheus, Loki and Tempo APIs through the API
+server's service proxy, ClickHouse through kubectl exec clickhouse-client
+with the SQL on stdin. Tests set O11Y_MEASURE_NOW and O11Y_MEASURE_KUBECTL.
+
+Stdlib only. Runbook: docs/runbooks/o11y-compare.md.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HOUR = 3600
+DAY = 86400
+SOAK_H = 72
+MAX_AFTER_GO_LIVE = timedelta(days=13)
+GRAFANA_STORES_KEEP = timedelta(days=29)
+CHUNK_S = DAY
+TOLERANCE = 0.01
+VOLUME_LIMIT = 0.80
+DISK_DAYS = range(0, 5)
+DISK_HOURS = (8, 19)
+BENCH_WAIT_S = 3600
+POLL_S = 15
+REQUEST_TIMEOUT = "60s"
+CH_MAX_EXECUTION_S = 600
+
+SERVICES = ("homelab-dashboard-collector", "homelab-dashboard-web")
+SERVICE_RE = "homelab-dashboard-.+"
+PROM = "/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy"
+LOKI = "/api/v1/namespaces/o11y-compare/services/loki:3100/proxy"
+TEMPO = "/api/v1/namespaces/o11y-compare/services/tempo:3200/proxy"
+CH = ("signoz", "chi-signoz-clickhouse-cluster-0-0-0", "clickhouse")
+CH_PVC = "data-volumeclaim-template-chi-signoz-clickhouse-cluster-0-0-0"
+NS = "o11y-compare"
+WEB = ("homelab-dashboard", "homelab-dashboard-web")
+DERIVED = r"metric_name LIKE 'signoz\\_%'"
+KINDS = {"traces": "spans", "logs": "log_records", "metrics": "metric_points"}
+
+# (contender, signal) -> exporter of otel-fanout, per experiment.
+PAIRS = {
+    "a": {("signoz", "traces"): "otlp_http/signoz", ("signoz", "logs"): "otlp_http/signoz",
+          ("signoz", "metrics"): "otlp_http/signoz", ("grafana", "traces"): "otlp_http/tempo",
+          ("grafana", "logs"): "otlp_http/loki", ("grafana", "metrics"): "otlp_http/prom"},
+    "b": {("signoz", "traces"): "otlp_http/signoz", ("grafana", "traces"): "otlp_http/tempo",
+          ("grafana", "logs"): "otlp_http/loki", ("grafana", "metrics"): "otlp_http/prom",
+          ("honeycomb", "traces"): "otlp_http/honeycomb"},
+}
+# Pipeline pods whose restarts check.json lists: (namespace, pod regex).
+RESTART_PODS = (("o11y-compare", "otel-fanout-.+|loki-0|tempo-0|prometheus-o11y-compare-0"),
+                ("signoz", "signoz-otel-collector-.+|chi-signoz-clickhouse-cluster-0-0-0"))
+STORE_PODS = (("o11y-compare", "loki-0"), ("o11y-compare", "tempo-0"),
+              ("o11y-compare", "prometheus-o11y-compare-0"), CH[:2])
+# Volume claim per Grafana-stack store: (name, PVC regex, Prometheus TSDB job regex).
+VOLUMES = {"loki": ".+-loki-0", "tempo": ".+-tempo-0", "prometheus": ".+-prometheus-o11y-compare-0"}
+FAULT = re.compile(r"^fr-light@(?P<start>[^/]+)/(?P<end>[^/]+)$")
+
+
+class InputError(Exception):
+    """Bad input: exit 2."""
+
+
+class StepError(Exception):
+    """A cluster step failed: exit 1, naming the step."""
+
+    def __init__(self, step: str, detail: str):
+        super().__init__(f"{step}: {detail}")
+        self.step = step
+
+
+# Time and inputs.
+
+def now() -> datetime:
+    text = os.environ.get("O11Y_MEASURE_NOW")
+    return parse_time(text, "O11Y_MEASURE_NOW") if text else datetime.now(timezone.utc)
+
+
+def parse_time(text: str | None, name: str) -> datetime:
+    try:
+        t = datetime.fromisoformat((text or "").replace("Z", "+00:00"))
+    except ValueError:
+        t = None
+    if t is None or t.tzinfo is None:
+        raise InputError(f"{name}: {text!r} is not an RFC 3339 time")
+    return t.astimezone(timezone.utc)
+
+
+def iso(t: datetime | None) -> str | None:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
+
+
+def ceil_hour(t: datetime) -> datetime:
+    floor = t.replace(minute=0, second=0, microsecond=0)
+    return floor if floor == t else floor + timedelta(hours=1)
+
+
+def floor_hour(t: datetime) -> datetime:
+    return t.replace(minute=0, second=0, microsecond=0)
+
+
+def check_out(path: str | None) -> Path:
+    """An existing directory that git could not commit."""
+    if not path:
+        raise InputError("--out: required")
+    out = Path(path).expanduser().resolve()
+    if not out.is_dir():
+        raise InputError(f"--out: {out} is not an existing directory")
+    inside = subprocess.run(["git", "-C", str(out), "rev-parse", "--is-inside-work-tree"],
+                            capture_output=True, text=True)
+    if inside.returncode == 0 and inside.stdout.strip() == "true":
+        if subprocess.run(["git", "-C", str(out), "check-ignore", "-q", "."]).returncode != 0:
+            raise InputError(f"--out: {out} is in a git work tree and not git-ignored")
+    return out
+
+
+def parse_window(text: str, experiment: str, go_live: datetime, at: datetime,
+                 check: dict) -> tuple[datetime, datetime]:
+    if not text or "/" not in text:
+        raise InputError("--window: <W0>/<W1> in RFC 3339 required")
+    a, b = text.split("/", 1)
+    w0, w1 = parse_time(a, "--window W0"), parse_time(b, "--window W1")
+    if w0 != floor_hour(w0) or w1 != floor_hour(w1):
+        raise InputError("--window: W0 and W1 must be whole hours")
+    if w1 - w0 < timedelta(hours=SOAK_H):
+        raise InputError(f"--window: shorter than {SOAK_H} h")
+    if w1 > at - timedelta(hours=1):
+        raise InputError(f"--window: W1 must be at least 1 h ago (now {iso(at)})")
+    if w1 > go_live + MAX_AFTER_GO_LIVE:
+        raise InputError(f"--window: W1 is more than 13 days after the go-live {iso(go_live)}")
+    if check.get("experiment") != experiment or check.get("go_live") != iso(go_live):
+        raise InputError("--window: check.json in --out is for another experiment or go-live; run --check again")
+    inside = [p for p in check.get("periods") or [] if p.get("complete")
+              and parse_time(p["start"], "period") <= w0 and w1 <= parse_time(p["end"], "period")]
+    if not inside:
+        raise InputError("--window: not inside a complete period of check.json")
+    return w0, w1
+
+
+def read_json(path: Path, name: str) -> dict:
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise InputError(f"{name}: cannot read {path} ({e})") from None
+    if not isinstance(doc, dict):
+        raise InputError(f"{name}: {path} is not a JSON object")
+    return doc
+
+
+def parse_baseline(path: str | None) -> dict:
+    """{"signoz_traces": {"bytes", "rows"}, "signoz_metrics": {...}, optional more of the same shape}."""
+    if not path:
+        raise InputError("--baseline: required for --disk")
+    doc = read_json(Path(path), "--baseline")
+    for db in ("signoz_traces", "signoz_metrics"):
+        v = doc.get(db)
+        if not isinstance(v, dict) or not all(isinstance(v.get(k), int) for k in ("bytes", "rows")):
+            raise InputError(f"--baseline: {db} needs integer bytes and rows")
+    return doc
+
+
+def write(out: Path, name: str, doc: dict) -> Path:
+    path = out / name
+    path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    print(f"wrote {path}")
+    return path
+
+
+# Cluster access.
+
+class Cluster:
+    def __init__(self, kubectl: str | None = None):
+        self.kubectl = kubectl or os.environ.get("O11Y_MEASURE_KUBECTL") or "kubectl"
+
+    def run(self, step: str, args: list[str], stdin: str | None = None, timeout: str = REQUEST_TIMEOUT) -> str:
+        cmd = [self.kubectl, f"--request-timeout={timeout}", *args]
+        try:
+            feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=CH_MAX_EXECUTION_S + 60, **feed)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise StepError(step, f"kubectl failed: {e}") from None
+        if r.returncode != 0:
+            last = (r.stderr.strip().splitlines() or ["no message"])[-1]
+            raise StepError(step, f"kubectl {' '.join(args[:3])} exited {r.returncode}: {last}")
+        return r.stdout
+
+    def get_json(self, step: str, args: list[str]) -> dict:
+        try:
+            return json.loads(self.run(step, args))
+        except ValueError:
+            raise StepError(step, "answer is not JSON") from None
+
+    def raw(self, step: str, base: str, path: str, params: dict) -> dict:
+        return self.get_json(step, ["get", "--raw", f"{base}{path}?{urllib.parse.urlencode(params)}"])
+
+    # Main Prometheus.
+    def prom(self, step: str, query: str, at: datetime) -> list[dict]:
+        doc = self.raw(step, PROM, "/api/v1/query", {"query": query, "time": int(at.timestamp())})
+        if doc.get("status") != "success":
+            raise StepError(step, f"Prometheus: {doc.get('error')}")
+        return doc["data"]["result"]
+
+    def prom_value(self, step: str, query: str, at: datetime) -> float | None:
+        result = self.prom(step, query, at)
+        return float(result[0]["value"][1]) if result else None
+
+    def prom_range(self, step: str, query: str, start: datetime, end: datetime) -> list[dict]:
+        doc = self.raw(step, PROM, "/api/v1/query_range", {"query": query, "start": int(start.timestamp()),
+                                                           "end": int(end.timestamp()), "step": HOUR})
+        if doc.get("status") != "success":
+            raise StepError(step, f"Prometheus: {doc.get('error')}")
+        return doc["data"]["result"]
+
+    def clickhouse(self, step: str, sql: str) -> list[list[str]]:
+        ns, pod, container = CH
+        out = self.run(step, ["-n", ns, "exec", "-i", pod, "-c", container, "--", "clickhouse-client",
+                              f"--max_execution_time={CH_MAX_EXECUTION_S}", "--format=TSV"], stdin=sql,
+                       timeout=f"{CH_MAX_EXECUTION_S + 30}s")
+        lines = out.split("\n")
+        if lines[-1] == "":
+            lines.pop()
+        # An empty line is a row with one empty value (an empty service.name counts).
+        return [line.split("\t") for line in lines]
+
+
+# Counts.
+
+def sent_query(kind: str, exporter: str, failed: bool, rng: str) -> str:
+    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}_total"
+    return f'sum(increase({metric}{{namespace="{NS}",exporter="{exporter}"}}[{rng}]))'
+
+
+def chunks(start: datetime, end: datetime):
+    t = start
+    while t < end:
+        nxt = min(t + timedelta(seconds=CHUNK_S), end)
+        yield t, nxt
+        t = nxt
+
+
+def ch_time(t: datetime) -> str:
+    return f"toDateTime64('{t.strftime('%Y-%m-%d %H:%M:%S')}', 9, 'UTC')"
+
+
+def ns(t: datetime) -> int:
+    return int(t.timestamp()) * 10**9
+
+
+SERVICE_LIST = ", ".join(f"'{s}'" for s in SERVICES)
+TRACES_WHERE = "serviceName IN ({s}) AND timestamp >= {a} AND timestamp < {b}"
+LOGS_WHERE = "scope_name = 'homelab-dashboard' AND timestamp >= {a} AND timestamp < {b}"
+
+
+def traces_where(start: datetime, end: datetime) -> str:
+    return TRACES_WHERE.format(s=SERVICE_LIST, a=ch_time(start), b=ch_time(end))
+
+
+def logs_where(start: datetime, end: datetime) -> str:
+    return LOGS_WHERE.format(a=ns(start), b=ns(end))
+
+
+def store_count(c: Cluster, contender: str, signal: str, start: datetime, end: datetime) -> int:
+    """Items the store holds for [start, end) (design, the Items column)."""
+    step = f"count {contender} {signal}"
+    if contender == "signoz" and signal == "traces":
+        return int(c.clickhouse(step, f"SELECT count() FROM signoz_traces.signoz_index_v3 WHERE {traces_where(start, end)}")[0][0])
+    if contender == "signoz" and signal == "logs":
+        return int(c.clickhouse(step, f"SELECT count() FROM signoz_logs.logs_v2 WHERE {logs_where(start, end)}")[0][0])
+    total = 0.0
+    for a, b in chunks(start, end):
+        if signal == "logs":
+            doc = c.raw(step, LOKI, "/loki/api/v1/query", {
+                "query": f'sum(count_over_time({{service_name=~"{SERVICE_RE}"}}[{int((b - a).total_seconds())}s]))',
+                "time": ns(b)})
+            result = (doc.get("data") or {}).get("result") or []
+            total += float(result[0]["value"][1]) if result else 0
+        else:
+            doc = c.raw(step, TEMPO, "/api/metrics/query_range", {
+                "q": f'{{resource.service.name=~"{SERVICE_RE}"}} | count_over_time()',
+                "start": int(a.timestamp()), "end": int(b.timestamp()), "step": f"{HOUR}s"})
+            for s in doc.get("series") or []:
+                for p in s.get("samples") or []:
+                    if int(a.timestamp() * 1000) <= int(p.get("timestampMs", 0)) < int(b.timestamp() * 1000):
+                        total += float(p.get("value") or 0)
+    return int(round(total))
+
+
+def counts_agree(store: int, sent: float) -> bool:
+    return sent > 0 and abs(store - sent) <= TOLERANCE * sent
+
+
+# --check.
+
+def hourly(c: Cluster, query_for, pairs: dict, start: datetime, end: datetime, failed: bool) -> dict:
+    """{(contender, signal): {hour_start: increase}} from one range query per signal."""
+    out: dict = {pair: {} for pair in pairs}
+    for kind in sorted({s for _, s in pairs}):
+        series = c.prom_range(f"{'failed' if failed else 'sent'} {kind}", query_for(kind, failed),
+                              start + timedelta(hours=1), end)
+        by_exporter = {s["metric"].get("exporter"): s["values"] for s in series}
+        for (contender, signal), exporter in pairs.items():
+            if signal != kind:
+                continue
+            for t, v in by_exporter.get(exporter, []):
+                out[(contender, signal)][datetime.fromtimestamp(float(t), timezone.utc) - timedelta(hours=1)] = float(v)
+    return out
+
+
+def _hourly_query(kind: str, failed: bool) -> str:
+    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}_total"
+    return f'sum by (exporter) (increase({metric}{{namespace="{NS}"}}[1h]))'
+
+
+def restarts(c: Cluster, start: datetime, end: datetime) -> list[dict]:
+    rng = f"{int((end - start).total_seconds())}s"
+    out = []
+    for ns_, pods in RESTART_PODS:
+        sel = f'namespace="{ns_}",pod=~"{pods}"'
+        for r in c.prom("restarts", f"increase(kube_pod_container_status_restarts_total{{{sel}}}[{rng}]) > 0", end):
+            m = r["metric"]
+            reasons = c.prom("restarts", f'kube_pod_container_status_last_terminated_reason{{namespace="{ns_}",'
+                                         f'pod="{m["pod"]}",container="{m.get("container", "")}"}} == 1', end)
+            out.append({"namespace": ns_, "pod": m["pod"], "container": m.get("container"), "kind": "restart",
+                        "count": round(float(r["value"][1])),
+                        "reason": reasons[0]["metric"].get("reason") if reasons else None})
+        for r in c.prom("restarts", f"max_over_time(kube_pod_start_time{{{sel}}}[{rng}])", end):
+            started = datetime.fromtimestamp(float(r["value"][1]), timezone.utc)
+            if start <= started < end:
+                out.append({"namespace": ns_, "pod": r["metric"]["pod"], "kind": "start",
+                            "at": iso(started), "reason": "pod created or recreated"})
+    return sorted(out, key=lambda x: (x["namespace"], x["pod"], x["kind"]))
+
+
+def periods(bad_hours: set, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    out, t, ps = [], start, None
+    while t < end:
+        if t in bad_hours:
+            if ps is not None:
+                out.append((ps, t))
+            ps = None
+        elif ps is None:
+            ps = t
+        t += timedelta(hours=1)
+    if ps is not None and ps < end:
+        out.append((ps, end))
+    return out
+
+
+def run_check(c: Cluster, experiment: str, go_live: datetime, at: datetime) -> dict:
+    pairs = PAIRS[experiment]
+    start, end = ceil_hour(go_live), floor_hour(at)
+    doc = {"experiment": experiment, "go_live": iso(go_live), "now": iso(at), "range": [iso(start), iso(end)],
+           "pairs": [], "periods": [], "restarts": [], "suggested_window": None}
+    if end <= start:
+        doc["note"] = "less than one whole hour since the go-live"
+        return doc
+    sent = hourly(c, _hourly_query, pairs, start, end, failed=False)
+    failed = hourly(c, _hourly_query, pairs, start, end, failed=True)
+    rng = f"{int((end - start).total_seconds())}s"
+    for (contender, signal), exporter in sorted(pairs.items()):
+        hours = sorted(h for h, v in sent[(contender, signal)].items() if v > 0)
+        doc["pairs"].append({
+            "contender": contender, "signal": signal, "exporter": exporter,
+            "first_point": iso(hours[0]) if hours else None,
+            "last_point": iso(hours[-1] + timedelta(hours=1)) if hours else None,
+            "sent": c.prom_value("sent", sent_query(signal, exporter, False, rng), end) or 0,
+            "failed": c.prom_value("failed", sent_query(signal, exporter, True, rng), end) or 0,
+        })
+    bad = {h for series in failed.values() for h, v in series.items() if v > 0}
+    for ps, pe in periods(bad, start, end):
+        doc["periods"].append(period_counts(c, experiment, ps, pe))
+    doc["restarts"] = restarts(c, start, end)
+    if experiment == "a":
+        doc["suggested_window"], doc["complete_at"] = suggest(doc["periods"], go_live, end)
+    return doc
+
+
+def period_counts(c: Cluster, experiment: str, ps: datetime, pe: datetime) -> dict:
+    rng = f"{int((pe - ps).total_seconds())}s"
+    counts, complete = [], True
+    for (contender, signal), exporter in sorted(PAIRS[experiment].items()):
+        if signal == "metrics":
+            continue
+        sent = c.prom_value("period sent", sent_query(signal, exporter, False, rng), pe) or 0
+        # Honeycomb's storage is not readable: its spans are held against Tempo's.
+        store_contender = "grafana" if contender == "honeycomb" else contender
+        stored = store_count(c, store_contender, signal, ps, pe)
+        ok = counts_agree(stored, sent)
+        complete &= ok
+        counts.append({"contender": contender, "signal": signal, "sent": sent, "stored": stored, "agree": ok})
+    return {"start": iso(ps), "end": iso(pe), "hours": int((pe - ps).total_seconds() // HOUR),
+            "complete": complete, "counts": counts}
+
+
+def suggest(found: list[dict], go_live: datetime, end: datetime):
+    latest = go_live + MAX_AFTER_GO_LIVE
+    for p in found:
+        w0 = parse_time(p["start"], "period")
+        w1 = w0 + timedelta(hours=SOAK_H)
+        if p["complete"] and parse_time(p["end"], "period") >= w1 and w1 <= latest:
+            return {"w0": iso(w0), "w1": iso(w1), "window": f"{iso(w0)}/{iso(w1)}"}, None
+    last = found[-1] if found else None
+    if last and last["complete"] and last["end"] == iso(end):
+        reach = parse_time(last["start"], "period") + timedelta(hours=SOAK_H)
+    else:
+        reach = end + timedelta(hours=SOAK_H)
+    return None, iso(reach) if reach <= latest else None
+
+
+# Experiment B's fault window.
+
+def fault_window(c: Cluster) -> tuple[datetime, datetime]:
+    dep = c.get_json("fault window", ["-n", WEB[0], "get", "deployment", WEB[1], "-o", "json"])
+    for container in dep["spec"]["template"]["spec"]["containers"]:
+        for e in container.get("env") or []:
+            if e.get("name") == "DASHBOARD_FAULT":
+                m = FAULT.match(e.get("value") or "")
+                if not m:
+                    raise InputError(f"DASHBOARD_FAULT {e.get('value')!r} is not fr-light@<start>/<end>")
+                return parse_time(m["start"], "DASHBOARD_FAULT"), parse_time(m["end"], "DASHBOARD_FAULT")
+    raise InputError(f"no DASHBOARD_FAULT on deployment {WEB[1]}")
+
+
+def check_b_window(c: Cluster, w0: datetime, w1: datetime) -> None:
+    fs, fe = fault_window(c)
+    if not (w0 <= fs and fe <= w1):
+        raise InputError(f"--window does not contain the fault window {iso(fs)}/{iso(fe)}")
+
+
+# --disk.
+
+def disk_allowed(at: datetime) -> str | None:
+    """None when --disk may run now, else the next time it may start."""
+    if at.weekday() in DISK_DAYS and DISK_HOURS[0] <= at.hour < DISK_HOURS[1]:
+        return None
+    t = at.replace(minute=0, second=0, microsecond=0)
+    while True:
+        t += timedelta(hours=1)
+        if t.weekday() in DISK_DAYS and t.hour == DISK_HOURS[0]:
+            return iso(t)
+
+
+def clickhouse_volume(c: Cluster, at: datetime) -> float:
+    sel = f'namespace="signoz",persistentvolumeclaim="{CH_PVC}"'
+    v = c.prom_value("clickhouse volume", f"kubelet_volume_stats_used_bytes{{{sel}}} / "
+                                          f"kubelet_volume_stats_capacity_bytes{{{sel}}}", at)
+    if v is None:
+        raise StepError("clickhouse volume", f"no kubelet_volume_stats for {CH_PVC}")
+    return v
+
+
+def scratch_tables(experiment: str, w0: datetime, w1: datetime) -> dict:
+    """Group -> [(scratch table, source table, SELECT filter)], design "ClickHouse scratch copies"."""
+    s0, s1 = int(w0.timestamp()), int(w1.timestamp())
+    m0, m1 = s0 * 1000, s1 * 1000
+    groups = {
+        "signoz_traces": [
+            ("signoz_index_v3", "signoz_traces.signoz_index_v3", traces_where(w0, w1)),
+            ("signoz_error_index_v2", "signoz_traces.signoz_error_index_v2", traces_where(w0, w1)),
+            ("traces_v3_resource", "signoz_traces.traces_v3_resource",
+             "fingerprint IN (SELECT DISTINCT resource_fingerprint FROM o11y_bench.signoz_index_v3) "
+             f"AND seen_at_ts_bucket_start >= {s0 - 1800} AND seen_at_ts_bucket_start < {s1}"),
+        ],
+        "signoz_span_metrics": [
+            ("time_series_v4_derived", "signoz_metrics.time_series_v4",
+             f"{DERIVED} AND (resource_attrs['service.name'] IN ({SERVICE_LIST}) OR "
+             f"JSONExtractString(labels, 'service.name') IN ({SERVICE_LIST})) "
+             f"AND unix_milli >= {m0 - HOUR * 1000} AND unix_milli < {m1}"),
+            ("samples_v4_derived", "signoz_metrics.samples_v4",
+             f"{DERIVED} AND fingerprint IN (SELECT DISTINCT fingerprint FROM o11y_bench.time_series_v4_derived) "
+             f"AND unix_milli >= {m0} AND unix_milli < {m1}"),
+        ],
+    }
+    if experiment == "a":
+        groups["signoz_logs"] = [
+            ("logs_v2", "signoz_logs.logs_v2", logs_where(w0, w1)),
+            ("logs_v2_resource", "signoz_logs.logs_v2_resource",
+             "fingerprint IN (SELECT DISTINCT resource_fingerprint FROM o11y_bench.logs_v2) "
+             f"AND seen_at_ts_bucket_start >= {s0 - 1800} AND seen_at_ts_bucket_start < {s1}"),
+        ]
+        groups["signoz_metrics"] = [
+            ("time_series_v4", "signoz_metrics.time_series_v4",
+             f"NOT {DERIVED} AND resource_attrs['service.name'] IN ({SERVICE_LIST}) "
+             f"AND unix_milli >= {m0 - HOUR * 1000} AND unix_milli < {m1}"),
+            ("samples_v4", "signoz_metrics.samples_v4",
+             f"NOT {DERIVED} AND fingerprint IN (SELECT DISTINCT fingerprint FROM o11y_bench.time_series_v4) "
+             f"AND unix_milli >= {m0} AND unix_milli < {m1}"),
+        ]
+    return groups
+
+
+def scratch_engine(engine: str, engine_full: str) -> str:
+    """The source's engine without Replicated, and its SETTINGS (TTL left out)."""
+    name = engine.removeprefix("Replicated")
+    args = ""
+    m = re.match(r"^\w+\((?P<args>[^)]*)\)", engine_full)
+    if m and engine.startswith("Replicated"):
+        rest = [a.strip() for a in m["args"].split(",")][2:]
+        args = ", ".join(a for a in rest if a)
+    settings = engine_full.split(" SETTINGS ", 1)[1] if " SETTINGS " in engine_full else ""
+    return f"{name}({args})" + (f" SETTINGS {settings}" if settings else "")
+
+
+def copy_group(c: Cluster, tables: list[tuple[str, str, str]]) -> dict:
+    out = {"tables": {}, "bytes": 0, "rows": 0}
+    for scratch, source, where in tables:
+        db, name = source.split(".")
+        (engine, engine_full), = c.clickhouse(f"scratch {scratch}", "SELECT engine, engine_full FROM system.tables "
+                                                                    f"WHERE database = '{db}' AND name = '{name}'")
+        c.clickhouse(f"scratch {scratch}", f"CREATE TABLE o11y_bench.{scratch} AS {source} "
+                                           f"ENGINE = {scratch_engine(engine, engine_full)}")
+        c.clickhouse(f"scratch {scratch}", f"INSERT INTO o11y_bench.{scratch} SELECT * FROM {source} "
+                                           f"WHERE {where} SETTINGS max_memory_usage = 1000000000")
+        c.clickhouse(f"scratch {scratch}", f"OPTIMIZE TABLE o11y_bench.{scratch} FINAL")
+        ((b, r),) = c.clickhouse(f"scratch {scratch}", "SELECT sum(bytes_on_disk), sum(rows) FROM system.parts "
+                                                       f"WHERE database = 'o11y_bench' AND table = '{scratch}' AND active")
+        out["tables"][scratch] = {"bytes": int(b), "rows": int(r)}
+        out["bytes"] += int(b)
+        out["rows"] += int(r)
+    return out
+
+
+def db_size(c: Cluster, db: str, table: str | None = None) -> dict:
+    where = f"database = '{db}'" + (f" AND table = '{table}'" if table else "")
+    ((b, r),) = c.clickhouse(f"size {db}", f"SELECT sum(bytes_on_disk), sum(rows) FROM system.parts WHERE {where} AND active")
+    return {"bytes": int(b), "rows": int(r)}
+
+
+def other_sources(c: Cluster) -> dict:
+    traces = {r[0] for r in c.clickhouse("source check", "SELECT DISTINCT serviceName FROM signoz_traces.signoz_index_v3")}
+    metrics = {r[0] for r in c.clickhouse(
+        "source check", f"SELECT DISTINCT resource_attrs['service.name'] FROM signoz_metrics.time_series_v4 WHERE NOT {DERIVED}")}
+    return {"signoz_traces": sorted(traces - set(SERVICES)), "signoz_metrics": sorted(metrics - set(SERVICES))}
+
+
+def full_footprint(c: Cluster, db: str, baseline: dict, extra: list[str], items_all: float,
+                   items_window: float, item: str) -> dict:
+    now_size = db_size(c, db)
+    line = {"bytes": now_size["bytes"] - baseline[db]["bytes"], "rows": now_size["rows"] - baseline[db]["rows"],
+            "item": item, "items_held": items_all, "items_window": items_window}
+    line["bytes_per_item"] = line["bytes"] / items_all if items_all else None
+    line["window_bytes"] = line["bytes_per_item"] * items_window if line["bytes_per_item"] is not None else None
+    if extra:
+        line["invalid"] = f"other sources: {', '.join(repr(e) for e in extra)}"
+        print(f"{db} full footprint invalid: {line['invalid']}", file=sys.stderr)
+    return line
+
+
+def per_item(line: dict) -> dict:
+    if isinstance(line.get("bytes"), (int, float)) and line.get("items"):
+        line["bytes_per_item"] = line["bytes"] / line["items"]
+    return line
+
+
+def volume_diff(c: Cluster, store: str, w0: datetime, w1: datetime) -> float | None:
+    q = f'sum(kubelet_volume_stats_used_bytes{{namespace="{NS}",persistentvolumeclaim=~"{VOLUMES[store]}"}})'
+    a, b = c.prom_value(f"volume {store}", q, w0), c.prom_value(f"volume {store}", q, w1)
+    return None if a is None or b is None else b - a
+
+
+def run_disk(c: Cluster, experiment: str, w0: datetime, w1: datetime, go_live_a: datetime,
+             baseline: dict, at: datetime) -> dict:
+    rng = f"{int((w1 - w0).total_seconds())}s"
+    sent = {k: c.prom_value("sent", sent_query(s, e, False, rng), w1) or 0
+            for k, (s, e) in {"signoz_spans": ("traces", "otlp_http/signoz"),
+                              "signoz_points": ("metrics", "otlp_http/signoz"),
+                              "prom_points": ("metrics", "otlp_http/prom")}.items()}
+    doc: dict = {"experiment": experiment, "window": f"{iso(w0)}/{iso(w1)}", "measured_at": iso(at), "lines": {}}
+    lines = doc["lines"]
+    c.clickhouse("drop o11y_bench", "DROP DATABASE IF EXISTS o11y_bench")
+    try:
+        c.clickhouse("create o11y_bench", "CREATE DATABASE IF NOT EXISTS o11y_bench")
+        for group, tables in scratch_tables(experiment, w0, w1).items():
+            try:
+                lines[group] = copy_group(c, tables)
+            except StepError as e:
+                print(f"{group}: {e}", file=sys.stderr)
+                lines[group] = {"error": str(e)}
+        if "bytes" in lines.get("signoz_traces", {}):
+            lines["signoz_traces"].update(items=lines["signoz_traces"]["tables"]["signoz_index_v3"]["rows"],
+                                          item="spans")
+        if "bytes" in lines.get("signoz_logs", {}):
+            lines["signoz_logs"].update(items=lines["signoz_logs"]["tables"]["logs_v2"]["rows"], item="log records")
+        if "bytes" in lines.get("signoz_metrics", {}):
+            lines["signoz_metrics"].update(items=sent["signoz_points"], item="metric points sent",
+                                           samples_v4_rows=lines["signoz_metrics"]["tables"]["samples_v4"]["rows"])
+        if "bytes" in lines.get("signoz_span_metrics", {}):
+            lines["signoz_span_metrics"].update(
+                samples_v4_rows=lines["signoz_span_metrics"]["tables"]["samples_v4_derived"]["rows"],
+                note="derived by signozspanmetrics, no counterpart; part of SigNoz's traces-only footprint")
+        for line in lines.values():
+            per_item(line)
+    finally:
+        c.clickhouse("drop o11y_bench", "DROP DATABASE IF EXISTS o11y_bench")
+    extra = other_sources(c)
+    spans_all = int(c.clickhouse("items", f"SELECT count() FROM signoz_traces.signoz_index_v3 WHERE serviceName IN ({SERVICE_LIST})")[0][0])
+    held_rng = f"{int((at - go_live_a).total_seconds())}s"
+    points_all = c.prom_value("sent", sent_query("metrics", "otlp_http/signoz", False, held_rng), at) or 0
+    lines["signoz_traces_full"] = full_footprint(c, "signoz_traces", baseline, extra["signoz_traces"],
+                                                 spans_all, lines.get("signoz_traces", {}).get("items", 0), "spans")
+    metrics_full = full_footprint(c, "signoz_metrics", baseline, extra["signoz_metrics"], points_all,
+                                  sent["signoz_points"], "metric points sent")
+    metrics_full["note"] = "includes the derived span-metric series"
+    lines["signoz_metrics_full"] = metrics_full
+    shared = {"signoz_meter": db_size(c, "signoz_meter"), "signoz_metrics.metadata": db_size(c, "signoz_metrics", "metadata"),
+              "signoz_metadata": db_size(c, "signoz_metadata")}
+    for k, v in shared.items():
+        base = baseline.get(k)
+        v["growth_bytes"] = v["bytes"] - base["bytes"] if isinstance(base, dict) and "bytes" in base else None
+        v["note"] = "shared with every other source"
+    lines["shared"] = shared
+    invalid = None
+    if experiment == "b" and w1 > go_live_a + GRAFANA_STORES_KEEP:
+        invalid = f"W1 is more than 29 days after the go-live of A ({iso(go_live_a)}): the Grafana stores have expired data"
+    loki_items = store_count(c, "grafana", "logs", w0, w1)
+    tempo_items = store_count(c, "grafana", "traces", w0, w1)
+    lines["loki"] = per_item({"bytes": volume_diff(c, "loki", w0, w1), "items": loki_items, "item": "log records"})
+    lines["tempo"] = per_item({"bytes": volume_diff(c, "tempo", w0, w1), "items": tempo_items, "item": "spans"})
+    job = 'job=~".*prometheus-o11y-compare.*"'
+    blocks = [c.prom_value("prometheus tsdb", f"sum(prometheus_tsdb_storage_blocks_bytes{{{job}}})", t) for t in (w0, w1)]
+    lines["prometheus"] = per_item({
+        "bytes": None if None in blocks else blocks[1] - blocks[0], "items": sent["prom_points"],
+        "item": "metric points sent",
+        "wal_bytes": c.prom_value("prometheus tsdb", f"sum(prometheus_tsdb_wal_storage_size_bytes{{{job}}})", w1),
+        "head_chunks_bytes": c.prom_value("prometheus tsdb", f"sum(prometheus_tsdb_head_chunks_storage_size_bytes{{{job}}})", w1),
+        "head_samples_appended": c.prom_value("prometheus tsdb", f"sum(increase(prometheus_tsdb_head_samples_appended_total{{{job}}}[{rng}]))", w1),
+        "volume_bytes": volume_diff(c, "prometheus", w0, w1),
+    })
+    if experiment == "b":
+        lines["honeycomb"] = {"bytes": None, "note": "vendor storage, not visible",
+                              "items": c.prom_value("sent", sent_query("traces", "otlp_http/honeycomb", False, rng), w1),
+                              "item": "spans sent"}
+    if invalid:
+        for k in ("loki", "tempo", "prometheus"):
+            lines[k]["invalid"] = invalid
+    return doc
+
+
+# --bench.
+
+def run_bench(c: Cluster, w0: datetime, w1: datetime, at: datetime) -> dict:
+    poll_s, wait_s = POLL_S, BENCH_WAIT_S
+    name = f"o11y-bench-{at.strftime('%Y%m%d%H%M%S')}"
+    job = c.get_json("bench job", ["-n", NS, "create", "job", name, "--from=cronjob/o11y-bench",
+                                   "--dry-run=client", "-o", "json"])
+    for container in job["spec"]["template"]["spec"]["containers"]:
+        env = [e for e in container.get("env") or [] if e.get("name") != "BENCH_WINDOW"]
+        container["env"] = env + [{"name": "BENCH_WINDOW", "value": f"{iso(w0)}/{iso(w1)}"}]
+    c.run("bench job", ["-n", NS, "create", "-f", "-"], stdin=json.dumps(job))
+    status: dict = {}
+    for _ in range(max(1, int(wait_s / max(poll_s, 1e-9)))):
+        status = c.get_json("bench wait", ["-n", NS, "get", "job", name, "-o", "json"]).get("status") or {}
+        if status.get("succeeded") or status.get("failed"):
+            break
+        time.sleep(poll_s)
+    else:
+        raise StepError("bench wait", f"job {name} not finished after {wait_s / 60:.0f} min")
+    lines = []
+    for line in c.run("bench log", ["-n", NS, "logs", f"job/{name}"]).splitlines():
+        try:
+            lines.append(json.loads(line))
+        except ValueError:
+            continue
+    pods = c.get_json("bench pod", ["-n", NS, "get", "pods", "-l", f"job-name={name}", "-o", "json"]).get("items") or []
+    nodes = {f"{n}/{p}": node_of(c, n, p) for n, p in STORE_PODS}
+    started = parse_time(status.get("startTime") or iso(at), "job start")
+    ended = parse_time(status.get("completionTime") or iso(now()), "job end")
+    rng = f"{max(60, int((ended - started).total_seconds()))}s"
+    cpu = {}
+    for r in c.prom("node cpu", f"1 - avg by (instance) (rate(node_cpu_seconds_total{{mode=\"idle\"}}[{rng}]))", ended):
+        cpu[r["metric"].get("instance")] = round(float(r["value"][1]), 4)
+    names = {r["metric"].get("instance"): r["metric"].get("nodename") for r in c.prom("node cpu", "node_uname_info", ended)}
+    condition = c.clickhouse("query condition cache", "SELECT getSetting('use_query_condition_cache'), "
+                                                      "getSetting('use_query_condition_cache_for_top_k')")[0]
+    final = next((x for x in reversed(lines) if x.get("msg") == "done"), {})
+    summaries = [x for x in lines if "summary" in x]
+    off = final.get("cache") == "off" and all(v in ("0", "false") for v in condition)
+    return {
+        "job": name, "window": f"{iso(w0)}/{iso(w1)}", "succeeded": bool(status.get("succeeded")),
+        "started": iso(started), "ended": iso(ended),
+        "bench_node": pods[0]["spec"].get("nodeName") if pods else None, "store_nodes": nodes,
+        "node_cpu": {names.get(i, i): v for i, v in cpu.items()},
+        "use_query_condition_cache": condition[0], "use_query_condition_cache_for_top_k": condition[1],
+        "cache": "off" if off else "on", "summaries": summaries,
+        "failed": final.get("failed"), "runs": sum(1 for x in lines if "round" in x),
+        "errors": [x for x in lines if x.get("level") == "ERROR"],
+    }
+
+
+def node_of(c: Cluster, ns_: str, pod: str) -> str | None:
+    return (c.get_json("store nodes", ["-n", ns_, "get", "pod", pod, "-o", "json"]).get("spec") or {}).get("nodeName")
+
+
+# --works.
+
+def run_works(c: Cluster, experiment: str, w0: datetime, w1: datetime, bench: dict | None) -> dict:
+    rng = f"{int((w1 - w0).total_seconds())}s"
+    arrive = []
+    for (contender, signal), exporter in sorted(PAIRS[experiment].items()):
+        failed = c.prom_value("works failed", sent_query(signal, exporter, True, rng), w1) or 0
+        row = {"contender": contender, "signal": signal, "failed": failed}
+        if signal != "metrics":
+            sent = c.prom_value("works sent", sent_query(signal, exporter, False, rng), w1) or 0
+            stored = store_count(c, "grafana" if contender == "honeycomb" else contender, signal, w0, w1)
+            row.update(sent=sent, stored=stored, agree=counts_agree(stored, sent))
+        row["ok"] = failed == 0 and row.get("agree", True)
+        arrive.append(row)
+    summaries = {(s["summary"], s["contender"]): s for s in (bench or {}).get("summaries") or []}
+
+    def answered(qid):
+        got = [summaries.get((qid, k)) for k in ("grafana", "signoz")]
+        return all(g and not g["failed"] and g["rows"] for g in got)
+
+    def same_rows(qid):
+        g, s = summaries.get((qid, "grafana")), summaries.get((qid, "signoz"))
+        return bool(g and s and g["rows"] == s["rows"])
+
+    items = {
+        "1_every_signal_arrives": {"ok": all(r["ok"] for r in arrive), "rows": arrive},
+        "2_panels_render": {"ok": None, "by": "operator", "panel_queries": [
+            {"id": k[0], "contender": k[1], "rows": v["rows"], "errors": v["errors"], "failed": v["failed"]}
+            for k, v in sorted(summaries.items())]},
+        "3_trace_to_logs": {"ok": None, "by": "operator"},
+        "4_search_and_filter_same_rows": {"ok": same_rows("L3") and same_rows("L4") if summaries else None,
+                                          "L3": same_rows("L3"), "L4": same_rows("L4")},
+        "5_span_attributes_and_trace_id": {"ok": all(answered(q) for q in ("T3", "T4", "T5")) if summaries else None},
+        "6_complete_no_refusal_restarts_listed": {
+            "ok": all(r["failed"] == 0 for r in arrive), "window": f"{iso(w0)}/{iso(w1)}", "restarts": restarts(c, w0, w1)},
+        "7_operator_check": {"ok": None, "by": "operator"},
+    }
+    if not summaries:
+        items["note"] = "no bench.json in --out: run --bench first for items 4 and 5"
+    return {"experiment": experiment, "window": f"{iso(w0)}/{iso(w1)}", "items": items}
+
+
+# Entry point.
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
+    mode = p.add_mutually_exclusive_group(required=True)
+    for m in ("check", "disk", "bench", "works"):
+        mode.add_argument(f"--{m}", action="store_true")
+    p.add_argument("--window", help="<W0>/<W1>, RFC 3339, whole hours (--disk, --bench, --works)")
+    p.add_argument("--go-live-a", help="RFC 3339: the later of the syncs of tasks 5 and 6")
+    p.add_argument("--go-live-b", help="RFC 3339: the sync of task 15 (experiment B)")
+    p.add_argument("--baseline", help="JSON with signoz_traces and signoz_metrics bytes and rows (--disk)")
+    p.add_argument("--out", help="results directory, git-ignored or outside any work tree")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    c = Cluster()
+    try:
+        at = now()
+        go_live_a = parse_time(args.go_live_a, "--go-live-a")
+        go_live_b = parse_time(args.go_live_b, "--go-live-b") if args.go_live_b else None
+        experiment = "b" if go_live_b else "a"
+        go_live = go_live_b or go_live_a
+        out = check_out(args.out)
+        if args.check:
+            write(out, "check.json", run_check(c, experiment, go_live, at))
+            return 0
+        if args.disk:
+            baseline = parse_baseline(args.baseline)
+            later = disk_allowed(at)
+            if later:
+                raise InputError(f"--disk runs Monday to Friday 08:00-19:00Z only; it may start at {later}")
+        check = read_json(out / "check.json", "check.json")
+        w0, w1 = parse_window(args.window, experiment, go_live, at, check)
+        if experiment == "b":
+            check_b_window(c, w0, w1)
+        if args.disk:
+            used = clickhouse_volume(c, at)
+            if used >= VOLUME_LIMIT:
+                raise InputError(f"--disk: the ClickHouse volume is {used:.1%} used (limit {VOLUME_LIMIT:.0%})")
+            write(out, "disk.json", run_disk(c, experiment, w0, w1, go_live_a, baseline, at))
+        elif args.bench:
+            write(out, "bench.json", run_bench(c, w0, w1, at))
+        else:
+            bench = read_json(out / "bench.json", "bench.json") if (out / "bench.json").exists() else None
+            write(out, "works.json", run_works(c, experiment, w0, w1, bench))
+    except InputError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    except StepError as e:
+        print(f"error: step {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
