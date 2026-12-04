@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/o11y-compare/resources
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/o11y-compare/resources and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: o11y-bench
+  namespace: o11y-compare
+spec:
+  description: 'The benchmark Job: no ingress; queries to Grafana and the SigNoz UI.'
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: grafana
+        k8s:io.kubernetes.pod.namespace: monitoring
+    toPorts:
+    - ports:
+      - port: "3000"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/component: signoz
+        k8s:io.kubernetes.pod.namespace: signoz
+    toPorts:
+    - ports:
+      - port: "8080"
+        protocol: TCP
+  enableDefaultDeny:
+    egress: false
+    ingress: false
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: o11y-bench

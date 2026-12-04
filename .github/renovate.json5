@@ -554,6 +554,23 @@
       addLabels: ['no-automerge'],
     },
     {
+      // Spec observability-stack-choice: an update would recreate a store
+      // during a soak (clusters/homelab/platform/o11y-compare.yaml). By file,
+      // not package: the Prometheus and Python images are shared with other
+      // apps. The branch prefix keeps these files out of the other apps'
+      // branches (a branch automerges only if every upgrade in it does).
+      // Task 19 of the spec removes this rule.
+      description: 'Hold the o11y-compare charts and images (spec observability-stack-choice, task 19)',
+      matchFileNames: [
+        'clusters/homelab/platform/o11y-compare.yaml',
+        'platform/o11y-compare/**',
+        'deploy/platform/o11y-compare/**',
+      ],
+      additionalBranchPrefix: 'o11y-compare-',
+      automerge: false,
+      addLabels: ['no-automerge'],
+    },
+    {
       // Talos and Kubernetes: talosVersion / kubernetesVersion in
       // talos/talconfig.yaml and the tuppr upgrade resources in
       // platform/tuppr/upgrades/ share a depName, so one pull request bumps

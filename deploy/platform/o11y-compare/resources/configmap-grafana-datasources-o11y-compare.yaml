@@ -1,0 +1,56 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/o11y-compare/resources
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/o11y-compare/resources and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  o11y-compare.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: o11y-loki
+        uid: o11y-loki
+        type: loki
+        access: proxy
+        url: http://loki.o11y-compare.svc:3100
+        editable: false
+        jsonData:
+          manageAlerts: false
+      - name: o11y-tempo
+        uid: o11y-tempo
+        type: tempo
+        access: proxy
+        url: http://tempo.o11y-compare.svc:3200
+        editable: false
+        jsonData:
+          # OTLP logs keep the trace ID as structured metadata, not in the line.
+          tracesToLogsV2:
+            datasourceUid: o11y-loki
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+            tags:
+              - key: service.name
+                value: service_name
+            customQuery: true
+            query: '{$${__tags}} | trace_id="$${__span.traceId}"'
+          nodeGraph:
+            enabled: false
+      - name: o11y-prom
+        uid: o11y-prom
+        type: prometheus
+        access: proxy
+        url: http://prometheus-o11y-compare.o11y-compare.svc:9090
+        editable: false
+        jsonData:
+          manageAlerts: false
+kind: ConfigMap
+metadata:
+  labels:
+    grafana_datasource: "1"
+  name: grafana-datasources-o11y-compare
+  namespace: monitoring

@@ -49,7 +49,7 @@ size. Requirement numbers in brackets.
       new image is safe before task 5. Check: `ci` green (dashboard job,
       coverage floor); the publish workflow builds and signs the image.
       [2.1, 2.2, 3.1-3.3, 8.3] (#2186)
-- [ ] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
+- [x] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
       namespace `o11y-compare` (`restricted`);
       `clusters/homelab/platform/o11y-compare.yaml`; the two chart
       repositories in `sourceRepos` of
@@ -84,7 +84,7 @@ size. Requirement numbers in brackets.
       Check: the Application Synced and Healthy; the three stores Ready
       on their volumes; `otel-fanout` Ready; Grafana lists the three data
       sources and each answers its test; no alert firing that was not
-      before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
+      before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1] (#2190)
 - [ ] 4a. `chore(signoz): query condition cache off for the query user`:
       `use_query_condition_cache = 0` (and `..._for_top_k = 0`) for the
       ClickHouse user SigNoz's query service connects as (`admin`,
@@ -94,7 +94,7 @@ size. Requirement numbers in brackets.
       `SELECT getSetting('use_query_condition_cache')` as that user
       returns 0; the ClickHouse pod's start time unchanged; SigNoz's
       explorers answer. [6.3, 8.6]
-- [ ] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
+- [x] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
       image of task 3 (digest in both Deployments),
       `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-fanout.o11y-compare.svc:4318`,
       `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`,
@@ -105,15 +105,15 @@ size. Requirement numbers in brackets.
       metrics of both services in Loki, Tempo, the `o11y-compare`
       Prometheus and SigNoz (Grafana Explore and SigNoz explorers), and
       `otelcol_exporter_send_failed_*` at 0; `homelab` probes stay up.
-      [1.1, 2.1-2.3, 8.3, 8.6]
-- [ ] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
+      [1.1, 2.1-2.3, 8.3, 8.6] (#2217)
+- [x] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
       `platform/o11y-compare/loadgen/loadgen.py` and its Deployment
       (`LOADGEN_TARGET`, `LOADGEN_INTERVAL_S`, `LOADGEN_SEED`), the web
       role's ingress rule from `o11y-loadgen`, tests of the mix and the
       configuration rules; `ci/` lists; docs. Check: `app.synthetic=true`
       spans at one every 5 s in Tempo and SigNoz; the public figures
-      unchanged. [1.2]
-- [ ] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
+      unchanged. [1.2] (#2219)
+- [x] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
       `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5;
       SigNoz log bodies on `scope_name = 'homelab-dashboard'`, the
       no-cache flag on every SigNoz body),
@@ -122,8 +122,8 @@ size. Requirement numbers in brackets.
       folder), the SigNoz JSON and `scripts/o11y-signoz-dashboards.py`,
       run once after the merge; `tests/test_o11y_compare.py`
       (validation, renders equal to the committed files). Check: both
-      dashboards open and every panel has data. [4, 6.3]
-- [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
+      dashboards open and every panel has data. [4, 6.3] (#2221)
+- [x] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
       service account `o11y-bench` (role `signoz-viewer`) with its API
@@ -142,7 +142,7 @@ size. Requirement numbers in brackets.
       `OTEL_SDK_DISABLED=true`); the tests. Check: one benchmark Job on a
       1-hour window completes with every query answered on both and
       `cache: off`; `--check` prints the complete period so far.
-      [5, 6, 7, 9.1, 12.2]
+      [5, 6, 7, 9.1, 12.2] (#2223)
 - [ ] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
       `apps/website/techradar/` regenerated. [12.3]
@@ -226,7 +226,10 @@ size. Requirement numbers in brackets.
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
       issue, task 4a's condition-cache setting reverted in its own
-      weekday PR, #734 updated or closed; header `status: done`. [Out of
+      weekday PR, the `o11y-bench` service accounts deleted in Grafana
+      and SigNoz when `o11y-compare` goes
+      ([switch-off](../../../docs/observability.md#stack-comparison)),
+      #734 updated or closed; header `status: done`. [Out of
       scope: the migration itself]
 
 ## To settle at implementation
@@ -252,3 +255,11 @@ go, not what the experiment measures.
   committed values, Kyverno CI over the render of
   `scripts/ci/render_apps.py`, and task 4's one-object server dry runs
   in `homelab-dashboard`.
+- Dashboard formats (task 7). SigNoz v0.153 keeps v2 dashboards (Perses,
+  `schemaVersion: v6`) behind `/api/v2/dashboards`, and a panel takes
+  exactly one query: T4's count and mean are two aggregations of one
+  builder query, while Tempo needs two TraceQL metrics queries (one
+  function each), sent in one `/api/ds/query` request, so `queries.json`
+  holds Grafana `targets` as a list. SigNoz PromQL selects the dotted
+  histogram names in the quoted form (`{"<name>.bucket"}`), as its v5
+  `PromQuery` documents; the import after task 7 shows the series.
