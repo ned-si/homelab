@@ -123,7 +123,7 @@ size. Requirement numbers in brackets.
       run once after the merge; `tests/test_o11y_compare.py`
       (validation, renders equal to the committed files). Check: both
       dashboards open and every panel has data. [4, 6.3] (#2221)
-- [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
+- [x] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
       service account `o11y-bench` (role `signoz-viewer`) with its API
@@ -142,7 +142,7 @@ size. Requirement numbers in brackets.
       `OTEL_SDK_DISABLED=true`); the tests. Check: one benchmark Job on a
       1-hour window completes with every query answered on both and
       `cache: off`; `--check` prints the complete period so far.
-      [5, 6, 7, 9.1, 12.2]
+      [5, 6, 7, 9.1, 12.2] (#2223)
 - [ ] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
       `apps/website/techradar/` regenerated. [12.3]
