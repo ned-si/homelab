@@ -100,6 +100,9 @@ patches:
               || { echo "FAIL $base/snapshot.json: not application/json"; fail=1; }
             grep -q '"schema_version": *[0-9]' /tmp/body \
               || { echo "FAIL $base/snapshot.json: no schema_version"; fail=1; }
+            # Snapshot version 13 (#2172): new databases not yet tested.
+            grep -q '"restore_pending": *[0-9]' /tmp/body \
+              || { echo "FAIL $base/snapshot.json: no restore_pending"; fail=1; }
             exit "$fail"
           - postsync-smoke
       # curl writes the body here; the root file system is read-only.
