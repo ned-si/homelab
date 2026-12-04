@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/o11y-compare/resources
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/o11y-compare/resources and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    ignore-check.kube-linter.io/dangling-service: the Prometheus operator creates
+      the selected pod
+  labels:
+    app.kubernetes.io/name: prometheus-o11y-compare
+  name: prometheus-o11y-compare
+  namespace: o11y-compare
+spec:
+  ports:
+  - name: web
+    port: 9090
+    targetPort: web
+  selector:
+    app.kubernetes.io/name: prometheus
+    operator.prometheus.io/name: o11y-compare

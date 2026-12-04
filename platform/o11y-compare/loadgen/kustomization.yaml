@@ -1,0 +1,14 @@
+# o11y-loadgen: synthetic requests to homelab-dashboard-web for the stack
+# comparison (docs/observability.md#stack-comparison). The ConfigMap name
+# carries a content hash, so a change to loadgen.py rolls the pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: o11y-compare
+
+resources:
+  - deployment.yaml
+
+configMapGenerator:
+  - name: o11y-loadgen
+    files:
+      - loadgen.py

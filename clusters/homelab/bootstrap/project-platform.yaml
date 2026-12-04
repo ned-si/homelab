@@ -25,6 +25,10 @@ spec:
     - https://kubernetes-sigs.github.io/headlamp/
     - https://helm.vector.dev
     - https://charts.signoz.io
+    # opentelemetry-collector chart (o11y-compare's otel-fanout).
+    - https://open-telemetry.github.io/opentelemetry-helm-charts
+    # loki and tempo charts (o11y-compare).
+    - https://grafana-community.github.io/helm-charts
     - https://helm.cilium.io
   destinations:
     - server: https://kubernetes.default.svc
