@@ -295,3 +295,47 @@ tests:
                 (kubectl -n backup-verify get cronjobs,jobs) and the Pushgateway
                 target on the Prometheus targets page.
                 Runbook: docs/backups.md#when-a-restore-test-fails
+
+  # seerr-postgresql and immich-db exist from t=0, mealie-postgresql from
+  # day 5; only immich-db has a restore result. seerr-postgresql alerts
+  # 8 days after it first appears, mealie-postgresql not yet.
+  - interval: 5m
+    input_series:
+      - series: 'cnpg_cluster:seen_24h{namespace="seerr", cluster="seerr-postgresql"}'
+        values: '1x2400'
+      - series: 'cnpg_collector_up{namespace="seerr", cluster="seerr-postgresql", pod="seerr-postgresql-1"}'
+        values: '1x2400'
+      - series: 'cnpg_cluster:seen_24h{namespace="immich", cluster="immich-db"}'
+        values: '1x2400'
+      - series: 'cnpg_collector_up{namespace="immich", cluster="immich-db", pod="immich-db-1"}'
+        values: '1x2400'
+      - series: 'backup_verify_last_run_timestamp_seconds{namespace="backup-verify", check="postgres", target="immich-db"}'
+        values: '0x2400'
+      - series: 'cnpg_cluster:seen_24h{namespace="mealie", cluster="mealie-postgresql"}'
+        values: '_x1440 1x960'
+      - series: 'cnpg_collector_up{namespace="mealie", cluster="mealie-postgresql", pod="mealie-postgresql-1"}'
+        values: '_x1440 1x960'
+    alert_rule_test:
+      - eval_time: 7d23h
+        alertname: CNPGRestoreTestMissing
+        exp_alerts: []
+      - eval_time: 8d
+        alertname: CNPGRestoreTestMissing
+        exp_alerts: []
+      - eval_time: 8d2h
+        alertname: CNPGRestoreTestMissing
+        exp_alerts:
+          - exp_labels:
+              namespace: seerr
+              cluster: seerr-postgresql
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CNPGRestoreTestMissing.md
+              summary: "No restore test on record: seerr/seerr-postgresql"
+              description: >-
+                The CNPG cluster seerr/seerr-postgresql has
+                existed for 8 days without a postgres restore test result: it is
+                not a line of platform/backup-verify/scripts/postgres-targets.txt,
+                or its runs never reach the Pushgateway.
+                Runbook: docs/backups.md#when-a-restore-test-fails

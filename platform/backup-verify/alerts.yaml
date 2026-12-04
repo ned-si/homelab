@@ -108,6 +108,30 @@ spec:
               target on the Prometheus targets page.
               Runbook: docs/backups.md#when-a-restore-test-fails
 
+        - alert: CNPGRestoreTestMissing
+          # A CNPG cluster seen now and 8 to 9 days ago, so past its first
+          # weekly slot, with no postgres result in 9 days: the rules above
+          # need a result of that target, or none of the whole check.
+          expr: |
+            cnpg_cluster:seen_24h
+              and on (namespace, cluster) max_over_time(cnpg_collector_up[1d] offset 8d)
+              unless on (cluster) label_replace(
+                max_over_time(backup_verify_last_run_timestamp_seconds{check="postgres"}[9d]),
+                "cluster", "$1", "target", "(.+)")
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CNPGRestoreTestMissing.md
+            summary: "No restore test on record: {{ $labels.namespace }}/{{ $labels.cluster }}"
+            description: >-
+              The CNPG cluster {{ $labels.namespace }}/{{ $labels.cluster }} has
+              existed for 8 days without a postgres restore test result: it is
+              not a line of platform/backup-verify/scripts/postgres-targets.txt,
+              or its runs never reach the Pushgateway.
+              Runbook: docs/backups.md#when-a-restore-test-fails
+
     # The version lock on the bucket (lock-test.yaml). Pages: an old version
     # being deletable means one leaked key can destroy the backups.
     - name: backup.lock

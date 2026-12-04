@@ -84,6 +84,7 @@ null alertname=TetragonAgentMissing severity=warning node=homelab-w-1
 null alertname=CanaryDetectionBlind severity=warning reason=drill-stale canary=kube-token
 null alertname=BackupVerifyStale severity=warning check=postgres
 null alertname=CNPGBackupMetricsMissing severity=warning
+null alertname=CNPGRestoreTestMissing severity=warning namespace=seerr cluster=seerr-postgresql
 null alertname=PersistentVolumeFillingUp severity=warning namespace=immich persistentvolumeclaim=immich-db-1
 null alertname=NASPoolNearlyFull severity=warning pool=homelab
 null alertname=NASScrubOverdue severity=warning pool=homelab
