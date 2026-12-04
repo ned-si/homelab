@@ -34,10 +34,13 @@ linters:
     misspell:
       locale: UK
       # The namespace and hostname of the download tooling, which the
-      # catalogue test keeps out of the page, and CSS's prefers-color-scheme.
+      # catalogue test keeps out of the page, CSS's prefers-color-scheme,
+      # then French and Spanish words of the catalogue (internal/web/i18n.go).
       ignore-rules:
         - theater
         - color
+        - connectes
+        - versiones
     nolintlint:
       require-explanation: true
       require-specific: true
