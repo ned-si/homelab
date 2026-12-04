@@ -37,6 +37,13 @@ clickhouse:
     enabled: false
     udf:
       enabled: false
+  # Bench fairness (spec observability-stack-choice, task 4a): no repeated
+  # query skips granules from a cache. The query service and the collector
+  # connect as `admin`, profile `default`; reloaded live, no restart.
+  # Reverted by the spec's task 19.
+  profiles:
+    default/use_query_condition_cache: "0"
+    default/use_query_condition_cache_for_top_k: "0"
   zookeeper:
     image:
       registry: docker.io
