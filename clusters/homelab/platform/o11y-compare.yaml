@@ -1,0 +1,76 @@
+# o11y-compare: the Grafana-stack stores and the fan-out collector of spec
+# observability-stack-choice (#801), next to SigNoz, fed the same telemetry.
+# Docs: docs/observability.md#stack-comparison.
+#
+#     homelab-dashboard --OTLP--> otel-fanout --> SigNoz (signoz-otel-collector)
+#                                             \-> Loki, Tempo, Prometheus o11y-compare
+#
+# Multi-source: the three charts, their values from this repo, and the
+# rendered Prometheus, ServiceMonitors, network policies and Grafana data
+# sources (deploy/platform/o11y-compare/resources), the load generator
+# (deploy/platform/o11y-compare/loadgen) and the Grafana dashboard
+# (deploy/platform/o11y-compare/grafana). Disposable telemetry and
+# no CRDs, so pruning is safe; the namespace itself is never pruned.
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: o11y-compare
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "25"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      # renovate: datasource=helm depName=opentelemetry-collector registryUrl=https://open-telemetry.github.io/opentelemetry-helm-charts
+      targetRevision: 0.184.1
+      helm:
+        releaseName: otel-fanout
+        valueFiles:
+          - $values/platform/o11y-compare/values-otel-fanout.yaml
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: loki
+      # renovate: datasource=helm depName=loki registryUrl=https://grafana-community.github.io/helm-charts
+      targetRevision: 21.6.5
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/platform/o11y-compare/values-loki.yaml
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: tempo
+      # renovate: datasource=helm depName=tempo registryUrl=https://grafana-community.github.io/helm-charts
+      targetRevision: 3.2.1
+      helm:
+        releaseName: tempo
+        valueFiles:
+          - $values/platform/o11y-compare/values-tempo.yaml
+    - repoURL: https://github.com/ned-si/homelab.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/ned-si/homelab.git
+      targetRevision: main
+      path: deploy/platform/o11y-compare/resources
+    - repoURL: https://github.com/ned-si/homelab.git
+      targetRevision: main
+      path: deploy/platform/o11y-compare/loadgen
+    - repoURL: https://github.com/ned-si/homelab.git
+      targetRevision: main
+      path: deploy/platform/o11y-compare/grafana
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: o11y-compare
+  revisionHistoryLimit: 10
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

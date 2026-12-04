@@ -465,6 +465,102 @@ service): `LogPipelineDiscarding` (Vector discards events for an hour) and
 `SigNozCollectorAbsent` (no collector up for an hour). Nothing in SigNoz
 pages; its own alert rules are not used.
 
+## Stack comparison
+
+Namespace `o11y-compare` (Argo CD app `o11y-compare`,
+`clusters/homelab/platform/o11y-compare.yaml`) holds the Grafana-stack side of
+the experiment that picks one observability stack (#801, spec
+[observability-stack-choice](../.kiro/specs/observability-stack-choice/design.md)).
+`otel-fanout` receives OTLP/HTTP and sends each signal both to SigNoz and to
+its store here, so both stacks hold the same data.
+
+| Component | Source | Holds | Storage |
+| --- | --- | --- | --- |
+| `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/signoz`, `otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`) | none |
+| `loki` | chart `loki` (grafana-community), monolithic, `values-loki.yaml` | logs, 30 days, no results cache | 5 GiB `iscsi`; WAL in memory |
+| `tempo` | chart `tempo` (grafana-community), monolithic, `values-tempo.yaml` | traces, 30 days, no metrics generator | 5 GiB `iscsi`; WAL and live-store blocks in memory |
+| `prometheus-o11y-compare` | Prometheus `o11y-compare`, `platform/o11y-compare/resources/prometheus.yaml` | OTLP metrics, 30 days or 4 GB; scrapes nothing, no rules, no Alertmanager | 5 GiB `iscsi` |
+
+The volumes are disposable telemetry, like ClickHouse's: not backed up. The
+three stores prefer ClickHouse's node, so query times compare on the same
+hardware. Network policies are enforced from the start
+(`platform/o11y-compare/resources/network-policy.yaml`, `90-enforcement.yaml`).
+Renovate holds every chart and image in the experiment's files
+(`no-automerge`, branches `renovate/o11y-compare-*`) while the experiment
+runs.
+
+In Grafana, the data sources `o11y-loki`, `o11y-tempo` (trace to logs by
+trace ID) and `o11y-prom` read the stores; Explore and the Logs, Traces and
+Metrics Drilldown apps work on them. The main Prometheus scrapes
+`otel-fanout` (`otelcol_exporter_sent_*`, `otelcol_exporter_send_failed_*`
+per `exporter`) and `prometheus-o11y-compare`.
+
+Nothing here pages: the volume and pod-runtime alerts skip namespace
+`o11y-compare`, and no store has an alert rule or a contact point.
+
+`o11y-loadgen` (`platform/o11y-compare/loadgen/loadgen.py`) sends one
+request every 5 s to `homelab-dashboard-web:8080` with the header
+`X-Homelab-Synthetic: o11y-loadgen`, so its spans carry
+`app.synthetic=true`. Path, `theme` cookie and method come from a fixed
+seed (`LOADGEN_SEED`), so both experiments replay the same mix. It calls
+the Service directly: the public Gateway figures and the blackbox SLO do
+not count it; `homelab_dashboard_http_requests_total` does. It never
+retries and logs one JSON line a minute (requests, errors by status); a bad
+`LOADGEN_*` value logs one `ERROR` line and exits 2.
+
+Both stacks show the same dashboard, `O11y compare / homelab-dashboard`: the
+same 11 panels in the same order, each running the same question in its own
+query language.
+
+| Stack | Dashboard | File | Loaded by |
+| --- | --- | --- | --- |
+| Grafana | uid `o11y-compare-a`, default folder | `platform/o11y-compare/grafana/o11y-compare-a.json` | ConfigMap `monitoring/grafana-dashboard-o11y-compare-a` (label `grafana_dashboard: "1"`), the Grafana sidecar |
+| SigNoz | name `o11y-compare-a` | `platform/o11y-compare/signoz/o11y-compare-a.json` | `scripts/o11y-signoz-dashboards.py`, once after a change merges |
+
+`platform/o11y-compare/bench/queries.json` is the single source of every panel
+and benchmark query: per query id (`M1`-`M3`, `L1`-`L4`, `T1`-`T5`) the Grafana
+targets (data sources `o11y-prom`, `o11y-loki`, `o11y-tempo`) and the SigNoz
+`/api/v5/query_range` body, with `noCache` on every body and, for logs, the
+filter `scope_name = 'homelab-dashboard'` (the OTLP copy; Vector's copy of the
+same stdout lines has scope `vector`). `T5` is benchmark-only: `__TRACE_ID__`
+stands for the trace ID the benchmark reads first. Edit `queries.json`, then
+render both dashboard files:
+
+```sh
+python3 scripts/o11y-dashboards-render.py
+```
+
+Expected: `wrote <file>` for each file that changed. `--check` exits 1 when a
+committed file differs from its render; `tests/test_o11y_compare.py` runs the
+same comparison in CI. After the merge, import into SigNoz (it reads the admin
+password from `platform/secrets/signoz-sso.sops.yaml` with sops and opens its
+own port-forward):
+
+```sh
+KUBECONFIG=<kubeconfig> scripts/o11y-signoz-dashboards.py --dry-run
+KUBECONFIG=<kubeconfig> scripts/o11y-signoz-dashboards.py
+```
+
+Expected: `would create` or `would replace 'O11y compare / homelab-dashboard'`,
+then `created` or `replaced` with the dashboard id. On a failed step it prints
+`error: <step>: <reason>` and exits 1.
+
+```sh
+kubectl --request-timeout=10s -n o11y-compare get pods,pvc
+```
+
+Expected: `otel-fanout`, `loki-0`, `tempo-0`, `prometheus-o11y-compare-0`
+and `o11y-loadgen-<hash>` Running and Ready; three PVCs `Bound`.
+
+To switch it off, one PR removes `clusters/homelab/platform/o11y-compare.yaml`,
+its line in `clusters/homelab/platform/kustomization.yaml`, the namespace in
+`infrastructure/namespaces/namespaces.yaml` and its `enforce-default-deny`.
+Argo CD deletes the Application but not its objects (no resources
+finalizer) and never prunes the namespace; after the merge, remove them with
+`kubectl delete namespace o11y-compare` and
+`kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a`,
+and delete the SigNoz dashboard in its UI.
+
 ## Notifications
 
 The alerts of the paging policy ([sre.md](sre.md#paging)) go as a webhook

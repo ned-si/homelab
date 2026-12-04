@@ -1,0 +1,136 @@
+# otel-fanout: one OTLP/HTTP receiver, one batch, then every signal to SigNoz
+# and to its Grafana-stack store (spec observability-stack-choice, design
+# "The fan-out collector"). Chart opentelemetry-collector, version in
+# clusters/homelab/platform/o11y-compare.yaml.
+mode: deployment
+fullnameOverride: otel-fanout
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+  # renovate: datasource=docker depName=docker.io/otel/opentelemetry-collector-contrib
+  tag: 0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+command:
+  name: otelcol-contrib
+
+# No preset: nothing here reads the Kubernetes API, so no ClusterRole and no
+# token.
+serviceAccount:
+  automountServiceAccountToken: false
+clusterRole:
+  create: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+ports:
+  otlp:
+    enabled: false
+  otlp-http:
+    enabled: true
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  # Scraped by the main Prometheus (ServiceMonitor o11y-compare/otel-fanout):
+  # the per-exporter sent and failed counters.
+  metrics:
+    enabled: true
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc: null
+        http:
+          endpoint: 0.0.0.0:4318
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_mib: 180
+      spike_limit_mib: 40
+      limit_percentage: null
+      spike_limit_percentage: null
+    batch:
+      send_batch_size: 512
+      timeout: 5s
+  # One queue and one retry budget per exporter, so a slow store never holds
+  # the other.
+  exporters:
+    debug: null
+    otlp_http/signoz:
+      endpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 10m
+    otlp_http/loki:
+      logs_endpoint: http://loki.o11y-compare.svc:3100/otlp/v1/logs
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 10m
+    otlp_http/tempo:
+      traces_endpoint: http://tempo.o11y-compare.svc:4318/v1/traces
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 10m
+    otlp_http/prom:
+      metrics_endpoint: http://prometheus-o11y-compare.o11y-compare.svc:9090/api/v1/otlp/v1/metrics
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 10m
+  service:
+    telemetry:
+      metrics:
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: 0.0.0.0
+                  port: 8888
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_http/signoz, otlp_http/tempo]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_http/signoz, otlp_http/loki]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_http/signoz, otlp_http/prom]

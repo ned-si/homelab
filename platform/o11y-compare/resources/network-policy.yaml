@@ -1,0 +1,210 @@
+# o11y-compare allow-lists, one per component (design "Network policies").
+# Enforced from the start: enforce-default-deny in
+# infrastructure/network-policies/90-enforcement.yaml (kubelet probes in,
+# DNS out). Each pod reaches only what it serves:
+#
+#   otel-fanout   OTLP/HTTP from both homelab-dashboard roles; out to SigNoz's
+#                 collector and the three stores
+#   loki          from otel-fanout and Grafana
+#   tempo         OTLP/HTTP from otel-fanout, queries from Grafana
+#   prometheus    OTLP from otel-fanout, queries from Grafana, scrapes from
+#                 the main Prometheus
+#   o11y-loadgen  nothing in; out to homelab-dashboard-web only
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: otel-fanout
+  namespace: o11y-compare
+spec:
+  description: >-
+    otel-fanout: OTLP/HTTP from homelab-dashboard, scrapes from Prometheus;
+    out to signoz-otel-collector, Loki, Tempo and the o11y-compare Prometheus.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: otel-fanout
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # OTEL_EXPORTER_OTLP_ENDPOINT of apps/homelab-dashboard/{collector,web}.yaml.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-dashboard
+            app.kubernetes.io/name: homelab-dashboard
+            app.kubernetes.io/component: collector
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-dashboard
+            app.kubernetes.io/name: homelab-dashboard
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "4318"
+              protocol: TCP
+    # ServiceMonitor o11y-compare/otel-fanout.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8888"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: signoz
+            app.kubernetes.io/component: otel-collector
+      toPorts:
+        - ports:
+            - port: "4318"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/component: single-binary
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: tempo
+            app.kubernetes.io/instance: tempo
+      toPorts:
+        - ports:
+            - port: "4318"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: o11y-compare
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: loki
+  namespace: o11y-compare
+spec:
+  description: >-
+    Loki: OTLP logs from otel-fanout and queries from Grafana; no egress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: loki
+      app.kubernetes.io/component: single-binary
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-fanout
+        # Data source o11y-loki (resources/grafana-datasources.yaml).
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: tempo
+  namespace: o11y-compare
+spec:
+  description: >-
+    Tempo: OTLP/HTTP spans from otel-fanout and queries from Grafana; no
+    egress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: tempo
+      app.kubernetes.io/instance: tempo
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-fanout
+      toPorts:
+        - ports:
+            - port: "4318"
+              protocol: TCP
+    # Data source o11y-tempo.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+      toPorts:
+        - ports:
+            - port: "3200"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: prometheus-o11y-compare
+  namespace: o11y-compare
+spec:
+  description: >-
+    The o11y-compare Prometheus: OTLP metrics from otel-fanout, queries from
+    Grafana, scrapes from the main Prometheus; no egress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+      operator.prometheus.io/name: o11y-compare
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-fanout
+        # Data source o11y-prom.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+        # ServiceMonitor o11y-compare/prometheus-o11y-compare.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: o11y-loadgen
+  namespace: o11y-compare
+spec:
+  description: >-
+    The load generator: no ingress; requests to homelab-dashboard-web:8080.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: o11y-loadgen
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # LOADGEN_TARGET http://homelab-dashboard-web.homelab-dashboard.svc:8080.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-dashboard
+            app.kubernetes.io/name: homelab-dashboard
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
