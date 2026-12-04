@@ -1,0 +1,63 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     clusters/homelab/platform
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in clusters/homelab/platform and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "25"
+  name: o11y-compare
+  namespace: argo
+spec:
+  destination:
+    namespace: o11y-compare
+    server: https://kubernetes.default.svc
+  project: platform
+  revisionHistoryLimit: 10
+  sources:
+  - chart: opentelemetry-collector
+    helm:
+      releaseName: otel-fanout
+      valueFiles:
+      - $values/platform/o11y-compare/values-otel-fanout.yaml
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    targetRevision: 0.184.1
+  - chart: loki
+    helm:
+      releaseName: loki
+      valueFiles:
+      - $values/platform/o11y-compare/values-loki.yaml
+    repoURL: https://grafana-community.github.io/helm-charts
+    targetRevision: 21.6.5
+  - chart: tempo
+    helm:
+      releaseName: tempo
+      valueFiles:
+      - $values/platform/o11y-compare/values-tempo.yaml
+    repoURL: https://grafana-community.github.io/helm-charts
+    targetRevision: 3.2.1
+  - ref: values
+    repoURL: https://github.com/ned-si/homelab.git
+    targetRevision: main
+  - path: deploy/platform/o11y-compare/resources
+    repoURL: https://github.com/ned-si/homelab.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+      limit: 5
+    syncOptions:
+    - ServerSideApply=true

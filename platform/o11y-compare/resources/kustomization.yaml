@@ -1,0 +1,10 @@
+# o11y-compare's own manifests (spec observability-stack-choice). No
+# `namespace:` here: the Grafana data sources live in monitoring, so every
+# object names its namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - prometheus.yaml
+  - servicemonitors.yaml
+  - network-policy.yaml
+  - grafana-datasources.yaml
