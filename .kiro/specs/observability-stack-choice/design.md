@@ -47,8 +47,8 @@ Technology, locked: OpenTelemetry Go SDK (`go.opentelemetry.io/otel`,
 `contrib/bridges/prometheus`), no `otelhttp`; OpenTelemetry Collector
 contrib (`otel/opentelemetry-collector-contrib`) from the
 `open-telemetry/opentelemetry-collector` chart; Loki and Tempo from the
-`grafana-community` charts (`loki` in SingleBinary mode, `tempo` single
-binary), filesystem storage; a Prometheus custom resource managed by the
+`grafana-community` charts (`loki` in `Monolithic` mode, `tempo`
+monolithic), filesystem storage; a Prometheus custom resource managed by the
 kube-prometheus-stack operator, at the main Prometheus's image; the
 Grafana and SigNoz that run today; Python 3 standard library for the
 load generator, the benchmark and the scripts, on the
@@ -153,7 +153,9 @@ One Argo CD Application `o11y-compare` (`clusters/homelab/platform/o11y-compare.
 project `platform`, sync wave 25, after SigNoz), multi-source like
 `signoz`: the three charts with their values from
 `platform/o11y-compare/values-*.yaml`, and the rendered local manifests
-`deploy/platform/o11y-compare/resources`. Namespace `o11y-compare` in
+under `deploy/platform/o11y-compare/`, one source per kustomization root
+([tasks.md, To settle at implementation](tasks.md#to-settle-at-implementation)).
+Namespace `o11y-compare` in
 `infrastructure/namespaces/namespaces.yaml`, Pod Security `restricted`
 enforced, `Delete=false,Prune=false` like the others.
 
@@ -161,17 +163,25 @@ The `platform` AppProject (`clusters/homelab/bootstrap/project-platform.yaml`)
 permits neither chart repository today; without them Argo CD refuses the
 Application, it goes Degraded and `ArgoCDAppStillDegraded` pages. Task 4
 adds both URLs to `sourceRepos`, each with a comment naming its chart:
-`https://open-telemetry.github.io/opentelemetry-helm-charts` and the
-grafana-community repository URL that task 1 confirms (open fact 1). The
+`https://open-telemetry.github.io/opentelemetry-helm-charts` and
+`https://grafana-community.github.io/helm-charts` (open fact 1). The
 charts must render no cluster-scoped kind (`helm template` with the
 committed values, checked in task 4): the `clusterResourceWhitelist`
-stays as it is.
+stays as it is. Loki's chart renders a ClusterRole and ClusterRoleBinding
+unless `rbac.namespaced: true`; the other two render none with presets
+off and `clusterRole.create: false` (the default).
+
+| Chart (repository) | Version | App | Image (multi-arch index, arm64 in it) |
+| --- | --- | --- | --- |
+| `opentelemetry-collector` (open-telemetry) | 0.184.1 | 0.166.0 | `otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f` |
+| `loki` (grafana-community) | 21.6.5 | 3.7.11 | `docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` |
+| `tempo` (grafana-community) | 3.2.1 | 3.1.1 | `docker.io/grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044` |
 
 | Component | Source | Storage | Resources (request / limit) |
 | --- | --- | --- | --- |
 | `otel-fanout` | chart `opentelemetry-collector`, `mode: deployment`, image contrib | none (memory queues) | 20m, 64Mi / 256Mi |
-| `loki` | chart `loki` (grafana-community), `deploymentMode: SingleBinary` | PVC 5 GiB `iscsi` (chunks, TSDB index, compactor); WAL on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
-| `tempo` | chart `tempo` (grafana-community), single binary | PVC 5 GiB `iscsi` (backend blocks only); WAL on a memory `emptyDir`, 256Mi; the metrics generator's paths on a second memory `emptyDir`, 128Mi | 50m, 256Mi / 1Gi |
+| `loki` | chart `loki` (grafana-community), `deploymentMode: Monolithic` | PVC 5 GiB `iscsi` (chunks, TSDB index, compactor); WAL on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
+| `tempo` | chart `tempo` (grafana-community), monolithic (`target: all`) | PVC 5 GiB `iscsi` (backend blocks only, `/var/tempo/traces`); the live-store WAL and local blocks (`/var/tempo/live-store`) and `storage.trace.wal.path` (`/var/tempo/wal`) on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
 | `prometheus-o11y-compare` | `Prometheus` resource `o11y-compare` (local manifest) | PVC 5 GiB `iscsi` (TSDB and WAL) | 50m, 256Mi / 1Gi |
 | `o11y-loadgen` | Deployment, `loadgen.py` from a ConfigMap | none | 5m, 16Mi / 64Mi |
 | `o11y-bench` | CronJob, suspended, `bench.py` and `queries.json` from a ConfigMap | none | 50m, 64Mi / 256Mi |
@@ -194,9 +204,13 @@ recreated for experiment B, so they keep 30 days from A's go-live. SigNoz
 keeps its settings, read live on 2026-12-04 from the ClickHouse TTLs:
 logs 15 days (unchanged, Requirement 8.5), traces 15 days
 (`signoz_index_v3`, `signoz_spans`, `traces_v3_resource`: 1,296,000 s),
-metrics 30 days (`samples_v4`, `time_series_v4`: 2,592,000 s). Task 1
-reads them again through the SigNoz API and records them; measurement
-step 2 compares against those. Each window's `W1`, and the measurement
+metrics 30 days (`samples_v4`, `time_series_v4`: 2,592,000 s). The
+SigNoz API gave the same on 2026-12-04 (task 1): `GET
+/api/v2/settings/ttl` `default_ttl_days: 15` (logs; the v1 logs answer,
+`-1`, reads the old logs schema), `GET /api/v1/settings/ttl?type=traces`
+`traces_ttl_duration_hrs: 360`, `?type=metrics`
+`metrics_ttl_duration_hrs: 720`, no cold storage. Measurement step 2
+compares against those. Each window's `W1`, and the measurement
 itself, fall at most 13 days after that experiment's go-live (SigNoz
 traces keep 15 days) and, in B, at most 29 days after A's go-live (the
 Grafana stores keep 30): no store has deleted any experiment data yet,
@@ -206,40 +220,53 @@ lines `invalid` with the reason, and the report says so.
 
 Settings that shape the comparison, all else at the product's defaults:
 
-- Loki: `auth_enabled: false`, schema v13 with the TSDB index, OTLP
+- Loki: `deploymentMode: Monolithic` (`SingleBinary` is its deprecated
+  alias in chart 21), `auth_enabled: false`, schema v13 with the TSDB
+  index, OTLP
   ingestion with the default resource-attribute labels (`service_name`,
   `k8s_namespace_name`, ...) and every other attribute as structured
-  metadata; the chart's memcached caches, gateway, canary and test off;
+  metadata; the chart's memcached caches (`chunksCache.enabled`,
+  `resultsCache.enabled`), `gateway`, `lokiCanary`, `test` and
+  `sidecar.rules` off, the `read`, `write` and `backend` replicas 0,
+  `rbac.namespaced: true`;
   `query_range.cache_results: false`, so no query is answered from a
   results cache (Requirement 6.3); `ingester.flush_on_shutdown: true`,
   so a planned restart writes its in-memory chunks before it stops.
-- Tempo: receivers OTLP/HTTP only; `backend: local`;
-  `ingester.flush_all_on_shutdown: true` (same reason as Loki's). The
-  metrics generator runs the `local-blocks` processor only (it serves
-  TraceQL metrics: `count_over_time()` and `compare()`), with
-  `flush_to_storage: false` and both `metrics_generator.storage.path` and
-  `metrics_generator.traces_storage.path` on the second memory
-  `emptyDir`: its copy of the spans never reaches the PVC, so the volume
-  holds each span once. No `span-metrics` or `service-graphs` processor
-  and no remote write: the `o11y-compare` Prometheus holds the bridged
-  metrics only, so the metrics comparison is the same series on both
-  sides (Requirement 5.3). TraceQL metrics older than
-  `query_frontend.metrics.query_backend_after` (default 30m) read the
-  backend blocks; `query_frontend.metrics.max_duration: 168h` and
-  `query_frontend.search.max_duration: 168h` let the 24 h and 72 h
-  queries through (the metrics default is 3h). Task 1 confirms these key
-  names at the pinned version, and that, with `flush_to_storage: false`,
-  three queries read the backend blocks: a 72 h `count_over_time()`, a
-  24 h `quantile_over_time()` by span name (T2) and a `compare()` over a
-  window older than `query_backend_after` (the hunt). If any of them
-  needs `flush_to_storage: true`, it is set to true, and Tempo's bytes
-  become the sum of the `meta.json` `size` of the blocks the ingester
-  wrote whose time range lies in `[W0, W1)`, the generator's blocks left
-  out; task 1 records how they are told apart (tenant, path or a
-  `meta.json` field) in [How disk is measured](#how-disk-is-measured). If
-  nothing tells them apart, the Tempo disk line is `invalid` with that
-  reason, reported as a configuration limit (Requirement 7.2). Tempo's
-  frontend cache stays unconfigured (no results cache).
+  Retention: `limits_config.retention_period` and
+  `compactor.retention_enabled` with `delete_request_store: filesystem`.
+- Tempo 3.1 has no ingester and no `local-blocks` processor (open fact
+  1): in monolithic mode the distributor hands spans in-process to the
+  live-store, which serves the most recent data, cuts WAL blocks
+  (`max_block_duration` 30 s), completes them into local blocks and
+  writes those to the backend (`backend: local`, the PVC), once each
+  (replication factor 1). TraceQL metrics (`count_over_time()`,
+  `quantile_over_time()`, `compare()`) need no metrics generator: the
+  query frontend sends the part of a query older than
+  `query_frontend.metrics.query_backend_after` (default 15m) to the
+  backend blocks and the rest to the live-store. The metrics generator
+  stays off (`tempo.metricsGenerator.enabled: false`, the chart
+  default): no span metrics, no service graphs, no remote write, so the
+  `o11y-compare` Prometheus holds the bridged metrics only and the
+  metrics comparison is the same series on both sides (Requirement
+  5.3). Settings: receivers OTLP/HTTP only, through the chart's `config`
+  value (its Service template reads `tempo.receivers.jaeger`, so that key
+  cannot be removed; the Service keeps unused ports that the network
+  policy does not open); `tempo.retention: 720h` (the chart writes
+  `backend_scheduler.provider.compaction.compaction.block_retention` and
+  `backend_worker.compaction.block_retention`);
+  `query_frontend.metrics.max_duration: 168h` (default 24h) and
+  `query_frontend.search.max_duration: 168h` (the default) let the 24 h
+  and 72 h queries through; `tempo.reportingEnabled: false`. There is
+  no `flush_all_on_shutdown`: on `SIGTERM` the live-store abandons the
+  WAL blocks it has not completed and replays them from its WAL at the
+  next start. With the WAL in memory, a pod recreation loses those
+  blocks, about the last minute of spans; a container restart keeps the
+  `emptyDir`. The completeness rule counts the loss ([Measurement
+  procedure](#measurement-procedure-experiment-a)). Tempo's frontend
+  cache stays unconfigured (no results cache); the live-store's own
+  per-block `query_range` cache covers only its local blocks (the last
+  `complete_block_timeout`, 20m), which no benchmark window reaches
+  (`W1` is at least 1 h old).
 - Prometheus `o11y-compare`: `enableOTLPReceiver: true`,
   `enableRemoteWriteReceiver: false`, OTLP `promoteResourceAttributes:
   [service.name, k8s.pod.name]`, no `serviceMonitorSelector`,
@@ -259,16 +286,32 @@ Settings that shape the comparison, all else at the product's defaults:
 - `otel-fanout`: [The fan-out collector](#the-fan-out-collector).
 - SigNoz: no change but the collector's network policy; the ClickHouse
   UDF stays off, because the metric panels use PromQL, which SigNoz's
-  query service evaluates without it. Its collector's traces pipeline
+  query service evaluates without it (open fact 2). Its collector's traces pipeline
   runs `signozspanmetrics/delta` (ConfigMap `signoz-otel-collector`) and
   keeps doing so: those derived series are measured on their own row
   ([How disk is measured](#how-disk-is-measured)). ClickHouse 26.11 has
   `use_query_condition_cache` on by default (read live on 2026-12-04),
   which would let SigNoz skip non-matching granules on the bench's
   repeated runs. Task 4a turns it off for the ClickHouse user the query
-  service connects as, in the place task 1 picks that needs no ClickHouse
-  restart (that user's profile in the CHI, or a setting in the query
-  service's DSN); task 19 reverts it.
+  service connects as: user `admin` (`CLICKHOUSE_USER` of StatefulSet
+  `signoz`, DSN `tcp://signoz-clickhouse:9000/?username=...`), whose
+  profile is `default` (the chart writes `admin/profile: default`). The
+  place is `clickhouse.profiles` in `platform/signoz/values.yaml`, empty
+  today, which the chart merges over its `defaultProfiles` into the
+  CHI's `configuration.profiles`:
+  `default/use_query_condition_cache: "0"` and
+  `default/use_query_condition_cache_for_top_k: "0"`. No ClickHouse
+  restart: the operator's `configurationRestartPolicy` restarts only for
+  `settings/*`, `zookeeper/*`, `files/config.d/*.xml` and the
+  `profiles/default/background_*_pool_size` and `max_*_for_server`
+  keys, and ClickHouse reloads `users.d` live. The `default` profile is
+  also the pod's `default` user's, which `--disk` and the 4a check use;
+  the collector connects as `admin` too, and the setting changes only
+  reads. A new session sees the value at once; SigNoz's pooled
+  connections pick it up when they reconnect, within the ClickHouse Go
+  driver's `ConnMaxLifetime` (1 h), long before the first benchmark.
+  Rejected: a DSN setting, which changes the `signoz` pod template and
+  restarts the query service. Task 19 reverts it.
 - Renovate: a `packageRule` in `.github/renovate.json5` for the three new
   charts (`opentelemetry-collector`, `loki`, `tempo`) and their images,
   `automerge: false` with the `no-automerge` label, so no update recreates
@@ -278,7 +321,9 @@ Grafana: three data sources in a ConfigMap in `monitoring` labelled
 `grafana_datasource: "1"` (the chart's sidecar loads it without a
 restart), from `platform/o11y-compare/resources/grafana-datasources.yaml`:
 `o11y-loki`, `o11y-tempo` (trace-to-logs on `o11y-loki` by trace ID, no
-service map) and `o11y-prom`, fixed uids. Logs, Traces
+service map) and `o11y-prom`, fixed uids. The data-source sidecar watches
+only its own namespace, so the ConfigMap must be in `monitoring` (open
+fact 3). Logs, Traces
 and Metrics Drilldown are the apps Grafana 13 bundles; nothing to install.
 No alert rule, contact point or notification policy is added.
 
@@ -293,15 +338,15 @@ processors:
   memory_limiter: { check_interval: 1s, limit_mib: 180, spike_limit_mib: 40 }
   batch: { send_batch_size: 512, timeout: 5s }
 exporters:
-  otlphttp/signoz: { endpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318 }
-  otlphttp/loki: { logs_endpoint: http://loki.o11y-compare.svc:3100/otlp/v1/logs }
-  otlphttp/tempo: { traces_endpoint: http://tempo.o11y-compare.svc:4318/v1/traces }
-  otlphttp/prom: { metrics_endpoint: http://prometheus-o11y-compare.o11y-compare.svc:9090/api/v1/otlp/v1/metrics }
+  otlp_http/signoz: { endpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318 }
+  otlp_http/loki: { logs_endpoint: http://loki.o11y-compare.svc:3100/otlp/v1/logs }
+  otlp_http/tempo: { traces_endpoint: http://tempo.o11y-compare.svc:4318/v1/traces }
+  otlp_http/prom: { metrics_endpoint: http://prometheus-o11y-compare.o11y-compare.svc:9090/api/v1/otlp/v1/metrics }
 service:
   pipelines:
-    traces: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/signoz, otlphttp/tempo] }
-    logs: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/signoz, otlphttp/loki] }
-    metrics: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/signoz, otlphttp/prom] }
+    traces: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlp_http/signoz, otlp_http/tempo] }
+    logs: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlp_http/signoz, otlp_http/loki] }
+    metrics: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlp_http/signoz, otlp_http/prom] }
   telemetry:
     metrics: # pull on 0.0.0.0:8888, ServiceMonitor for the main Prometheus
 ```
@@ -316,11 +361,22 @@ both exporters send identical batches. The main Prometheus scrapes
 `release: kube-prometheus-stack`), so those counters survive a collector
 restart.
 
-Experiment B changes the exporters to `traces: [otlphttp/signoz,
-otlphttp/tempo]`, `logs: [otlphttp/loki]`, `metrics: [otlphttp/prom]`, and
+Exporter names are `otlp_http/<contender>`: collector 0.144 renamed
+`otlphttp` to `otlp_http`, and chart 0.184 rewrites the old name
+(`rewriteDeprecatedComponentNames`), so the values use the new one and the
+counters carry `exporter="otlp_http/<contender>"`. Chart settings around
+this block: `image.repository: otel/opentelemetry-collector-contrib`,
+`command.name: otelcol-contrib`, every preset off, the chart's default
+`jaeger`, `zipkin` and `prometheus` receivers and the `otlp` gRPC
+protocol set to `null`, and `ports.<name>.enabled: false` for `otlp`,
+`jaeger-compact`, `jaeger-thrift`, `jaeger-grpc` and `zipkin`, `metrics`
+on for 8888.
+
+Experiment B changes the exporters to `traces: [otlp_http/signoz,
+otlp_http/tempo]`, `logs: [otlp_http/loki]`, `metrics: [otlp_http/prom]`, and
 adds a second traces pipeline on the same receiver, `traces/honeycomb`:
 processors `[memory_limiter, batch, transform/honeycomb]`, exporter
-`otlphttp/honeycomb` ([Honeycomb set-up](#honeycomb-set-up)). The filter
+`otlp_http/honeycomb` ([Honeycomb set-up](#honeycomb-set-up)). The filter
 sits in its own pipeline so that SigNoz and Tempo keep receiving the
 unfiltered spans, identical to each other.
 
@@ -387,9 +443,9 @@ entry has an `id`, a `panel` title, a `signal`, a `range` (`1h`, `24h`,
 body: for Grafana the data source uid and the PromQL, LogQL or TraceQL;
 for SigNoz the `/api/v5/query_range` composite query (PromQL for metrics,
 the builder for logs and traces). Metric names differ after each OTLP
-translation (`_total` and unit suffixes); each body uses its contender's
-name, and the agreeing counts (Requirement 4.3) prove the panels mean the
-same thing.
+translation (histogram suffixes, open fact 4); each body uses its
+contender's name, and the agreeing counts (Requirement 4.3) prove the
+panels mean the same thing.
 
 | Id | Panel (experiment A) | Signal | Range |
 | --- | --- | --- | --- |
@@ -440,15 +496,15 @@ whole hours, ending at least one hour before the measurement.
 
 | Contender, signal | Bytes | Items |
 | --- | --- | --- |
-| SigNoz, traces | the experiment's rows of every `signoz_traces` table that holds one row per span (`signoz_index_v3`, `signoz_spans` if the exporter still writes it, open fact 5) and of `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
+| SigNoz, traces | the experiment's rows of `signoz_index_v3`, the only table the exporter writes one row per span (open fact 5; `signoz_spans` exists but exporter v0.166 no longer writes it), of `signoz_error_index_v2` (one row per exception event, if any) and of `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
 | SigNoz, logs | the experiment's rows of `signoz_logs.logs_v2` (`scope_name = 'homelab-dashboard'`, the OTLP path; Vector's copy has scope `vector`) and their `logs_v2_resource` rows, in scratch tables | those rows |
-| SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (resource `service.name` of the experiment), without the metric names `signozspanmetrics` emits (the `signoz_*` names, listed by task 1), in scratch tables | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlphttp/signoz"}` increase over the window; `samples_v4` rows in their own column |
+| SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (`resource_attrs['service.name']` of the experiment), without the metric names `signozspanmetrics` emits (`metric_name LIKE 'signoz\_%'`, open fact 5), in scratch tables | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlp_http/signoz"}` increase over the window; `samples_v4` rows in their own column |
 | SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report, in A and in B (part of SigNoz's traces-only footprint) | `samples_v4` rows only, no per-item figure |
 | SigNoz, metrics, full footprint | all of `signoz_metrics` minus the baseline; includes the derived series, and says so | metric points sent to SigNoz; `samples_v4` rows, both kinds, in their own column |
 | Loki | `kubelet_volume_stats_used_bytes` of its PVC at W1, minus the value at W0 (WAL in memory, so this is chunks, index and compactor files) | `sum(count_over_time({service_name=~"homelab-dashboard-.+"}[<window>]))` |
-| Tempo | the same volume difference on its PVC (backend blocks only: WAL and the generator's local blocks are in memory); with `flush_to_storage: true`, the ingester blocks' `meta.json` sizes in the window instead, or `invalid` ([Settings](#components-in-o11y-compare)) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window, or the method task 1 records |
-| Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlphttp/prom"}` increase over the window; `prometheus_tsdb_head_samples_appended_total` increase in its own column |
-| Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans_total{exporter="otlphttp/honeycomb"}` |
+| Tempo | the same volume difference on its PVC (backend blocks only: the live-store WAL and local blocks are in memory, and the metrics generator is off) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window (read from the backend blocks, open fact 1) |
+| Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlp_http/prom"}` increase over the window; `prometheus_tsdb_head_samples_appended_total` increase in its own column |
+| Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans_total{exporter="otlp_http/honeycomb"}` |
 
 The volume difference works because each store's volume holds only that
 store's persisted data, each span or record once, and nothing expires
@@ -465,11 +521,17 @@ size is a total. For each table:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS o11y_bench;
--- A plain MergeTree with the source's columns and codecs, its sorting and
--- partition keys copied from system.tables. Never `AS <table>` alone: that
--- copies the Replicated engine and its ZooKeeper path.
+-- The source's engine without `Replicated` (MergeTree, or ReplacingMergeTree
+-- for the *_resource and time_series_v4 tables) and the source's table
+-- SETTINGS. At 26.11, `AS <table>` with a MergeTree engine copies the
+-- columns, codecs, skip indexes, projections and the PARTITION BY, ORDER BY
+-- and PRIMARY KEY clauses; not TTL, not SETTINGS (open fact 5). Never
+-- `AS <table>` alone: that copies the Replicated engine and its ZooKeeper
+-- path.
 CREATE TABLE o11y_bench.logs_v2 AS signoz_logs.logs_v2
-  ENGINE = MergeTree PARTITION BY <partition_key> ORDER BY <sorting_key>;
+  ENGINE = MergeTree
+  SETTINGS index_granularity = 8192, object_serialization_version = 'v3',
+    object_shared_data_serialization_version = 'advanced';
 INSERT INTO o11y_bench.logs_v2 SELECT * FROM signoz_logs.logs_v2
   WHERE scope_name = 'homelab-dashboard' AND <window on timestamp>
   SETTINGS max_memory_usage = 1000000000;
@@ -512,7 +574,8 @@ A database total is valid only while the experiment's services are its
 only sources (Requirement 5.2). `--disk` counts the distinct
 `serviceName` values in `signoz_traces.signoz_index_v3` and the distinct
 resource `service.name` values in `signoz_metrics.time_series_v4`, all
-time, leaving out the series of the derived metric names task 1 lists.
+time, leaving out the series of the derived metric names
+(`metric_name LIKE 'signoz\_%'`, open fact 5).
 Any value other than `homelab-dashboard-collector` and
 `homelab-dashboard-web`, an empty `service.name` included, marks that
 database's full-footprint line `invalid` in `disk.json`, with the extra
@@ -536,7 +599,9 @@ CronJob `o11y-compare/o11y-bench`
   with the data source uid, the query and the window, bearer token of the
   Grafana service account `o11y-bench` (Viewer).
 - SigNoz: `POST http://signoz.signoz.svc:8080/api/v5/query_range`, header
-  `SIGNOZ-API-KEY` (a Viewer key named `o11y-bench`).
+  `SIGNOZ-API-KEY`: the key of a SigNoz service account `o11y-bench`
+  with role `signoz-viewer` (at v0.153 API keys belong to service
+  accounts; the route accepts the admin, editor and viewer roles).
 - Both tokens: Secret `o11y-compare/o11y-bench` (keys `grafana-token`,
   `signoz-api-key`) from `platform/secrets/o11y-bench.sops.yaml`.
 - Order: for each query, one warm-up run per contender, then 20 rounds,
@@ -548,20 +613,26 @@ CronJob `o11y-compare/o11y-bench`
   the data does not move under the benchmark.
 - No results cache answers a run (Requirement 6.3): Loki runs with
   `cache_results: false`, every SigNoz body sets the query service's
-  no-cache flag (`noCache: true` in v4; task 1 confirms its name on
-  `/api/v5/query_range` at v0.153), Prometheus and Tempo have no results
-  cache, Grafana's data-source query caching is an Enterprise feature and
-  off here. ClickHouse's query cache is off by default
-  (`use_query_cache = 0`), but its query condition cache is on by default
-  at 26.11 (`use_query_condition_cache = 1`, read live on 2026-12-04):
-  task 4a turns it off for SigNoz's query user before task 5. Task 1
-  confirms no other default-on cache at the live version answers a
-  repeated query; the mark and uncompressed caches only hold file
-  contents, like the OS page cache, which warms every store alike and
+  no-cache flag, the top-level `"noCache": true` of the v5
+  `QueryRangeRequest` (next to `schemaVersion`, `start`, `end`,
+  `requestType` and `compositeQuery`; open fact 2), Prometheus and Tempo
+  have no results cache, Grafana's data-source query caching is an
+  Enterprise feature and off here. ClickHouse's query cache is off by
+  default (`use_query_cache = 0`), but its query condition cache is on
+  by default at 26.11 (`use_query_condition_cache = 1` and
+  `use_query_condition_cache_for_top_k = 1`, read live on 2026-12-04):
+  task 4a turns both off for SigNoz's query user before task 5. No other
+  default-on cache at 26.11.9 answers a repeated query (open fact 2): the
+  columns, page and uncompressed caches are off for queries
+  (`use_columns_cache`, `use_page_cache_for_local_disks`,
+  `use_uncompressed_cache` all 0); the mark, index mark, primary index,
+  text index and statistics caches only hold file contents and
+  metadata, like the OS page cache, which warms every store alike and
   which the warm-up run absorbs. `bench.json` records `cache: off` and
   the value of `getSetting('use_query_condition_cache')` read live as
-  SigNoz's query user. No cached pass is run: repeated hits on one
-  dashboard are not the question.
+  the `default` profile's user (SigNoz's `admin` has the same profile).
+  No cached pass is run: repeated hits on one dashboard are not the
+  question.
 - Output: one JSON line per run, then a summary line per query and
   contender (`first_ms`, `p50_ms`, `p95_ms`, `max_ms`, `errors`, `rows`),
   on stdout; the measurement script reads it with `kubectl logs`.
@@ -689,7 +760,7 @@ without printing them. The configuration key goes to
 generator lists: only `scripts/o11y-honeycomb-board.py` reads it, on the
 Mac, through `scripts/lib/sops-age.sh`; it never reaches the cluster.
 
-Exporter `otlphttp/honeycomb`: endpoint `https://api.eu1.honeycomb.io`,
+Exporter `otlp_http/honeycomb`: endpoint `https://api.eu1.honeycomb.io`,
 dataset from the service name, its own queue and retries. Processor
 `transform/honeycomb`, the last one before that exporter, keeps only
 allow-listed keys with OTTL, in every place a key can hide:
@@ -857,7 +928,7 @@ The procedure of experiment A, steps 1 to 8, with these changes:
   and Prometheus disk lines are `invalid` ([Retention](#components-in-o11y-compare)).
 - Counts: SigNoz traces only and Honeycomb traces only
   (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans_total`
-  of `otlphttp/honeycomb` against Tempo's span count.
+  of `otlp_http/honeycomb` against Tempo's span count.
 - Disk: as in A for SigNoz traces and the Grafana stack; SigNoz logs and
   bridged metrics are not measured (none sent in B). SigNoz's derived
   span-metrics row is measured as in A and reported as part of SigNoz's
@@ -1001,15 +1072,18 @@ node had more than 18 GiB free on 2026-12-04.
   generator's mix from its seed and its configuration rules.
 - promtool: the three exclusions.
 - CI render, kubeconform, Kyverno and kube-linter over
-  `deploy/platform/o11y-compare/`; `otel-fanout` and `o11y-loadgen` boot
-  in the kind job (`ci/kind-workloads.txt`).
+  `deploy/platform/o11y-compare/`; `o11y-loadgen` boots in the kind job
+  (`ci/kind-workloads.txt`); `otel-fanout`, a chart source, is proven by
+  `helm template`, Kyverno over the render and task 4's server dry run
+  ([tasks.md, To settle at implementation](tasks.md#to-settle-at-implementation)).
 - Live: `--check` after each deployment task, and the measurement itself.
 
 ## Open facts, checked in task 1
 
 Read-only, from the chart sources, the product docs at the pinned
 versions and the live cluster; the answers go into this design (in place)
-before any manifest:
+before any manifest. Each question is followed by its answer, checked on
+2026-12-04, and the design above is adjusted where an answer changed it.
 
 1. The current `grafana-community/loki` and `grafana-community/tempo`
    charts run a single binary on a filesystem, ingest OTLP/HTTP and ship
@@ -1026,6 +1100,53 @@ before any manifest:
    cannot keep blocks on a local filesystem, the newest chart version
    that can is pinned, held in Renovate, and the hold is a `deferred`
    issue.
+
+   Answer. Repositories: `https://grafana-community.github.io/helm-charts`
+   (the HTTP repository in the README of `grafana-community/helm-charts`;
+   the same charts are at `oci://ghcr.io/grafana-community/helm-charts`)
+   and `https://open-telemetry.github.io/opentelemetry-helm-charts`.
+   Current versions (`helm search repo`): `opentelemetry-collector`
+   0.184.1 (collector 0.166.0), `loki` 21.6.5 (Loki 3.7.11), `tempo`
+   3.2.1 (Tempo 3.1.1). Each image's index on Docker Hub lists
+   `linux/arm64`; the index digests are in [Components in
+   o11y-compare](#components-in-o11y-compare). `helm template` with a
+   draft of the settings above (kept out of git) renders: Loki
+   `Monolithic` with `storage.type: filesystem`, a StatefulSet `loki`,
+   ConfigMaps `loki` and `loki-runtime`, Services `loki`,
+   `loki-headless`, `loki-memberlist`, ServiceAccounts `loki` and
+   `loki-memcached`, and, without `rbac.namespaced: true`, ClusterRole
+   `loki-clusterrole` and its binding; Tempo `backend: local`, a
+   StatefulSet `tempo` with one PVC on `/var/tempo`, ConfigMap, two
+   Services, a ServiceAccount; the collector a Deployment, ConfigMap,
+   Service, ServiceAccount. No cluster-scoped kind with
+   `rbac.namespaced: true`. Loki's config takes OTLP on
+   `/otlp/v1/logs` (port 3100) and Tempo's receivers OTLP/HTTP on 4318.
+   Tempo 3.1.1 (docs and code at tag `v3.1.1`: the 3.0 release notes,
+   `docs/sources/tempo/configuration/manifest.md`,
+   `modules/livestore/config.go`, `modules/frontend/config.go`,
+   `modules/frontend/metrics_query_range_sharder.go`,
+   `tempodb/backend/block_meta.go`): the ingester and the compactor are
+   removed, so `ingester.flush_all_on_shutdown` does not exist; the
+   generator's processors are `service_graphs`, `span_metrics` and
+   `host_info` only, so `local_blocks`, `flush_to_storage` and
+   `traces_storage.path` do not exist; `metrics_generator.storage.path`
+   remains (remote-write WAL, unused with the generator off). Keys and
+   defaults: `query_frontend.metrics.max_duration` 24h,
+   `query_frontend.metrics.query_backend_after` 15m,
+   `query_frontend.search.max_duration` 168h,
+   `query_frontend.search.query_backend_after` 15m,
+   `live_store.wal.path` `/var/tempo/live-store/traces`,
+   `live_store.complete_block_timeout` 20m. In monolithic mode the
+   live-store writes each completed block to the backend with
+   replication factor 1, and the metrics sharder sends the part of a
+   query before `now - query_backend_after` to the backend blocks whose
+   replication factor is 1, the rest to the live-store. So the 72 h
+   `count_over_time()`, T2's 24 h `quantile_over_time()` by span name and
+   a `compare()` over a window older than 15 minutes all read the
+   backend blocks, with no generator. The `flush_to_storage` fallback and
+   the `meta.json` method are dropped: Tempo's bytes are the volume
+   difference. The chart keeps blocks on a local filesystem
+   (`tempo.storage.trace.backend: local`, the default): no hold issue.
 2. SigNoz v0.153 serves `/api/v5/query_range` for logs, traces and PromQL,
    accepts a Viewer API key on it, evaluates PromQL `histogram_quantile`
    without the ClickHouse UDF, and the name of its no-cache flag. If the
@@ -1035,11 +1156,74 @@ before any manifest:
    ClickHouse restart (task 4a), and that no other default-on cache at
    the live version (query cache, condition cache, mark and uncompressed
    caches) answers a repeated query.
+
+   Answer. `GET /api/v1/version` through a port-forward to `svc/signoz`
+   returns `v0.153.0`. `POST /api/v5/query_range`, logged in as the
+   SigNoz admin, answered 200 for a logs builder count, a traces builder
+   count and three PromQL queries, among them
+   `histogram_quantile(0.95, sum by (le) (rate(...)))`, with the UDF off:
+   PromQL runs in the query service's Prometheus engine, so the UDF is
+   not needed and stays off. The route accepts the roles
+   `signoz-admin`, `signoz-editor` and `signoz-viewer`
+   (`pkg/apiserver/signozapiserver/querier.go` at `v0.153.0`); API keys
+   belong to service accounts with a role, sent as `SIGNOZ-API-KEY`
+   (`pkg/identn/config.go`), so the bench uses a service account with
+   `signoz-viewer`. The no-cache flag is the top-level `noCache` of
+   `QueryRangeRequest`
+   (`pkg/types/querybuildertypes/querybuildertypesv5/req.go`). The query
+   service connects as ClickHouse user `admin`, profile `default`; the
+   4a place is `clickhouse.profiles` in `platform/signoz/values.yaml`,
+   with no restart ([Settings](#components-in-o11y-compare)). ClickHouse
+   26.11.9.22, `system.settings` and `system.server_settings`:
+   `use_query_cache` 0, `use_query_condition_cache` 1,
+   `use_query_condition_cache_for_top_k` 1, `use_uncompressed_cache` 0,
+   `use_columns_cache` 0, `use_page_cache_for_local_disks` 0; the mark,
+   index mark, primary index, text index and statistics caches are on and
+   hold file contents or metadata only, no results ([How query time is
+   measured](#how-query-time-is-measured)).
 3. Grafana 13.3 bundles Logs, Traces and Metrics Drilldown, and the
    data-source sidecar of the chart reloads a new `grafana_datasource`
    ConfigMap without a restart.
+
+   Answer. `/api/health`: Grafana 13.3.2. `/api/plugins/<id>/settings`:
+   `grafana-lokiexplore-app`, `grafana-exploretraces-app` and
+   `grafana-metricsdrilldown-app`, each 3.0.0, enabled and auto-enabled,
+   signature `grafana` (bundled). kube-prometheus-stack 94.4.2 turns the
+   data-source sidecar on (`grafana.sidecar.datasources.enabled: true`,
+   label `grafana_datasource: "1"`); the live container
+   `grafana-sc-datasources` (k8s-sidecar 2.14.3) runs `METHOD=WATCH` with
+   no `NAMESPACE`, so it watches `monitoring` only, and after a change
+   posts to `/api/admin/provisioning/datasources/reload`: no restart.
+   The dashboard sidecar watches every namespace (`NAMESPACE=ALL`).
 4. The names each store gives the bridged metrics (`_total`, unit
    suffixes, dots), for `queries.json`.
+
+   Answer. `go.opentelemetry.io/contrib/bridges/prometheus` (v1.47.0,
+   `producer.go`) keeps each family's name, sets no unit, and maps a
+   counter to a cumulative monotonic Sum and a histogram to a Histogram,
+   scope `go.opentelemetry.io/contrib/bridges/prometheus`. The
+   `o11y-compare` Prometheus (v3.16.0, OTLP
+   `translation_strategy` default `UnderscoreEscapingWithSuffixes`,
+   `prometheus/otlptranslator` v1.0.0) adds `_total` to a monotonic Sum
+   after removing an existing one, and no unit suffix without a unit.
+   SigNoz's `signozclickhousemetrics` exporter (collector v0.166.0)
+   stores the OTLP name and splits a histogram into `.count`, `.sum`,
+   `.min`, `.max` and `.bucket` (label `le`); the `labels` JSON holds the
+   point attributes and the resource attributes, so PromQL selects
+   `"service.name"` directly.
+
+   | Metric (`dashboard/internal/metrics`) | Labels | `o11y-compare` Prometheus | SigNoz (`metric_name`) |
+   | --- | --- | --- | --- |
+   | `homelab_dashboard_http_requests_total` (counter, web) | `code`, `method` | `homelab_dashboard_http_requests_total` | `homelab_dashboard_http_requests_total` |
+   | `homelab_dashboard_http_request_duration_seconds` (histogram, web) | none | `..._bucket` (`le`), `..._sum`, `..._count` | `....bucket` (`le`), `.count`, `.sum`, `.min`, `.max` |
+   | `homelab_dashboard_collect_duration_seconds` (histogram, collector) | `block` | `..._bucket` (`block`, `le`), `..._sum`, `..._count` | `....bucket` (`block`, `le`), `.count`, `.sum`, `.min`, `.max` |
+
+   Prometheus also sets `job` (`homelab-dashboard/<service.name>`),
+   `instance` (`service.instance.id`) and the promoted `service_name`
+   and `k8s_pod_name`. SigNoz's PromQL parsed both
+   `{"<name>.bucket"}` and `<name>_bucket` on 2026-12-04 with no data
+   to return; task 7 keeps the form that returns the series once task 5
+   is live.
 5. The SigNoz table and column names of [How disk is measured](#how-disk-is-measured)
    in v0.153 (`scope_name`, `serviceName`, the resource tables), and
    whether `CREATE TABLE ... AS <table> ENGINE = MergeTree` keeps the
@@ -1050,8 +1234,52 @@ before any manifest:
    which gets a scratch copy; and the metric names
    `signozspanmetrics/delta` emits, which the bridged-metrics copy
    leaves out.
+
+   Answer. `SHOW CREATE TABLE` on the live ClickHouse 26.11.9.22:
+   `signoz_logs.logs_v2` (ReplicatedMergeTree) has `scope_name`,
+   `resources_string` and `resource`, ORDER BY `(ts_bucket_start,
+   resource_fingerprint, severity_text, timestamp, id)`, table SETTINGS
+   `index_granularity = 8192, object_serialization_version = 'v3',
+   object_shared_data_serialization_version = 'advanced'`, 22 skip
+   indexes; `logs_v2_resource` and `signoz_traces.traces_v3_resource` are
+   ReplicatedReplacingMergeTree (`labels`, `fingerprint`);
+   `signoz_traces.signoz_index_v3` (ReplicatedMergeTree) has
+   `resource_string_service$$name` with the alias `serviceName`,
+   `resources_string`, the same SETTINGS as `logs_v2`, 30 skip indexes;
+   `signoz_metrics.samples_v4` is ReplicatedMergeTree and
+   `time_series_v4` ReplicatedReplacingMergeTree, with
+   `resource_attrs Map(LowCardinality(String), String)`, so the service
+   is `resource_attrs['service.name']`. No table has a projection.
+   `InterpreterCreateQuery.cpp` at `v26.11.9.22-stable`: `CREATE TABLE x
+   AS y ENGINE = <...MergeTree>` copies columns and codecs, the explicit
+   skip indexes, projections, and PRIMARY KEY, PARTITION BY, ORDER BY and
+   SAMPLE BY when the statement gives none; it copies neither TTL nor
+   SETTINGS, so the scratch tables repeat the source's SETTINGS
+   ([scratch copies](#clickhouse-scratch-copies)). The traces exporter
+   (collector v0.166.0, `exporter/clickhousetracesexporter`) writes per
+   span to `signoz_index_v3` only, plus `signoz_error_index_v2` per
+   exception event, `traces_v3_resource` per resource and the attribute
+   tables; `signoz_spans` is not written. The metrics exporter writes
+   `samples_v4` and `time_series_v4` directly (metric reduction off by
+   default; the `*_buffer` tables stay empty); materialized views feed
+   the 5m and 30m rollups and `time_series_v4_6hrs`, `_1day`, `_1week`.
+   `signozspanmetricsprocessor` (v0.166.0, `processor.go`) emits
+   `signoz_latency` (stored as `signoz_latency.bucket`, `.count`,
+   `.sum`, `.min`, `.max`), `signoz_calls_total`,
+   `signoz_db_latency_sum`, `signoz_db_latency_count`,
+   `signoz_external_call_latency_sum` and
+   `signoz_external_call_latency_count`, scope
+   `signozspanmetricsprocessor`: every derived name starts with
+   `signoz_`, and no bridged name does, so the copies split on
+   `metric_name LIKE 'signoz\_%'`. On 2026-12-04 `signoz_traces` and
+   `signoz_metrics` held no telemetry rows (only `schema_migrations_v2`
+   and `metadata`), as the baseline says.
 6. That `homelab-dashboard` still enforces and warns at `restricted`, for
    the pre-merge server dry run of task 4.
+
+   Answer. Namespace `homelab-dashboard` carries
+   `pod-security.kubernetes.io/enforce`, `warn` and `audit` all
+   `restricted` (`kubectl get ns`).
 
 ## Results
 
@@ -1135,3 +1363,8 @@ all addressed in place. The spec gets no third review round.
 | 14 | A rejected dry run counts toward `KyvernoDenied` | one dry run per object, stop on the first rejection, no retry loop (task 4) |
 | 15 | Operator feedback after day 13 had no rule | changed queries re-measured on the latest complete 72 h window, both windows reported |
 | 16 | The source check could flag the derived series | the derived metric names of task 1 ignored; an empty `service.name` elsewhere counts as another source |
+
+Task 1 (open fact 1) superseded the Tempo parts of rows 4 and 5 of the
+first review and row 6 of the second: Tempo 3.1 has no `local-blocks`
+processor, so the metrics generator is off, TraceQL metrics read the
+backend blocks, and Tempo's bytes are its volume difference.

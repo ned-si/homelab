@@ -86,8 +86,10 @@ size. Requirement numbers in brackets.
       sources and each answers its test; no alert firing that was not
       before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
 - [ ] 4a. `chore(signoz): query condition cache off for the query user`:
-      `use_query_condition_cache = 0` for the ClickHouse user SigNoz's
-      query service connects as, in the place task 1 picked, with no
+      `use_query_condition_cache = 0` (and `..._for_top_k = 0`) for the
+      ClickHouse user SigNoz's query service connects as (`admin`,
+      profile `default`), in `clickhouse.profiles` of
+      `platform/signoz/values.yaml` (task 1), with no
       ClickHouse restart; weekday window, before task 5. Check:
       `SELECT getSetting('use_query_condition_cache')` as that user
       returns 0; the ClickHouse pod's start time unchanged; SigNoz's
@@ -124,7 +126,8 @@ size. Requirement numbers in brackets.
 - [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
-      Viewer key `o11y-bench`, created through their APIs by this task's
+      service account `o11y-bench` (role `signoz-viewer`) with its API
+      key, created through their APIs by this task's
       run, in `platform/secrets/o11y-bench.sops.yaml` with its
       `.example`; the network policy rows for the bench (Grafana's
       ingress in `88-monitoring.yaml`, the SigNoz UI's in
@@ -185,7 +188,7 @@ size. Requirement numbers in brackets.
 - [ ] 15. **live** `feat(o11y): experiment B pipelines and Honeycomb`,
       merged Monday to Wednesday only: the B pipelines of
       [design, The fan-out collector](design.md#the-fan-out-collector),
-      `otlphttp/honeycomb` with `transform/honeycomb`, Secret
+      `otlp_http/honeycomb` with `transform/honeycomb`, Secret
       `o11y-compare/honeycomb` from `platform/secrets/o11y-honeycomb.sops.yaml`,
       `o11y-honeycomb-config.sops.yaml` outside every generator, both
       sealed with `scripts/seal-secrets-from-env.sh`; `world` 443 egress
@@ -225,3 +228,27 @@ size. Requirement numbers in brackets.
       issue, task 4a's condition-cache setting reverted in its own
       weekday PR, #734 updated or closed; header `status: done`. [Out of
       scope: the migration itself]
+
+## To settle at implementation
+
+Layout facts found while planning tasks 4 to 8; they change where files
+go, not what the experiment measures.
+
+- One kustomization root per directory that ships a file. Kustomize
+  refuses a `configMapGenerator` file outside the kustomization root, so
+  `platform/o11y-compare/resources/`, `loadgen/` (`loadgen.py`), `bench/`
+  (`bench.py`, `queries.json`) and `grafana/` (the dashboard JSON) are
+  each their own kustomization root, rendered by `task render` to
+  `deploy/platform/o11y-compare/<dir>`, and each is a path source of the
+  `o11y-compare` Application, added by the task that creates it (4, 6, 8
+  and 7). `resources/` sets no `namespace:` transformer: it holds the
+  Grafana data-source ConfigMap in `monitoring`, so every object there
+  names its own namespace.
+- `otel-fanout` cannot boot in the kind job. It is an upstream chart
+  source, which `scripts/render-deploy.sh` does not render into
+  `deploy/`, and `scripts/ci/kind-preprod.sh` boots only the `deploy/`
+  paths listed in `ci/kind-workloads.txt`. Only `o11y-loadgen` goes on
+  that list (task 6). `otel-fanout` is proven by `helm template` of the
+  committed values, Kyverno CI over the render of
+  `scripts/ci/render_apps.py`, and task 4's one-object server dry runs
+  in `homelab-dashboard`.
