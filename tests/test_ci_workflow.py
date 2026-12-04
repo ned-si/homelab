@@ -74,30 +74,14 @@ def tool_cache(job):
 
 
 def test_tool_cache_key_names_every_installed_tool():
-    checked = 0
-    for name, job in jobs().items():
+    installers = {name: job for name, job in jobs().items()
+                  if any("install-tool.sh" in s.get("run", "") for s in job.get("steps", []))}
+    assert installers
+    for name, job in installers.items():
         installs, keys, _ = tool_cache(job)
-        if not installs:
-            continue
         assert len(installs) == 1 and len(keys) == 1, name
         assert "\\" not in keys[0] and "\n" not in keys[0] and "}} " not in keys[0] and "- " not in keys[0], name
         assert VERSION_REF.findall(keys[0]) == [t.upper().replace("-", "_") for t in installs[0]], name
-        checked += 1
-    assert checked == 14
-
-
-def test_one_job_saves_each_tool_cache():
-    savers = {}
-    for name, job in jobs().items():
-        installs, keys, saves = tool_cache(job)
-        if not installs:
-            continue
-        prefix = keys[0].split("${{", 1)[0]
-        if saves:
-            assert prefix not in savers, f"{name} and {savers.get(prefix)} both save {prefix}"
-            savers[prefix] = name
-    assert savers["tools-render-"] == "render"
-    assert len(savers) == 13
 
 
 def test_image_provenance_workflow_is_read_only_and_triggered():
@@ -116,18 +100,24 @@ def test_image_provenance_workflow_is_read_only_and_triggered():
 
 
 def test_each_cache_key_has_one_saving_job():
-    """A save names its job's restore step; no two jobs save the same key."""
-    savers = {}
+    """Every restored key is saved by one job, from its own restore step.
+
+    One saver per key prefix, so two jobs cannot fill one cache family.
+    """
+    restored, savers = set(), {}
     for name, job in jobs().items():
         steps = job.get("steps", [])
+        restored |= {s["with"]["key"] for s in steps if "actions/cache/restore@" in s.get("uses", "")}
         restores = {s["id"]: s["with"] for s in steps if "actions/cache/restore@" in s.get("uses", "") and "id" in s}
         for s in steps:
             if "actions/cache/save@" not in s.get("uses", ""):
                 continue
             m = re.fullmatch(r"\$\{\{ steps\.([\w-]+)\.outputs\.cache-primary-key \}\}", s["with"]["key"])
             assert m and m.group(1) in restores, f"{name}: {s.get('name')}"
-            restored = restores[m.group(1)]
-            assert s["with"]["path"] == restored["path"], f"{name}: {s.get('name')}"
-            assert restored["key"] not in savers, f"{name} and {savers.get(restored['key'])} both save {restored['key']}"
-            savers[restored["key"]] = name
-    assert len(savers) >= 13
+            saved = restores[m.group(1)]
+            assert s["with"]["path"] == saved["path"], f"{name}: {s.get('name')}"
+            prefix = saved["key"].split("${{", 1)[0]
+            assert prefix not in savers, f"{name} and {savers[prefix][0]} both save {prefix}"
+            savers[prefix] = (name, saved["key"])
+    assert restored == {key for _, key in savers.values()}
+    assert savers["tools-render-"][0] == "render"
