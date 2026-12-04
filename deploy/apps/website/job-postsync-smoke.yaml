@@ -212,6 +212,14 @@ spec:
             body "$url" '<html lang=fr-CH>'
           done
           body https://blog.nedsi.io/fr/index.xml '<language>fr-ch</language>'
+          # The first article, from the homelab-site image, listed and served
+          # in both languages.
+          body https://blog.nedsi.io/ 'href=/posts/intro/'
+          body https://blog.nedsi.io/fr/ 'href=/fr/posts/intro/'
+          expect 200 https://blog.nedsi.io/posts/intro/
+          body https://blog.nedsi.io/posts/intro/ '<h1>Out of the backlog, at last</h1>'
+          expect 200 https://blog.nedsi.io/fr/posts/intro/
+          body https://blog.nedsi.io/fr/posts/intro/ '<h1>Enfin sorti du backlog</h1>'
           # The French 404 page, through the Service (no public 4xx).
           got=$(curl -s --max-time 5 -H "Host: blog.nedsi.io" http://website:8080/fr/does-not-exist) || true
           printf '%s\n' "$got" | grep -qF '<html lang=fr-CH>' || { echo "FAIL /fr/does-not-exist: not the French 404 page"; fail=1; }
