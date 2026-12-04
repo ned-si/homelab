@@ -113,7 +113,7 @@ size. Requirement numbers in brackets.
       configuration rules; `ci/` lists; docs. Check: `app.synthetic=true`
       spans at one every 5 s in Tempo and SigNoz; the public figures
       unchanged. [1.2] (#2219)
-- [ ] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
+- [x] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
       `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5;
       SigNoz log bodies on `scope_name = 'homelab-dashboard'`, the
       no-cache flag on every SigNoz body),
@@ -122,7 +122,7 @@ size. Requirement numbers in brackets.
       folder), the SigNoz JSON and `scripts/o11y-signoz-dashboards.py`,
       run once after the merge; `tests/test_o11y_compare.py`
       (validation, renders equal to the committed files). Check: both
-      dashboards open and every panel has data. [4, 6.3]
+      dashboards open and every panel has data. [4, 6.3] (#2221)
 - [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
