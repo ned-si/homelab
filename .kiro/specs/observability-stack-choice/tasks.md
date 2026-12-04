@@ -18,7 +18,7 @@ size. Requirement numbers in brackets.
 
 ## Experiment A
 
-- [ ] 1. `docs(specs): observability-stack-choice open facts answered`:
+- [x] 1. `docs(specs): observability-stack-choice open facts answered`:
       the six open facts of [design.md](design.md#open-facts-checked-in-task-1),
       answered in place, read-only (chart sources at their current
       versions, the product docs, `helm template`, the live SigNoz and
@@ -27,7 +27,7 @@ size. Requirement numbers in brackets.
       where an answer changes it, including Tempo's three backend
       queries with `flush_to_storage: false` and the ClickHouse caches
       and the place for task 4a (open facts 1 and 2). [2.2, 4.2, 5.3,
-      6.1, 6.3]
+      6.1, 6.3] (#2185)
 - [ ] 2. `fix(alerts): never page on o11y-compare volumes or pods`:
       `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
       in `platform/kube-prometheus-stack/routes/alerts.yaml` leave out
