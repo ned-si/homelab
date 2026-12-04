@@ -7,9 +7,17 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
+	"github.com/ned-si/homelab/dashboard/internal/telemetry"
 )
 
 // PushPath is where a web pod accepts snapshots.
@@ -60,8 +68,25 @@ func (p *Pusher) Push(ctx context.Context, body []byte, signature string) ([]Pus
 	return out, nil
 }
 
-func (p *Pusher) pushOne(ctx context.Context, target string, body []byte, signature string) PushResult {
-	res := PushResult{Target: target}
+func (p *Pusher) pushOne(ctx context.Context, target string, body []byte, signature string) (res PushResult) {
+	var host string
+	if u, err := url.Parse(target); err == nil {
+		host = u.Hostname()
+	}
+	ctx, span := telemetry.Tracer().Start(ctx, "push.send",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("server.address", host),
+			attribute.Int("app.snapshot_bytes", len(body)),
+		))
+	defer func() {
+		span.SetAttributes(attribute.String("app.result", res.Result))
+		if res.Err != nil {
+			span.SetStatus(codes.Error, res.Err.Error())
+		}
+		span.End()
+	}()
+	res = PushResult{Target: target}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target+PushPath, bytes.NewReader(body))
 	if err != nil {
 		res.Result, res.Err = "error", err
@@ -69,12 +94,15 @@ func (p *Pusher) pushOne(ctx context.Context, target string, body []byte, signat
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(snapshot.SignatureHeader, signature)
+	// push.receive on the web pod joins this trace.
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := p.Client.Do(req)
 	if err != nil {
 		res.Result, res.Err = "error", err
 		return res
 	}
 	defer func() { _ = resp.Body.Close() }()
+	span.SetAttributes(attribute.Int("http.response.status_code", resp.StatusCode))
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	if resp.StatusCode != http.StatusNoContent {
 		res.Result, res.Err = "rejected", fmt.Errorf("status %d", resp.StatusCode)

@@ -37,7 +37,7 @@ size. Requirement numbers in brackets.
       (fires elsewhere, silent in `o11y-compare`). The broken-deploy
       pages stay. Before any experiment workload exists. Check: `ci`
       green; the rules loaded after the sync. [8.2] (#2187)
-- [ ] 3. `feat(dashboard): OpenTelemetry traces, logs and metrics`:
+- [x] 3. `feat(dashboard): OpenTelemetry traces, logs and metrics`:
       `dashboard/internal/telemetry` (set-up, `AllowedKeys` from
       `allowed-keys.json`, the synthetic marker, the theme mapping), the
       spans of [design, Spans and attributes](design.md#spans-and-attributes)
@@ -48,7 +48,7 @@ size. Requirement numbers in brackets.
       `OTEL_EXPORTER_OTLP_ENDPOINT` nothing changes at run time, so the
       new image is safe before task 5. Check: `ci` green (dashboard job,
       coverage floor); the publish workflow builds and signs the image.
-      [2.1, 2.2, 3.1-3.3, 8.3]
+      [2.1, 2.2, 3.1-3.3, 8.3] (#2186)
 - [ ] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
       namespace `o11y-compare` (`restricted`);
       `clusters/homelab/platform/o11y-compare.yaml`; the two chart

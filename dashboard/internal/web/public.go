@@ -10,8 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/ned-si/homelab/dashboard/internal/metrics"
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
+	"github.com/ned-si/homelab/dashboard/internal/telemetry"
 )
 
 // headers are set on every response of the public port; the HTTPRoute sets
@@ -27,11 +32,35 @@ var headers = [][2]string{
 	{"Cross-Origin-Opener-Policy", "same-origin"},
 }
 
-// recorder keeps the status and size for the access log and the metrics.
+// recorder keeps the status and size for the access log and the metrics,
+// and the template and its render time for the span.
 type recorder struct {
 	http.ResponseWriter
-	status int
-	bytes  int
+	status   int
+	bytes    int
+	template string
+	renderMS float64
+}
+
+// rendered notes on w, when it is the recorder, the template served and
+// how long it took to execute.
+func rendered(w http.ResponseWriter, template string, d time.Duration) {
+	if rec, ok := w.(*recorder); ok {
+		rec.template, rec.renderMS = template, float64(d.Microseconds())/1000
+	}
+}
+
+// routeOf is the http.route of a path: the fixed paths, never the path itself.
+func (s *Server) routeOf(path string) string {
+	switch {
+	case path == "/", path == "/fr/", path == "/snapshot.json", path == "/theme.css":
+		return path
+	case path == s.cssPath:
+		return "/assets"
+	case strings.HasPrefix(path, "/set-theme/"):
+		return "/set-theme"
+	}
+	return "other"
 }
 
 func (r *recorder) WriteHeader(code int) {
@@ -54,7 +83,12 @@ func (r *recorder) Write(b []byte) (int, error) {
 func (s *Server) Public() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		rec := &recorder{ResponseWriter: w}
+		// Always a new root: an incoming traceparent comes from the internet.
+		ctx, span := telemetry.Tracer().Start(r.Context(), "http.request",
+			trace.WithNewRoot(), trace.WithSpanKind(trace.SpanKindServer))
+		defer span.End()
+		r = r.WithContext(ctx)
+		rec := &recorder{ResponseWriter: w, template: "none"}
 		for _, h := range headers {
 			w.Header().Set(h[0], h[1])
 		}
@@ -65,8 +99,29 @@ func (s *Server) Public() http.Handler {
 		}
 		s.metrics.Requests.WithLabelValues(strconv.Itoa(rec.status), metrics.Method(r.Method)).Inc()
 		s.metrics.Duration.Observe(d.Seconds())
+		lang := "en"
+		if r.URL.Path == "/fr" || strings.HasPrefix(r.URL.Path, french.Path) {
+			lang = "fr"
+		}
 		// No client address, user agent, referrer or query string, ever.
-		s.logger.Info("request",
+		span.SetAttributes(
+			attribute.String("http.request.method", metrics.Method(r.Method)),
+			attribute.String("http.route", s.routeOf(r.URL.Path)),
+			attribute.Int("http.response.status_code", rec.status),
+			attribute.String("app.lang", lang),
+			attribute.String("app.theme", telemetry.Theme(r)),
+			attribute.Bool("app.synthetic", telemetry.Synthetic(r)),
+			attribute.Int("app.response_bytes", rec.bytes),
+			attribute.String("app.template", rec.template),
+			attribute.Float64("app.render_ms", rec.renderMS),
+			attribute.Float64("app.snapshot_age_s", s.SnapshotAge()),
+			attribute.Int("app.blocks_stale", s.blocksStale()),
+			attribute.Float64("app.duration_ms", float64(d.Microseconds())/1000),
+		)
+		if rec.status >= http.StatusInternalServerError {
+			span.SetStatus(codes.Error, http.StatusText(rec.status))
+		}
+		s.logger.InfoContext(ctx, "request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
@@ -174,13 +229,16 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, l *locale) {
 	if err == nil {
 		d.CSS, d.CSSIntegrity = s.cssPath, s.cssIntegrity
 		var b bytes.Buffer
-		if err = s.page.Execute(&b, d); err == nil {
+		start := time.Now()
+		err = s.page.Execute(&b, d)
+		rendered(w, "page", time.Since(start))
+		if err == nil {
 			w.Header().Set("Cache-Control", "no-cache")
 			serve(w, r, "text/html; charset=utf-8", b.Bytes())
 			return
 		}
 	}
-	s.logger.Error("render failed", "error", err.Error())
+	s.logger.ErrorContext(r.Context(), "render failed", "error", err.Error())
 	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 }
 
@@ -193,8 +251,11 @@ func (s *Server) serveNotFound(w http.ResponseWriter, r *http.Request) {
 	var b bytes.Buffer
 	d := newPage(l, "title.notfound")
 	d.CSS, d.CSSIntegrity, d.NotFound = s.cssPath, s.cssIntegrity, true
-	if err := s.notFound.Execute(&b, d); err != nil {
-		s.logger.Error("render failed", "error", err.Error())
+	start := time.Now()
+	err := s.notFound.Execute(&b, d)
+	rendered(w, "notfound", time.Since(start))
+	if err != nil {
+		s.logger.ErrorContext(r.Context(), "render failed", "error", err.Error())
 		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 		return
 	}

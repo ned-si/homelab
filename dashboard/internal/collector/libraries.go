@@ -73,15 +73,16 @@ func (c *Collector) readLibraries(ctx context.Context, at time.Time) (snapshot.L
 	}
 	for _, figure := range clampLibraries(&l) {
 		c.Metrics.Errors.WithLabelValues("libraries").Inc()
-		c.Logger.Warn("library figure above its bound, clamped", "figure", figure)
+		c.Logger.WarnContext(ctx, "library figure above its bound, clamped", "figure", figure)
 	}
 	return l, nil
 }
 
 func (c *Collector) refreshLibraries(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "libraries")
 	start := time.Now()
 	l, err := c.readLibraries(ctx, now)
-	c.observe("libraries", start, err, "prometheus")
+	c.observe(ctx, "libraries", start, err, "prometheus", c.libraries != nil)
 	if err == nil {
 		c.libraries = &l
 	}

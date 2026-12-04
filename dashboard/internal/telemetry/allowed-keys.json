@@ -1,0 +1,78 @@
+{
+  "resource": [
+    "service.name",
+    "service.namespace",
+    "service.version",
+    "deployment.environment.name",
+    "k8s.namespace.name",
+    "k8s.pod.name",
+    "k8s.node.name",
+    "telemetry.sdk.name",
+    "telemetry.sdk.language",
+    "telemetry.sdk.version"
+  ],
+  "spans": {
+    "collect.cycle": [
+      "app.cycle",
+      "app.blocks_run",
+      "app.blocks_failed",
+      "app.blocks_skipped",
+      "app.snapshot_bytes",
+      "app.snapshot_valid",
+      "app.push_targets",
+      "app.push_ok",
+      "app.github_calls",
+      "app.github_ratelimit_remaining",
+      "app.duration_ms"
+    ],
+    "collect.block": [
+      "app.block",
+      "app.figures",
+      "app.figures_failed",
+      "app.source",
+      "app.cached",
+      "app.error"
+    ],
+    "prometheus.query": [
+      "app.figure",
+      "db.system.name",
+      "db.query.text",
+      "app.query_kind",
+      "app.result_series",
+      "app.error"
+    ],
+    "github.request": [
+      "http.request.method",
+      "url.template",
+      "http.response.status_code",
+      "app.etag_hit",
+      "app.ratelimit_remaining"
+    ],
+    "push.send": [
+      "server.address",
+      "app.snapshot_bytes",
+      "http.response.status_code",
+      "app.result"
+    ],
+    "push.receive": [
+      "app.verify_result",
+      "app.snapshot_age_s",
+      "app.blocks_stale",
+      "app.key_index"
+    ],
+    "http.request": [
+      "http.request.method",
+      "http.route",
+      "http.response.status_code",
+      "app.lang",
+      "app.theme",
+      "app.synthetic",
+      "app.response_bytes",
+      "app.template",
+      "app.render_ms",
+      "app.snapshot_age_s",
+      "app.blocks_stale",
+      "app.duration_ms"
+    ]
+  }
+}

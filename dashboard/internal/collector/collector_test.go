@@ -654,6 +654,8 @@ type pod struct {
 	code   int
 	bodies [][]byte
 	sigs   []string
+	// parents are the traceparent headers.
+	parents []string
 }
 
 func (p *pod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -666,6 +668,7 @@ func (p *pod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p.bodies = append(p.bodies, b)
 	p.sigs = append(p.sigs, r.Header.Get(snapshot.SignatureHeader))
+	p.parents = append(p.parents, r.Header.Get("traceparent"))
 	w.WriteHeader(p.code)
 }
 

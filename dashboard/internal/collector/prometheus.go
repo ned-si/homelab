@@ -40,6 +40,13 @@ func NewPrometheus(url string) (Querier, error) {
 }
 
 func (p *promClient) Query(ctx context.Context, query string, at time.Time) (model.Vector, error) {
+	ctx, span := startQuery(ctx, query, "instant")
+	vec, err := p.instant(ctx, query, at)
+	endQuery(ctx, span, len(vec), err)
+	return vec, err
+}
+
+func (p *promClient) instant(ctx context.Context, query string, at time.Time) (model.Vector, error) {
 	ctx, cancel := context.WithTimeout(ctx, HTTPTimeout)
 	defer cancel()
 	v, _, _, err := p.api.Query(ctx, query, at)
@@ -54,6 +61,13 @@ func (p *promClient) Query(ctx context.Context, query string, at time.Time) (mod
 }
 
 func (p *promClient) QueryRange(ctx context.Context, query string, r promv1.Range) (model.Matrix, error) {
+	ctx, span := startQuery(ctx, query, "range")
+	m, err := p.rangeQuery(ctx, query, r)
+	endQuery(ctx, span, len(m), err)
+	return m, err
+}
+
+func (p *promClient) rangeQuery(ctx context.Context, query string, r promv1.Range) (model.Matrix, error) {
 	ctx, cancel := context.WithTimeout(ctx, HTTPTimeout)
 	defer cancel()
 	v, _, _, err := p.api.QueryRange(ctx, query, r)
@@ -81,7 +95,7 @@ var errEmpty = errors.New("empty result")
 var versionRE = regexp.MustCompile(`v\d+\.\d+\.\d+`)
 
 func query(ctx context.Context, q Querier, figure, expr string, at time.Time) (model.Vector, error) {
-	v, err := q.Query(ctx, expr, at)
+	v, err := q.Query(withFigure(ctx, figure), expr, at)
 	if err != nil {
 		return nil, &figureError{figure, err}
 	}
