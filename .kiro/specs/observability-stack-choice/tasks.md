@@ -28,7 +28,7 @@ size. Requirement numbers in brackets.
       queries with `flush_to_storage: false` and the ClickHouse caches
       and the place for task 4a (open facts 1 and 2). [2.2, 4.2, 5.3,
       6.1, 6.3] (#2185)
-- [ ] 2. `fix(alerts): never page on o11y-compare volumes or pods`:
+- [x] 2. `fix(alerts): never page on o11y-compare volumes or pods`:
       `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
       in `platform/kube-prometheus-stack/routes/alerts.yaml` leave out
       `namespace="o11y-compare"` next to `signoz`;
@@ -36,7 +36,7 @@ size. Requirement numbers in brackets.
       `namespace="o11y-compare"`; promtool cases in `tests/prometheus/`
       (fires elsewhere, silent in `o11y-compare`). The broken-deploy
       pages stay. Before any experiment workload exists. Check: `ci`
-      green; the rules loaded after the sync. [8.2]
+      green; the rules loaded after the sync. [8.2] (#2187)
 - [ ] 3. `feat(dashboard): OpenTelemetry traces, logs and metrics`:
       `dashboard/internal/telemetry` (set-up, `AllowedKeys` from
       `allowed-keys.json`, the synthetic marker, the theme mapping), the

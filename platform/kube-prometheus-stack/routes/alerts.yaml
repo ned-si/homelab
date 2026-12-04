@@ -45,10 +45,12 @@ spec:
               and the cause was a stale containerd name reservation.
 
         - alert: PodStuckNotRunningLongTerm
-          # The same condition, escalated after 6h.
+          # The same condition, escalated after 6h. Not for o11y-compare, a
+          # disposable experiment (spec observability-stack-choice).
           expr: |
             max by (namespace, pod, container, reason, node) (
               kube_pod_container_status_waiting_reason{
+                namespace!="o11y-compare",
                 reason=~"CreateContainerError|CreateContainerConfigError|ErrImagePull|ImagePullBackOff|InvalidImageName"
               }
               * on (namespace, pod) group_left (node) kube_pod_info
@@ -147,6 +149,7 @@ spec:
           # PrometheusTsdbVolumeNearlyFull and PrometheusRetentionCutBySize.
           # SigNoz's volumes hold disposable telemetry and no user-facing
           # app: SigNozVolumeNearlyFull (review) in signoz-trial.yaml.
+          # o11y-compare's volumes are disposable too (spec observability-stack-choice).
           expr: |
             (
               kubelet_volume_stats_available_bytes
@@ -155,7 +158,7 @@ spec:
             unless on (namespace, persistentvolumeclaim)
               kubelet_volume_stats_capacity_bytes{namespace="monitoring", persistentvolumeclaim=~"prometheus-.*"}
             unless on (namespace, persistentvolumeclaim)
-              kubelet_volume_stats_capacity_bytes{namespace="signoz"}
+              kubelet_volume_stats_capacity_bytes{namespace=~"signoz|o11y-compare"}
           for: 30m
           labels:
             severity: warning
@@ -177,7 +180,7 @@ spec:
               / kubelet_volume_stats_capacity_bytes
             ) < 0.05
             unless on (namespace, persistentvolumeclaim)
-              kubelet_volume_stats_capacity_bytes{namespace="signoz"}
+              kubelet_volume_stats_capacity_bytes{namespace=~"signoz|o11y-compare"}
           for: 10m
           labels:
             severity: critical
