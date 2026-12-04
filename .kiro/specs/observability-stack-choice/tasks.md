@@ -85,7 +85,7 @@ size. Requirement numbers in brackets.
       on their volumes; `otel-fanout` Ready; Grafana lists the three data
       sources and each answers its test; no alert firing that was not
       before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
-- [ ] 4a. `chore(signoz): query condition cache off for the query user`:
+- [x] 4a. `chore(signoz): query condition cache off for the query user`:
       `use_query_condition_cache = 0` (and `..._for_top_k = 0`) for the
       ClickHouse user SigNoz's query service connects as (`admin`,
       profile `default`), in `clickhouse.profiles` of
@@ -93,7 +93,7 @@ size. Requirement numbers in brackets.
       ClickHouse restart; weekday window, before task 5. Check:
       `SELECT getSetting('use_query_condition_cache')` as that user
       returns 0; the ClickHouse pod's start time unchanged; SigNoz's
-      explorers answer. [6.3, 8.6]
+      explorers answer. [6.3, 8.6] (#2189)
 - [ ] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
       image of task 3 (digest in both Deployments),
       `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-fanout.o11y-compare.svc:4318`,
