@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/o11y-compare/resources
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/o11y-compare/resources and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: o11y-loadgen
+  namespace: o11y-compare
+spec:
+  description: 'The load generator: no ingress; requests to homelab-dashboard-web:8080.'
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/name: homelab-dashboard
+        k8s:io.kubernetes.pod.namespace: homelab-dashboard
+    toPorts:
+    - ports:
+      - port: "8080"
+        protocol: TCP
+  enableDefaultDeny:
+    egress: false
+    ingress: false
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: o11y-loadgen

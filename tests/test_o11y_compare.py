@@ -1,7 +1,14 @@
 """platform/o11y-compare: the comparison's stores and collector (spec observability-stack-choice, Testability)."""
 from __future__ import annotations
 
+import http.server
+import importlib.util
 import json
+import random
+import threading
+import urllib.error
+import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -111,3 +118,147 @@ def test_dashboard_resource_attributes_are_the_allow_list(role):
     for v in attrs.values():
         if v.startswith("$("):
             assert names.index(v[2:-1]) < names.index("OTEL_RESOURCE_ATTRIBUTES"), v
+
+
+def _loadgen():
+    spec = importlib.util.spec_from_file_location("loadgen", ROOT / "loadgen" / "loadgen.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+loadgen = _loadgen()
+
+
+def _manifest_env() -> dict:
+    (deploy,) = [d for d in docs("loadgen/deployment.yaml") if d["kind"] == "Deployment"]
+    (container,) = deploy["spec"]["template"]["spec"]["containers"]
+    return {e["name"]: e["value"] for e in container["env"]}
+
+
+def test_loadgen_mix_follows_the_shares():
+    rng = random.Random(int(_manifest_env()["LOADGEN_SEED"]))
+    n = 10_000
+    draws = [loadgen.pick(rng) for _ in range(n)]
+    for i, shares in enumerate((loadgen.METHODS, loadgen.PATHS, loadgen.THEMES)):
+        counts = Counter(d[i] for d in draws)
+        assert set(counts) == {v for v, _ in shares}
+        for value, share in shares:
+            assert abs(100 * counts[value] / n - share) <= 2, (value, counts[value])
+
+
+def test_loadgen_mix_repeats_for_a_seed():
+    a, b = random.Random(7), random.Random(7)
+    assert [loadgen.pick(a) for _ in range(50)] == [loadgen.pick(b) for _ in range(50)]
+
+
+@pytest.mark.parametrize("env,variable", [
+    ({}, "LOADGEN_TARGET"),
+    ({"LOADGEN_TARGET": "/relative"}, "LOADGEN_TARGET"),
+    ({"LOADGEN_TARGET": "https://x:8080"}, "LOADGEN_TARGET"),
+    ({"LOADGEN_TARGET": "http://x", "LOADGEN_INTERVAL_S": "0"}, "LOADGEN_INTERVAL_S"),
+    ({"LOADGEN_TARGET": "http://x", "LOADGEN_INTERVAL_S": "61"}, "LOADGEN_INTERVAL_S"),
+    ({"LOADGEN_TARGET": "http://x", "LOADGEN_INTERVAL_S": "abc"}, "LOADGEN_INTERVAL_S"),
+    ({"LOADGEN_TARGET": "http://x", "LOADGEN_SEED": "abc"}, "LOADGEN_SEED"),
+])
+def test_loadgen_bad_configuration_exits_2(env, variable, capsys):
+    assert loadgen.main(env) == 2
+    (line,) = capsys.readouterr().out.splitlines()
+    record = json.loads(line)
+    assert record["level"] == "ERROR" and record["variable"] == variable
+
+
+def test_loadgen_defaults():
+    cfg = loadgen.parse_config({"LOADGEN_TARGET": "http://x:8080/"})
+    assert cfg == {"target": "http://x:8080", "interval": 5, "seed": loadgen.DEFAULT_SEED}
+
+
+def test_loadgen_manifest_values_pass_the_rules():
+    env = _manifest_env()
+    cfg = loadgen.parse_config(env)
+    assert cfg["target"] == "http://homelab-dashboard-web.homelab-dashboard.svc:8080"
+    assert cfg["interval"] == 5
+    assert cfg["seed"] == loadgen.DEFAULT_SEED
+
+
+@pytest.fixture
+def server():
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _answer(self):
+            seen.append((self.command, self.path, dict(self.headers)))
+            self.send_response(404 if self.path == "/does-not-exist" else 200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_HEAD = _answer
+
+        def log_message(self, *args):
+            pass
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}", seen
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_loadgen_request_carries_header_and_cookie(server):
+    url, seen = server
+    assert loadgen.send(url, "GET", "/", "dark") == "200"
+    assert loadgen.send(url, "HEAD", "/does-not-exist", None) == "404"
+    (m1, p1, h1), (m2, p2, h2) = seen
+    assert (m1, p1, h1["X-Homelab-Synthetic"], h1["Cookie"]) == ("GET", "/", "o11y-loadgen", "theme=dark")
+    assert (m2, p2, h2["X-Homelab-Synthetic"]) == ("HEAD", "/does-not-exist", "o11y-loadgen")
+    assert "Cookie" not in h2
+
+
+def test_loadgen_connection_failure_is_counted():
+    assert loadgen.send("http://127.0.0.1:1", "GET", "/", None) == "connection"
+
+
+def test_loadgen_run_reports_each_minute(server, capsys, monkeypatch):
+    url, seen = server
+    monkeypatch.setattr(loadgen, "REPORT_EVERY_S", 0)
+    ticks = iter(range(100))
+    slept = []
+    loadgen.run({"target": url, "interval": 5, "seed": 3}, count=20,
+                sleep=slept.append, clock=lambda: next(ticks))
+    assert len(seen) == 20 and len(slept) == 20
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert sum(r["requests"] for r in records) == 20
+    assert sum(r["errors"].get("404", 0) for r in records) == sum(p == "/does-not-exist" for _, p, _ in seen)
+
+
+def test_loadgen_main_starts(server, capsys):
+    url, seen = server
+    assert loadgen.main({"LOADGEN_TARGET": url, "LOADGEN_INTERVAL_S": "1"}, count=1, port=0) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["msg"] == "started"
+    assert len(seen) == 1
+
+
+def test_loadgen_health_turns_503_when_the_loop_is_stuck():
+    now = [0.0]
+    heartbeat = loadgen.Heartbeat(clock=lambda: now[0])
+    httpd = loadgen.serve_health(heartbeat, 5, port=0)
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def status(path):
+        try:
+            with urllib.request.urlopen(base + path, timeout=5) as resp:
+                return resp.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert status("/healthz") == 200
+        now[0] = 31.0
+        assert status("/healthz") == 503
+        heartbeat.beat()
+        assert status("/healthz") == 200
+        assert status("/other") == 404
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
