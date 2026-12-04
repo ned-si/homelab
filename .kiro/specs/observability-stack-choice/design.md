@@ -139,10 +139,13 @@ Go runtime and process collectors) that the main Prometheus scrapes. No
 new instruments.
 
 SDK settings: batch span processor (queue 2048, batch 512, export every
-5 s, timeout 10 s), batch log processor (same), endpoint and switch from
-the standard variables `OTEL_EXPORTER_OTLP_ENDPOINT`,
-`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and `OTEL_SDK_DISABLED`. No
-sampling. On `SIGTERM` the providers flush for at most 5 s.
+5 s, timeout 10 s), batch log processor (same), endpoint from the
+standard variables `OTEL_EXPORTER_OTLP_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`. The Go SDK does not
+implement `OTEL_SDK_DISABLED`, so `dashboard/internal/telemetry` reads it
+itself: `true` installs no-op providers and no exporter
+([Inputs and validation](#inputs-and-validation)). No sampling. On
+`SIGTERM` the providers flush for at most 5 s.
 
 ## Components in o11y-compare
 
@@ -184,18 +187,22 @@ pod carry a preferred pod affinity to the ClickHouse pod
 and iSCSI path, so a query time difference is not a node difference. Today
 that node is `homelab-w-1`; its CPU use is recorded with every benchmark.
 
-Retention: 14 days on each store (Loki `retention_period: 336h` with the
-compactor's retention on, Tempo `block_retention: 336h`, Prometheus
-`retention: 14d`, `retentionSize: 4GB`). SigNoz keeps its settings, read
-live on 2026-12-04 from the ClickHouse TTLs: logs 15 days (unchanged,
-Requirement 8.5), traces 15 days (`signoz_index_v3`, `signoz_spans`,
-`traces_v3_resource`: 1,296,000 s), metrics 30 days (`samples_v4`,
-`time_series_v4`: 2,592,000 s). Task 1 reads them again through the
-SigNoz API and records them; measurement step 2 compares against those.
-Each window's `W1`, and the measurement itself, fall at most 13 days
-after that experiment's go-live: the shortest retention is 14 days, so no
-store has deleted any experiment data yet, and the volume differences and
-scratch copies cover the same rows.
+Retention: 30 days on each experiment store (Loki `retention_period:
+720h` with the compactor's retention on, Tempo `block_retention: 720h`,
+Prometheus `retention: 30d`, `retentionSize: 4GB`). The stores are not
+recreated for experiment B, so they keep 30 days from A's go-live. SigNoz
+keeps its settings, read live on 2026-12-04 from the ClickHouse TTLs:
+logs 15 days (unchanged, Requirement 8.5), traces 15 days
+(`signoz_index_v3`, `signoz_spans`, `traces_v3_resource`: 1,296,000 s),
+metrics 30 days (`samples_v4`, `time_series_v4`: 2,592,000 s). Task 1
+reads them again through the SigNoz API and records them; measurement
+step 2 compares against those. Each window's `W1`, and the measurement
+itself, fall at most 13 days after that experiment's go-live (SigNoz
+traces keep 15 days) and, in B, at most 29 days after A's go-live (the
+Grafana stores keep 30): no store has deleted any experiment data yet,
+and the volume differences and scratch copies cover the same rows. When
+B's second bound fails, `--disk` marks the Loki, Tempo and Prometheus
+lines `invalid` with the reason, and the report says so.
 
 Settings that shape the comparison, all else at the product's defaults:
 
@@ -221,28 +228,47 @@ Settings that shape the comparison, all else at the product's defaults:
   backend blocks; `query_frontend.metrics.max_duration: 168h` and
   `query_frontend.search.max_duration: 168h` let the 24 h and 72 h
   queries through (the metrics default is 3h). Task 1 confirms these key
-  names at the pinned version, and that a 72 h `count_over_time()` reads
-  the backend blocks with `flush_to_storage: false`; if it does not, task
-  1 picks another span count (a TraceQL search count over the window, in
-  pages) and records it here in place. Tempo's frontend cache stays
-  unconfigured (no results cache).
+  names at the pinned version, and that, with `flush_to_storage: false`,
+  three queries read the backend blocks: a 72 h `count_over_time()`, a
+  24 h `quantile_over_time()` by span name (T2) and a `compare()` over a
+  window older than `query_backend_after` (the hunt). If any of them
+  needs `flush_to_storage: true`, it is set to true, and Tempo's bytes
+  become the sum of the `meta.json` `size` of the blocks the ingester
+  wrote whose time range lies in `[W0, W1)`, the generator's blocks left
+  out; task 1 records how they are told apart (tenant, path or a
+  `meta.json` field) in [How disk is measured](#how-disk-is-measured). If
+  nothing tells them apart, the Tempo disk line is `invalid` with that
+  reason, reported as a configuration limit (Requirement 7.2). Tempo's
+  frontend cache stays unconfigured (no results cache).
 - Prometheus `o11y-compare`: `enableOTLPReceiver: true`,
   `enableRemoteWriteReceiver: false`, OTLP `promoteResourceAttributes:
   [service.name, k8s.pod.name]`, no `serviceMonitorSelector`,
   `podMonitorSelector`, `probeSelector`, `ruleSelector` or `alerting`: it
   scrapes nothing, evaluates nothing, sends nothing. Label
   `homelab.lilalala.com/prometheus: o11y-compare`; its own ServiceAccount
-  with no RBAC; a Service `prometheus-o11y-compare` on 9090; the main
+  with no RBAC; `securityContext: {runAsNonRoot: true, runAsUser: 65534,
+  runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type:
+  RuntimeDefault}}`, because the operator's pods have only run in the
+  `privileged` `monitoring` namespace so far and this one runs under
+  `restricted`; a Service `prometheus-o11y-compare` on 9090; the main
   Prometheus scrapes its `/metrics` through ServiceMonitor
-  `o11y-compare/prometheus-o11y-compare`, so the `prometheus_tsdb_*`
-  values at W0 and W1 are on record.
+  `o11y-compare/prometheus-o11y-compare` (label `release:
+  kube-prometheus-stack`, which the main Prometheus's default
+  `serviceMonitorSelector` needs), so the `prometheus_tsdb_*` values at
+  W0 and W1 are on record.
 - `otel-fanout`: [The fan-out collector](#the-fan-out-collector).
 - SigNoz: no change but the collector's network policy; the ClickHouse
   UDF stays off, because the metric panels use PromQL, which SigNoz's
   query service evaluates without it. Its collector's traces pipeline
   runs `signozspanmetrics/delta` (ConfigMap `signoz-otel-collector`) and
   keeps doing so: those derived series are measured on their own row
-  ([How disk is measured](#how-disk-is-measured)).
+  ([How disk is measured](#how-disk-is-measured)). ClickHouse 26.11 has
+  `use_query_condition_cache` on by default (read live on 2026-12-04),
+  which would let SigNoz skip non-matching granules on the bench's
+  repeated runs. Task 4a turns it off for the ClickHouse user the query
+  service connects as, in the place task 1 picks that needs no ClickHouse
+  restart (that user's profile in the CHI, or a setting in the query
+  service's DSN); task 19 reverts it.
 - Renovate: a `packageRule` in `.github/renovate.json5` for the three new
   charts (`opentelemetry-collector`, `loki`, `tempo`) and their images,
   `automerge: false` with the `no-automerge` label, so no update recreates
@@ -416,17 +442,17 @@ whole hours, ending at least one hour before the measurement.
 | --- | --- | --- |
 | SigNoz, traces | the experiment's rows of every `signoz_traces` table that holds one row per span (`signoz_index_v3`, `signoz_spans` if the exporter still writes it, open fact 5) and of `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
 | SigNoz, logs | the experiment's rows of `signoz_logs.logs_v2` (`scope_name = 'homelab-dashboard'`, the OTLP path; Vector's copy has scope `vector`) and their `logs_v2_resource` rows, in scratch tables | those rows |
-| SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (resource `service.name` of the experiment), without the metric names `signozspanmetrics` emits (the `signoz_*` names, listed by task 1), in scratch tables | samples |
-| SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report | samples |
-| SigNoz, metrics, full footprint | all of `signoz_metrics` minus the baseline; includes the derived series, and says so | samples, both kinds |
+| SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (resource `service.name` of the experiment), without the metric names `signozspanmetrics` emits (the `signoz_*` names, listed by task 1), in scratch tables | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlphttp/signoz"}` increase over the window; `samples_v4` rows in their own column |
+| SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report, in A and in B (part of SigNoz's traces-only footprint) | `samples_v4` rows only, no per-item figure |
+| SigNoz, metrics, full footprint | all of `signoz_metrics` minus the baseline; includes the derived series, and says so | metric points sent to SigNoz; `samples_v4` rows, both kinds, in their own column |
 | Loki | `kubelet_volume_stats_used_bytes` of its PVC at W1, minus the value at W0 (WAL in memory, so this is chunks, index and compactor files) | `sum(count_over_time({service_name=~"homelab-dashboard-.+"}[<window>]))` |
-| Tempo | the same volume difference on its PVC (backend blocks only: WAL and the generator's local blocks are in memory) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window, or the method task 1 records |
-| Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | `prometheus_tsdb_head_samples_appended_total` increase over the window |
+| Tempo | the same volume difference on its PVC (backend blocks only: WAL and the generator's local blocks are in memory); with `flush_to_storage: true`, the ingester blocks' `meta.json` sizes in the window instead, or `invalid` ([Settings](#components-in-o11y-compare)) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window, or the method task 1 records |
+| Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlphttp/prom"}` increase over the window; `prometheus_tsdb_head_samples_appended_total` increase in its own column |
 | Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans_total{exporter="otlphttp/honeycomb"}` |
 
 The volume difference works because each store's volume holds only that
 store's persisted data, each span or record once, and nothing expires
-before `W1` (13 days at most after go-live, [Retention](#components-in-o11y-compare)). Loki and Tempo
+before `W1` ([Retention](#components-in-o11y-compare)). Loki and Tempo
 compact as they go; a difference over 72 hours or more holds the
 compacted size of the early data and the fresher blocks of the last
 hours, as a running install would.
@@ -457,7 +483,12 @@ queue (#2153) and a volume near 80%: `--disk` refuses to run outside
 Monday to Friday 08:00-19:00Z (exit 2, the time it may start) and when
 the ClickHouse volume is 80% used or more (exit 2, the figure). The
 copies are plain MergeTree, outside the replication queue, and a few
-tens of MB.
+tens of MB. `--disk` reaches ClickHouse as
+[SigNozVolumeNearlyFull](../../../docs/runbooks/alerts/SigNozVolumeNearlyFull.md)
+does: `kubectl -n signoz exec chi-signoz-clickhouse-cluster-0-0-0 -c
+clickhouse -- clickhouse-client`, as the pod's default user, the SQL on
+stdin, bounded by `--request-timeout` and `max_execution_time`; no user
+switch and no filesystem search inside the pod.
 
 `OPTIMIZE ... FINAL` merges the copy fully, so these figures are
 ClickHouse's best case; the full-footprint lines (traces, metrics) show the
@@ -467,24 +498,33 @@ experiment data held, not the window: it is divided by all the
 experiment's items in those tables at measurement time, and that
 per-item figure times the window's items is the window's full footprint.
 The report gives both. The full-footprint lines also list
-`signoz_meter` and the growth of `signoz_metrics.metadata` apart. The
+`signoz_meter`, the growth of `signoz_metrics.metadata` and the growth of
+the `signoz_metadata` database (written by the collector's
+`metadataexporter` for every signal) apart, each marked as shared with
+every other source. The
 measurement drops `o11y_bench` at its start (if a previous run left it)
 and at its end. The baseline of `signoz_traces` and `signoz_metrics`
 (their bytes and rows before any experiment data: 1.8 KiB and about
 173 KiB on 2026-12-04, drifting by a few KiB a day) is recorded in the
-pull request of task 4 and passed to the script.
+pull request of task 4 and passed to the script as `--baseline`.
 
 A database total is valid only while the experiment's services are its
 only sources (Requirement 5.2). `--disk` counts the distinct
 `serviceName` values in `signoz_traces.signoz_index_v3` and the distinct
 resource `service.name` values in `signoz_metrics.time_series_v4`, all
-time. Any value other than `homelab-dashboard-collector` and
-`homelab-dashboard-web` marks that database's full-footprint line
-`invalid` in `disk.json`, with the extra names; the per-service lines are
-unaffected.
+time, leaving out the series of the derived metric names task 1 lists.
+Any value other than `homelab-dashboard-collector` and
+`homelab-dashboard-web`, an empty `service.name` included, marks that
+database's full-footprint line `invalid` in `disk.json`, with the extra
+names; the per-service lines are unaffected.
 
 Per-item bytes (bytes divided by items) are the headline when counts
 differ by more than 1% (Requirement 2.4): they do not depend on a gap.
+For metrics every contender divides by the same item, the points
+`otel-fanout` sent it: each store expands a histogram point into its own
+rows (Prometheus one sample per bucket plus `_sum` and `_count`, SigNoz
+its own `samples_v4` layout), so store-native sample counts differ by
+construction and stay in their own column.
 
 ## How query time is measured
 
@@ -511,10 +551,17 @@ CronJob `o11y-compare/o11y-bench`
   no-cache flag (`noCache: true` in v4; task 1 confirms its name on
   `/api/v5/query_range` at v0.153), Prometheus and Tempo have no results
   cache, Grafana's data-source query caching is an Enterprise feature and
-  off here, and ClickHouse's query cache is off by default
-  (`use_query_cache = 0`). The OS page cache warms every store alike; the
-  warm-up run absorbs it. `bench.json` records `cache: off`. No cached
-  pass is run: repeated hits on one dashboard are not the question.
+  off here. ClickHouse's query cache is off by default
+  (`use_query_cache = 0`), but its query condition cache is on by default
+  at 26.11 (`use_query_condition_cache = 1`, read live on 2026-12-04):
+  task 4a turns it off for SigNoz's query user before task 5. Task 1
+  confirms no other default-on cache at the live version answers a
+  repeated query; the mark and uncompressed caches only hold file
+  contents, like the OS page cache, which warms every store alike and
+  which the warm-up run absorbs. `bench.json` records `cache: off` and
+  the value of `getSetting('use_query_condition_cache')` read live as
+  SigNoz's query user. No cached pass is run: repeated hits on one
+  dashboard are not the question.
 - Output: one JSON line per run, then a summary line per query and
   contender (`first_ms`, `p50_ms`, `p95_ms`, `max_ms`, `errors`, `rows`),
   on stdout; the measurement script reads it with `kubectl logs`.
@@ -536,9 +583,10 @@ Per contender, answered with evidence in the report:
    the same rows on both.
 5. A filter and a group-by on span attributes (T3, T4) work, and so does
    a lookup by trace ID (T5).
-6. No restart or recreation of a pipeline component in the window (the
-   complete-period rule of measurement step 1), and ingestion never
-   refused (`otelcol_exporter_send_failed_*` 0).
+6. The window lies in a complete period (the rule of measurement step
+   1), ingestion was never refused (`otelcol_exporter_send_failed_*` 0),
+   and every restart of a pipeline component in the window is listed with
+   its reason.
 7. The operator's own check (his answer, verbatim in substance).
 
 ## Measurement procedure, experiment A
@@ -557,26 +605,36 @@ the later of tasks 5 and 6 going live, and at most 13 days after go-live
 is not over.
 
 1. `--check`: lists every contender and signal with its first and last
-   data point, the sent and failed counters, and the longest complete
-   period. A complete period has, for every signal in every contender,
-   no failed send and no restart or recreation of `otel-fanout`, `loki`,
-   `tempo`, `prometheus-o11y-compare`, `signoz-otel-collector` or
-   `chi-signoz-clickhouse-cluster-0-0-0`
-   (`kube_pod_container_status_restarts_total` and
-   `kube_pod_start_time` from the main Prometheus); a restart ends the
-   period, because a memory WAL or a collector's in-flight batches may
-   be lost without a failed send. Expected: a complete period of at least
-   72 h. Otherwise: pause (`warning`) with the hour it will be reached,
-   and stop. If a restart has cut two soaks in a row, the pause says
-   which component and why (an upgrade, an OOM kill), so the orchestrator
-   can decide whether to hold it.
+   data point, the sent and failed counters, the complete periods and,
+   in A, `suggested_window`. A complete period has, for every contender
+   and signal, zero failed sends for its exporter and, for logs and
+   traces, the store's item count over the period (the Items column of
+   [How disk is measured](#how-disk-is-measured)) within 1% of its
+   exporter's `otelcol_exporter_sent_log_records_total` or
+   `otelcol_exporter_sent_spans_total` increase over the same period;
+   for metrics, zero failed sends (both metric stores persist before they
+   acknowledge). Restarts and recreations of `otel-fanout`, `loki`,
+   `tempo`, `prometheus-o11y-compare`, `signoz-otel-collector` and
+   `chi-signoz-clickhouse-cluster-0-0-0` are listed in `check.json` with
+   their reason (`kube_pod_container_status_last_terminated_reason`,
+   `kube_pod_start_time` from the main Prometheus) and in the report;
+   they do not end the period: Renovate (kube-prometheus-stack about
+   daily, SigNoz weekly) and tuppr restart them without losing data, and
+   a loss shows in the counts. A loss inside `otel-fanout` reaches every
+   contender alike and is already in the counts. In A, `W0` is the start
+   of the first complete period of at least 72 h, rounded up to the
+   hour, and `W1` = `W0` + 72 h; `--check` prints this pair as
+   `suggested_window`. Expected: a complete period of at least 72 h.
+   Otherwise: pause (`warning`) with the hour it will be reached, and
+   stop.
 2. Read and record the settings that must be unchanged: SigNoz retention
    through its API, compared with the values task 1 recorded (logs 15 d,
    traces 15 d, metrics 30 d on 2026-12-04), and the absence of alert
    rules and channels in SigNoz and Grafana. A difference stops the run
    and is reported.
-3. `--disk --window <W0>/<W1>`: the table of [How disk is measured](#how-disk-is-measured),
-   with the SigNoz baseline from task 4. Writes `disk.json`. Weekday
+3. `--disk --window <W0>/<W1> --go-live-a <t> --baseline <file>`: the
+   table of [How disk is measured](#how-disk-is-measured), with the
+   SigNoz baseline from task 4. Writes `disk.json`. Weekday
    08:00-19:00Z only ([scratch copies](#clickhouse-scratch-copies)); if
    the session reaches it outside that time, it pauses (`warning`) with
    the time it resumes.
@@ -591,7 +649,10 @@ is not over.
    question "Anything wrong or missing on these dashboards?".
 7. After the answer: apply his feedback (a dashboard fix is a pull
    request through `scripts/pr-merge.sh`, in the weekday window, then
-   steps 4 and 5 again for the queries it changes), then write
+   steps 4 and 5 again for the queries it changes; if that falls after
+   the 13-day bound, the changed queries are measured on the latest
+   complete 72 h window instead, and the report gives that window next to
+   the original one), then write
    `report-a.md` in the results directory
    and open the pull request that adds the figures to [Results](#results).
 8. End with the report path and the go/no-go question for experiment B.
@@ -717,7 +778,16 @@ value and the matcher's Go tests.
 
 Timing: task 15 merges Monday to Wednesday only, in the weekday window.
 The fault window is the first weekday after the merge day, 09:00-15:00Z,
-set in that pull request, so no merge starts or stops it. B's
+set in that pull request, so no merge starts or stops it. The pull
+request sets the fault date for the day `scripts/pr-merge.sh` is started
+(Monday to Wednesday, before 19:00Z). If GitHub has not merged it by
+21:00Z that day, the session disables auto-merge (`env -u TERM_PROGRAM gh
+pr merge <n> --repo ned-si/homelab --disable-auto`), moves the date to
+the first weekday after the next allowed merge day, and starts again
+then. After the sync, the session checks that the go-live is before
+21:00Z of the day before the fault window; if not, a follow-up pull
+request moves the fault window one weekday later before it opens, and
+B's `W0` is the go-live of that follow-up. B's
 measurement window is `W0` = go-live (the sync of task 15) rounded up to
 the hour, `W1` = `W0` + 72 h. With a Monday-to-Wednesday merge, `W1` is
 always at least 24 h after the fault ends, and the whole fault window
@@ -783,12 +853,15 @@ The procedure of experiment A, steps 1 to 8, with these changes:
 - Soak and window: `[W0, W1)` of [The fault](#the-fault), 72 hours with
   the fault window inside it, complete by step 1's rule; the session
   starts at `W1` + 1 h at the earliest, and at most 13 days after B's
-  go-live.
+  go-live. `W1` at most 29 days after A's go-live, else the Loki, Tempo
+  and Prometheus disk lines are `invalid` ([Retention](#components-in-o11y-compare)).
 - Counts: SigNoz traces only and Honeycomb traces only
   (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans_total`
   of `otlphttp/honeycomb` against Tempo's span count.
 - Disk: as in A for SigNoz traces and the Grafana stack; SigNoz logs and
-  metrics are not measured (none sent in B).
+  bridged metrics are not measured (none sent in B). SigNoz's derived
+  span-metrics row is measured as in A and reported as part of SigNoz's
+  traces-only footprint.
 - Bench: the B query set (the SLO panels and the hunt's queries), in
   cluster, as in A. Honeycomb query times, where task 12 found the MCP
   query tool usable on the free plan: ten runs from the Mac, reported on
@@ -856,6 +929,7 @@ outside it, apart from real slow visitor requests.
 | `theme` cookie | no | `light` or `dark` | anything else: `default` |
 | Incoming `traceparent` on public requests | no | ignored | not applicable |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | absolute `http` or `https` URL | unset: telemetry off; invalid: off and ERROR |
+| `OTEL_SDK_DISABLED` | no, default `false` | `true` or `false`, read by `dashboard/internal/telemetry`; `true` installs no-op providers and no exporter | anything else: `false`, ERROR once |
 | `DASHBOARD_FAULT` (B) | no | `fr-light@<RFC 3339>/<RFC 3339>`, start before end, at most 8 h | off and ERROR |
 | `queries.json` | yes | JSON; unique `id`; `range` in `1h`, `24h`, `72h`; a body for every contender the experiment names; Grafana bodies name one of the three uids | bench exits 2; CI test fails |
 | Bench tokens | yes | non-empty Secret keys | exit 2 |
@@ -863,7 +937,10 @@ outside it, apart from real slow visitor requests.
 | `LOADGEN_INTERVAL_S` | no, default 5 | integer, 1 to 60 | exit 2, ERROR line |
 | `LOADGEN_SEED` | no, default the manifest's fixed integer | integer | exit 2, ERROR line |
 | Measurement `--out` | yes | an existing directory that git could not commit: outside every git work tree, or inside one and git-ignored (`git -C <out> check-ignore -q .` exits 0) | exit 2 |
-| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after go-live; in B, contains the whole fault window read from the live `DASHBOARD_FAULT` | exit 2 |
+| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after that experiment's go-live, `[W0, W1)` inside a complete period `--check` reports; in B, contains the whole fault window read from the live `DASHBOARD_FAULT`; in B, `W1` more than 29 days after `--go-live-a` marks the Loki, Tempo and Prometheus lines `invalid` | exit 2 |
+| Measurement `--go-live-a` | yes | RFC 3339: the later of the syncs of tasks 5 and 6, from the Argo CD history | missing or not parseable: exit 2 |
+| Measurement `--go-live-b` | in B | RFC 3339: the sync of task 15 (or of its follow-up, [The fault](#the-fault)) | missing or not parseable: exit 2 |
+| Measurement `--baseline` | for `--disk` | JSON file with the `signoz_traces` and `signoz_metrics` bytes and rows from task 4's PR body | missing or not parseable: exit 2 |
 | Time of `--disk` | yes | Monday to Friday, 08:00-19:00Z, and the ClickHouse volume under 80% used | exit 2 with the time it may start, or the figure |
 
 ## Invariants and who enforces them
@@ -881,11 +958,11 @@ outside it, apart from real slow visitor requests.
 
 ## Sizing
 
-| Signal | Per day (estimate) | 14 days |
+| Signal | Per day (estimate) | 30 days |
 | --- | --- | --- |
-| Spans | collector 1,440 cycles x about 35 spans = 50,000; web 2,900 + 17,280 requests = 20,000 | about 1 M spans; a few hundred MB raw, tens of MB stored |
-| Log records | about 20,000 (one per request, plus the collector's) | 280,000 |
-| Metric series | about 300 (the bridged registries of both roles; SigNoz adds its derived span metrics) | at 30 s: about 12 M samples |
+| Spans | collector 1,440 cycles x about 35 spans = 50,000; web 2,900 + 17,280 requests = 20,000 | about 2 M spans; a few hundred MB raw, under 100 MB stored |
+| Log records | about 20,000 (one per request, plus the collector's) | 600,000 |
+| Metric series | about 300 (the bridged registries of both roles; SigNoz adds its derived span metrics) | at 30 s: about 26 M samples |
 
 A 5 GiB volume per store is ten times the expected need. ClickHouse gets
 the same few tens of MB; its volume (50 GiB) must be under 80% used before
@@ -911,7 +988,9 @@ node had more than 18 GiB free on 2026-12-04.
   dashboard renders against the committed files, the benchmark's
   interleaving, percentiles and error accounting (against a local
   `http.server`), the measurement script with a fake `kubectl` and a
-  fake clock (`--check` windows and the restart rule, `--out` refused in
+  fake clock (`--check` windows, the completeness rule and
+  `suggested_window`, restarts listed without ending a period, the
+  `--go-live-*` and `--baseline` inputs, `--out` refused in
   a tracked directory and accepted in a git-ignored one and outside any
   work tree, `--window` bounds and B's fault-window rule, `--disk`
   refused at the weekend, at night and at 80%, the full-footprint
@@ -938,9 +1017,12 @@ before any manifest:
    AppProject's `sourceRepos`); and, at the pinned Tempo version, the
    key names of `flush_all_on_shutdown`, `local_blocks.flush_to_storage`,
    the two generator paths, `query_frontend.metrics.max_duration`,
-   `query_backend_after` and `search.max_duration`, and that a 72 h
-   `count_over_time()` reads the backend blocks
-   ([Settings](#components-in-o11y-compare)). If Tempo's current chart
+   `query_backend_after` and `search.max_duration`, and whether a 72 h
+   `count_over_time()`, a 24 h `quantile_over_time()` by span name and a
+   `compare()` older than `query_backend_after` read the backend blocks
+   with `flush_to_storage: false` (against a scratch Tempo, or from the
+   docs and code at the tag); if not, how the generator's blocks are told
+   apart from the ingester's ([Settings](#components-in-o11y-compare)). If Tempo's current chart
    cannot keep blocks on a local filesystem, the newest chart version
    that can is pinned, held in Renovate, and the hold is a `deferred`
    issue.
@@ -948,7 +1030,11 @@ before any manifest:
    accepts a Viewer API key on it, evaluates PromQL `histogram_quantile`
    without the ClickHouse UDF, and the name of its no-cache flag. If the
    UDF is needed, it is turned on in its own weekday pull request before
-   task 4.
+   task 4. Also: the ClickHouse user the query service connects as, the
+   place to set `use_query_condition_cache = 0` for it without a
+   ClickHouse restart (task 4a), and that no other default-on cache at
+   the live version (query cache, condition cache, mark and uncompressed
+   caches) answers a repeated query.
 3. Grafana 13.3 bundles Logs, Traces and Metrics Drilldown, and the
    data-source sidecar of the chart reloads a new `grafana_datasource`
    ConfigMap without a restart.
@@ -1027,3 +1113,25 @@ First design review, 2026-12-04, 23 findings; all addressed in place.
 | 21 | Honeycomb filter left scope attributes and status messages | `scope` context and `set(status.message, "")`, tested; `app.error` kept, with the reason |
 | 22 | Honeycomb MCP timings | separate rows, labelled not comparable |
 | 23 | Load generator and key names unspecified | `LOADGEN_*` rules in the validation table; `HONEYCOMB_INGEST_KEY`, `HONEYCOMB_CONFIG_KEY` |
+
+Second design review, 2026-12-04, 16 findings (1 high, 7 medium, 8 nits);
+all addressed in place. The spec gets no third review round.
+
+| # | Finding | Response |
+| --- | --- | --- |
+| 1 | B's Grafana-stack disk figures cut by A's data expiring | Loki, Tempo and the `o11y-compare` Prometheus keep 30 days; B's `W1` at most 29 days after A's go-live, else those lines `invalid`; Requirement 9.2 amended |
+| 2 | The restart rule would rarely give 72 complete hours | completeness from the counts: zero failed sends, logs and traces within 1% of what was sent; restarts listed with their reason, not period-ending; Requirement 2.4 and works check 6 updated |
+| 3 | A's window and the script's go-live and baseline inputs unspecified | A's `W0` is the start of the first complete 72 h period, rounded up, `W1` = `W0` + 72 h, printed as `suggested_window`; `--window` must lie in a complete period; `--go-live-a`, `--go-live-b`, `--baseline` in the validation table |
+| 4 | The operator-made Prometheus pod escaped the `restricted` check | the `Prometheus` CR sets `runAsNonRoot` and `seccompProfile: RuntimeDefault`; task 4 dry-runs the live main Prometheus pod's containers as a Pod in `homelab-dashboard` before the merge |
+| 5 | ClickHouse's query condition cache is on and favours SigNoz | task 4a turns it off for SigNoz's query user without a restart, task 19 reverts it, `bench.json` records the live value; the cache sentence corrected; task 1 checks the other caches |
+| 6 | The Tempo fallback covered the span count only | task 1 checks the count, T2's quantile and `compare()`; with `flush_to_storage: true`, Tempo bytes are the ingester blocks' `meta.json` sizes in the window, else the line is `invalid` |
+| 7 | A late task 15 merge could start the fault before `W0` | auto-merge disabled at 21:00Z if not merged and the date moved; after the sync, a go-live later than 21:00Z the day before the fault gets a follow-up PR that moves the window and `W0` |
+| 8 | Metric bytes per sample used two sample definitions | metric items are the points `otel-fanout` sent each contender; store-native counts in their own column; the derived row gives bytes and rows only |
+| 9 | The Go SDK does not implement `OTEL_SDK_DISABLED` | `dashboard/internal/telemetry` reads it; row in Inputs and validation |
+| 10 | How `--disk` reaches ClickHouse | `kubectl exec ... clickhouse-client` as in the SigNozVolumeNearlyFull runbook, SQL on stdin, bounded, no user switch |
+| 11 | Full footprint missed `signoz_metadata` | its growth listed apart, marked shared |
+| 12 | B left out SigNoz's derived span metrics | B reports the derived row as part of SigNoz's traces-only footprint; Requirement 11.6 |
+| 13 | ServiceMonitor `prometheus-o11y-compare` lacked the release label | `release: kube-prometheus-stack` added |
+| 14 | A rejected dry run counts toward `KyvernoDenied` | one dry run per object, stop on the first rejection, no retry loop (task 4) |
+| 15 | Operator feedback after day 13 had no rule | changed queries re-measured on the latest complete 72 h window, both windows reported |
+| 16 | The source check could flag the derived series | the derived metric names of task 1 ignored; an empty `service.name` elsewhere counts as another source |

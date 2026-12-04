@@ -24,7 +24,10 @@ size. Requirement numbers in brackets.
       versions, the product docs, `helm template`, the live SigNoz and
       Grafana APIs, `SHOW CREATE TABLE`); SigNoz's retention read through
       its API and recorded in design "Retention"; the design adjusted
-      where an answer changes it. [2.2, 4.2, 5.3, 6.1, 6.3]
+      where an answer changes it, including Tempo's three backend
+      queries with `flush_to_storage: false` and the ClickHouse caches
+      and the place for task 4a (open facts 1 and 2). [2.2, 4.2, 5.3,
+      6.1, 6.3]
 - [ ] 2. `fix(alerts): never page on o11y-compare volumes or pods`:
       `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
       in `platform/kube-prometheus-stack/routes/alerts.yaml` leave out
@@ -53,9 +56,11 @@ size. Requirement numbers in brackets.
       `clusters/homelab/bootstrap/project-platform.yaml` (URLs from task
       1); `platform/o11y-compare/` (values for `opentelemetry-collector`,
       `loki`, `tempo` with the settings of
-      [design, Components](design.md#components-in-o11y-compare);
-      `resources/`: the `Prometheus` `o11y-compare`, the network
-      policies, ServiceMonitor `otel-fanout`, the Grafana data-source
+      [design, Components](design.md#components-in-o11y-compare), 30-day
+      retention; `resources/`: the `Prometheus` `o11y-compare` with its
+      `restricted` `securityContext`, the network policies,
+      ServiceMonitors `otel-fanout` and `prometheus-o11y-compare` (label
+      `release: kube-prometheus-stack`), the Grafana data-source
       ConfigMap); `enforce-default-deny` for the namespace in
       `90-enforcement.yaml`; the ingress rule on `signoz-otel-collector`;
       Grafana's egress to the three stores in `88-monitoring.yaml`; the
@@ -67,12 +72,26 @@ size. Requirement numbers in brackets.
       --dry-run=server` of the rendered Deployments and StatefulSets,
       with `metadata.namespace` set to `homelab-dashboard` by `yq` (a
       `restricted` namespace, open fact 6), prints no PodSecurity
-      warning; ClickHouse's volume under 80% used; the bytes and rows of
+      warning; the containers and init containers of the live
+      `monitoring/prometheus-kube-prometheus-stack-prometheus-0`, with the
+      `o11y-compare` pod `securityContext`, the namespace
+      `homelab-dashboard`, no status and no unresolvable volumes,
+      dry-run the same way as a Pod with no PodSecurity warning or
+      denial; one dry run per object, stopping at the first Kyverno
+      rejection to fix the render (no retry loop: rejections count toward
+      `KyvernoDenied`); ClickHouse's volume under 80% used; the bytes and rows of
       `signoz_traces` and `signoz_metrics` (the baseline) in the PR body.
       Check: the Application Synced and Healthy; the three stores Ready
       on their volumes; `otel-fanout` Ready; Grafana lists the three data
       sources and each answers its test; no alert firing that was not
       before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
+- [ ] 4a. `chore(signoz): query condition cache off for the query user`:
+      `use_query_condition_cache = 0` for the ClickHouse user SigNoz's
+      query service connects as, in the place task 1 picked, with no
+      ClickHouse restart; weekday window, before task 5. Check:
+      `SELECT getSetting('use_query_condition_cache')` as that user
+      returns 0; the ClickHouse pod's start time unchanged; SigNoz's
+      explorers answer. [6.3, 8.6]
 - [ ] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
       image of task 3 (digest in both Deployments),
       `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-fanout.o11y-compare.svc:4318`,
@@ -110,8 +129,10 @@ size. Requirement numbers in brackets.
       `.example`; the network policy rows for the bench (Grafana's
       ingress in `88-monitoring.yaml`, the SigNoz UI's in
       `platform/signoz/resources/network-policy.yaml`);
-      `scripts/o11y-compare-measure.py` (`--check` with the restart rule,
-      `--disk` with its time and volume guards and the source check,
+      `scripts/o11y-compare-measure.py` (`--check` with the completeness
+      rule, the restart list and `suggested_window`; `--go-live-a`,
+      `--go-live-b`, `--baseline`; `--disk` with its time and volume
+      guards, the source check and `kubectl exec` to `clickhouse-client`,
       `--bench`, `--works`; `--out` accepted outside any work tree or
       git-ignored); `docs/runbooks/o11y-compare.md` (the procedure, the
       operator check, switching the experiment off with
@@ -124,7 +145,8 @@ size. Requirement numbers in brackets.
       `apps/website/techradar/` regenerated. [12.3]
 - [ ] 10. Measure experiment A, one session, after 72 hours of complete
       data counted from the later of tasks 5 and 6 going live, and at
-      most 13 days after it, `--disk` in weekday daytime: the
+      most 13 days after it, on `--check`'s `suggested_window`, `--disk`
+      in weekday daytime: the
       [procedure](design.md#measurement-procedure-experiment-a), the
       operator check (pause), his feedback applied, the report in the
       results directory, then
@@ -168,7 +190,12 @@ size. Requirement numbers in brackets.
       `o11y-honeycomb-config.sops.yaml` outside every generator, both
       sealed with `scripts/seal-secrets-from-env.sh`; `world` 443 egress
       for `otel-fanout`; the image of task 14 and
-      `DASHBOARD_FAULT=fr-light@<first weekday after the merge day>T09:00:00Z/<same day>T15:00:00Z`;
+      `DASHBOARD_FAULT=fr-light@<first weekday after the merge day>T09:00:00Z/<same day>T15:00:00Z`,
+      the merge day being the day `scripts/pr-merge.sh` is started; not
+      merged by 21:00Z that day: auto-merge disabled, the date moved, a
+      new start on the next allowed day; go-live after 21:00Z the day
+      before the fault: a follow-up PR moves the window one weekday later
+      before it opens ([design, The fault](design.md#the-fault));
       the text panel on SigNoz's `O11y compare / homelab-dashboard`; the
       allow-list CI test; docs. Check: spans in Honeycomb, SigNoz and
       Tempo; no new logs or metrics in SigNoz after the sync; Honeycomb's
@@ -183,7 +210,9 @@ size. Requirement numbers in brackets.
       #801. [12.3]
 - [ ] 18. Measure experiment B, one session, from `W1` + 1 h (design,
       [The fault](design.md#the-fault)) and at most 13 days after task 15
-      went live, `--disk` in weekday daytime: the
+      went live (or its follow-up), `W1` at most 29 days after A's
+      go-live or the Grafana-stack disk lines `invalid`, `--disk` in
+      weekday daytime: the
       [procedure](design.md#measurement-experiment-b) with the hunt and
       the SLO dashboards, the operator check of every row of B's list
       (pause), his feedback applied, the report in the results
@@ -193,5 +222,6 @@ size. Requirement numbers in brackets.
 - [ ] 19. The operator's choice recorded in #801, the migration issue (and
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
-      issue, #734 updated or closed; header `status: done`. [Out of
+      issue, task 4a's condition-cache setting reverted in its own
+      weekday PR, #734 updated or closed; header `status: done`. [Out of
       scope: the migration itself]

@@ -109,13 +109,15 @@ from the stack and not from the data.
 3. THE existing paths SHALL stay as they are: Vector keeps shipping the
    service's stdout to SigNoz, and the main Prometheus keeps scraping its
    `/metrics`.
-4. BEFORE a measurement uses a signal, THE counts of that signal sent to
-   each contender in the measurement window SHALL agree within 1%, with
-   zero failed sends counted by the fan-out collector and no restart of a
-   pipeline component (the fan-out collector, a store, SigNoz's collector
-   or ClickHouse) inside the window; a signal that fails
-   this SHALL be reported as such and its disk figures given per item
-   only.
+4. BEFORE a measurement uses a signal, THE data of that signal in each
+   contender SHALL be complete over the measurement window: zero failed
+   sends counted by the fan-out collector for that contender's exporter,
+   and, for logs and traces, the store's item count within 1% of the
+   items that exporter sent; restarts of pipeline components (the fan-out
+   collector, a store, SigNoz's collector or ClickHouse) SHALL be listed
+   with their reason and SHALL NOT by themselves make the data
+   incomplete; a signal that fails this SHALL be reported as such and its
+   disk figures given per item only.
 
 ### Requirement 3: Wide spans without personal data
 
@@ -167,7 +169,10 @@ claim.
 
 1. THE measurement SHALL report, per contender and per signal (logs,
    metrics, traces), the bytes on disk for the measurement window, the
-   item count (log records, samples, spans) and the bytes per item.
+   item count (log records, metric points, spans) and the bytes per item.
+   For metrics, the item count SHALL be the points the fan-out collector
+   sent to that contender, the same for every contender; each store's own
+   sample count SHALL be reported in its own column.
 2. SIGNOZ'S per-service figures SHALL count the experiment service's rows
    only, never database or volume totals: a separate change trims
    Tetragon's volume in SigNoz during the experiments, so totals would
@@ -203,7 +208,8 @@ hardware.
    contenders interleaved, 2 seconds apart; THE report SHALL give the
    first run, p50, p95, the maximum and the number of errors.
 3. THE measured runs SHALL bypass every query-result cache (Loki's results
-   cache off, SigNoz's no-cache flag on each request), so that no
+   cache off, SigNoz's no-cache flag on each request, ClickHouse's query
+   condition cache off for SigNoz's query user), so that no
    contender answers repeated runs from a cache while another computes
    them.
 4. THE benchmark SHALL record the node and the node's CPU use of each
@@ -270,7 +276,8 @@ and a report I can read in a few minutes.
    with `scripts/o11y-compare-measure.py` producing every number.
 2. A measurement SHALL start only after 72 hours of complete data
    (Requirement 2.4) in every contender, and no later than 13 days after
-   that experiment's go-live (before any store expires its data);
+   that experiment's go-live and, in experiment B, no later than 29 days
+   after experiment A's go-live (before any store expires its data);
    earlier, the session SHALL pause and give the time it can start.
 3. ONCE dashboards and data are ready and the figures computed, THE
    session SHALL pause (a `warning` to the orchestrator) with the list of
@@ -325,7 +332,8 @@ and time.
    ground truth is the `DASHBOARD_FAULT` value and the matcher's tests,
    never the telemetry the hunt reads.
 6. THE report SHALL give the disk space per signal and the query times as
-   in Requirements 5 and 6 for SigNoz and the Grafana stack; for Honeycomb,
+   in Requirements 5 and 6 for SigNoz and the Grafana stack, SigNoz's
+   derived span-metrics row counted in its traces-only footprint; for Honeycomb,
    the events sent, and the query times where the free plan allows
    measuring them, on separate rows that say they are not comparable with
    the in-cluster figures.
