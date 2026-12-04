@@ -109,7 +109,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       sealing step). Check: the PR's `tofu` plan adds two resources and
       changes one policy, destroys nothing; after the merge the `tofu`
       workflow applies green. [1.4, 2.5, 5.2, 7.3] (#2142)
-- [ ] 5. **live**, operator step `feat(security): AWS decoy key and CloudTrail polling`:
+- [x] 5. **live**, operator step `feat(security): AWS decoy key and CloudTrail polling`:
       the operator, in this task's worktree, runs `aws login --profile
       homelab` then `scripts/canary-aws-seal.sh`, which writes
       `platform/secrets/s3-backup-admin.sops.yaml`; the agent adds the
@@ -132,7 +132,7 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       `ListBuckets` in `eu-central-1`) within 30 minutes; the drill Job completed and printed `arn:aws:iam::<account>:user/ned-si-homelab-backups-admin`
       and `AccessDenied` for `s3 ls`; no `drill="false"` series; sent
       `ntfy-urgent` notifications titled `DRILL CRITICAL: CanaryTokenTouched [aws-key]`,
-      none failed. [1.4, 2.1, 2.4, 2.6, 2.7, 5.2-5.5, 7.4, 8.1, 9.2, 10.4]
+      none failed. [1.4, 2.1, 2.4, 2.6, 2.7, 5.2-5.5, 7.4, 8.1, 9.2, 10.4] (#2164)
 - [ ] 6. `docs(specs): canary-tokens done`: the area spec
       [observability-alerting](../observability-alerting/) updated (the
       canary page, its route through quiet hours, the blind alert, a

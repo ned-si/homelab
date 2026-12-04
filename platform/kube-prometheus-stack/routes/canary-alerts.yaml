@@ -9,9 +9,9 @@
 # platform/canary-tokens/decoys.yaml, docs/runbooks/canary-tokens.md.
 #
 # CanaryDetectionBlind: one rule per reason, each firing on a missing metric.
-# The aws reason ships with its source (task 5). CI
-# (tests/test_canary_tokens.py) wants one drill-stale `absent` term per
-# canary of decoys.yaml.
+# CI (tests/test_canary_tokens.py) wants one drill-stale `absent` term per
+# canary of decoys.yaml, and absent(aws_canary_configured) in the aws reason
+# while a canary has an IAM user.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -82,6 +82,8 @@ spec:
               "canary", "$1", "configmap", "canary-drill-(.+)")
             or
             label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-pod-token"}), "canary", "pod-token", "", "")
+            or
+            label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-aws-key"}), "canary", "aws-key", "", "")
           for: 15m
           labels:
             severity: warning
@@ -93,3 +95,27 @@ spec:
             description: >-
               No drill of {{ $labels.canary }} in 100 days, so nothing proves it
               still pages. Run scripts/canary-drill.sh {{ $labels.canary }}.
+
+        # The CloudTrail poll of the aws-key canary: off, failing for 30
+        # minutes, or the exporter not scraped at all.
+        - alert: CanaryDetectionBlind
+          expr: |
+            label_replace(
+              aws_canary_configured == 0
+              or
+              time() - aws_canary_last_success_timestamp_seconds > 1800
+              or
+              absent(aws_canary_configured),
+              "canary", "aws-key", "", "")
+          for: 15m
+          labels:
+            severity: warning
+            action: review
+            reason: aws
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+            summary: Canary aws-key cannot see CloudTrail
+            description: >-
+              aws-cost-exporter has not read CloudTrail event history in every
+              region for 30 minutes, or its canary loop is off: a use of the
+              AWS decoy key would not page.

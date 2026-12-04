@@ -196,11 +196,18 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
               summary: Canary aws-key touched (use)
               description: "GetCallerIdentity in eu-central-1 from 203.0.113.7."
-  # A marker older than 100 days: drill-stale after 15 minutes.
+  # A marker older than 100 days: drill-stale after 15 minutes (the other
+  # canary drilled, its CloudTrail poll fine).
   - interval: 1m
     input_series:
       - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
         values: '-8700000+0x30'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-aws-key"}'
+        values: '0+0x30'
+      - series: 'aws_canary_configured{job="aws-cost-exporter"}'
+        values: '1x30'
+      - series: 'aws_canary_last_success_timestamp_seconds{job="aws-cost-exporter"}'
+        values: '0+60x30'
     alert_rule_test:
       - eval_time: 10m
         alertname: CanaryDetectionBlind
@@ -225,6 +232,12 @@ tests:
     input_series:
       - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="other"}'
         values: '0+0x30'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-aws-key"}'
+        values: '0+0x30'
+      - series: 'aws_canary_configured{job="aws-cost-exporter"}'
+        values: '1x30'
+      - series: 'aws_canary_last_success_timestamp_seconds{job="aws-cost-exporter"}'
+        values: '0+60x30'
     alert_rule_test:
       - eval_time: 10m
         alertname: CanaryDetectionBlind
@@ -245,3 +258,87 @@ tests:
               description: >-
                 No drill of pod-token in 100 days, so nothing proves it
                 still pages. Run scripts/canary-drill.sh pod-token.
+  # The exporter not scraped at all: aws after 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
+        values: '0+0x60'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-aws-key"}'
+        values: '0+0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CanaryDetectionBlind
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CanaryDetectionBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              reason: aws
+              canary: aws-key
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+              summary: Canary aws-key cannot see CloudTrail
+              description: >-
+                aws-cost-exporter has not read CloudTrail event history in every
+                region for 30 minutes, or its canary loop is off: a use of the
+                AWS decoy key would not page.
+  # The canary loop off (no credentials or no CANARY_USER): aws.
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
+        values: '0+0x60'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-aws-key"}'
+        values: '0+0x60'
+      - series: 'aws_canary_configured{job="aws-cost-exporter"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CanaryDetectionBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              reason: aws
+              canary: aws-key
+              job: aws-cost-exporter
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+              summary: Canary aws-key cannot see CloudTrail
+              description: >-
+                aws-cost-exporter has not read CloudTrail event history in every
+                region for 30 minutes, or its canary loop is off: a use of the
+                AWS decoy key would not page.
+  # No poll with every region answering for 30 minutes: aws 15 minutes
+  # later. Polls that succeed keep it quiet.
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
+        values: '0+0x60'
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-aws-key"}'
+        values: '0+0x60'
+      - series: 'aws_canary_configured{job="aws-cost-exporter"}'
+        values: '1x60'
+      - series: 'aws_canary_last_success_timestamp_seconds{job="aws-cost-exporter"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: CanaryDetectionBlind
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: CanaryDetectionBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              reason: aws
+              canary: aws-key
+              job: aws-cost-exporter
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+              summary: Canary aws-key cannot see CloudTrail
+              description: >-
+                aws-cost-exporter has not read CloudTrail event history in every
+                region for 30 minutes, or its canary loop is off: a use of the
+                AWS decoy key would not page.

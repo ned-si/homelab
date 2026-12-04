@@ -13,7 +13,8 @@ plants and the only files that may name a decoy. CI checks, over git:
   ServiceAccount, no pod template runs as one, and each decoy
   ServiceAccount sets automountServiceAccountToken: false (7.1, 7.2);
 - CanaryDetectionBlind has one drill-stale `absent` term per canary,
-  labelled with it (4.8);
+  labelled with it (4.8), and, while a canary has an IAM user, an `aws`
+  reason with `absent(aws_canary_configured)`;
 - bootstrap/aws-backup gives the decoy IAM user one access key and no
   policy, group, login or other credential (7.3).
 
@@ -315,6 +316,19 @@ def drill_stale_errors(rules: list[dict], ids: list[str]) -> list[str]:
     return errs
 
 
+def aws_blind_errors(rules: list[dict], spec: dict) -> list[str]:
+    """While a canary has an IAM user, the aws reason fires when the exporter is gone."""
+    if not any(c.get("iam_user") for c in spec.get("canaries") or []):
+        return []
+    aws = [r for r in rules if r.get("alert") == "CanaryDetectionBlind"
+           and (r.get("labels") or {}).get("reason") == "aws"]
+    if len(aws) != 1:
+        return [f"want one CanaryDetectionBlind rule with reason aws, got {len(aws)}"]
+    if not re.search(r"absent\(\s*aws_canary_configured\s*\)", aws[0]["expr"]):
+        return ["CanaryDetectionBlind reason aws: no absent(aws_canary_configured) term"]
+    return []
+
+
 def alert_rules() -> list[dict]:
     return [r for d in yq_json(RULES) if d for g in d["spec"]["groups"] for r in g["rules"]]
 
@@ -455,6 +469,18 @@ def test_drill_stale_fixture():
     assert "got 0" in drill_stale_errors([], [])[0]
 
 
+def test_aws_blind_fixture():
+    def rule(expr: str) -> list[dict]:
+        return [{"alert": "CanaryDetectionBlind", "labels": {"reason": "aws"}, "expr": expr}]
+
+    with_user = fixture_spec(iam_user="decoy-user")
+    good = "aws_canary_configured == 0 or absent(aws_canary_configured)"
+    assert aws_blind_errors(rule(good), with_user) == []
+    assert aws_blind_errors([], fixture_spec()) == []
+    assert "got 0" in aws_blind_errors([], with_user)[0]
+    assert "no absent" in aws_blind_errors(rule("aws_canary_configured == 0"), with_user)[0]
+
+
 CANARY_TF = '''
 resource "aws_iam_user" "restic" {
   for_each = local.restic_writers
@@ -538,6 +564,10 @@ def test_decoys_grant_nothing(spec):
 
 def test_drill_stale_term_per_canary(spec):
     assert drill_stale_errors(alert_rules(), [c["id"] for c in spec["canaries"]]) == []
+
+
+def test_aws_blind_when_a_canary_has_an_iam_user(spec):
+    assert aws_blind_errors(alert_rules(), spec) == []
 
 
 def test_alertmanager_counts_per_receiver():

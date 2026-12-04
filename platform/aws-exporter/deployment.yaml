@@ -1,6 +1,7 @@
 # One replica, no state: the exporter lists the backup bucket every 6 hours,
 # reads Cost Explorer once per UTC day and keeps the result in memory. A
-# restart costs one more Cost Explorer read (about $0.02).
+# restart costs one more Cost Explorer read (about $0.02). Every 5 minutes
+# it reads CloudTrail event history for the aws-key canary (free).
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -49,6 +50,12 @@ spec:
               value: ned-si-homelab-backups
             - name: REGION
               value: eu-central-1
+            # The aws-key canary's decoy IAM user, watched in CloudTrail
+            # (platform/canary-tokens/decoys.yaml). The exporter never holds its key.
+            - name: CANARY_USER
+              value: ned-si-homelab-backups-admin
+            - name: CANARY_INTERVAL
+              value: "300"
             # The read-only homelab-metrics-reader key (platform/secrets/aws-exporter).
             - name: AWS_ACCESS_KEY_ID
               valueFrom:

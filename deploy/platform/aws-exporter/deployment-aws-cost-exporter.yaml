@@ -41,6 +41,10 @@ spec:
           value: ned-si-homelab-backups
         - name: REGION
           value: eu-central-1
+        - name: CANARY_USER
+          value: ned-si-homelab-backups-admin
+        - name: CANARY_INTERVAL
+          value: "300"
         - name: AWS_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
@@ -93,5 +97,5 @@ spec:
       serviceAccountName: aws-cost-exporter
       volumes:
       - configMap:
-          name: aws-cost-exporter-thgd4477tk
+          name: aws-cost-exporter-ck228fbt96
         name: app
