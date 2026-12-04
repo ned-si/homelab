@@ -1,0 +1,485 @@
+{
+  "about": "Experiment A panels and benchmark queries, the single source of both dashboards (scripts/o11y-dashboards-render.py) and of the benchmark. grafana.targets are /api/ds/query targets without refId and datasource; signoz is the /api/v5/query_range body without start and end, which the benchmark adds. units are display units only. trace_id_placeholder stands for the trace ID the benchmark reads before its rounds. Design: .kiro/specs/observability-stack-choice/design.md#dashboards.",
+  "experiment": "a",
+  "trace_id_placeholder": "__TRACE_ID__",
+  "queries": [
+    {
+      "id": "M1",
+      "title": "Web requests per second by status code",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "panel": true,
+      "units": {"grafana": "reqps", "signoz": "reqps"},
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "sum by (code) (rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))",
+            "interval": "60s",
+            "legendFormat": "{{code}}",
+            "range": true
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "promql",
+              "spec": {
+                "name": "A",
+                "query": "sum by (code) (rate({\"homelab_dashboard_http_requests_total\", \"service.name\"=\"homelab-dashboard-web\"}[5m]))",
+                "step": 60,
+                "disabled": false,
+                "legend": "{{code}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "M2",
+      "title": "Web p95 duration",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "panel": true,
+      "units": {"grafana": "s", "signoz": "s"},
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum by (le) (rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\"}[5m])))",
+            "interval": "60s",
+            "legendFormat": "p95",
+            "range": true
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "promql",
+              "spec": {
+                "name": "A",
+                "query": "histogram_quantile(0.95, sum by (le) (rate({\"homelab_dashboard_http_request_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-web\"}[5m])))",
+                "step": 60,
+                "disabled": false,
+                "legend": "p95"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "M3",
+      "title": "Collector block duration p95 by block",
+      "signal": "metrics",
+      "range": "72h",
+      "step_s": 300,
+      "panel": true,
+      "units": {"grafana": "s", "signoz": "s"},
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum by (block, le) (rate(homelab_dashboard_collect_duration_seconds_bucket{service_name=\"homelab-dashboard-collector\"}[15m])))",
+            "interval": "300s",
+            "legendFormat": "{{block}}",
+            "range": true
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "promql",
+              "spec": {
+                "name": "A",
+                "query": "histogram_quantile(0.95, sum by (block, le) (rate({\"homelab_dashboard_collect_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-collector\"}[15m])))",
+                "step": 300,
+                "disabled": false,
+                "legend": "{{block}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "L1",
+      "title": "Log records per minute by severity",
+      "signal": "logs",
+      "range": "24h",
+      "step_s": 60,
+      "panel": true,
+      "units": {"grafana": "short", "signoz": "short"},
+      "grafana": {
+        "datasource_uid": "o11y-loki",
+        "targets": [
+          {
+            "expr": "sum by (severity_text) (count_over_time({service_name=~\"homelab-dashboard-.+\"}[1m]))",
+            "queryType": "range",
+            "step": "60s",
+            "legendFormat": "{{severity_text}}"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "logs",
+                "stepInterval": 60,
+                "aggregations": [{"expression": "count()"}],
+                "filter": {"expression": "scope_name = 'homelab-dashboard'"},
+                "groupBy": [{"name": "severity_text", "fieldContext": "log", "fieldDataType": "string"}],
+                "disabled": false,
+                "legend": "{{severity_text}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "L2",
+      "title": "Last 100 records with severity WARN or higher, or status 400 or more",
+      "signal": "logs",
+      "range": "24h",
+      "panel": true,
+      "grafana": {
+        "datasource_uid": "o11y-loki",
+        "targets": [
+          {
+            "expr": "{service_name=~\"homelab-dashboard-.+\"} | severity_text=~\"WARN|ERROR\" or status=~\"[45][0-9][0-9]\"",
+            "queryType": "range",
+            "maxLines": 100,
+            "direction": "backward"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "raw",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "logs",
+                "filter": {"expression": "scope_name = 'homelab-dashboard' AND (severity_text IN ('WARN', 'ERROR') OR status >= 400)"},
+                "order": [{"key": {"name": "timestamp"}, "direction": "desc"}, {"key": {"name": "id"}, "direction": "desc"}],
+                "limit": 100,
+                "disabled": false,
+                "legend": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "L3",
+      "title": "Records whose body contains push",
+      "signal": "logs",
+      "range": "72h",
+      "panel": true,
+      "grafana": {
+        "datasource_uid": "o11y-loki",
+        "targets": [
+          {
+            "expr": "{service_name=~\"homelab-dashboard-.+\"} |= \"push\"",
+            "queryType": "range",
+            "maxLines": 100,
+            "direction": "backward"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "raw",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "logs",
+                "filter": {"expression": "scope_name = 'homelab-dashboard' AND body CONTAINS 'push'"},
+                "order": [{"key": {"name": "timestamp"}, "direction": "desc"}, {"key": {"name": "id"}, "direction": "desc"}],
+                "limit": 100,
+                "disabled": false,
+                "legend": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "L4",
+      "title": "Request records with path=/snapshot.json, count by status",
+      "signal": "logs",
+      "range": "72h",
+      "panel": true,
+      "grafana": {
+        "datasource_uid": "o11y-loki",
+        "targets": [
+          {
+            "expr": "sum by (status) (count_over_time({service_name=~\"homelab-dashboard-.+\"} | path=\"/snapshot.json\" [$__range]))",
+            "queryType": "instant",
+            "legendFormat": "{{status}}"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "scalar",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "logs",
+                "aggregations": [{"expression": "count()"}],
+                "filter": {"expression": "scope_name = 'homelab-dashboard' AND path = '/snapshot.json'"},
+                "groupBy": [{"name": "status", "fieldContext": "attribute"}],
+                "disabled": false,
+                "legend": "{{status}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T1",
+      "title": "Spans per minute by service",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "panel": true,
+      "units": {"grafana": "short", "signoz": "short"},
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | count_over_time() by (resource.service.name)",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "traces",
+                "stepInterval": 60,
+                "aggregations": [{"expression": "count()"}],
+                "filter": {"expression": "service.name LIKE 'homelab-dashboard-%'"},
+                "groupBy": [{"name": "service.name", "fieldContext": "resource", "fieldDataType": "string"}],
+                "disabled": false,
+                "legend": "{{service.name}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T2",
+      "title": "p95 span duration by span name",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "panel": true,
+      "units": {"grafana": "s", "signoz": "ns"},
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | quantile_over_time(duration, 0.95) by (name)",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "time_series",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "traces",
+                "stepInterval": 60,
+                "aggregations": [{"expression": "p95(duration_nano)"}],
+                "filter": {"expression": "service.name LIKE 'homelab-dashboard-%'"},
+                "groupBy": [{"name": "name", "fieldContext": "span", "fieldDataType": "string"}],
+                "disabled": false,
+                "legend": "{{name}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T3",
+      "title": "collect.block spans with app.block=security over 500 ms, newest 20",
+      "signal": "traces",
+      "range": "72h",
+      "panel": true,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{name=\"collect.block\" && span.app.block=\"security\" && duration > 500ms} with (most_recent=true)",
+            "queryType": "traceql",
+            "limit": 20,
+            "tableType": "spans"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "raw",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "traces",
+                "filter": {"expression": "name = 'collect.block' AND app.block = 'security' AND duration_nano > 500000000"},
+                "order": [{"key": {"name": "timestamp"}, "direction": "desc"}],
+                "limit": 20,
+                "disabled": false,
+                "legend": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T4",
+      "title": "prometheus.query count and mean duration by app.figure",
+      "signal": "traces",
+      "range": "72h",
+      "panel": true,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{name=\"prometheus.query\"} | count_over_time() by (span.app.figure)",
+            "queryType": "traceql",
+            "metricsQueryType": "instant"
+          },
+          {
+            "query": "{name=\"prometheus.query\"} | avg_over_time(duration) by (span.app.figure)",
+            "queryType": "traceql",
+            "metricsQueryType": "instant"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "scalar",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "traces",
+                "aggregations": [{"expression": "count()", "alias": "count"}, {"expression": "avg(duration_nano)", "alias": "mean_duration_ns"}],
+                "filter": {"expression": "name = 'prometheus.query'"},
+                "groupBy": [{"name": "app.figure", "fieldContext": "attribute", "fieldDataType": "string"}],
+                "disabled": false,
+                "legend": "{{app.figure}}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T5",
+      "title": "One trace by ID",
+      "signal": "traces",
+      "range": "72h",
+      "panel": false,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "__TRACE_ID__",
+            "queryType": "traceId"
+          }
+        ]
+      },
+      "signoz": {
+        "schemaVersion": "v1",
+        "requestType": "raw",
+        "noCache": true,
+        "compositeQuery": {
+          "queries": [
+            {
+              "type": "builder_query",
+              "spec": {
+                "name": "A",
+                "signal": "traces",
+                "filter": {"expression": "trace_id = '__TRACE_ID__'"},
+                "order": [{"key": {"name": "timestamp"}, "direction": "asc"}],
+                "limit": 1000,
+                "disabled": false,
+                "legend": ""
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
