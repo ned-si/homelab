@@ -78,6 +78,7 @@ null alertname=SigNozCollectorAbsent severity=warning
 null alertname=HubbleCertRenewalStale severity=warning
 null alertname=ArrIndexersFailing severity=warning namespace=theater source=IndexerLongTermStatusCheck
 null alertname=KyvernoReportsStale severity=warning
+null alertname=ArgoCDAppStillOutOfSync severity=warning name=tailscale-operator namespace=tailscale
 null alertname=LANNewDeviceSeen severity=warning mac=00:11:22:33:44:55
 null alertname=TetragonAgentMissing severity=warning node=homelab-w-1
 null alertname=CanaryDetectionBlind severity=warning reason=drill-stale canary=kube-token

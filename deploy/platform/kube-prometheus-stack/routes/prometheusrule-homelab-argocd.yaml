@@ -122,6 +122,22 @@ spec:
       labels:
         action: human
         severity: warning
+    - alert: ArgoCDAppStillOutOfSync
+      annotations:
+        description: 'Self-heal has not brought {{ $labels.name }} back in sync with
+          git in 3 hours: usually live objects git no longer renders, which an Application
+          with prune: false never deletes. List the objects marked requiresPruning
+          in https://argo.lilalala.com/applications/argo/{{ $labels.name }}.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ArgoCDAppStillOutOfSync.md
+        summary: '{{ $labels.name }} has been OutOfSync for 3 hours'
+      expr: |
+        max by (name, namespace) (
+          label_replace(argocd_app_info{sync_status="OutOfSync"}, "namespace", "$1", "dest_namespace", "(.*)")
+        ) == 1
+      for: 3h
+      labels:
+        action: review
+        severity: warning
     - alert: ArgoCDMetricsAbsent
       annotations:
         description: Prometheus has no argocd_app_info for 15 minutes, so no Argo

@@ -623,6 +623,7 @@ in `bootstrap/argocd-values.yaml`):
 | `ArgoCDAppDegraded` | an Application is `Degraded` for 5m | `critical` |
 | `ArgoCDSyncFailed` | a sync ended `Failed` or `Error` in the last 10m | `warning` |
 | `ArgoCDAppOutOfSync` | an Application is `OutOfSync` for 30m | `warning` |
+| `ArgoCDAppStillOutOfSync` | an Application is `OutOfSync` for 3h (review: objects to prune, [runbook](runbooks/alerts/ArgoCDAppStillOutOfSync.md)) | `warning` |
 | `ArgoCDAppStillProgressing` | an Application of project `apps` is `Progressing` for 1h (pages) | `warning` |
 | `ArgoCDMetricsAbsent` | no `argocd_app_info` for 15m | `warning` |
 
