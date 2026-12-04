@@ -111,7 +111,9 @@ from the stack and not from the data.
    `/metrics`.
 4. BEFORE a measurement uses a signal, THE counts of that signal sent to
    each contender in the measurement window SHALL agree within 1%, with
-   zero failed sends counted by the fan-out collector; a signal that fails
+   zero failed sends counted by the fan-out collector and no restart of a
+   pipeline component (the fan-out collector, a store, SigNoz's collector
+   or ClickHouse) inside the window; a signal that fails
    this SHALL be reported as such and its disk figures given per item
    only.
 
@@ -166,12 +168,22 @@ claim.
 1. THE measurement SHALL report, per contender and per signal (logs,
    metrics, traces), the bytes on disk for the measurement window, the
    item count (log records, samples, spans) and the bytes per item.
-2. SIGNOZ'S figures SHALL count the experiment service's rows only, never
-   database or volume totals: a separate change trims Tetragon's volume in
-   SigNoz during the experiments, so totals would measure that change.
-3. WRITE-ahead logs and in-memory heads SHALL be reported apart from
+2. SIGNOZ'S per-service figures SHALL count the experiment service's rows
+   only, never database or volume totals: a separate change trims
+   Tetragon's volume in SigNoz during the experiments, so totals would
+   measure that change. For `signoz_traces` and `signoz_metrics` only, a
+   second figure, the full footprint, MAY be a database total minus the
+   baseline recorded before go-live, and only while the experiment's two
+   services are the only sources in that database; the measurement SHALL
+   check that and mark the figure `invalid` otherwise. Logs SHALL never
+   use a total.
+3. SPAN metrics that SigNoz derives from the spans have no counterpart in
+   the Grafana stack: THE metrics comparison SHALL use the bridged
+   metrics only, and SigNoz's derived series SHALL be reported on their
+   own row.
+4. WRITE-ahead logs and in-memory heads SHALL be reported apart from
    persisted data.
-4. THE methods SHALL be those of
+5. THE methods SHALL be those of
    [design, How disk is measured](design.md#how-disk-is-measured), the same
    at every measurement.
 
@@ -190,7 +202,11 @@ hardware.
 2. EACH query SHALL run once to warm up and 20 times measured, the
    contenders interleaved, 2 seconds apart; THE report SHALL give the
    first run, p50, p95, the maximum and the number of errors.
-3. THE benchmark SHALL record the node and the node's CPU use of each
+3. THE measured runs SHALL bypass every query-result cache (Loki's results
+   cache off, SigNoz's no-cache flag on each request), so that no
+   contender answers repeated runs from a cache while another computes
+   them.
+4. THE benchmark SHALL record the node and the node's CPU use of each
    store during the run.
 
 ### Requirement 7: Does it work
@@ -217,10 +233,15 @@ household nothing and never page me, so that they can run unattended.
    trigger SHALL exist in Grafana, SigNoz, the `o11y-compare` Prometheus or
    Honeycomb for the experiments, and the `o11y-compare` Prometheus SHALL
    have no Alertmanager and no rules.
-2. NOTHING in namespace `o11y-compare` SHALL page: the generic paging
-   rules that could fire on it (`PersistentVolumeNearlyFull`,
-   `PersistentVolumeCriticallyFull`, `PodStuckNotRunningLongTerm`) SHALL
-   leave the namespace out, with promtool cases.
+2. NO rule about the experiment's volumes or pod runtime SHALL page for
+   namespace `o11y-compare`: `PersistentVolumeNearlyFull` and
+   `PersistentVolumeCriticallyFull` (which leave out `signoz` today) and
+   `PodStuckNotRunningLongTerm` (which leaves out nothing today) SHALL
+   leave the namespace out, with promtool cases. The pages for a broken
+   deploy (`ArgoCDAppStillDegraded`, `ArgoCDSyncStuck`,
+   `PodSecurityEnforceDenied`, `KyvernoDenied`) SHALL stay as they are;
+   the pull requests SHALL prove before merge that the experiment's pods
+   pass Kyverno and Pod Security `restricted`, so these do not fire.
 3. THE experiment service SHALL keep serving when any part of the
    experiment is down: telemetry export SHALL be asynchronous, bounded and
    dropped on failure, and `OTEL_SDK_DISABLED=true` SHALL turn it off.
@@ -228,8 +249,11 @@ household nothing and never page me, so that they can run unattended.
    public probes and visitors never see it.
 5. THIS spec SHALL NOT change Tetragon, Vector's Tetragon pipeline, the
    SigNoz logs retention or the ClickHouse volume size.
-6. CHANGES that add a volume or a stateful workload, or restart the
-   experiment service, SHALL merge in the weekday window only.
+6. EVERY change that alters what Argo CD deploys SHALL merge in the
+   weekday window only. Changes that add a volume or a stateful workload
+   or restart the experiment service, and the measurements' writes to the
+   live ClickHouse (scratch copies), SHALL run in weekday daytime only.
+   Spec-only and docs-only changes MAY merge at any time.
 7. NO contender SHALL be a paid service, and no payment card SHALL be on
    file for any account the experiments use.
 
@@ -245,8 +269,9 @@ and a report I can read in a few minutes.
    following [design, Measurement procedure](design.md#measurement-procedure-experiment-a),
    with `scripts/o11y-compare-measure.py` producing every number.
 2. A measurement SHALL start only after 72 hours of complete data
-   (Requirement 2.4) in every contender; earlier, the session SHALL pause
-   and give the time it can start.
+   (Requirement 2.4) in every contender, and no later than 13 days after
+   that experiment's go-live (before any store expires its data);
+   earlier, the session SHALL pause and give the time it can start.
 3. ONCE dashboards and data are ready and the figures computed, THE
    session SHALL pause (a `warning` to the orchestrator) with the list of
    every dashboard, board and saved query to check: name, contender, URL,
@@ -292,16 +317,21 @@ and time.
    and the report SHALL say per contender whether it can be built, and
    whether its values agree with the others within 0.1 percentage point.
 4. A fault SHALL be injected in the web role for synthetic requests only,
-   in a fixed six-hour weekday window, and SHALL be looked for in each
-   contender with the hunt protocol of
-   [design, The hunt](design.md#the-hunt), recording the steps, the query
-   time and whether the cause was found.
-5. THE report SHALL give the disk space per signal and the query times as
+   in a fixed six-hour weekday window inside experiment B's measurement
+   window, and SHALL be looked for in each contender with the hunt
+   protocol of [design, The hunt](design.md#the-hunt), recording the
+   steps, the query time and whether the cause was found.
+5. NO span, log record or metric SHALL mark a request as faulty: the
+   ground truth is the `DASHBOARD_FAULT` value and the matcher's tests,
+   never the telemetry the hunt reads.
+6. THE report SHALL give the disk space per signal and the query times as
    in Requirements 5 and 6 for SigNoz and the Grafana stack; for Honeycomb,
    the events sent, and the query times where the free plan allows
-   measuring them.
-6. THE operator check of experiment B SHALL include every Honeycomb board
-   and saved query (Requirement 9.3).
+   measuring them, on separate rows that say they are not comparable with
+   the in-cluster figures.
+7. THE operator check of experiment B SHALL list every dashboard, every
+   Honeycomb board and saved query, and the BubbleUp steps
+   (Requirement 9.3); experiment A's dashboards are not part of it.
 
 ### Requirement 12: Documentation and public pages
 

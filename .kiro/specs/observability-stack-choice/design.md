@@ -33,7 +33,6 @@ flowchart LR
   FO -- logs --> LOKI[(Loki)]
   FO -- traces --> TEMPO[(Tempo)]
   FO -- metrics --> PO[(Prometheus o11y-compare)]
-  TEMPO -- span metrics --> PO
   FO -. B only: traces, allow-list .-> HC[Honeycomb EU]
   GRAF[Grafana] --> LOKI & TEMPO & PO
   SZ[SigNoz query service] --> CH
@@ -97,7 +96,7 @@ roles call it; nothing else imports the SDK.
 | `github.request` | collector | client | `http.request.method`, `url.template`, `http.response.status_code`, `app.etag_hit`, `app.ratelimit_remaining` |
 | `push.send` | collector | client | `server.address` (the web pod IP), `app.snapshot_bytes`, `http.response.status_code`, `app.result` |
 | `push.receive` | web | server | `app.verify_result`, `app.snapshot_age_s`, `app.blocks_stale`, `app.key_index` |
-| `http.request` (root) | web | server | `http.request.method`, `http.route` (`/`, `/fr/`, `/snapshot.json`, `/theme.css`, `/set-theme`, `/assets`, `other`), `http.response.status_code`, `app.lang` (`en`, `fr`), `app.theme` (`light`, `dark`, `default`), `app.synthetic`, `app.response_bytes`, `app.template` (`page`, `notfound`, `none`), `app.render_ms`, `app.snapshot_age_s`, `app.blocks_stale`, `app.duration_ms`, `app.fault` (B) |
+| `http.request` (root) | web | server | `http.request.method`, `http.route` (`/`, `/fr/`, `/snapshot.json`, `/theme.css`, `/set-theme`, `/assets`, `other`), `http.response.status_code`, `app.lang` (`en`, `fr`), `app.theme` (`light`, `dark`, `default`), `app.synthetic`, `app.response_bytes`, `app.template` (`page`, `notfound`, `none`), `app.render_ms`, `app.snapshot_age_s`, `app.blocks_stale`, `app.duration_ms` |
 
 Resource attributes, from the SDK and the Downward API
 (`OTEL_RESOURCE_ATTRIBUTES`): `service.name` (`homelab-dashboard-collector`,
@@ -155,11 +154,21 @@ project `platform`, sync wave 25, after SigNoz), multi-source like
 `infrastructure/namespaces/namespaces.yaml`, Pod Security `restricted`
 enforced, `Delete=false,Prune=false` like the others.
 
+The `platform` AppProject (`clusters/homelab/bootstrap/project-platform.yaml`)
+permits neither chart repository today; without them Argo CD refuses the
+Application, it goes Degraded and `ArgoCDAppStillDegraded` pages. Task 4
+adds both URLs to `sourceRepos`, each with a comment naming its chart:
+`https://open-telemetry.github.io/opentelemetry-helm-charts` and the
+grafana-community repository URL that task 1 confirms (open fact 1). The
+charts must render no cluster-scoped kind (`helm template` with the
+committed values, checked in task 4): the `clusterResourceWhitelist`
+stays as it is.
+
 | Component | Source | Storage | Resources (request / limit) |
 | --- | --- | --- | --- |
 | `otel-fanout` | chart `opentelemetry-collector`, `mode: deployment`, image contrib | none (memory queues) | 20m, 64Mi / 256Mi |
 | `loki` | chart `loki` (grafana-community), `deploymentMode: SingleBinary` | PVC 5 GiB `iscsi` (chunks, TSDB index, compactor); WAL on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
-| `tempo` | chart `tempo` (grafana-community), single binary | PVC 5 GiB `iscsi` (blocks); WAL on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
+| `tempo` | chart `tempo` (grafana-community), single binary | PVC 5 GiB `iscsi` (backend blocks only); WAL on a memory `emptyDir`, 256Mi; the metrics generator's paths on a second memory `emptyDir`, 128Mi | 50m, 256Mi / 1Gi |
 | `prometheus-o11y-compare` | `Prometheus` resource `o11y-compare` (local manifest) | PVC 5 GiB `iscsi` (TSDB and WAL) | 50m, 256Mi / 1Gi |
 | `o11y-loadgen` | Deployment, `loadgen.py` from a ConfigMap | none | 5m, 16Mi / 64Mi |
 | `o11y-bench` | CronJob, suspended, `bench.py` and `queries.json` from a ConfigMap | none | 50m, 64Mi / 256Mi |
@@ -177,26 +186,48 @@ that node is `homelab-w-1`; its CPU use is recorded with every benchmark.
 
 Retention: 14 days on each store (Loki `retention_period: 336h` with the
 compactor's retention on, Tempo `block_retention: 336h`, Prometheus
-`retention: 14d`, `retentionSize: 4GB`). SigNoz keeps its settings: logs
-15 days (unchanged, Requirement 8.5), traces 7 days, metrics 30 days.
-Each measurement runs within 7 days of its window's start.
+`retention: 14d`, `retentionSize: 4GB`). SigNoz keeps its settings, read
+live on 2026-12-04 from the ClickHouse TTLs: logs 15 days (unchanged,
+Requirement 8.5), traces 15 days (`signoz_index_v3`, `signoz_spans`,
+`traces_v3_resource`: 1,296,000 s), metrics 30 days (`samples_v4`,
+`time_series_v4`: 2,592,000 s). Task 1 reads them again through the
+SigNoz API and records them; measurement step 2 compares against those.
+Each window's `W1`, and the measurement itself, fall at most 13 days
+after that experiment's go-live: the shortest retention is 14 days, so no
+store has deleted any experiment data yet, and the volume differences and
+scratch copies cover the same rows.
 
 Settings that shape the comparison, all else at the product's defaults:
 
 - Loki: `auth_enabled: false`, schema v13 with the TSDB index, OTLP
   ingestion with the default resource-attribute labels (`service_name`,
   `k8s_namespace_name`, ...) and every other attribute as structured
-  metadata; the chart's memcached caches, gateway, canary and test off,
-  and the embedded in-process results cache on instead, so Loki caches as
-  a single binary would without two extra pods.
-- Tempo: receivers OTLP/HTTP only; `backend: local`; the metrics generator
-  on with the `span-metrics`, `service-graphs` and `local-blocks`
-  processors (the last one serves TraceQL metrics, `count_over_time()`
-  and `compare()`), remote write to the `o11y-compare` Prometheus.
-  SigNoz's collector computes span metrics into ClickHouse by default, so
-  both stacks derive request metrics from spans.
+  metadata; the chart's memcached caches, gateway, canary and test off;
+  `query_range.cache_results: false`, so no query is answered from a
+  results cache (Requirement 6.3); `ingester.flush_on_shutdown: true`,
+  so a planned restart writes its in-memory chunks before it stops.
+- Tempo: receivers OTLP/HTTP only; `backend: local`;
+  `ingester.flush_all_on_shutdown: true` (same reason as Loki's). The
+  metrics generator runs the `local-blocks` processor only (it serves
+  TraceQL metrics: `count_over_time()` and `compare()`), with
+  `flush_to_storage: false` and both `metrics_generator.storage.path` and
+  `metrics_generator.traces_storage.path` on the second memory
+  `emptyDir`: its copy of the spans never reaches the PVC, so the volume
+  holds each span once. No `span-metrics` or `service-graphs` processor
+  and no remote write: the `o11y-compare` Prometheus holds the bridged
+  metrics only, so the metrics comparison is the same series on both
+  sides (Requirement 5.3). TraceQL metrics older than
+  `query_frontend.metrics.query_backend_after` (default 30m) read the
+  backend blocks; `query_frontend.metrics.max_duration: 168h` and
+  `query_frontend.search.max_duration: 168h` let the 24 h and 72 h
+  queries through (the metrics default is 3h). Task 1 confirms these key
+  names at the pinned version, and that a 72 h `count_over_time()` reads
+  the backend blocks with `flush_to_storage: false`; if it does not, task
+  1 picks another span count (a TraceQL search count over the window, in
+  pages) and records it here in place. Tempo's frontend cache stays
+  unconfigured (no results cache).
 - Prometheus `o11y-compare`: `enableOTLPReceiver: true`,
-  `enableRemoteWriteReceiver: true`, OTLP `promoteResourceAttributes:
+  `enableRemoteWriteReceiver: false`, OTLP `promoteResourceAttributes:
   [service.name, k8s.pod.name]`, no `serviceMonitorSelector`,
   `podMonitorSelector`, `probeSelector`, `ruleSelector` or `alerting`: it
   scrapes nothing, evaluates nothing, sends nothing. Label
@@ -208,13 +239,20 @@ Settings that shape the comparison, all else at the product's defaults:
 - `otel-fanout`: [The fan-out collector](#the-fan-out-collector).
 - SigNoz: no change but the collector's network policy; the ClickHouse
   UDF stays off, because the metric panels use PromQL, which SigNoz's
-  query service evaluates without it.
+  query service evaluates without it. Its collector's traces pipeline
+  runs `signozspanmetrics/delta` (ConfigMap `signoz-otel-collector`) and
+  keeps doing so: those derived series are measured on their own row
+  ([How disk is measured](#how-disk-is-measured)).
+- Renovate: a `packageRule` in `.github/renovate.json5` for the three new
+  charts (`opentelemetry-collector`, `loki`, `tempo`) and their images,
+  `automerge: false` with the `no-automerge` label, so no update recreates
+  a store during a soak. Task 19 removes it.
 
 Grafana: three data sources in a ConfigMap in `monitoring` labelled
 `grafana_datasource: "1"` (the chart's sidecar loads it without a
 restart), from `platform/o11y-compare/resources/grafana-datasources.yaml`:
-`o11y-loki`, `o11y-tempo` (trace-to-logs on `o11y-loki` by trace ID,
-service map from `o11y-prom`) and `o11y-prom`, fixed uids. Logs, Traces
+`o11y-loki`, `o11y-tempo` (trace-to-logs on `o11y-loki` by trace ID, no
+service map) and `o11y-prom`, fixed uids. Logs, Traces
 and Metrics Drilldown are the apps Grafana 13 bundles; nothing to install.
 No alert rule, contact point or notification policy is added.
 
@@ -271,8 +309,8 @@ Namespace `o11y-compare` is enforced from the start: an
 | --- | --- | --- |
 | `otel-fanout` | `homelab-dashboard` collector and web pods on 4318; main Prometheus on 8888 | `signoz-otel-collector` 4318, `loki` 3100, `tempo` 4318, `prometheus-o11y-compare` 9090; B: `world` 443 |
 | `loki` | `otel-fanout` and Grafana on 3100 | none |
-| `tempo` | `otel-fanout` on 4318, Grafana on 3200 | `prometheus-o11y-compare` 9090 |
-| `prometheus-o11y-compare` | `otel-fanout`, `tempo`, Grafana and the main Prometheus on 9090 | none |
+| `tempo` | `otel-fanout` on 4318, Grafana on 3200 | none |
+| `prometheus-o11y-compare` | `otel-fanout`, Grafana and the main Prometheus on 9090 | none |
 | `o11y-loadgen` | none | `homelab-dashboard-web` 8080 |
 | `o11y-bench` | none | Grafana 3000, `signoz` (UI service) 8080 |
 
@@ -281,10 +319,15 @@ roles and ingress from `o11y-loadgen` on 8080 for the web role
 (`infrastructure/network-policies/56-homelab-dashboard.yaml`); ingress
 from `otel-fanout` on 4318 to `signoz-otel-collector` and from
 `o11y-bench` on 8080 to the SigNoz UI
-(`platform/signoz/resources/network-policy.yaml`); Grafana's egress to the
-three stores and ingress from `o11y-bench` on 3000
-(`infrastructure/network-policies/88-monitoring.yaml`, if `monitoring`
-restricts that direction). Honeycomb egress is `world` on 443, not
+(`platform/signoz/resources/network-policy.yaml`). `monitoring` is
+enforced in both directions (`90-enforcement.yaml`), and the `grafana`
+policy in `infrastructure/network-policies/88-monitoring.yaml` allows
+egress only to `kube-apiserver` 6443 and `world` 443, so two rules are
+added there: Grafana egress to `o11y-compare` on `loki` 3100, `tempo`
+3200 and `prometheus-o11y-compare` 9090, and Grafana ingress from
+`o11y-bench` on 3000. The main Prometheus's egress (`toEntities:
+cluster`) already covers scraping `otel-fanout:8888` and
+`prometheus-o11y-compare:9090`. Honeycomb egress is `world` on 443, not
 `toFQDNs`, as for the dashboard's GitHub calls (FQDN policy routes every
 DNS query through Cilium's proxy).
 
@@ -301,8 +344,11 @@ request every 5 s (17,280 a day) to
 | theme cookie | none (40%), `light` (30%), `dark` (30%) |
 | method | `GET` (90%), `HEAD` (10%) |
 
+Configuration, from the Deployment's environment: `LOADGEN_TARGET` (the
+URL above), `LOADGEN_INTERVAL_S` (5) and `LOADGEN_SEED` (a fixed integer
+in the manifest), validated in [Inputs and validation](#inputs-and-validation).
 It logs one JSON line per minute (requests, errors by status), never
-retries, and exits non-zero only on a bad configuration. It calls the
+retries, and exits 2 only on a bad configuration. It calls the
 Service directly, so the public Gateway figures and the blackbox SLO do
 not include it; the dashboard's own `homelab_dashboard_http_requests_total`
 does, which no alert or public figure reads.
@@ -325,7 +371,7 @@ same thing.
 | M2 | Web p95 duration | metrics | 24h |
 | M3 | Collector block duration p95 by block | metrics | 72h |
 | L1 | Log records per minute by severity | logs | 24h |
-| L2 | Last 100 error records | logs | 24h |
+| L2 | Last 100 records with severity WARN or higher, or `status` 400 or more | logs | 24h |
 | L3 | Records whose body contains `push` | logs | 72h |
 | L4 | Request records with `path=/snapshot.json`, count by `status` | logs | 72h |
 | T1 | Spans per minute by service | traces | 24h |
@@ -334,14 +380,25 @@ same thing.
 | T4 | `prometheus.query` count and mean duration by `app.figure` | traces | 72h |
 | T5 | One trace by ID (benchmark only, no panel) | traces | 72h |
 
+L2 always has rows: the generator's `/does-not-exist` requests write a
+`request` record with `status` 404 every 100 s or so. T5's trace ID is
+the one of the first `collect.cycle` span at or after `W0`, which the
+bench reads from Tempo before the rounds and uses for every contender.
+Every SigNoz log body filters `scope_name = 'homelab-dashboard'` (the
+OTLP path): Vector's copy of the same stdout lines has scope `vector`,
+and without the filter SigNoz would count each record twice
+(Requirement 4.3). `tests/test_o11y_compare.py` fails on a SigNoz log
+body without that filter.
+
 L4 filters on a structured field (Loki structured metadata, a ClickHouse
 map column); T3 and T4 filter and group on span attributes, T4 on the
 widest one (`app.figure`, one value per dashboard figure, tens of
 values): the wide-event cases.
 
 Grafana: `platform/o11y-compare/grafana/o11y-compare-a.json`, uid
-`o11y-compare-a`, folder `O11y compare`, in a ConfigMap in `monitoring`
-labelled `grafana_dashboard: "1"`. SigNoz:
+`o11y-compare-a`, in a ConfigMap in `monitoring` labelled
+`grafana_dashboard: "1"`. It lands in the default folder: the chart's
+sidecar sets no `folderAnnotation`, and this spec does not change it. SigNoz:
 `platform/o11y-compare/signoz/o11y-compare-a.json`, imported by
 `scripts/o11y-signoz-dashboards.py`, which logs in as the SigNoz admin
 (`platform/secrets/signoz-sso.sops.yaml`, key `admin-password`) through a
@@ -357,16 +414,19 @@ whole hours, ending at least one hour before the measurement.
 
 | Contender, signal | Bytes | Items |
 | --- | --- | --- |
-| SigNoz, traces | the experiment's rows of `signoz_traces.signoz_index_v3` and `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
+| SigNoz, traces | the experiment's rows of every `signoz_traces` table that holds one row per span (`signoz_index_v3`, `signoz_spans` if the exporter still writes it, open fact 5) and of `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
 | SigNoz, logs | the experiment's rows of `signoz_logs.logs_v2` (`scope_name = 'homelab-dashboard'`, the OTLP path; Vector's copy has scope `vector`) and their `logs_v2_resource` rows, in scratch tables | those rows |
-| SigNoz, metrics | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (resource `service.name` of the experiment, span metrics included), in scratch tables; plus, as the full footprint, all of `signoz_metrics` minus the baseline | samples |
+| SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (resource `service.name` of the experiment), without the metric names `signozspanmetrics` emits (the `signoz_*` names, listed by task 1), in scratch tables | samples |
+| SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report | samples |
+| SigNoz, metrics, full footprint | all of `signoz_metrics` minus the baseline; includes the derived series, and says so | samples, both kinds |
 | Loki | `kubelet_volume_stats_used_bytes` of its PVC at W1, minus the value at W0 (WAL in memory, so this is chunks, index and compactor files) | `sum(count_over_time({service_name=~"homelab-dashboard-.+"}[<window>]))` |
-| Tempo | the same volume difference on its PVC | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window |
+| Tempo | the same volume difference on its PVC (backend blocks only: WAL and the generator's local blocks are in memory) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window, or the method task 1 records |
 | Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | `prometheus_tsdb_head_samples_appended_total` increase over the window |
 | Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans_total{exporter="otlphttp/honeycomb"}` |
 
 The volume difference works because each store's volume holds only that
-store's persisted data and nothing expires inside 14 days. Loki and Tempo
+store's persisted data, each span or record once, and nothing expires
+before `W1` (13 days at most after go-live, [Retention](#components-in-o11y-compare)). Loki and Tempo
 compact as they go; a difference over 72 hours or more holds the
 compacted size of the early data and the fresher blocks of the last
 hours, as a running install would.
@@ -392,6 +452,13 @@ SELECT sum(bytes_on_disk), sum(rows) FROM system.parts
   WHERE database = 'o11y_bench' AND table = 'logs_v2' AND active;
 ```
 
+These are writes to the live ClickHouse, which has a stuck replication
+queue (#2153) and a volume near 80%: `--disk` refuses to run outside
+Monday to Friday 08:00-19:00Z (exit 2, the time it may start) and when
+the ClickHouse volume is 80% used or more (exit 2, the figure). The
+copies are plain MergeTree, outside the replication queue, and a few
+tens of MB.
+
 `OPTIMIZE ... FINAL` merges the copy fully, so these figures are
 ClickHouse's best case; the full-footprint lines (traces, metrics) show the
 live, partly merged state and the auxiliary tables (attribute keys,
@@ -399,12 +466,22 @@ summaries, the 5m and 30m rollups). The full footprint covers all the
 experiment data held, not the window: it is divided by all the
 experiment's items in those tables at measurement time, and that
 per-item figure times the window's items is the window's full footprint.
-The report gives both. The
+The report gives both. The full-footprint lines also list
+`signoz_meter` and the growth of `signoz_metrics.metadata` apart. The
 measurement drops `o11y_bench` at its start (if a previous run left it)
 and at its end. The baseline of `signoz_traces` and `signoz_metrics`
-(their bytes and rows before any experiment data: 1.8 KiB and 166 KiB on
-2026-12-04) is recorded in the pull request of task 4 and passed to the
-script.
+(their bytes and rows before any experiment data: 1.8 KiB and about
+173 KiB on 2026-12-04, drifting by a few KiB a day) is recorded in the
+pull request of task 4 and passed to the script.
+
+A database total is valid only while the experiment's services are its
+only sources (Requirement 5.2). `--disk` counts the distinct
+`serviceName` values in `signoz_traces.signoz_index_v3` and the distinct
+resource `service.name` values in `signoz_metrics.time_series_v4`, all
+time. Any value other than `homelab-dashboard-collector` and
+`homelab-dashboard-web` marks that database's full-footprint line
+`invalid` in `disk.json`, with the extra names; the per-service lines are
+unaffected.
 
 Per-item bytes (bytes divided by items) are the headline when counts
 differ by more than 1% (Requirement 2.4): they do not depend on a gap.
@@ -429,6 +506,15 @@ CronJob `o11y-compare/o11y-bench`
   rows or series; a 200 with an error body counts as an error.
 - Every query uses the same absolute `[start, end)` for all its runs, so
   the data does not move under the benchmark.
+- No results cache answers a run (Requirement 6.3): Loki runs with
+  `cache_results: false`, every SigNoz body sets the query service's
+  no-cache flag (`noCache: true` in v4; task 1 confirms its name on
+  `/api/v5/query_range` at v0.153), Prometheus and Tempo have no results
+  cache, Grafana's data-source query caching is an Enterprise feature and
+  off here, and ClickHouse's query cache is off by default
+  (`use_query_cache = 0`). The OS page cache warms every store alike; the
+  warm-up run absorbs it. `bench.json` records `cache: off`. No cached
+  pass is run: repeated hits on one dashboard are not the question.
 - Output: one JSON line per run, then a summary line per query and
   contender (`first_ms`, `p50_ms`, `p95_ms`, `max_ms`, `errors`, `rows`),
   on stdout; the measurement script reads it with `kubectl logs`.
@@ -450,8 +536,8 @@ Per contender, answered with evidence in the report:
    the same rows on both.
 5. A filter and a group-by on span attributes (T3, T4) work, and so does
    a lookup by trace ID (T5).
-6. No restart of an experiment component in the window
-   (`kube_pod_container_status_restarts_total`), and ingestion never
+6. No restart or recreation of a pipeline component in the window (the
+   complete-period rule of measurement step 1), and ingestion never
    refused (`otelcol_exporter_send_failed_*` 0).
 7. The operator's own check (his answer, verbatim in substance).
 
@@ -460,21 +546,40 @@ Per contender, answered with evidence in the report:
 One agent session, in this order. Every number comes from
 `scripts/o11y-compare-measure.py` (standard library, runs on the
 operator's Mac with `KUBECONFIG`, calls `kubectl` with
-`--request-timeout`; refuses an `--out` inside a git work tree, so no
-result can be committed by mistake). `docs/runbooks/o11y-compare.md`
-holds the same steps with their commands.
+`--request-timeout`; refuses an `--out` that git could commit, so no
+result reaches git by mistake). `docs/runbooks/o11y-compare.md`
+holds the same steps with their commands. The results directory is
+passed as `--out`; it is git-ignored, which the script accepts.
+
+Soak: at least 72 hours of complete data before step 3, counted from
+the later of tasks 5 and 6 going live, and at most 13 days after go-live
+(Retention). The session starts with step 1 and stops there if the soak
+is not over.
 
 1. `--check`: lists every contender and signal with its first and last
    data point, the sent and failed counters, and the longest complete
-   period (every signal in every contender, no failed sends). Expected:
-   a complete period of at least 72 h. Otherwise: pause (`warning`) with
-   the hour it will be reached, and stop.
+   period. A complete period has, for every signal in every contender,
+   no failed send and no restart or recreation of `otel-fanout`, `loki`,
+   `tempo`, `prometheus-o11y-compare`, `signoz-otel-collector` or
+   `chi-signoz-clickhouse-cluster-0-0-0`
+   (`kube_pod_container_status_restarts_total` and
+   `kube_pod_start_time` from the main Prometheus); a restart ends the
+   period, because a memory WAL or a collector's in-flight batches may
+   be lost without a failed send. Expected: a complete period of at least
+   72 h. Otherwise: pause (`warning`) with the hour it will be reached,
+   and stop. If a restart has cut two soaks in a row, the pause says
+   which component and why (an upgrade, an OOM kill), so the orchestrator
+   can decide whether to hold it.
 2. Read and record the settings that must be unchanged: SigNoz retention
-   (logs 15 d, traces 7 d) through its API, and the absence of alert
+   through its API, compared with the values task 1 recorded (logs 15 d,
+   traces 15 d, metrics 30 d on 2026-12-04), and the absence of alert
    rules and channels in SigNoz and Grafana. A difference stops the run
    and is reported.
 3. `--disk --window <W0>/<W1>`: the table of [How disk is measured](#how-disk-is-measured),
-   with the SigNoz baseline from task 4. Writes `disk.json`.
+   with the SigNoz baseline from task 4. Writes `disk.json`. Weekday
+   08:00-19:00Z only ([scratch copies](#clickhouse-scratch-copies)); if
+   the session reaches it outside that time, it pauses (`warning`) with
+   the time it resumes.
 4. `--bench --window <W0>/<W1>`: creates the benchmark Job, waits for it
    (bounded: 30 min), reads its log, records node and node CPU use, writes
    `bench.json`. About 12 queries x 2 contenders x 21 runs x 2 s: 20 minutes.
@@ -485,8 +590,9 @@ holds the same steps with their commands.
    operator-check list below, the headline numbers so far, and the
    question "Anything wrong or missing on these dashboards?".
 7. After the answer: apply his feedback (a dashboard fix is a pull
-   request through `scripts/pr-merge.sh`, then steps 4 and 5 again for the
-   queries it changes), then write `report-a.md` in the results directory
+   request through `scripts/pr-merge.sh`, in the weekday window, then
+   steps 4 and 5 again for the queries it changes), then write
+   `report-a.md` in the results directory
    and open the pull request that adds the figures to [Results](#results).
 8. End with the report path and the go/no-go question for experiment B.
 
@@ -513,7 +619,11 @@ The operator creates a free Honeycomb account in the EU region
 columns). Both are owner actions, asked in chat with these exact steps.
 The ingest key goes to `platform/secrets/o11y-honeycomb.sops.yaml` (key
 `ingest-key`, Secret `o11y-compare/honeycomb`, read by `otel-fanout` as
-the header `x-honeycomb-team`). The configuration key goes to
+the header `x-honeycomb-team`). The operator puts both keys in his local secrets file (the plaintext
+working copy of [docs/secrets.md](../../../docs/secrets.md)) as
+`HONEYCOMB_INGEST_KEY` and `HONEYCOMB_CONFIG_KEY`; task 15 seals them
+from there with `scripts/seal-secrets-from-env.sh`, and checks their presence
+without printing them. The configuration key goes to
 `platform/secrets/o11y-honeycomb-config.sops.yaml`, which no Secret
 generator lists: only `scripts/o11y-honeycomb-board.py` reads it, on the
 Mac, through `scripts/lib/sops-age.sh`; it never reaches the cluster.
@@ -529,11 +639,21 @@ transform/honeycomb:
   trace_statements:
     - context: resource
       statements: ['keep_keys(attributes, [<resource allow-list>])']
+    - context: scope
+      statements: ['keep_keys(attributes, [])']
     - context: span
-      statements: ['keep_keys(attributes, [<span allow-list>])']
+      statements:
+        - 'keep_keys(attributes, [<span allow-list>])'
+        - 'set(status.message, "")'
     - context: spanevent
       statements: ['keep_keys(attributes, [])']
 ```
+
+`app.error` stays on the allow-list: it holds Go error strings from the
+collector role's own outbound calls (the in-cluster Prometheus and the
+GitHub API), which name those services and paths, never a visitor's
+request. The span status message is cleared anyway, so no error text
+reaches Honeycomb outside an allow-listed key.
 
 The two lists come from `dashboard/internal/telemetry/allowed-keys.json`:
 `scripts/o11y-dashboards-render.py` writes them into a generated values
@@ -542,7 +662,8 @@ chart's second value file, which holds only this processor. Span links
 carry no attributes here. `keep_keys`, not the `redaction` processor: it
 works on resource and event attributes too, and fails closed. `tests/test_o11y_compare.py` fails if the Honeycomb
 pipeline lacks the processor or has another processor after it, if
-`error_mode` is not `propagate`, if a list differs from
+`error_mode` is not `propagate`, if the `scope` statement or the
+`status.message` statement is missing, if a list differs from
 `allowed-keys.json`, or if `allowed-keys.json` holds any key in
 `FORBIDDEN` (`client.address`, `client.port`, `source.address`,
 `network.peer.address`, `user_agent.original`, `url.full`, `url.query`,
@@ -580,52 +701,129 @@ Prometheus (the standard way there), SigNoz and Honeycomb from the
 `DASHBOARD_FAULT` on the web Deployment, format
 `fr-light@<start RFC 3339>/<end RFC 3339>`. Inside the window, a request
 that is synthetic and has `app.lang=fr` and `app.theme=light` waits
-1.5 s, and three in ten of them (a counter, deterministic) answer 500;
-its span gets `app.fault=true`. About 7.5% of the generator's requests
-(`/fr/` 25% x `light` 30%, one every 67 s) match. Visitors and the
-blackbox probes never send the synthetic header, so the public SLO and the household never see the
-fault (Requirement 8.4). The value is set in the pull request that
-deploys experiment B, with a window on the second weekday of the soak,
-09:00-15:00Z, so no merge is needed to start or stop it.
+1.5 s, and three in ten of them (a counter, deterministic) answer 500.
+About 7.5% of the generator's requests (`/fr/` 25% x `light` 30%, one
+every 67 s) match. Visitors and the blackbox probes never send the
+synthetic header, so the public SLO and the household never see the
+fault (Requirement 8.4).
+
+Nothing in the telemetry marks a faulty request (Requirement 11.5): no
+attribute, no metric, no log line on the request path. A fault label
+would rank first in every tool's comparison and the hunt would find the
+label, not the cause. At start the web role logs one INFO record
+`fault switch configured` with the window's `start` and `end` only, not
+the matcher. The ground truth for the report is the `DASHBOARD_FAULT`
+value and the matcher's Go tests.
+
+Timing: task 15 merges Monday to Wednesday only, in the weekday window.
+The fault window is the first weekday after the merge day, 09:00-15:00Z,
+set in that pull request, so no merge starts or stops it. B's
+measurement window is `W0` = go-live (the sync of task 15) rounded up to
+the hour, `W1` = `W0` + 72 h. With a Monday-to-Wednesday merge, `W1` is
+always at least 24 h after the fault ends, and the whole fault window
+lies inside `[W0, W1)`. `--window` for B exits 2 unless it contains the
+whole fault window, which the script reads from the live
+`DASHBOARD_FAULT` of Deployment `homelab-dashboard-web`.
 
 ### The hunt
 
-Started from the symptom only: "the SLO dashboard shows bad requests in
-the last day; find what they have in common". Per contender, one agent
-run through the APIs, in a fixed order that does not depend on knowing
-the fault:
+Started from the symptom only: "the SLO dashboard shows bad requests on
+<fault day>; find what they have in common". The hunt range is the fault
+day, `[<fault day>T00:00Z, +24h)`. Bad requests are the SLO's bad
+events: `http.request` spans (or, for Grafana's first step, requests)
+answered 5xx or slower than 100 ms. The measuring session knows the
+fault from this spec, so the protocol is mechanical: the same fixed
+steps and stopping rule give the same query count whoever runs them,
+and the session reads only the contenders' query APIs during the hunt.
 
 - Grafana stack: the SLO dashboard; then Tempo's TraceQL `compare()`
   (what Traces Drilldown's Comparison tab runs) with the bad requests as
-  the selection; then Loki for the same trace IDs. Logs and metrics may
-  be used: the stack has all three.
-- SigNoz: the SLO dashboard; then a group-by of bad `http.request` spans
-  over one attribute at a time, in the allow-list's alphabetical order,
-  until one value covers at least 90% of them, then the same within it.
-  If task 12 finds a selection-against-baseline comparison in SigNoz at
-  the pinned version, the hunt uses it first, as for the other two.
+  the selection and all `http.request` spans as the baseline; then Loki
+  for the trace IDs of the first 20 bad spans. Logs and metrics may be
+  used: the stack has all three.
+- SigNoz: the SLO dashboard; then the group-by walk below. If task 12
+  finds a selection-against-baseline comparison in SigNoz at the pinned
+  version, the hunt runs it first, as for the other two, and the walk
+  only if it does not find the cause.
 - Honeycomb: BubbleUp on the bad requests in the SLO board's heatmap. The
   free plan has no query API; if the Honeycomb MCP server's query tool
   works with the configuration key, the run uses it; otherwise the
   operator runs BubbleUp during his check, with three written steps, and
   reports what it showed.
 
-Recorded per contender: the number of queries until the attributes
-`app.lang=fr` and `app.theme=light` (and `app.synthetic`) are named, the
-sum of their response times, and whether the answer was right.
+The group-by walk (SigNoz, and anyone without a comparison feature):
+
+1. Candidates: the string and boolean attributes of the `http.request`
+   allow-list, plus `http.response.status_code` (a category here), in
+   alphabetical order; never the numeric ones (`*_ms`, `*_bytes`, `*_s`,
+   counts), where a group-by is meaningless. Resource attributes are not
+   candidates: the web role is one pod, so they have one value.
+2. Level 1: for each candidate in order, one query groups the bad spans
+   by it and one groups all `http.request` spans by it. The first
+   candidate with a value that covers 90% or more of the bad spans and
+   under 50% of all spans is fixed to that value. The 50% bound skips
+   values that are simply common (`GET`, `app.synthetic=true`), which a
+   baseline comparison would skip too.
+3. Next level: the same within the values fixed so far (both the bad
+   spans and the baseline filtered by them), skipping the attributes
+   already fixed.
+4. Stop when a full pass fixes nothing, or after 3 levels.
+
+"Found", for every contender: `app.lang=fr` and `app.theme=light` are
+both named, by the walk's fixed values, or among the top 5 attributes of
+`compare()` or BubbleUp ranked by the difference between selection and
+baseline. Recorded per contender: each query, the attributes it named,
+the number of queries until "found" (or "not found" at the stop), the
+sum of their response times.
 
 ### Measurement, experiment B
 
-The procedure of experiment A, with: SigNoz traces only and Honeycomb
-traces only in the counts (Requirement 11.1); the SLO dashboards and the
-hunt added; the bench run on the B query set (the SLO panels and the hunt
-queries); Honeycomb query times through the MCP query tool, timed against
-an empty tool call, ten runs, where task 12 found it usable, else "not
-measurable on the free plan". Soak: 72 hours from B's go-live,
-the fault window inside it. The operator-check list adds every Honeycomb
-board and saved query (URL under `https://ui.eu1.honeycomb.io/<team>/environments/homelab-o11y/`,
-login with his Honeycomb account), and the SLO dashboards in Grafana and
-SigNoz.
+The procedure of experiment A, steps 1 to 8, with these changes:
+
+- Soak and window: `[W0, W1)` of [The fault](#the-fault), 72 hours with
+  the fault window inside it, complete by step 1's rule; the session
+  starts at `W1` + 1 h at the earliest, and at most 13 days after B's
+  go-live.
+- Counts: SigNoz traces only and Honeycomb traces only
+  (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans_total`
+  of `otlphttp/honeycomb` against Tempo's span count.
+- Disk: as in A for SigNoz traces and the Grafana stack; SigNoz logs and
+  metrics are not measured (none sent in B).
+- Bench: the B query set (the SLO panels and the hunt's queries), in
+  cluster, as in A. Honeycomb query times, where task 12 found the MCP
+  query tool usable on the free plan: ten runs from the Mac, reported on
+  separate rows labelled "through MCP from the Mac, WAN and model round
+  trip included, not comparable to the in-cluster figures"; otherwise
+  "not measurable on the free plan".
+- The hunt, then the SLO agreement (Requirement 11.3).
+- Step 2 also lists Honeycomb's dataset columns and checks them against
+  `allowed-keys.json`; a column outside it stops the run, the Honeycomb
+  pipeline is turned off by a pull request, and the operator is told.
+
+A's dashboards stay as they are and are not part of B's check. Task 15
+adds a text panel at the top of SigNoz's `O11y compare /
+homelab-dashboard`: "Logs and metrics stopped at experiment B's
+go-live."
+
+The operator-check list for B (filled with real URLs by the session).
+Every row shows, in the fault window, about one bad request a minute
+(the matching synthetic requests: all slow, three in ten 500), and none
+outside it, apart from real slow visitor requests.
+
+| Name | Contender | URL | Shows | Login |
+| --- | --- | --- | --- | --- |
+| O11y compare / SLO | Grafana | `https://grafana.lilalala.com/d/o11y-compare-slo` | the two SLIs, budget left, burn 1 h and 6 h, bad requests per minute; the dip and the burn in the fault window | Keycloak (group `admins`, TOTP) |
+| Traces Drilldown, Comparison tab, bad `http.request` spans on the fault day | Grafana | `https://grafana.lilalala.com/a/grafana-exploretraces-app` | `app.lang=fr` and `app.theme=light` ranked at the top | Keycloak |
+| O11y compare / SLO | SigNoz | `https://signoz.lilalala.com/dashboard/<id>` | the same panels and values, from the spans | Keycloak (`admins`, TOTP), then SigNoz's admin login |
+| Traces explorer, bad `http.request` spans on the fault day, grouped by `app.lang` then `app.theme` | SigNoz | `https://signoz.lilalala.com/traces-explorer` | the group-by walk's result: `fr`, then `light` | the same |
+| O11y compare / SLO | Honeycomb | `https://ui.eu1.honeycomb.io/<team>/environments/homelab-o11y/board/<id>` | the board of the saved queries below | his Honeycomb account |
+| Availability SLI | Honeycomb | the saved query's URL | `sli_available` over the range, the dip in the fault window | the same |
+| Latency SLI | Honeycomb | the saved query's URL | `sli_fast` over the range, the dip in the fault window | the same |
+| Error budget left | Honeycomb | the saved query's URL | the budget at 99.5%, lower after the fault window | the same |
+| Burn rate 1 h | Honeycomb | the saved query's URL | a peak in the fault window | the same |
+| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak | the same |
+| Bad requests per minute | Honeycomb | the saved query's URL | about one a minute in the window, near zero outside | the same |
+| BubbleUp on the latency heatmap | Honeycomb | from the latency SLI query: Heatmap, select the slow band in the fault window, BubbleUp | `app.lang=fr` and `app.theme=light` at the top | the same |
 
 ## Error handling
 
@@ -638,6 +836,9 @@ SigNoz.
 | `otel-fanout` memory over 180 MiB | burst | yes | 503 to the SDK, which retries with backoff, then drops | WARN by the collector |
 | Store volume full | growth over 5 GiB | yes (resize the PVC) | refused writes, counted as failed sends; no page (Requirement 8.2) | the store's own ERROR; `--check` reports it |
 | Load generator request | 5xx, timeout 5 s | yes | counted in its per-minute line, next request on schedule | INFO per minute |
+| Load generator configuration | a `LOADGEN_*` value out of its rule | no | exit 2; the pod crash-loops and `--check` reports the gap; CI's tests of the manifest's values catch it before merge | ERROR once |
+| `--disk` outside its time or over 80% | weekend, night, volume at 80% or more | yes, later | exit 2 with the time or the figure; nothing written to ClickHouse | to stderr |
+| SigNoz full footprint with another source | a service other than the two in `signoz_traces` or `signoz_metrics` | yes | that line `invalid` in `disk.json` with the extra names; the per-service lines stand | to stderr |
 | `DASHBOARD_FAULT` parse (B) | not `fr-light@<start>/<end>`, end before start, window over 8 h | yes | fault off | ERROR once at start |
 | Benchmark query | HTTP error, error body, 60 s timeout | yes | the run counts as an error; the query is `failed` in the report if more than 2 of 21 runs fail | one JSON line per run |
 | Benchmark authentication | 401 or 403 | no | exit 2 naming the Secret key | ERROR line |
@@ -658,20 +859,25 @@ SigNoz.
 | `DASHBOARD_FAULT` (B) | no | `fr-light@<RFC 3339>/<RFC 3339>`, start before end, at most 8 h | off and ERROR |
 | `queries.json` | yes | JSON; unique `id`; `range` in `1h`, `24h`, `72h`; a body for every contender the experiment names; Grafana bodies name one of the three uids | bench exits 2; CI test fails |
 | Bench tokens | yes | non-empty Secret keys | exit 2 |
-| Measurement `--out` | yes | a directory outside any git work tree | exit 2 |
-| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, W1 at least 1 h ago | exit 2 |
+| `LOADGEN_TARGET` | yes | absolute `http` URL | exit 2, ERROR line |
+| `LOADGEN_INTERVAL_S` | no, default 5 | integer, 1 to 60 | exit 2, ERROR line |
+| `LOADGEN_SEED` | no, default the manifest's fixed integer | integer | exit 2, ERROR line |
+| Measurement `--out` | yes | an existing directory that git could not commit: outside every git work tree, or inside one and git-ignored (`git -C <out> check-ignore -q .` exits 0) | exit 2 |
+| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after go-live; in B, contains the whole fault window read from the live `DASHBOARD_FAULT` | exit 2 |
+| Time of `--disk` | yes | Monday to Friday, 08:00-19:00Z, and the ClickHouse volume under 80% used | exit 2 with the time it may start, or the figure |
 
 ## Invariants and who enforces them
 
 | Invariant | Enforced by | Why there |
 | --- | --- | --- |
 | Alertmanager is the only paging path | CI (`tests/test_o11y_compare.py`: the `o11y-compare` Prometheus has no `alerting` and no rule selector, the experiment adds no Grafana alerting provisioning, the collector config has no alerting exporter); the measurement's step 2 reads SigNoz and Grafana live | CI sees git; SigNoz alerts and Honeycomb triggers live only in their UIs |
-| The experiment never pages | promtool cases in `tests/prometheus/` for the three exclusions | the rules are the only path to a page |
+| No volume or pod-runtime rule pages for the experiment | promtool cases in `tests/prometheus/` for the three exclusions; the broken-deploy pages stay, prevented by CI Kyverno over the rendered charts and a server dry run under `restricted` before each deploying merge | the rules are the only path to a page; a broken deploy should page, so it is prevented rather than silenced |
+| No telemetry marks a faulty request | the matcher in `dashboard/internal/telemetry` sets no attribute; the Go allow-list test (no fault key on the list) | a label would be the hunt's answer |
 | No user-identifying field | the web middleware (built by hand, no `otelhttp`), the Go allow-list test, the Honeycomb `transform/honeycomb` allow-list and its CI test; B's measurement lists Honeycomb's dataset columns and checks them against the allow-list | three layers: the code that creates the data, the test that proves it, the egress that does not trust either |
 | Every contender gets the same data | `otel-fanout`: one receiver, one batch, then the exporters; the measurement's counts check | the collector is the only place that sees all of it |
 | The experiment service never waits on telemetry | the SDK's async batch processors with bounded queues; the kill switch | the service is the one thing with an SLO |
 | Tetragon, Vector's Tetragon pipeline, SigNoz logs retention unchanged | the task list touches none of them; the measurement's step 2 records the retention | no CI check can see a UI setting |
-| Results never in git | `--out` refused inside a work tree | the results directory is local by rule |
+| Results never in git | `--out` refused where git could commit it | the results directory is local by rule; git-ignored paths are fine |
 
 ## Sizing
 
@@ -679,7 +885,7 @@ SigNoz.
 | --- | --- | --- |
 | Spans | collector 1,440 cycles x about 35 spans = 50,000; web 2,900 + 17,280 requests = 20,000 | about 1 M spans; a few hundred MB raw, tens of MB stored |
 | Log records | about 20,000 (one per request, plus the collector's) | 280,000 |
-| Metric series | about 300 (the bridged registry, span metrics) | at 30 s: about 12 M samples |
+| Metric series | about 300 (the bridged registries of both roles; SigNoz adds its derived span metrics) | at 30 s: about 12 M samples |
 
 A 5 GiB volume per store is ten times the expected need. ClickHouse gets
 the same few tens of MB; its volume (50 GiB) must be under 80% used before
@@ -700,11 +906,20 @@ node had more than 18 GiB free on 2026-12-04.
   trace IDs, and (B) the fault parser and matcher. Coverage stays above
   the `dashboard 80` floor.
 - Python unit tests (`tests/test_o11y_compare.py`): `queries.json`
-  validation, the dashboard renders against the committed files, the
-  benchmark's interleaving, percentiles and error accounting (against a
-  local `http.server`), the measurement script with a fake `kubectl`
-  (`--check` windows, `--out` refusal, the disk arithmetic), the collector
-  config checks, the load generator's mix from its seed.
+  validation (every SigNoz log body filters `scope_name =
+  'homelab-dashboard'`, every SigNoz body sets the no-cache flag), the
+  dashboard renders against the committed files, the benchmark's
+  interleaving, percentiles and error accounting (against a local
+  `http.server`), the measurement script with a fake `kubectl` and a
+  fake clock (`--check` windows and the restart rule, `--out` refused in
+  a tracked directory and accepted in a git-ignored one and outside any
+  work tree, `--window` bounds and B's fault-window rule, `--disk`
+  refused at the weekend, at night and at 80%, the full-footprint
+  `invalid` marking, the disk arithmetic), the group-by walk on a fixed
+  set of spans (stops, levels, "found"), the collector config checks
+  (Honeycomb `scope` and `status.message` statements included, no
+  remote write from Tempo, Loki `cache_results: false`), the load
+  generator's mix from its seed and its configuration rules.
 - promtool: the three exclusions.
 - CI render, kubeconform, Kyverno and kube-linter over
   `deploy/platform/o11y-compare/`; `otel-fanout` and `o11y-loadgen` boot
@@ -719,13 +934,21 @@ before any manifest:
 
 1. The current `grafana-community/loki` and `grafana-community/tempo`
    charts run a single binary on a filesystem, ingest OTLP/HTTP and ship
-   arm64 images. If Tempo's current chart cannot keep blocks on a local
-   filesystem, the newest chart version that can is pinned, held in
-   Renovate, and the hold is a `deferred` issue.
+   arm64 images; the exact Helm repository URL of each chart (for the
+   AppProject's `sourceRepos`); and, at the pinned Tempo version, the
+   key names of `flush_all_on_shutdown`, `local_blocks.flush_to_storage`,
+   the two generator paths, `query_frontend.metrics.max_duration`,
+   `query_backend_after` and `search.max_duration`, and that a 72 h
+   `count_over_time()` reads the backend blocks
+   ([Settings](#components-in-o11y-compare)). If Tempo's current chart
+   cannot keep blocks on a local filesystem, the newest chart version
+   that can is pinned, held in Renovate, and the hold is a `deferred`
+   issue.
 2. SigNoz v0.153 serves `/api/v5/query_range` for logs, traces and PromQL,
-   accepts a Viewer API key on it, and evaluates PromQL
-   `histogram_quantile` without the ClickHouse UDF. If the last fails, the
-   UDF is turned on in its own weekday pull request before task 4.
+   accepts a Viewer API key on it, evaluates PromQL `histogram_quantile`
+   without the ClickHouse UDF, and the name of its no-cache flag. If the
+   UDF is needed, it is turned on in its own weekday pull request before
+   task 4.
 3. Grafana 13.3 bundles Logs, Traces and Metrics Drilldown, and the
    data-source sidecar of the chart reloads a new `grafana_datasource`
    ConfigMap without a restart.
@@ -736,9 +959,13 @@ before any manifest:
    whether `CREATE TABLE ... AS <table> ENGINE = MergeTree` keeps the
    source's skip indexes and projections (`SHOW CREATE TABLE` of both);
    where it does not, the scratch tables add them explicitly, so their
-   bytes count them.
-6. Whether `monitoring` restricts Grafana's egress and ingress, for the
-   network policy rows.
+   bytes count them. Also: which `signoz_traces` tables the exporter
+   writes per span (`signoz_spans` among them or not), every one of
+   which gets a scratch copy; and the metric names
+   `signozspanmetrics/delta` emits, which the bridged-metrics copy
+   leaves out.
+6. That `homelab-dashboard` still enforces and warns at `restricted`, for
+   the pre-merge server dry run of task 4.
 
 ## Results
 
@@ -760,6 +987,43 @@ personal data.
   record, and no change to Vector while the Tetragon trim works on it.
 - Scratch copies in ClickHouse, not table totals: totals would measure the
   Tetragon trim (Requirement 5.2).
+- Bridged metrics only in the metrics comparison: Tempo's and SigNoz's
+  span metrics are different series sets, so comparing them would not be
+  the same data.
+- Uncached query times: a results cache on one side and not the other
+  would compare a cache with a store.
+- No fault marker in the telemetry: the hunt measures whether a tool
+  finds the cause, not a label.
 - Query times through Grafana's and SigNoz's own APIs, from the cluster:
   what the UI waits for, without the Gateway and the tailnet in the
   numbers.
+
+## Review responses
+
+First design review, 2026-12-04, 23 findings; all addressed in place.
+
+| # | Finding | Response |
+| --- | --- | --- |
+| 1 | `--out` refused the git-ignored results directory | `--out` accepted outside any work tree or when git-ignored; tested both ways |
+| 2 | `app.fault` gave away the hunt's answer | removed; no fault marker in any telemetry (Requirement 11.5); ground truth is `DASHBOARD_FAULT` and the matcher's tests |
+| 3 | SigNoz traces retention is 15 d | Retention corrected (logs 15 d, traces 15 d, metrics 30 d), re-read in task 1; measurement at most 13 days after go-live |
+| 4 | Metric bytes mixed derived series | Tempo runs `local-blocks` only, no remote write; SigNoz span metrics on their own row (Requirement 5.3) |
+| 5 | Tempo local-blocks on the PVC, `max_duration` | generator paths on a memory `emptyDir`, `flush_to_storage: false`, `max_duration: 168h`; task 1 confirms, with a fallback span count |
+| 6 | Results caches skewed p50/p95 | measured uncached (Requirement 6.3); no cached pass |
+| 7 | 5.2 forbade the totals used | 5.2 amended; `--disk` checks the sources and marks `invalid` |
+| 8 | 8.2 not achievable; `PodStuckNotRunningLongTerm` excludes nothing today | 8.2 narrowed to volume and pod-runtime rules; broken-deploy pages stay, prevented by Kyverno CI and a `restricted` dry run in task 4 |
+| 9 | AppProject lacked the chart repositories | task 4 adds both to `sourceRepos`; no cluster-scoped kind |
+| 10 | Merge window too narrow | every deploying change in the weekday window; live tasks and scratch copies in weekday daytime; `--disk` guards the time (Requirement 8.6) |
+| 11 | Renovate and restarts broke the soak unseen | Renovate hold for the three charts; Loki and Tempo flush on shutdown; a pipeline restart ends the complete period |
+| 12 | B's check list missing | full B table, including each Honeycomb saved query and BubbleUp; A's dashboards out of B's check, with a text panel in SigNoz |
+| 13 | Fault and measurement windows could miss | task 15 merges Monday to Wednesday; fault the next weekday; `W0`/`W1` fixed; `--window` checks the fault window |
+| 14 | SigNoz walk had no stopping rule | candidates, a baseline bound, 3 levels and one "found" rule for every contender. The baseline bound (under 50% of all spans) is added beyond the review: without it, common values such as `GET` would be fixed first |
+| 15 | Grafana policy rows conditional | unconditional rows in `88-monitoring.yaml`; open fact 6 replaced |
+| 16 | Grafana folder unsupported | default folder; the sidecar unchanged |
+| 17 | L2 could be empty | WARN or higher, or `status` 400 or more |
+| 18 | T5 trace ID unspecified | the first `collect.cycle` at or after `W0`, read from Tempo |
+| 19 | SigNoz log scope filter | every SigNoz log body filters the scope; CI test |
+| 20 | `signoz_spans` missing | every per-span `signoz_traces` table copied (open fact 5); full footprint lists `signoz_meter` and `metadata` growth |
+| 21 | Honeycomb filter left scope attributes and status messages | `scope` context and `set(status.message, "")`, tested; `app.error` kept, with the reason |
+| 22 | Honeycomb MCP timings | separate rows, labelled not comparable |
+| 23 | Load generator and key names unspecified | `LOADGEN_*` rules in the validation table; `HONEYCOMB_INGEST_KEY`, `HONEYCOMB_CONFIG_KEY` |

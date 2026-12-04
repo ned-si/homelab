@@ -3,14 +3,18 @@
 One PR per task, in this order, each `Spec: observability-stack-choice#<n>`,
 merged with `scripts/pr-merge.sh` from an up-to-date worktree; CI is the
 gate. Other runs deploy at the same time (the Tetragon trim among them):
-rebase before each merge and never revert their work. Tasks marked
-**live** add a volume or a stateful workload, or restart the experiment
-service: they merge only in the weekday window (Monday to Friday,
-08:00-21:00Z), `scripts/pr-merge.sh` started before 19:00Z, and end with
-`scripts/o11y-compare-measure.py --check` (from task 8 on; before that,
-the check named in the task). No task touches Tetragon, Vector's Tetragon
-pipeline, the SigNoz logs retention or the ClickHouse volume size.
-Requirement numbers in brackets.
+rebase before each merge and never revert their work.
+
+Every task that changes what Argo CD deploys merges in the weekday window
+(Monday to Friday, 08:00-21:00Z, `scripts/pr-merge.sh` started before
+19:00Z). Tasks marked **live** (a volume, a stateful workload, a restart
+of the experiment service) and the measurement tasks' ClickHouse scratch
+copies run in weekday daytime only. Spec-only and docs-only PRs (1, 9,
+12, 17 and the results PRs) may merge at any time. Deploying tasks end
+with `scripts/o11y-compare-measure.py --check` (from task 8 on; before
+that, the check named in the task). No task touches Tetragon, Vector's
+Tetragon pipeline, the SigNoz logs retention or the ClickHouse volume
+size. Requirement numbers in brackets.
 
 ## Experiment A
 
@@ -18,89 +22,115 @@ Requirement numbers in brackets.
       the six open facts of [design.md](design.md#open-facts-checked-in-task-1),
       answered in place, read-only (chart sources at their current
       versions, the product docs, `helm template`, the live SigNoz and
-      Grafana APIs), and the design adjusted where an answer changes it.
-      [2.2, 4.2, 6.1]
-- [ ] 2. `fix(alerts): never page on the o11y-compare namespace`:
-      `PersistentVolumeNearlyFull`, `PersistentVolumeCriticallyFull` and
-      `PodStuckNotRunningLongTerm` in
-      `platform/kube-prometheus-stack/routes/alerts.yaml` leave out
-      `namespace="o11y-compare"`, as they leave out `signoz`; promtool
-      cases in `tests/prometheus/` (fires elsewhere, silent in
-      `o11y-compare`). Before any experiment workload exists. Check: `ci`
+      Grafana APIs, `SHOW CREATE TABLE`); SigNoz's retention read through
+      its API and recorded in design "Retention"; the design adjusted
+      where an answer changes it. [2.2, 4.2, 5.3, 6.1, 6.3]
+- [ ] 2. `fix(alerts): never page on o11y-compare volumes or pods`:
+      `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
+      in `platform/kube-prometheus-stack/routes/alerts.yaml` leave out
+      `namespace="o11y-compare"` next to `signoz`;
+      `PodStuckNotRunningLongTerm` gets its first exclusion,
+      `namespace="o11y-compare"`; promtool cases in `tests/prometheus/`
+      (fires elsewhere, silent in `o11y-compare`). The broken-deploy
+      pages stay. Before any experiment workload exists. Check: `ci`
       green; the rules loaded after the sync. [8.2]
 - [ ] 3. `feat(dashboard): OpenTelemetry traces, logs and metrics`:
-      `dashboard/internal/telemetry` (set-up, `AllowedKeys`, the synthetic
-      marker, the theme mapping), the spans of
-      [design, Spans and attributes](design.md#spans-and-attributes) in the
-      collector and web roles, `traceparent` on the push, the fan-out
-      `slog.Handler` with `otelslog`, the Prometheus bridge; the Go tests
-      of [design, Testability](design.md#testability); the `go.mod`
-      additions pass govulncheck. With no `OTEL_EXPORTER_OTLP_ENDPOINT`
-      nothing changes at run time, so the new image is safe before task 5.
-      Check: `ci` green (dashboard job, coverage floor); the publish
-      workflow builds and signs the image. [2.1, 2.2, 3.1-3.3, 8.3]
+      `dashboard/internal/telemetry` (set-up, `AllowedKeys` from
+      `allowed-keys.json`, the synthetic marker, the theme mapping), the
+      spans of [design, Spans and attributes](design.md#spans-and-attributes)
+      in the collector and web roles, `traceparent` on the push, the
+      fan-out `slog.Handler` with `otelslog`, the Prometheus bridge; the
+      Go tests of [design, Testability](design.md#testability); the
+      `go.mod` additions pass govulncheck. With no
+      `OTEL_EXPORTER_OTLP_ENDPOINT` nothing changes at run time, so the
+      new image is safe before task 5. Check: `ci` green (dashboard job,
+      coverage floor); the publish workflow builds and signs the image.
+      [2.1, 2.2, 3.1-3.3, 8.3]
 - [ ] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
-      namespace `o11y-compare` (`restricted`); `clusters/homelab/platform/o11y-compare.yaml`;
-      `platform/o11y-compare/` (values for `opentelemetry-collector`,
-      `loki`, `tempo`; `resources/`: the `Prometheus` `o11y-compare`, the
-      network policies, ServiceMonitor `otel-fanout`, the Grafana
-      data-source ConfigMap); `enforce-default-deny` for the namespace in
+      namespace `o11y-compare` (`restricted`);
+      `clusters/homelab/platform/o11y-compare.yaml`; the two chart
+      repositories in `sourceRepos` of
+      `clusters/homelab/bootstrap/project-platform.yaml` (URLs from task
+      1); `platform/o11y-compare/` (values for `opentelemetry-collector`,
+      `loki`, `tempo` with the settings of
+      [design, Components](design.md#components-in-o11y-compare);
+      `resources/`: the `Prometheus` `o11y-compare`, the network
+      policies, ServiceMonitor `otel-fanout`, the Grafana data-source
+      ConfigMap); `enforce-default-deny` for the namespace in
       `90-enforcement.yaml`; the ingress rule on `signoz-otel-collector`;
-      `task render`; the `ci/` lists repo-policy asks for; the
-      "Stack comparison" section of `docs/observability.md`. Before the
-      merge: ClickHouse's volume under 80% used, and the bytes and rows of
+      Grafana's egress to the three stores in `88-monitoring.yaml`; the
+      Renovate `packageRule` holding the three charts and their images;
+      `task render`; the `ci/` lists repo-policy asks for; the "Stack
+      comparison" section of `docs/observability.md`. Before the merge:
+      `helm template` of the three charts renders no cluster-scoped kind;
+      CI Kyverno passes over the rendered pods; `kubectl apply
+      --dry-run=server` of the rendered Deployments and StatefulSets,
+      with `metadata.namespace` set to `homelab-dashboard` by `yq` (a
+      `restricted` namespace, open fact 6), prints no PodSecurity
+      warning; ClickHouse's volume under 80% used; the bytes and rows of
       `signoz_traces` and `signoz_metrics` (the baseline) in the PR body.
-      Check: the Application Synced and Healthy; the three stores Ready on
-      their volumes; `otel-fanout` Ready; Grafana lists the three data
+      Check: the Application Synced and Healthy; the three stores Ready
+      on their volumes; `otel-fanout` Ready; Grafana lists the three data
       sources and each answers its test; no alert firing that was not
-      before. [2.1, 2.3, 5.4, 8.1, 8.2, 8.6, 12.1]
+      before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
 - [ ] 5. **live** `feat(dashboard): send telemetry to otel-fanout`: the
       image of task 3 (digest in both Deployments),
       `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-fanout.o11y-compare.svc:4318`,
-      `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_RESOURCE_ATTRIBUTES`
-      from the Downward API, memory limits +32Mi on each role with
-      `GOMEMLIMIT` at 80%; egress to `otel-fanout:4318` in
-      `56-homelab-dashboard.yaml`. Check: the PostSync smoke passes; within
-      15 minutes spans, log records and metrics of both services in Loki,
-      Tempo, the `o11y-compare` Prometheus and SigNoz (Grafana Explore and
-      SigNoz explorers), and `otelcol_exporter_send_failed_*` at 0;
-      `homelab` probes stay up. [1.1, 2.1-2.3, 8.3, 8.6]
+      `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`,
+      `OTEL_RESOURCE_ATTRIBUTES` from the Downward API, memory limits
+      +32Mi on each role with `GOMEMLIMIT` at 80%; egress to
+      `otel-fanout:4318` in `56-homelab-dashboard.yaml`. Check: the
+      PostSync smoke passes; within 15 minutes spans, log records and
+      metrics of both services in Loki, Tempo, the `o11y-compare`
+      Prometheus and SigNoz (Grafana Explore and SigNoz explorers), and
+      `otelcol_exporter_send_failed_*` at 0; `homelab` probes stay up.
+      [1.1, 2.1-2.3, 8.3, 8.6]
 - [ ] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
-      `platform/o11y-compare/loadgen/loadgen.py` and its Deployment, the
-      web role's ingress rule from `o11y-loadgen`, tests of the mix; `ci/`
-      lists; docs. Check: `app.synthetic=true` spans at one every 5 s in
-      Tempo and SigNoz; the public figures unchanged. [1.2]
+      `platform/o11y-compare/loadgen/loadgen.py` and its Deployment
+      (`LOADGEN_TARGET`, `LOADGEN_INTERVAL_S`, `LOADGEN_SEED`), the web
+      role's ingress rule from `o11y-loadgen`, tests of the mix and the
+      configuration rules; `ci/` lists; docs. Check: `app.synthetic=true`
+      spans at one every 5 s in Tempo and SigNoz; the public figures
+      unchanged. [1.2]
 - [ ] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
-      `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5),
+      `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5;
+      SigNoz log bodies on `scope_name = 'homelab-dashboard'`, the
+      no-cache flag on every SigNoz body),
       `scripts/o11y-dashboards-render.py`, the Grafana dashboard
-      `o11y-compare-a` and its ConfigMap in `monitoring`, the SigNoz JSON
-      and `scripts/o11y-signoz-dashboards.py`, run once after the merge;
-      `tests/test_o11y_compare.py` (validation, renders equal to the
-      committed files). Check: both dashboards open and every panel has
-      data. [4]
+      `o11y-compare-a` and its ConfigMap in `monitoring` (default
+      folder), the SigNoz JSON and `scripts/o11y-signoz-dashboards.py`,
+      run once after the merge; `tests/test_o11y_compare.py`
+      (validation, renders equal to the committed files). Check: both
+      dashboards open and every panel has data. [4, 6.3]
 - [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
       Viewer key `o11y-bench`, created through their APIs by this task's
-      run, in `platform/secrets/o11y-bench.sops.yaml` with its `.example`;
-      the network policy rows for the bench;
-      `scripts/o11y-compare-measure.py` (`--check`, `--disk`, `--bench`,
-      `--works`); `docs/runbooks/o11y-compare.md` (the procedure, the
+      run, in `platform/secrets/o11y-bench.sops.yaml` with its
+      `.example`; the network policy rows for the bench (Grafana's
+      ingress in `88-monitoring.yaml`, the SigNoz UI's in
+      `platform/signoz/resources/network-policy.yaml`);
+      `scripts/o11y-compare-measure.py` (`--check` with the restart rule,
+      `--disk` with its time and volume guards and the source check,
+      `--bench`, `--works`; `--out` accepted outside any work tree or
+      git-ignored); `docs/runbooks/o11y-compare.md` (the procedure, the
       operator check, switching the experiment off with
       `OTEL_SDK_DISABLED=true`); the tests. Check: one benchmark Job on a
-      1-hour window completes with every query answered on both; `--check`
-      prints the complete period so far. [5, 6, 7, 9.1, 12.2]
+      1-hour window completes with every query answered on both and
+      `cache: off`; `--check` prints the complete period so far.
+      [5, 6, 7, 9.1, 12.2]
 - [ ] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
       `apps/website/techradar/` regenerated. [12.3]
-- [ ] 10. Measure experiment A, one session, at least 72 hours after the
-      later of tasks 5 and 6 went live: the
+- [ ] 10. Measure experiment A, one session, after 72 hours of complete
+      data counted from the later of tasks 5 and 6 going live, and at
+      most 13 days after it, `--disk` in weekday daytime: the
       [procedure](design.md#measurement-procedure-experiment-a), the
       operator check (pause), his feedback applied, the report in the
       results directory, then
       `docs(specs): observability-stack-choice experiment A results`
-      (the figures in [design, Results](design.md#results)). [2.4, 4.3, 5,
-      6, 7, 9]
+      (the figures in [design, Results](design.md#results)). [2.4, 4.3,
+      5, 6, 7, 9]
 - [ ] 11. The operator's go on experiment B, asked in chat with report A.
       No go: tasks 12-18 move to a `deferred` issue with his reason and
       are removed here, then task 19. [10]
@@ -109,47 +139,59 @@ Requirement numbers in brackets.
 
 - [ ] 12. `docs(specs): observability-stack-choice experiment B facts`:
       read-only: the free plan's terms at the date (EU region, no card,
-      limits, no SLO feature), the ingest and configuration key types, the
-      OTTL `keep_keys` in the `resource`, `span` and `spanevent` contexts of the
-      pinned collector, whether the Honeycomb
-      MCP server's query tool runs on the free plan, Tempo's `compare()`,
-      whether SigNoz has a selection-against-baseline comparison;
-      the design adjusted in place. [11.2, 11.4, 11.5]
+      limits, no SLO feature), the ingest and configuration key types,
+      the OTTL `keep_keys` and `set(status.message, ...)` in the
+      `resource`, `scope`, `span` and `spanevent` contexts of the pinned
+      collector, whether the Honeycomb MCP server's query tool runs on
+      the free plan, Tempo's `compare()`, whether SigNoz has a
+      selection-against-baseline comparison; the design adjusted in
+      place. [11.2, 11.4, 11.6]
 - [ ] 13. Operator: the Honeycomb account (EU, free plan, no card), the
-      environment `homelab-o11y`, the ingest and configuration keys, asked
-      in chat with the steps of [design, Honeycomb set-up](design.md#honeycomb-set-up);
-      the keys go in his local secrets file, never in chat. [11.2]
+      environment `homelab-o11y`, the ingest and configuration keys,
+      asked in chat with the steps of
+      [design, Honeycomb set-up](design.md#honeycomb-set-up); the keys
+      go in his local secrets file as `HONEYCOMB_INGEST_KEY` and
+      `HONEYCOMB_CONFIG_KEY`, never in chat. [11.2]
 - [ ] 14. `feat(dashboard): fault switch for synthetic requests`:
-      `DASHBOARD_FAULT` parser and matcher in `dashboard/internal/telemetry`,
-      the delay and the 500s in the web middleware, `app.fault`; tests
-      (no fault without the header, outside the window, on a bad value).
-      Off without the variable. [8.4, 11.4]
-- [ ] 15. **live** `feat(o11y): experiment B pipelines and Honeycomb`:
-      the B pipelines of [design, The fan-out collector](design.md#the-fan-out-collector),
+      `DASHBOARD_FAULT` parser and matcher in
+      `dashboard/internal/telemetry`, the delay and the 500s in the web
+      middleware, the INFO `fault switch configured` record with start
+      and end only; no fault attribute, metric or log line on the
+      request path; tests (no fault without the header, outside the
+      window, on a bad value; no span key added by a faulty request).
+      Off without the variable. [8.4, 11.4, 11.5]
+- [ ] 15. **live** `feat(o11y): experiment B pipelines and Honeycomb`,
+      merged Monday to Wednesday only: the B pipelines of
+      [design, The fan-out collector](design.md#the-fan-out-collector),
       `otlphttp/honeycomb` with `transform/honeycomb`, Secret
       `o11y-compare/honeycomb` from `platform/secrets/o11y-honeycomb.sops.yaml`,
-      `o11y-honeycomb-config.sops.yaml` outside every generator, `world`
-      443 egress for `otel-fanout`; the image of task 14 and
-      `DASHBOARD_FAULT=fr-light@<second weekday after the merge>T09:00:00Z/<same day>T15:00:00Z`;
-      the allow-list CI test; docs. Check: spans in Honeycomb, SigNoz and
+      `o11y-honeycomb-config.sops.yaml` outside every generator, both
+      sealed with `scripts/seal-secrets-from-env.sh`; `world` 443 egress
+      for `otel-fanout`; the image of task 14 and
+      `DASHBOARD_FAULT=fr-light@<first weekday after the merge day>T09:00:00Z/<same day>T15:00:00Z`;
+      the text panel on SigNoz's `O11y compare / homelab-dashboard`; the
+      allow-list CI test; docs. Check: spans in Honeycomb, SigNoz and
       Tempo; no new logs or metrics in SigNoz after the sync; Honeycomb's
       dataset columns all in the allow-list. [3.4, 8.4, 8.6, 11.1, 11.2]
 - [ ] 16. `feat(o11y): SLO dashboards in Grafana, SigNoz and Honeycomb`:
       the B entries of `queries.json`, Grafana `o11y-compare-slo`, the
       SigNoz SLO dashboard, `scripts/o11y-honeycomb-board.py` (board and
-      saved queries) run once after the merge; tests. Check: the three
-      open with data; the two SLIs agree within 0.1 point. [11.3]
+      saved queries) run once after the merge; tests. Check: the three open with data; the two SLIs
+      agree within 0.1 point. [11.3]
 - [ ] 17. `docs(techradar): Honeycomb on trial for #801`: the
       "Honeycomb and OBI" entry split, Honeycomb in `trial` linked to
       #801. [12.3]
-- [ ] 18. Measure experiment B, one session, at least 72 hours after task
-      15 went live and after the fault window: the procedure with the hunt
-      and the SLO dashboards, the operator check including every Honeycomb
-      board and saved query (pause), his feedback applied, the report in
-      the results directory, then
+- [ ] 18. Measure experiment B, one session, from `W1` + 1 h (design,
+      [The fault](design.md#the-fault)) and at most 13 days after task 15
+      went live, `--disk` in weekday daytime: the
+      [procedure](design.md#measurement-experiment-b) with the hunt and
+      the SLO dashboards, the operator check of every row of B's list
+      (pause), his feedback applied, the report in the results
+      directory, then
       `docs(specs): observability-stack-choice experiment B results`.
       [9, 11]
 - [ ] 19. The operator's choice recorded in #801, the migration issue (and
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
-      opened, #734 updated or closed; header `status: done`. [Out of scope:
-      the migration itself]
+      opened, the Renovate hold of task 4 removed or carried into that
+      issue, #734 updated or closed; header `status: done`. [Out of
+      scope: the migration itself]
