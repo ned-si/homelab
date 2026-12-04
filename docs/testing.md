@@ -101,7 +101,8 @@ their script runs, and the script fails when one is missing.
 - `alertmanager`: `scripts/ci/alertmanager-test.sh`, the routing and
   inhibition tests ([observability](observability.md)).
 - `security`: gitleaks on the new commits, the Trivy gate (CRITICAL on
-  presence, HIGH on delta against the merge-base).
+  presence, HIGH on delta against the merge-base; skips the deliberately
+  non-compliant fixtures in `policies/kyverno/tests/`).
 - `pr-metadata`: PR title and every commit subject (`scripts/ci/check-title.sh`),
   every commit verified.
 - `site`: `scripts/ci/site-check.sh` builds the blog and checks links,

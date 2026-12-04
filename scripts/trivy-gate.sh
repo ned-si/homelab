@@ -15,6 +15,9 @@
 #   TRIVY_GATE_SUMMARY=/tmp/s.md ...          also write a markdown summary
 #   TRIVY_GATE_BASELINE_SKIP=1 ...            no baseline; gate on presence only
 #
+# policies/kyverno/tests/ is skipped: its fixtures are wrong on purpose (the
+# cases the Kyverno policy tests must reject) and no Application syncs them.
+#
 # `--skip-check-update`: otherwise Trivy pulls its checks bundle, which stalls
 # on a slow link instead of falling back to the embedded checks.
 # ---------------------------------------------------------------------------
@@ -26,6 +29,7 @@ cd "${REPO_ROOT}" || exit 1
 
 readonly WAIVER_FILE=".trivyignore.yaml"
 readonly SEVERITIES="HIGH,CRITICAL"
+readonly SKIP_DIRS="policies/kyverno/tests"
 
 : "${TRIVY_BASE_REF:=}"
 : "${TRIVY_GATE_SUMMARY:=}"
@@ -56,6 +60,7 @@ scan_to() {
   local out="$1"
   trivy config . \
     --severity "${SEVERITIES}" \
+    --skip-dirs "${SKIP_DIRS}" \
     --ignorefile "${WAIVER_FILE}" \
     --skip-check-update \
     --format json \
@@ -132,6 +137,7 @@ main() {
       cp "${WAIVER_FILE}" "${wt}/${WAIVER_FILE}" 2>/dev/null || true
       ( cd "${wt}" && trivy config . \
           --severity "${SEVERITIES}" \
+          --skip-dirs "${SKIP_DIRS}" \
           --ignorefile "${WAIVER_FILE}" \
           --skip-check-update \
           --format json --output "${base_json}" --quiet ) \

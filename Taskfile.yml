@@ -233,7 +233,7 @@ tasks:
     cmds:
       # `--skip-check-update`: the checks-bundle download stalls on slow links
       # instead of falling back to the embedded checks.
-      - trivy config . --severity HIGH,CRITICAL --ignorefile /dev/null --skip-check-update
+      - trivy config . --severity HIGH,CRITICAL --ignorefile /dev/null --skip-dirs policies/kyverno/tests --skip-check-update
 
   lint:kube-linter:
     desc: Run the blocking kube-linter set over deploy/, exactly as CI does
