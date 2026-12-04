@@ -1663,11 +1663,11 @@ data:
             "x": 0,
             "y": 91
           },
-          "description": "PROCESS_EXEC events outside the host, kube-system and tetragon (the export allowlist). A shell in an app namespace shows as a spike; not an alert (requirement 5.2).",
+          "description": "PROCESS_EXEC events in pods by namespace, host processes left out. A shell in an app namespace shows as a spike; not an alert (requirement 5.2).",
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (namespace) (rate(tetragon_events_total{type=\"PROCESS_EXEC\", namespace!=\"\"}[5m]))",
+              "expr": "sum by (namespace) (rate(tetragon_events_total{event_type=\"PROCESS_EXEC\", namespace!=\"\"}[5m]))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "${datasource}"
@@ -1706,7 +1706,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (namespace) (rate(tetragon_events_total{type=\"PROCESS_LOADER\"}[5m]))",
+              "expr": "sum by (namespace) (rate(tetragon_events_total{event_type=\"PROCESS_LOADER\"}[5m]))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "${datasource}"
