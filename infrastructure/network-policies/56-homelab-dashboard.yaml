@@ -1,8 +1,9 @@
 # homelab-dashboard: the collector, the web role and the PostSync smoke Job
 # (.kiro/specs/homelab-dashboard/design.md#kubernetes). Enforced from the
 # start (90-enforcement.yaml).
-# The web pod reaches nothing; the collector reaches Prometheus, the web
-# pods' push port and GitHub, and never the Kubernetes API.
+# The web pod reaches otel-fanout only; the collector reaches Prometheus,
+# the web pods' push port, GitHub and otel-fanout, and never the Kubernetes
+# API.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -12,7 +13,7 @@ metadata:
 spec:
   description: >-
     The web role: the page from the Gateway and the smoke Job, signed pushes
-    from the collector, scrapes from Prometheus; no egress.
+    from the collector, scrapes from Prometheus; OTLP out to otel-fanout.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: homelab-dashboard
@@ -58,6 +59,17 @@ spec:
         - ports:
             - port: "9464"
               protocol: TCP
+  egress:
+    # OTEL_EXPORTER_OTLP_ENDPOINT http://otel-fanout.o11y-compare.svc:4318.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-fanout
+      toPorts:
+        - ports:
+            - port: "4318"
+              protocol: TCP
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -66,8 +78,8 @@ metadata:
   namespace: homelab-dashboard
 spec:
   description: >-
-    The collector: Prometheus queries, the push to the web pods and the
-    public GitHub API out; scrapes from Prometheus in.
+    The collector: Prometheus queries, the push to the web pods, the public
+    GitHub API and OTLP to otel-fanout out; scrapes from Prometheus in.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: homelab-dashboard
@@ -109,6 +121,16 @@ spec:
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+    # OTEL_EXPORTER_OTLP_ENDPOINT http://otel-fanout.o11y-compare.svc:4318.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-fanout
+      toPorts:
+        - ports:
+            - port: "4318"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2
