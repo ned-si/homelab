@@ -2,7 +2,8 @@
 # (Degraded 5m, sync failed, OutOfSync 30m) is what auto-rollback and
 # self-heal handle: Grafana only. `action: human` pages (docs/sre.md
 # "Paging"): still Degraded after 30m, a user-facing app Progressing for 1h,
-# a stuck sync, absent metrics.
+# a stuck sync, absent metrics. `action: review`: OutOfSync for 3h, which
+# self-heal never clears (objects a `prune: false` Application keeps).
 # `namespace` is the destination namespace, so an app-level alert there
 # inhibits these. Tests: tests/prometheus/argocd_test.yaml.
 ---
@@ -148,6 +149,29 @@ spec:
               replaced it: the cluster still runs the previous revision.
               Check the auto-rollback run on the Homelab / Automation
               dashboard, then
+              https://argo.lilalala.com/applications/argo/{{ $labels.name }}.
+
+        # Self-heal closes drift in minutes; after 3h the cause is usually
+        # objects a chart upgrade stopped rendering in an Application with
+        # `prune: false`: they stay live, `requiresPruning`, until a person
+        # prunes them. Never urgent: the apps run as before.
+        - alert: ArgoCDAppStillOutOfSync
+          expr: |
+            max by (name, namespace) (
+              label_replace(argocd_app_info{sync_status="OutOfSync"}, "namespace", "$1", "dest_namespace", "(.*)")
+            ) == 1
+          for: 3h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ArgoCDAppStillOutOfSync.md
+            summary: "{{ $labels.name }} has been OutOfSync for 3 hours"
+            description: >-
+              Self-heal has not brought {{ $labels.name }} back in sync with
+              git in 3 hours: usually live objects git no longer renders,
+              which an Application with prune: false never deletes. List the
+              objects marked requiresPruning in
               https://argo.lilalala.com/applications/argo/{{ $labels.name }}.
 
         - alert: ArgoCDMetricsAbsent

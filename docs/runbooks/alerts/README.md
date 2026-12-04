@@ -159,6 +159,10 @@ a link to their page.
 - [HubbleCertRenewalStale](HubbleCertRenewalStale.md): the Hubble certificates not renewed for 130 days
 - [HomelabDashboardSnapshotStale](HomelabDashboardSnapshotStale.md): the public dashboard has accepted no snapshot for 48 hours
 
+### Drift that automation does not clear
+
+- [ArgoCDAppStillOutOfSync](ArgoCDAppStillOutOfSync.md): an Application OutOfSync for 3 hours, usually objects to prune
+
 ### Slow capacity or wear
 
 - [PersistentVolumeFillingUp](PersistentVolumeFillingUp.md): a PVC full within 24 hours

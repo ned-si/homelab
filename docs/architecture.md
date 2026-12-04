@@ -83,9 +83,16 @@ retry policy on every Application (5 tries, 5 s doubling to 3 min) absorbs it.
 | --- | --- | --- |
 | `root`, the three layers, `namespaces` | yes, self-heal | no |
 | `cilium`, `democratic-csi` | yes, self-heal | no |
-| Leaves that ship CRDs: `gateway-api`, `cert-manager`, `cnpg`, `kube-prometheus-stack` | yes, self-heal | no |
+| Static volumes: `iscsi-volumes`, `nfs-storage` | yes, self-heal | no |
+| Leaves that ship CRDs: `gateway-api`, `cert-manager`, `cnpg`, `kube-prometheus-stack`, `kyverno`, `tailscale-operator`, `trivy-operator`, `tuppr`, `signoz` | yes, self-heal | no |
+| `barman-cloud-plugin` (WAL archiving of every database) | yes, self-heal | no |
 | `argocd` | yes, self-heal | yes, last; its CRDs carry `Delete=false,Prune=false` |
 | Every other leaf, including `immich` | yes, self-heal | yes |
+
+An object that a chart upgrade stops rendering in an Application with
+`prune: false` stays live, marked `requiresPruning`, until a person prunes it
+through Argo CD: `ArgoCDAppStillOutOfSync` lists the Application after 3
+hours ([runbook](runbooks/alerts/ArgoCDAppStillOutOfSync.md)).
 
 Every PVC, CNPG Cluster, StatefulSet and Namespace carries
 `argocd.argoproj.io/sync-options: Delete=false,Prune=false`, and no Application
