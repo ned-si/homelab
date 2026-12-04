@@ -1,8 +1,8 @@
 #!/bin/bash
 # test_postsync_smoke.sh -- the PostSync smoke-test hooks in deploy/
-# (components/postsync-smoke): one per user-facing app, each URL aimed at a
-# Service of that app, and the hook script's pass/fail logic against a fake
-# curl.
+# (components/postsync-smoke): one in every app with an HTTPRoute on an HTTPS
+# listener of the shared Gateway, each URL aimed at a Service of that app,
+# and the hook script's pass/fail logic against a fake curl.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,15 +15,43 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Services that come from a Helm chart, not from deploy/.
 CHART_SERVICES="immich/immich-server"
-EXPECTED="deploy/apps/books deploy/apps/home deploy/apps/homelab-dashboard deploy/apps/immich/resources deploy/apps/mealie deploy/apps/paperless deploy/apps/portal deploy/apps/seerr deploy/apps/syncthing deploy/apps/theater deploy/apps/website deploy/platform/keycloak"
+# Routed but without a hook: the operator tools (Argo CD, Grafana, Headlamp,
+# Hubble, SigNoz), not user-facing apps (docs/sre.md).
+EXEMPT="deploy/infrastructure/gateway deploy/platform/headlamp/resources deploy/platform/hubble-access deploy/platform/kube-prometheus-stack/routes deploy/platform/signoz/resources"
 
 # The cilium smoke requests public hostnames through the shared Gateway's
 # Service (curl --connect-to), not an app Service: checked on its own below.
 GATEWAY_HOOK="deploy/infrastructure/cilium-smoke"
 
 echo "rendered hooks"
-found=$(find deploy -name job-postsync-smoke.yaml -type f | sed 's|/job-postsync-smoke.yaml$||' | sort | tr '\n' ' ')
-expect_eq "one hook per user-facing app, plus the Gateway hook" "$(tr ' ' '\n' <<<"$EXPECTED $GATEWAY_HOOK" | sort | tr '\n' ' ')" "$found"
+https=" $(yq '.spec.listeners[] | select(.protocol == "HTTPS") | .name' deploy/infrastructure/gateway/gateway-shared.yaml | tr '\n' ' ') "
+routed=""
+for f in $(find deploy -name 'httproute-*.yaml' -type f | sort); do
+  # No sectionName attaches to every listener, the HTTPS ones included.
+  for s in $(yq '.spec.parentRefs[] | select(.name == "shared") | .sectionName // "https"' "$f"); do
+    case "$https" in *" $s "*) routed="$routed ${f%/*}" && break ;; esac
+  done
+done
+routed=" $(tr ' ' '\n' <<<"$routed" | sort -u | tr '\n' ' ') "
+EXPECTED=""
+for d in $routed; do
+  case " $EXEMPT " in *" $d "*) ;; *) EXPECTED="$EXPECTED $d" ;; esac
+done
+for d in $EXEMPT; do
+  case "$routed" in
+    *" $d "*) ok "$d: exempt" ;;
+    *) bad "$d: exempt, but has no HTTPRoute on an HTTPS listener (drop it from EXEMPT)" ;;
+  esac
+done
+for d in $EXPECTED; do
+  if [ -f "$d/job-postsync-smoke.yaml" ]; then ok "$d: hook"; else bad "$d: HTTPRoute on an HTTPS listener but no hook (include components/postsync-smoke, or add it to EXEMPT)"; fi
+done
+for d in $(find deploy -name job-postsync-smoke.yaml -type f | sed 's|/job-postsync-smoke.yaml$||' | sort); do
+  case " $EXPECTED $GATEWAY_HOOK " in
+    *" $d "*) ;;
+    *) bad "$d: hook, but no HTTPRoute on an HTTPS listener, or exempt" ;;
+  esac
+done
 
 f="$GATEWAY_HOOK/job-postsync-smoke.yaml"
 expect_eq "gateway hook: PostSync" PostSync "$(yq '.metadata.annotations["argocd.argoproj.io/hook"]' "$f")"
