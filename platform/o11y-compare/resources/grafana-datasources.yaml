@@ -1,0 +1,49 @@
+# Grafana data sources for the o11y-compare stores. The data-source sidecar
+# watches only its own namespace, hence monitoring; it reloads without a
+# restart. Fixed uids for the experiment's dashboards; no alerting.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources-o11y-compare
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  o11y-compare.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: o11y-loki
+        uid: o11y-loki
+        type: loki
+        access: proxy
+        url: http://loki.o11y-compare.svc:3100
+        editable: false
+        jsonData:
+          manageAlerts: false
+      - name: o11y-tempo
+        uid: o11y-tempo
+        type: tempo
+        access: proxy
+        url: http://tempo.o11y-compare.svc:3200
+        editable: false
+        jsonData:
+          # OTLP logs keep the trace ID as structured metadata, not in the line.
+          tracesToLogsV2:
+            datasourceUid: o11y-loki
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+            tags:
+              - key: service.name
+                value: service_name
+            customQuery: true
+            query: '{$${__tags}} | trace_id="$${__span.traceId}"'
+          nodeGraph:
+            enabled: false
+      - name: o11y-prom
+        uid: o11y-prom
+        type: prometheus
+        access: proxy
+        url: http://prometheus-o11y-compare.o11y-compare.svc:9090
+        editable: false
+        jsonData:
+          manageAlerts: false

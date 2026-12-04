@@ -102,6 +102,18 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
 ---
+# platform/o11y-compare, the stores of spec observability-stack-choice.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: o11y-compare
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
 # apps/jamulus, the Jamulus server.
 apiVersion: v1
 kind: Namespace
