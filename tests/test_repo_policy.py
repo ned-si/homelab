@@ -73,22 +73,15 @@ def test_lan_literal_fails_outside_docs_only(tmp_path):
 
 def test_wan_ip_single_source(tmp_path):
     ip = ".".join(["203", "0", "113", "7"])
-    files = {"kubernetes/applications/external-dns.yaml": f"args: [--default-targets={ip}]\n"}
+    files = {"infrastructure/external-dns/values.yaml": f"args: [--default-targets={ip}]\n"}
     assert policy(tmp_path, files=files).returncode == 0
-    files["kubernetes/applications/other.yaml"] = f"target: {ip}\n"
+    files["apps/x/other.yaml"] = f"target: {ip}\n"
     r = policy(tmp_path / "b", files=files)
     assert any("wan-ip-single-source" in f and "other.yaml:1" in f for f in fails(r))
-    files2 = {"kubernetes/applications/a.yaml": f"- --default-targets={ip}\n",
-              "kubernetes/applications/b.yaml": f"- --default-targets={ip}\n"}
+    files2 = {"infrastructure/external-dns/values.yaml": f"- --default-targets={ip}\n",
+              "apps/x/b.yaml": f"- --default-targets={ip}\n"}
     r = policy(tmp_path / "c", files=files2)
     assert any("sets --default-targets 2 times" in f for f in fails(r))
-
-
-def test_wan_ip_counted_per_layout(tmp_path):
-    ip = ".".join(["203", "0", "113", "7"])
-    files = {"kubernetes/applications/external-dns.yaml": f"- --default-targets={ip}\n",
-             "infrastructure/external-dns/values.yaml": f"- --default-targets={ip}\n"}
-    assert policy(tmp_path, files=files).returncode == 0
 
 
 def test_immich_db_image(tmp_path):
@@ -550,20 +543,8 @@ def test_root_profile_in_git(tmp_path, fixture, needle):
     assert any(f.startswith("FAIL root-profiles: clusters/homelab/root.yaml (root)") and needle in f for f in fails(r)), r.stdout
 
 
-@pytest.mark.parametrize("fixture,needle", [
-    ("legacy-root-ns-argocd.yaml", "metadata.namespace"),
-    ("legacy-root-finalizer.yaml", "finalizers"),
-    ("legacy-root-prune-true.yaml", "automated"),
-    ("legacy-root-target-main.yaml", "targetRevision"),
-])
-def test_legacy_root_profile_in_git(tmp_path, fixture, needle):
-    r = policy(tmp_path, files={"clusters/homelab/legacy/all-apps.yaml": (FIXTURES / "apps" / fixture).read_text()})
-    assert any("legacy-root" in f and needle in f for f in fails(r)), r.stdout
-
-
-def test_good_roots_pass(tmp_path):
-    r = policy(tmp_path, files={"clusters/homelab/root.yaml": (FIXTURES / "apps/root.yaml").read_text(),
-                                "clusters/homelab/legacy/all-apps.yaml": (FIXTURES / "apps/legacy-root.yaml").read_text()})
+def test_good_root_passes(tmp_path):
+    r = policy(tmp_path, files={"clusters/homelab/root.yaml": (FIXTURES / "apps/root.yaml").read_text()})
     assert r.returncode == 0, r.stdout
 
 

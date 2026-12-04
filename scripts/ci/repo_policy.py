@@ -3,16 +3,13 @@
 
 Usage: repo_policy.py --render <render_apps output dir> [--repo-root .] [--base <rev>]
 
-Every rule is active only when the paths it is about exist, so on a tree with
-only the legacy layout the new-layout rules are vacuous. "Non-doc files" are the
+Every rule is active only when the paths it is about exist. "Non-doc files" are the
 tracked files outside docs/ that are not Markdown. Findings name files, lines,
 objects and rule ids only; values are never printed.
 
   no-lan-192-168-2      no literal of the retired 192.168.2/24 LAN in non-doc files
-  wan-ip-single-source  per layout (legacy = kubernetes/applications/ + iac/, new =
-                        everything else), the external-dns `--default-targets`
-                        value is set exactly once and its IPv4 literal appears in
-                        no other non-doc line of that layout
+  wan-ip-single-source  the external-dns `--default-targets` value is set exactly
+                        once and its IPv4 literal appears in no other non-doc line
   immich-db-image       every rendered CNPG Cluster immich-db runs the pinned
                         VectorChord image; one must exist while immich is in the tree
   no-resources-finalizer  no Application (in git or rendered) carries Argo's
@@ -65,8 +62,7 @@ objects and rule ids only; values are never printed.
                         forget/prune), `backup` comes after one, and no unlock
                         uses --remove-all (docs/backups.md#locks)
   root-profiles         clusters/homelab/root.yaml and bootstrap/root-app.yaml pass
-                        `root` and are the same Application;
-                        clusters/homelab/legacy/all-apps.yaml passes `legacy-root`
+                        `root` and are the same Application
   bootstrap-chart-versions  the chart version of each Application that adopts a
                         bootstrap release (cilium, argocd) and its helm_release
                         in bootstrap/main.tf equal its entry in
@@ -275,7 +271,6 @@ CNPG_PLUGIN = "barman-cloud.cloudnative-pg.io"
 BOOTSTRAP_CHARTS = {"cilium": "cilium", "argocd": "argo-cd"}
 GUARD_CMD = ["/bin/sh", "/guard/pending-guard.sh"]
 GUARD_MODES = {"restic", "s3-creds", "always-block"}
-LEGACY_PREFIXES = ("kubernetes/applications/", "iac/")
 IPV4 = re.compile(r"(?<![0-9.])(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])")
 # Only a literal IPv4 value counts as "setting" the public address.
 DEFAULT_TARGETS = re.compile(r"--default-targets=(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])")
@@ -506,31 +501,22 @@ class Policy:
                     self.fail("no-lan-192-168-2", f"{rel}:{n}")
 
     def rule_wan(self) -> None:
-        groups: dict[str, list[tuple[str, int, str]]] = {"legacy": [], "new": []}
         files = self.non_doc_files()
+        hits = [(rel, n, m.group(1)) for rel in files for n, line in self.lines(rel)
+                for m in DEFAULT_TARGETS.finditer(line)]
+        if not hits:
+            return
+        self.on("wan-ip-single-source")
+        if len(hits) != 1:
+            where = ", ".join(f"{r}:{n}" for r, n, _ in hits)
+            self.fail("wan-ip-single-source", f"the tree sets --default-targets {len(hits)} times ({where})")
+            return
+        rel0, n0, value = hits[0]
+        literals = set(IPV4.findall(value))
         for rel in files:
             for n, line in self.lines(rel):
-                for m in DEFAULT_TARGETS.finditer(line):
-                    group = "legacy" if rel.startswith(LEGACY_PREFIXES) else "new"
-                    groups[group].append((rel, n, m.group(1)))
-        for group, hits in groups.items():
-            if not hits:
-                continue
-            self.on("wan-ip-single-source")
-            if len(hits) != 1:
-                where = ", ".join(f"{r}:{n}" for r, n, _ in hits)
-                self.fail("wan-ip-single-source", f"{group} layout sets --default-targets {len(hits)} times ({where})")
-                continue
-            rel0, n0, value = hits[0]
-            literals = set(IPV4.findall(value))
-            for rel in files:
-                if (group == "legacy") != rel.startswith(LEGACY_PREFIXES):
-                    continue
-                for n, line in self.lines(rel):
-                    if (rel, n) == (rel0, n0):
-                        continue
-                    if literals & set(IPV4.findall(line)):
-                        self.fail("wan-ip-single-source", f"{group} layout repeats the --default-targets address at {rel}:{n}")
+                if (rel, n) != (rel0, n0) and literals & set(IPV4.findall(line)):
+                    self.fail("wan-ip-single-source", f"the tree repeats the --default-targets address at {rel}:{n}")
 
     def rule_immich_db(self) -> None:
         found = 0
@@ -912,8 +898,7 @@ class Policy:
 
     def rule_root_profiles(self) -> None:
         found = {}
-        for rel, profile in (("clusters/homelab/root.yaml", "root"), ("bootstrap/root-app.yaml", "root"),
-                             ("clusters/homelab/legacy/all-apps.yaml", "legacy-root")):
+        for rel in ("clusters/homelab/root.yaml", "bootstrap/root-app.yaml"):
             p = self.root / rel
             if not p.is_file():
                 continue
@@ -923,9 +908,8 @@ class Policy:
                 self.fail("root-profiles", f"{rel}: expected exactly one Application, found {len(apps)}")
                 continue
             found[rel] = apps[0]
-            check = app_profiles.check_root if profile == "root" else app_profiles.check_legacy_root
-            for problem in check(apps[0]):
-                self.fail("root-profiles", f"{rel} ({profile}): {problem}")
+            for problem in app_profiles.check_root(apps[0]):
+                self.fail("root-profiles", f"{rel} (root): {problem}")
         # bootstrap/root-app.yaml is the file applied by hand at bootstrap; it must be the same object as the root.
         a, b = found.get("clusters/homelab/root.yaml"), found.get("bootstrap/root-app.yaml")
         if a is not None and b is not None and a != b:
