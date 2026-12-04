@@ -106,13 +106,13 @@ size. Requirement numbers in brackets.
       Prometheus and SigNoz (Grafana Explore and SigNoz explorers), and
       `otelcol_exporter_send_failed_*` at 0; `homelab` probes stay up.
       [1.1, 2.1-2.3, 8.3, 8.6] (#2217)
-- [ ] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
+- [x] 6. `feat(o11y): synthetic load generator for homelab-dashboard`:
       `platform/o11y-compare/loadgen/loadgen.py` and its Deployment
       (`LOADGEN_TARGET`, `LOADGEN_INTERVAL_S`, `LOADGEN_SEED`), the web
       role's ingress rule from `o11y-loadgen`, tests of the mix and the
       configuration rules; `ci/` lists; docs. Check: `app.synthetic=true`
       spans at one every 5 s in Tempo and SigNoz; the public figures
-      unchanged. [1.2]
+      unchanged. [1.2] (#2219)
 - [ ] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
       `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5;
       SigNoz log bodies on `scope_name = 'homelab-dashboard'`, the
