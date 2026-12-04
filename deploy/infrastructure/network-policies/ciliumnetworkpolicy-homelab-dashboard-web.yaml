@@ -15,7 +15,17 @@ metadata:
   namespace: homelab-dashboard
 spec:
   description: 'The web role: the page from the Gateway and the smoke Job, signed
-    pushes from the collector, scrapes from Prometheus; no egress.'
+    pushes from the collector, scrapes from Prometheus; OTLP out to otel-fanout.'
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/instance: otel-fanout
+        app.kubernetes.io/name: opentelemetry-collector
+        k8s:io.kubernetes.pod.namespace: o11y-compare
+    toPorts:
+    - ports:
+      - port: "4318"
+        protocol: TCP
   enableDefaultDeny:
     egress: false
     ingress: false

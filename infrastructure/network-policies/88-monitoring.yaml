@@ -132,8 +132,8 @@ metadata:
   namespace: monitoring
 spec:
   description: >-
-    Grafana: HTTP from the Gateway; out to the Kubernetes API (sidecars) and
-    HTTPS (Keycloak).
+    Grafana: HTTP from the Gateway; out to the Kubernetes API (sidecars),
+    HTTPS (Keycloak) and the o11y-compare stores.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: grafana
@@ -166,6 +166,29 @@ spec:
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+    # Data sources o11y-loki, o11y-tempo and o11y-prom
+    # (platform/o11y-compare/resources/grafana-datasources.yaml).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/component: single-binary
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: tempo
+            app.kubernetes.io/instance: tempo
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: o11y-compare
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+            - port: "3200"
+              protocol: TCP
+            - port: "9090"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2

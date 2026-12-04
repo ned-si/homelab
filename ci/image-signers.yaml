@@ -112,10 +112,18 @@
   unsigned: no signature published (inventory 2026-11-18)
 - repository: grafana/grafana
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
+- repository: grafana/loki
+  unsigned: no signature published (inventory 2026-12-04)
+- repository: grafana/tempo
+  issuer: https://token.actions.githubusercontent.com
+  subjectRegExp: '^https://github\.com/grafana/tempo/\.github/workflows/sign-and-attest\.yml@refs/tags/v.+$'
 - repository: mirror.gcr.io/aquasec/trivy
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
 - repository: mirror.gcr.io/aquasec/trivy-operator
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
+- repository: otel/opentelemetry-collector-contrib
+  issuer: https://token.actions.githubusercontent.com
+  subjectRegExp: '^https://github\.com/open-telemetry/opentelemetry-collector-releases/\.github/workflows/base-release\.yaml@refs/tags/v.+$'
 - repository: plexinc/pms-docker
   unsigned: no signature published (inventory 2026-11-18)
 - repository: prom/pushgateway

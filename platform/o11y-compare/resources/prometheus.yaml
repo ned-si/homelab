@@ -1,0 +1,85 @@
+# The metrics store of the comparison: OTLP in from otel-fanout, nothing
+# scraped, evaluated or sent (no selectors, no rules, no alerting), so it
+# never pages. The main Prometheus scrapes its /metrics for the TSDB figures.
+# Design: .kiro/specs/observability-stack-choice/design.md.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus-o11y-compare
+  namespace: o11y-compare
+automountServiceAccountToken: false
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: o11y-compare
+  namespace: o11y-compare
+  labels:
+    homelab.lilalala.com/prometheus: o11y-compare
+spec:
+  # renovate: datasource=docker depName=quay.io/prometheus/prometheus
+  image: quay.io/prometheus/prometheus:v3.16.0-distroless@sha256:9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba
+  replicas: 1
+  serviceAccountName: prometheus-o11y-compare
+  automountServiceAccountToken: false
+  retention: 30d
+  retentionSize: 4GB
+  storage:
+    volumeClaimTemplate:
+      spec:
+        storageClassName: iscsi
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+  enableOTLPReceiver: true
+  enableRemoteWriteReceiver: false
+  otlp:
+    promoteResourceAttributes:
+      - service.name
+      - k8s.pod.name
+  # The operator's pods have run only in the privileged monitoring namespace;
+  # this one runs under restricted.
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # Next to ClickHouse, so every store shares one node's CPU and iSCSI path.
+  affinity:
+    podAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: clickhouse
+            namespaces: [signoz]
+            topologyKey: kubernetes.io/hostname
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-o11y-compare
+  namespace: o11y-compare
+  labels:
+    app.kubernetes.io/name: prometheus-o11y-compare
+  annotations:
+    ignore-check.kube-linter.io/dangling-service: the Prometheus operator creates the selected pod
+spec:
+  selector:
+    app.kubernetes.io/name: prometheus
+    operator.prometheus.io/name: o11y-compare
+  ports:
+    - name: web
+      port: 9090
+      targetPort: web
