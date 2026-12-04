@@ -82,6 +82,10 @@
 
   enabledManagers: [
     'custom.regex',
+    // OpenTofu providers in bootstrap/**/providers.tf, with their
+    // .terraform.lock.hcl in the same pull request. No `# renovate:` comment
+    // on them: the regex manager opened a second pull request without the
+    // lock file, which failed `tofu init` (#2197; renovate-dryrun.js refuses it).
     'terraform',
     'github-actions',
     // .pre-commit-config.yaml states that its `rev` pins "are pinned and tracked

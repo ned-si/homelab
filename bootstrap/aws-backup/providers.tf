@@ -4,8 +4,7 @@ terraform {
 
   required_providers {
     aws = {
-      source = "hashicorp/aws"
-      # renovate: datasource=terraform-provider depName=hashicorp/aws
+      source  = "hashicorp/aws"
       version = "6.75.0"
     }
   }
