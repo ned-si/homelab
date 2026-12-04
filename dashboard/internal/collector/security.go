@@ -89,7 +89,7 @@ func security(ctx context.Context, q Querier, now time.Time) (snapshot.Security,
 // ending at now, oldest first; a bucket without a sample is nil.
 func buckets(ctx context.Context, q Querier, figure, expr string, now time.Time) ([]*int, error) {
 	start := now.Add(-(snapshot.Buckets - 1) * snapshot.BucketWidth)
-	m, err := q.QueryRange(ctx, expr, promv1.Range{Start: start, End: now, Step: snapshot.BucketWidth})
+	m, err := q.QueryRange(withFigure(ctx, figure), expr, promv1.Range{Start: start, End: now, Step: snapshot.BucketWidth})
 	if err != nil {
 		return nil, &figureError{figure, err}
 	}

@@ -67,6 +67,8 @@ type Collector struct {
 	nextScorecard time.Time
 	// doraAt is the end of the window of the last refresh with the token.
 	doraAt time.Time
+	// cycles counts the cycles, for the cycle span.
+	cycles int64
 }
 
 // Ready reports whether the first cycle has started.
@@ -92,6 +94,8 @@ func (c *Collector) Run(ctx context.Context) {
 // pushes a signed snapshot. It reports whether every web pod accepted it.
 func (c *Collector) Cycle(ctx context.Context) bool {
 	c.started.Store(true)
+	ctx, end := c.startCycle(ctx)
+	defer end()
 	if now := c.Now().Truncate(time.Second); !now.Before(c.nextProject) {
 		pctx, cancel := context.WithTimeout(ctx, projectDeadline)
 		c.refreshProject(pctx, now)
@@ -127,14 +131,20 @@ func (c *Collector) Cycle(ctx context.Context) bool {
 	if c.scorecard != nil {
 		s.SupplyChain.Scorecard = *c.scorecard
 	}
-	body, err := c.validate(s)
+	body, err := c.validate(ctx, s)
 	if err != nil {
 		return false
+	}
+	if cy := cycleOf(ctx); cy != nil {
+		cy.snapshotBytes, cy.snapshotValid = len(body), true
 	}
 	return c.Push(ctx, body)
 }
 
-func (c *Collector) observe(block string, start time.Time, err error, source string) {
+// observe records a block run in the metrics and ends its span (startBlock).
+// held is whether the collector holds a value of the block from before.
+func (c *Collector) observe(ctx context.Context, block string, start time.Time, err error, source string, held bool) {
+	defer endBlock(ctx, err, source, err != nil && held)
 	c.Metrics.Duration.WithLabelValues(block).Observe(time.Since(start).Seconds())
 	if err == nil {
 		c.Metrics.Runs.WithLabelValues(block, "success").Inc()
@@ -147,15 +157,16 @@ func (c *Collector) observe(block string, start time.Time, err error, source str
 	if errors.As(err, &fe) {
 		figure = fe.figure
 	}
-	c.Logger.Warn("block failed, last value kept", "block", block, "figure", figure, "error", err.Error())
+	c.Logger.WarnContext(ctx, "block failed, last value kept", "block", block, "figure", figure, "error", err.Error())
 }
 
 // refreshAvailability reads the finished days once per Zurich day, at the
 // first cycle after midnight, and the rest every cycle.
 func (c *Collector) refreshAvailability(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "availability")
 	start := time.Now()
 	a, err := c.readAvailability(ctx, now)
-	c.observe("availability", start, err, "prometheus")
+	c.observe(ctx, "availability", start, err, "prometheus", c.availability != nil)
 	if err == nil {
 		c.availability = &a
 	}
@@ -173,36 +184,40 @@ func (c *Collector) readAvailability(ctx context.Context, now time.Time) (snapsh
 }
 
 func (c *Collector) refreshCertificates(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "certificates")
 	start := time.Now()
 	cs, err := certificates(ctx, c.Prometheus, now)
-	c.observe("certificates", start, err, "prometheus")
+	c.observe(ctx, "certificates", start, err, "prometheus", c.certificates != nil)
 	if err == nil {
 		c.certificates = &cs
 	}
 }
 
 func (c *Collector) refreshCluster(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "cluster")
 	start := time.Now()
 	cl, err := cluster(ctx, c.Prometheus, now)
-	c.observe("cluster", start, err, "prometheus")
+	c.observe(ctx, "cluster", start, err, "prometheus", c.cluster != nil)
 	if err == nil {
 		c.cluster = &cl
 	}
 }
 
 func (c *Collector) refreshSecurity(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "security")
 	start := time.Now()
 	s, err := security(ctx, c.Prometheus, now)
-	c.observe("security", start, err, "prometheus")
+	c.observe(ctx, "security", start, err, "prometheus", c.security != nil)
 	if err == nil {
 		c.security = &s
 	}
 }
 
 func (c *Collector) refreshSupplyChain(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "supply_chain")
 	start := time.Now()
 	s, err := supplyChain(ctx, c.Prometheus, now)
-	c.observe("supply_chain", start, err, "prometheus")
+	c.observe(ctx, "supply_chain", start, err, "prometheus", c.supplyChain != nil)
 	if err == nil {
 		c.supplyChain = &s
 	}
@@ -215,12 +230,13 @@ func (c *Collector) refreshScorecard(ctx context.Context, now time.Time) {
 		return
 	}
 	c.nextScorecard = now.Add(scorecardEvery)
+	ctx = startBlock(ctx, "scorecard")
 	start := time.Now()
 	sc, dropped, err := c.Scorecard.Result(ctx, now)
-	c.observe("scorecard", start, err, "scorecard")
+	c.observe(ctx, "scorecard", start, err, "scorecard", c.scorecard != nil)
 	if dropped > 0 {
 		c.Metrics.Errors.WithLabelValues("scorecard").Add(float64(dropped))
-		c.Logger.Warn("scorecard checks dropped", "count", dropped)
+		c.Logger.WarnContext(ctx, "scorecard checks dropped", "count", dropped)
 	}
 	if err == nil {
 		c.scorecard = &sc
@@ -228,6 +244,7 @@ func (c *Collector) refreshScorecard(ctx context.Context, now time.Time) {
 }
 
 func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "project")
 	start := time.Now()
 	hasToken := c.GitHub.HasToken()
 	cadence := projectWithoutToken
@@ -236,14 +253,17 @@ func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
 	}
 	c.nextProject = now.Add(cadence)
 	p, source, err := c.readProject(ctx, now)
-	c.observe("project", start, err, source)
+	if source == "" {
+		source = "github"
+	}
+	c.observe(ctx, "project", start, err, source, c.project != nil)
 	var rl *RateLimitError
 	switch {
 	case errors.As(err, &rl):
 		c.nextProject = rl.Reset.Add(rateLimitMargin)
 	case errors.Is(err, ErrTokenRejected):
 		// No anonymous fallback: it would hide an expired token.
-		c.Logger.Error("github token rejected")
+		c.Logger.ErrorContext(ctx, "github token rejected")
 		c.Metrics.TokenValid.Set(0)
 	case err == nil:
 		c.project = &p
@@ -286,7 +306,7 @@ func (c *Collector) readProject(ctx context.Context, end time.Time) (snapshot.Pr
 
 // validate encodes s and runs snapshot.Validate on the exact bytes that
 // will be signed. A failure logs every error and pushes nothing.
-func (c *Collector) validate(s *snapshot.Snapshot) ([]byte, error) {
+func (c *Collector) validate(ctx context.Context, s *snapshot.Snapshot) ([]byte, error) {
 	body, err := json.Marshal(s)
 	if err == nil {
 		_, err = snapshot.Validate(body)
@@ -294,7 +314,7 @@ func (c *Collector) validate(s *snapshot.Snapshot) ([]byte, error) {
 	if err != nil {
 		c.Metrics.Errors.WithLabelValues("validation").Inc()
 		for _, e := range splitErrors(err) {
-			c.Logger.Error("snapshot invalid, nothing pushed", "error", e.Error())
+			c.Logger.ErrorContext(ctx, "snapshot invalid, nothing pushed", "error", e.Error())
 		}
 		return nil, err
 	}
@@ -315,16 +335,22 @@ func (c *Collector) Push(ctx context.Context, body []byte) bool {
 	results, err := c.Pusher.Push(ctx, body, snapshot.Sign(c.Key, body))
 	if err != nil {
 		c.Metrics.Pushes.WithLabelValues("error").Inc()
-		c.Logger.Warn("push failed", "error", err.Error())
+		c.Logger.WarnContext(ctx, "push failed", "error", err.Error())
 		return false
 	}
 	ok := len(results) > 0
+	accepted := 0
 	for _, r := range results {
 		c.Metrics.Pushes.WithLabelValues(r.Result).Inc()
 		if r.Err != nil {
 			ok = false
-			c.Logger.Warn("push failed", "target", r.Target, "result", r.Result, "error", r.Err.Error())
+			c.Logger.WarnContext(ctx, "push failed", "target", r.Target, "result", r.Result, "error", r.Err.Error())
+			continue
 		}
+		accepted++
+	}
+	if cy := cycleOf(ctx); cy != nil {
+		cy.pushTargets, cy.pushOK = len(results), accepted
 	}
 	return ok
 }
@@ -378,7 +404,7 @@ func (c *Collector) Collect(ctx context.Context, at time.Time) (*snapshot.Snapsh
 		SupplyChain:   sc,
 		Libraries:     lib,
 	}
-	body, err := c.validate(s)
+	body, err := c.validate(ctx, s)
 	if err != nil {
 		return nil, nil, err
 	}

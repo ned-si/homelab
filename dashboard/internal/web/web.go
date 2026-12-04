@@ -161,6 +161,22 @@ func (s *Server) SnapshotAge() float64 {
 	return s.now().Sub(from).Seconds()
 }
 
+// blocksStale counts the live blocks older than their card's stale
+// threshold (render.go), for the spans.
+func (s *Server) blocksStale() int {
+	n := 0
+	for _, b := range metrics.LiveBlocks {
+		after := blockStaleAfter
+		if b == "project" {
+			after = projectStaleAfter
+		}
+		if s.BlockAge(b) > after.Seconds() {
+			n++
+		}
+	}
+	return n
+}
+
 // BlockAge is now minus as_of of the block (availability, certificates,
 // cluster, project, security or libraries) of the snapshot served, or minus the process start
 // without one, in seconds.

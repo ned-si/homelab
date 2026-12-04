@@ -23,16 +23,23 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+
 	"github.com/ned-si/homelab/dashboard/internal/collector"
 	"github.com/ned-si/homelab/dashboard/internal/metrics"
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
+	"github.com/ned-si/homelab/dashboard/internal/telemetry"
 	"github.com/ned-si/homelab/dashboard/internal/web"
 )
 
 // version is the git commit, set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const shutdownTimeout = 10 * time.Second
+const (
+	shutdownTimeout  = 10 * time.Second
+	telemetryTimeout = 5 * time.Second
+)
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -75,6 +82,27 @@ func env(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// startTelemetry sets up the role's telemetry and returns its logger and the
+// flush to defer. Without an endpoint the logger is the one given.
+func startTelemetry(ctx context.Context, service string, reg *prometheus.Registry, logger *slog.Logger) (*slog.Logger, func()) {
+	p, err := telemetry.Setup(ctx, telemetry.Config{ServiceName: service, Version: version, Logger: logger, Registry: reg})
+	if err != nil {
+		logger.Error("telemetry disabled", "error", err.Error())
+	}
+	flush := func() {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), telemetryTimeout)
+		defer cancel()
+		if err := p.Shutdown(sctx); err != nil {
+			logger.Warn("telemetry flush failed", "error", err.Error())
+		}
+	}
+	if !p.Enabled() {
+		return logger, flush
+	}
+	bridge := otelslog.NewHandler(telemetry.ScopeName, otelslog.WithLoggerProvider(p.LoggerProvider))
+	return slog.New(telemetry.Handler(logger.Handler(), bridge)), flush
 }
 
 func newServer(addr string, h http.Handler) *http.Server {
@@ -170,6 +198,9 @@ func collect(ctx context.Context, args []string, stdout, stderr io.Writer, logge
 		c.Logger = slog.New(slog.NewJSONHandler(stderr, nil))
 		return dryRunOnce(ctx, c, stdout)
 	}
+	logger, flush := startTelemetry(ctx, "homelab-dashboard-collector", reg, logger)
+	defer flush()
+	c.Logger = logger
 	logger.Info("starting", "role", "collector", "version", version, "goversion", runtime.Version())
 	keyPEM, err := os.ReadFile(*keyFile)
 	if err != nil {
@@ -212,12 +243,14 @@ func serveWeb(ctx context.Context, args []string, stderr io.Writer, logger *slog
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	reg := metrics.NewRegistry("web", version)
+	logger, flush := startTelemetry(ctx, "homelab-dashboard-web", reg, logger)
+	defer flush()
 	logger.Info("starting", "role", "web", "version", version, "goversion", runtime.Version())
 	keys, err := web.LoadKeys(*keysFile)
 	if err != nil {
 		return fmt.Errorf("public keys: %w", err)
 	}
-	reg := metrics.NewRegistry("web", version)
 	s, err := web.New(web.Options{Logger: logger, Registry: reg, Keys: keys})
 	if err != nil {
 		return err

@@ -14,9 +14,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
+	"github.com/ned-si/homelab/dashboard/internal/telemetry"
 )
 
 // ciSlice is the span of one listing of the CI median's runs; runsCap is
@@ -58,6 +64,10 @@ type GitHub struct {
 	Client *http.Client
 	// Remaining, when set, receives X-RateLimit-Remaining of every answer.
 	Remaining func(n int)
+
+	// calls counts the requests and remaining holds the last
+	// X-RateLimit-Remaining plus one (0: none yet), for the cycle span.
+	calls, remaining atomic.Int64
 }
 
 // token reads the token file; an absent file is no token.
@@ -85,7 +95,22 @@ func (g *GitHub) get(ctx context.Context, token, path string, out any) error {
 	return g.do(ctx, token, http.MethodGet, path, nil, out)
 }
 
-func (g *GitHub) do(ctx context.Context, token, method, path string, body []byte, out any) error {
+func (g *GitHub) do(ctx context.Context, token, method, path string, body []byte, out any) (err error) {
+	route, _, _ := strings.Cut(path, "?")
+	ctx, span := telemetry.Tracer().Start(ctx, "github.request",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("http.request.method", method),
+			attribute.String("url.template", route),
+		))
+	g.calls.Add(1)
+	defer func() {
+		countFigure(ctx, err)
+		if err != nil {
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -108,9 +133,17 @@ func (g *GitHub) do(ctx context.Context, token, method, path string, body []byte
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	span.SetAttributes(
+		attribute.Int("http.response.status_code", resp.StatusCode),
+		attribute.Bool("app.etag_hit", resp.StatusCode == http.StatusNotModified),
+	)
 	remaining, rerr := strconv.Atoi(resp.Header.Get("X-RateLimit-Remaining"))
-	if rerr == nil && g.Remaining != nil {
-		g.Remaining(remaining)
+	if rerr == nil {
+		span.SetAttributes(attribute.Int("app.ratelimit_remaining", remaining))
+		g.remaining.Store(int64(remaining) + 1)
+		if g.Remaining != nil {
+			g.Remaining(remaining)
+		}
 	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized && token != "":

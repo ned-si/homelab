@@ -241,7 +241,7 @@ func alertFirings(ctx context.Context, q Querier, start, end time.Time) ([]inter
 			e = end
 		}
 		r := promv1.Range{Start: s, End: e, Step: alertStep}
-		m, err := q.QueryRange(ctx, alertExpr, r)
+		m, err := q.QueryRange(withFigure(ctx, "restore_seconds"), alertExpr, r)
 		if err != nil {
 			return nil, &figureError{"restore_seconds", err}
 		}
