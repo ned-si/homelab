@@ -1,5 +1,6 @@
 """scripts/ci/render_apps.py: every source shape and every scope item."""
 import json
+import tarfile
 
 import render_apps
 from conftest import need_kubectl, read_render, run_render, write
@@ -247,6 +248,40 @@ def test_helm_template_error_prints_full_stderr(tmp_path, fake_helm, monkeypatch
     assert r.returncode == 1
     assert "ERROR legacy/inline: helm template failed: Error: values don't meet" in r.stdout
     assert "- at '/server': additional properties 'foo' not allowed" in r.stdout
+
+
+def test_remote_schema_ref_held_by_the_archive_is_resolved_locally(tmp_path):
+    # Regression: Helm fetched immich's $ref to the bjw-s common schema on every render, and it failed twice.
+    url = "https://raw.githubusercontent.com/bjw-s-labs/helm-charts/common-5.2.1/charts/library/common/values.schema.json"
+    other = "https://example.org/other.schema.json"
+    parent = {"$defs": {"common": {"$ref": url}}, "properties": {"x": {"$ref": other + "#/$defs/y"}, "z": {"$ref": url + "#/a"}}}
+    src = tmp_path / "src"
+    write(src, "immich/Chart.yaml", "name: immich\n")
+    write(src, "immich/values.schema.json", json.dumps(parent))
+    write(src, "immich/charts/common/values.schema.json", json.dumps({"$id": url, "type": "object"}))
+    archive = tmp_path / "immich-0.13.4.tgz"
+    with tarfile.open(archive, "w:gz") as tf:
+        tf.add(src / "immich", arcname="immich")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    chart = render_apps.local_schema_refs(archive, scratch)
+
+    assert chart.parent.parent == scratch and chart.name == "immich" and (chart / "Chart.yaml").is_file()
+    schema = json.loads((chart / "values.schema.json").read_text())
+    local = (chart / "charts/common/values.schema.json").as_uri()
+    assert schema["$defs"]["common"]["$ref"] == local
+    assert schema["properties"]["z"]["$ref"] == local + "#/a"
+    assert schema["properties"]["x"]["$ref"] == other + "#/$defs/y"
+    assert json.loads((chart / "charts/common/values.schema.json").read_text())["$id"] == url
+
+    plain = tmp_path / "plain-1.0.0.tgz"
+    write(src, "plain/Chart.yaml", "name: plain\n")
+    write(src, "plain/values.schema.json", json.dumps({"$ref": other}))
+    with tarfile.open(plain, "w:gz") as tf:
+        tf.add(src / "plain", arcname="plain")
+    assert render_apps.local_schema_refs(plain, scratch) == plain
+    assert len(list(scratch.iterdir())) == 1
 
 
 def test_chart_cache_is_reused_and_pruned(tmp_path, fake_helm, monkeypatch):
