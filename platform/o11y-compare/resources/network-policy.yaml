@@ -9,6 +9,7 @@
 #   tempo         OTLP/HTTP from otel-fanout, queries from Grafana
 #   prometheus    OTLP from otel-fanout, queries from Grafana, scrapes from
 #                 the main Prometheus
+#   o11y-loadgen  nothing in; out to homelab-dashboard-web only
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -180,4 +181,30 @@ spec:
       toPorts:
         - ports:
             - port: "9090"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: o11y-loadgen
+  namespace: o11y-compare
+spec:
+  description: >-
+    The load generator: no ingress; requests to homelab-dashboard-web:8080.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: o11y-loadgen
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # LOADGEN_TARGET http://homelab-dashboard-web.homelab-dashboard.svc:8080.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-dashboard
+            app.kubernetes.io/name: homelab-dashboard
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP

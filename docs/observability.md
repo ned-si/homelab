@@ -508,12 +508,22 @@ per `exporter`) and `prometheus-o11y-compare`.
 Nothing here pages: the volume and pod-runtime alerts skip namespace
 `o11y-compare`, and no store has an alert rule or a contact point.
 
+`o11y-loadgen` (`platform/o11y-compare/loadgen/loadgen.py`) sends one
+request every 5 s to `homelab-dashboard-web:8080` with the header
+`X-Homelab-Synthetic: o11y-loadgen`, so its spans carry
+`app.synthetic=true`. Path, `theme` cookie and method come from a fixed
+seed (`LOADGEN_SEED`), so both experiments replay the same mix. It calls
+the Service directly: the public Gateway figures and the blackbox SLO do
+not count it; `homelab_dashboard_http_requests_total` does. It never
+retries and logs one JSON line a minute (requests, errors by status); a bad
+`LOADGEN_*` value logs one `ERROR` line and exits 2.
+
 ```sh
 kubectl --request-timeout=10s -n o11y-compare get pods,pvc
 ```
 
-Expected: `otel-fanout`, `loki-0`, `tempo-0` and `prometheus-o11y-compare-0`
-Running and Ready; three PVCs `Bound`.
+Expected: `otel-fanout`, `loki-0`, `tempo-0`, `prometheus-o11y-compare-0`
+and `o11y-loadgen-<hash>` Running and Ready; three PVCs `Bound`.
 
 To switch it off, one PR removes `clusters/homelab/platform/o11y-compare.yaml`,
 its line in `clusters/homelab/platform/kustomization.yaml`, the namespace in

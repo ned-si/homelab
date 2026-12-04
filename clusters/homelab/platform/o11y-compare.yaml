@@ -7,7 +7,8 @@
 #
 # Multi-source: the three charts, their values from this repo, and the
 # rendered Prometheus, ServiceMonitors, network policies and Grafana data
-# sources (deploy/platform/o11y-compare/resources). Disposable telemetry and
+# sources (deploy/platform/o11y-compare/resources), and the load generator
+# (deploy/platform/o11y-compare/loadgen). Disposable telemetry and
 # no CRDs, so pruning is safe; the namespace itself is never pruned.
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -50,6 +51,9 @@ spec:
     - repoURL: https://github.com/ned-si/homelab.git
       targetRevision: main
       path: deploy/platform/o11y-compare/resources
+    - repoURL: https://github.com/ned-si/homelab.git
+      targetRevision: main
+      path: deploy/platform/o11y-compare/loadgen
   destination:
     server: https://kubernetes.default.svc
     namespace: o11y-compare
