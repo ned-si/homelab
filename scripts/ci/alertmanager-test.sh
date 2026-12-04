@@ -12,7 +12,9 @@
 #      notifications it must produce (`<receiver> <alertname>`, as a local
 #      webhook sink receives them) and the alerts left uninhibited. Each
 #      scenario starts a fresh Alertmanager with the real config, quiet
-#      hours off so the result does not depend on the clock.
+#      hours off so the result does not depend on the clock. The scenarios
+#      run in parallel, each on its own port; the sink files each
+#      notification by the port in its externalURL.
 #   4. Quiet hours: every route to ntfy (and no other) mutes `quiet-hours`,
 #      which covers 02:00 and not 08:05 Europe/Zurich, every day; the
 #      Watchdog is the first route, to the heartbeat, never muted; every
@@ -38,12 +40,14 @@ done
 
 AM_PORT=${AM_PORT:-19093}
 SINK_PORT=${SINK_PORT:-19094}
+# Scenario n listens on SCENARIO_PORT + n.
+SCENARIO_PORT=${SCENARIO_PORT:-19100}
 work=$(mktemp -d)
-sink_pid="" am_pid=""
+sink_pid="" am_pid="" scenario_pids=""
 # shellcheck disable=SC2329 # invoked by the trap
 cleanup() {
   local p
-  for p in $am_pid $sink_pid; do
+  for p in $am_pid $scenario_pids $sink_pid; do
     kill "$p" 2>/dev/null
     wait "$p" 2>/dev/null
   done
@@ -113,16 +117,18 @@ while read -r want labels; do
   fi
 done < tests/alertmanager/routes.txt
 
-# 3. Scenarios. The sink appends one line per notification to $work/sink.
-python3 - "$SINK_PORT" "$work/sink" <<'EOF' &
-import http.server, json, sys
+# 3. Scenarios. The sink appends one line per notification to
+# $work/sink.<port of the Alertmanager that sent it>.
+python3 - "$SINK_PORT" "$work" <<'EOF' &
+import http.server, json, os, sys, urllib.parse
 
 port, out = int(sys.argv[1]), sys.argv[2]
 
 class Sink(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-        with open(out, "a") as f:
+        sender = urllib.parse.urlsplit(body.get("externalURL", "")).port
+        with open(os.path.join(out, "sink.%s" % sender), "a") as f:
             f.write("%s %s\n" % (self.path.strip("/"), body["commonLabels"].get("alertname", "-")))
         self.send_response(200)
         self.end_headers()
@@ -130,7 +136,11 @@ class Sink(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-http.server.HTTPServer(("127.0.0.1", port), Sink).serve_forever()
+# Every scenario's Alertmanager flushes at about the same time.
+class Server(http.server.HTTPServer):
+    request_queue_size = 64
+
+Server(("127.0.0.1", port), Sink).serve_forever()
 EOF
 sink_pid=$!
 
@@ -143,15 +153,15 @@ wait_ready() { # url
   return 1
 }
 
-start_am() { # config file; empties the sink
-  : > "$work/sink"
-  rm -rf "$work/data"
-  alertmanager --config.file="$1" --storage.path="$work/data" \
-    --web.listen-address="127.0.0.1:$AM_PORT" --cluster.listen-address= \
-    --log.level=error > "$work/am.log" 2>&1 &
+start_am() { # config file, port; empties the port's sink file
+  : > "$work/sink.$2"
+  rm -rf "$work/data.$2"
+  alertmanager --config.file="$1" --storage.path="$work/data.$2" \
+    --web.listen-address="127.0.0.1:$2" --web.external-url="http://127.0.0.1:$2/" \
+    --cluster.listen-address= --log.level=error > "$work/am.$2.log" 2>&1 &
   am_pid=$!
-  wait_ready "http://127.0.0.1:$AM_PORT/-/ready" && return 0
-  cat "$work/am.log"
+  wait_ready "http://127.0.0.1:$2/-/ready" && return 0
+  cat "$work/am.$2.log"
   stop_am
   return 1
 }
@@ -160,25 +170,27 @@ stop_am() {
   kill "$am_pid" 2>/dev/null; wait "$am_pid" 2>/dev/null; am_pid=""
 }
 
-post_alerts() { # JSON array of label sets on stdin
+post_alerts() { # port; JSON array of label sets on stdin
   with_action | jq -c '[.[] | {labels: .}]' |
     curl -fsS -m 5 -H 'Content-Type: application/json' --data-binary @- \
-      "http://127.0.0.1:$AM_PORT/api/v2/alerts" >/dev/null
+      "http://127.0.0.1:$1/api/v2/alerts" >/dev/null
 }
 
-for s in tests/alertmanager/*.json; do
-  [ -f "$s" ] || continue
-  if ! start_am "$work/am-scenarios.yaml"; then
-    echo "FAIL  $s: Alertmanager did not start"; rc=1; continue
+run_scenario() { # file, port; in the background only: its traps replace cleanup
+  local s=$1 port=$2 open want got check rc=0
+  trap stop_am EXIT
+  trap 'exit 1' TERM
+  if ! start_am "$work/am-scenarios.yaml" "$port"; then
+    echo "FAIL  $s: Alertmanager did not start"; return 1
   fi
-  jq '.alerts' "$s" | post_alerts || { echo "FAIL  $s: post"; rc=1; }
+  jq '.alerts' "$s" | post_alerts "$port" || { echo "FAIL  $s: post"; rc=1; }
   sleep 6
-  open=$(curl -fsS -m 5 "http://127.0.0.1:$AM_PORT/api/v2/alerts" |
+  open=$(curl -fsS -m 5 "http://127.0.0.1:$port/api/v2/alerts" |
     jq -r '.[] | select((.status.inhibitedBy // []) | length == 0) | .labels.alertname' | sort)
   stop_am
   for check in notifications uninhibited; do
     want=$(jq -r ".${check}[]" "$s" | sort)
-    if [ "$check" = notifications ]; then got=$(sort "$work/sink"); else got=$open; fi
+    if [ "$check" = notifications ]; then got=$(sort "$work/sink.$port"); else got=$open; fi
     if [ "$want" = "$got" ]; then
       echo "ok    $s: $(grep -c . <<<"$got") $check"
     else
@@ -188,7 +200,23 @@ for s in tests/alertmanager/*.json; do
       rc=1
     fi
   done
+  return "$rc"
+}
+
+n=0
+for s in tests/alertmanager/*.json; do
+  [ -f "$s" ] || continue
+  n=$((n + 1))
+  run_scenario "$s" $((SCENARIO_PORT + n)) > "$work/scenario.$n" 2>&1 &
+  scenario_pids+=" $!"
 done
+n=0
+for p in $scenario_pids; do
+  n=$((n + 1))
+  wait "$p" || rc=1
+  cat "$work/scenario.$n"
+done
+scenario_pids=""
 
 # 4. Quiet hours. a) The routes and the interval, at Zurich wall-clock times.
 yq -o=json 'explode(.)' "$work/am.yaml" | python3 -c '
@@ -281,13 +309,13 @@ START=$start END=$end yq '(.time_intervals[] | select(.name == "quiet-hours") | 
     [{"times": [{"start_time": strenv(START), "end_time": strenv(END)}], "location": "UTC"}]
   | (.route | .. | select(tag == "!!map" and has("group_interval")) | .group_interval) = "5s"' \
   "$work/am.yaml" > "$work/am-quiet.yaml"
-if start_am "$work/am-quiet.yaml"; then
+if start_am "$work/am-quiet.yaml" "$AM_PORT"; then
   jq '.alerts + [{"alertname": "Watchdog", "severity": "none"},
       {"alertname": "CanaryTokenTouched", "severity": "critical", "category": "security", "canary": "kube-token", "kind": "use", "drill": "false"}]' \
     tests/alertmanager/node-down.json |
-    post_alerts || { echo "FAIL  quiet hours: post"; rc=1; }
+    post_alerts "$AM_PORT" || { echo "FAIL  quiet hours: post"; rc=1; }
   sleep 5
-  got=$(LC_ALL=C sort "$work/sink" | tr '\n' ';')
+  got=$(LC_ALL=C sort "$work/sink.$AM_PORT" | tr '\n' ';')
   if [ "$(date +%s)" -ge "$deadline" ]; then
     echo "FAIL  quiet hours: the interval ended before the check"; rc=1
   elif [ "$got" = "heartbeat Watchdog;ntfy-guard HomelabNodeNotReady;ntfy-urgent CanaryTokenTouched;" ]; then
@@ -296,7 +324,7 @@ if start_am "$work/am-quiet.yaml"; then
     echo "FAIL  quiet hours: while muted, want heartbeat Watchdog, ntfy-guard and ntfy-urgent; got $got"; rc=1
   fi
   sleep $((deadline - $(date +%s) + 12))
-  got=$(LC_ALL=C sort "$work/sink" | tr '\n' ';')
+  got=$(LC_ALL=C sort "$work/sink.$AM_PORT" | tr '\n' ';')
   if [ "$got" = "heartbeat Watchdog;ntfy HomelabNodeDown;ntfy-guard HomelabNodeNotReady;ntfy-urgent CanaryTokenTouched;" ]; then
     echo "ok    quiet hours: node-down notified once after $end UTC"
   else
