@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "availability", "certificates", "cluster", "project", "security", "supply_chain",
     "libraries"],
   "properties": {
-    "schema_version": {"const": 12},
+    "schema_version": {"const": 13},
     "generated_at": {"$ref": "#/$defs/time"},
     "availability": {
       "type": "object",
@@ -135,8 +135,8 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["count", "up", "data_bytes", "wal_archiving", "wal_behind", "wal_archived_24h", "base_fresh",
-            "base_oldest_seconds", "recovery_window_seconds", "restore_passed", "restore_failed", "restore_rows",
-            "restore_median_seconds", "freshness_30d", "sqlite_count", "sqlite_up", "sqlite_backup_fresh",
+            "base_oldest_seconds", "recovery_window_seconds", "restore_passed", "restore_failed", "restore_pending",
+            "restore_rows", "restore_median_seconds", "freshness_30d", "sqlite_count", "sqlite_up", "sqlite_backup_fresh",
             "sqlite_restore_passed", "sqlite_restore_failed", "valkey_redis_count", "valkey_redis_up",
             "clickhouse_count", "clickhouse_up"],
           "properties": {
@@ -151,6 +151,7 @@
             "recovery_window_seconds": {"$ref": "#/$defs/count"},
             "restore_passed": {"$ref": "#/$defs/databases"},
             "restore_failed": {"$ref": "#/$defs/databases"},
+            "restore_pending": {"$ref": "#/$defs/databases"},
             "restore_rows": {"$ref": "#/$defs/count"},
             "restore_median_seconds": {"$ref": "#/$defs/count"},
             "freshness_30d": {"$ref": "#/$defs/share"},

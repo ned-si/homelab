@@ -106,7 +106,7 @@ func alarms(t *testing.T) map[string]any {
 	sub(sub(doc, "supply_chain"), "scorecard")["score"] = 3.9
 	db := sub(c, "databases")
 	db["up"], db["data_bytes"], db["wal_archiving"], db["wal_behind"], db["base_fresh"] = 7, nil, 7, 1, 7
-	db["recovery_window_seconds"], db["restore_passed"], db["freshness_30d"] = nil, 6, 98.5
+	db["recovery_window_seconds"], db["restore_passed"], db["restore_pending"], db["freshness_30d"] = nil, 6, 1, 98.5
 	return doc
 }
 

@@ -231,6 +231,18 @@ spec:
         ) or vector(0)
       record: cluster:cnpg_restore_failed:count
     - expr: |
+        min by (namespace, cluster) (min_over_time(timestamp(cnpg_collector_up)[9d:10m]))
+      record: cnpg_cluster:first_seen:timestamp
+    - expr: |
+        count(
+          (
+            cnpg_cluster:seen_24h
+            and on (namespace, cluster) (time() - cnpg_cluster:first_seen:timestamp < 8 * 86400)
+          )
+          unless on (cluster) cnpg_cluster:restore_last_run:timestamp
+        ) or vector(0)
+      record: cluster:cnpg_restore_pending:count
+    - expr: |
         sum(cnpg_cluster:restore_rows
           and on (cluster) (time() - cnpg_cluster:restore_last_success:timestamp < 8 * 86400)
           and on (cluster) cnpg_cluster:seen_24h)

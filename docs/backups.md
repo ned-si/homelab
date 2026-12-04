@@ -1039,7 +1039,8 @@ the rolling 24 h), `_databases_up:count`, `_data:bytes`,
 `_wal_archiving:count`, `_wal_behind:count`, `_wal_archived:increase24h`,
 `_base_backup_fresh:count`, `_base_backup_age:max_seconds`,
 `_recovery_window:min_seconds`, `_restore_passed:count`,
-`_restore_failed:count`, `_restore_rows:sum` and
+`_restore_failed:count`, `_restore_pending:count` (first seen under 8
+days ago, no test on record yet), `_restore_rows:sum` and
 `_restore_duration:median_seconds`. The restore rules read 8 days of
 history, so a new Pushgateway pod, which starts empty, changes nothing. The
 public dashboard's "Databases and backups" tiles read only these

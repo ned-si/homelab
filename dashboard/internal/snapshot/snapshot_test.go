@@ -425,6 +425,10 @@ func TestValidateRefuses(t *testing.T) {
 		{"sqlite restore counts above sqlite_count", func(d map[string]any) { obj(d, "cluster", "databases")["sqlite_restore_failed"] = 6 }, false},
 		{"valkey_redis_up above count", func(d map[string]any) { obj(d, "cluster", "databases")["valkey_redis_up"] = 4 }, false},
 		{"clickhouse_up above count", func(d map[string]any) { obj(d, "cluster", "databases")["clickhouse_up"] = 2 }, false},
+		// Version 13: the databases not yet due their first restore test.
+		{"version 12", func(d map[string]any) { d["schema_version"] = 12 }, false},
+		{"no restore_pending", func(d map[string]any) { delete(obj(d, "cluster", "databases"), "restore_pending") }, false},
+		{"restore counts with pending above count", func(d map[string]any) { obj(d, "cluster", "databases")["restore_pending"] = 1 }, false},
 		// Version 12: the libraries, numbers only.
 		{"version 11", func(d map[string]any) { d["schema_version"] = 11 }, false},
 		{"no libraries", func(d map[string]any) { delete(d, "libraries") }, false},

@@ -225,6 +225,22 @@ spec:
               )
               and on (cluster) cnpg_cluster:seen_24h
             ) or vector(0)
+        # The first sample in 9 days: a database older than the 8-day window
+        # never reads as new, whatever the subquery's step alignment.
+        - record: cnpg_cluster:first_seen:timestamp
+          expr: |
+            min by (namespace, cluster) (min_over_time(timestamp(cnpg_collector_up)[9d:10m]))
+        # Pending, not overdue: first seen under 8 days ago and no run on
+        # record, so no weekly run has covered it yet.
+        - record: cluster:cnpg_restore_pending:count
+          expr: |
+            count(
+              (
+                cnpg_cluster:seen_24h
+                and on (namespace, cluster) (time() - cnpg_cluster:first_seen:timestamp < 8 * 86400)
+              )
+              unless on (cluster) cnpg_cluster:restore_last_run:timestamp
+            ) or vector(0)
         # Only passes inside the rolling 8 days, the window the tile names.
         - record: cluster:cnpg_restore_rows:sum
           expr: |

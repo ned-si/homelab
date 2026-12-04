@@ -401,8 +401,10 @@ func baseBackupStatus(l *locale, fresh, count int) (status, string) {
 }
 
 // restoreStatus is "Failed" when a latest restore test failed, "Overdue"
-// when some database has no pass in the rolling 8 days and none failed.
-func restoreStatus(l *locale, passed, failed, count int) (status, string) {
+// when some database has no pass in the rolling 8 days and none failed,
+// and "Pending" when the only ones without a pass are too new for a weekly
+// run to have covered them: no alert fires for those.
+func restoreStatus(l *locale, passed, failed, pending, count int) (status, string) {
 	switch {
 	case count == 0:
 		return statusNone, l.t("status.nodata")
@@ -410,6 +412,8 @@ func restoreStatus(l *locale, passed, failed, count int) (status, string) {
 		return statusBad, l.t("status.failed")
 	case passed == count:
 		return statusOK, l.t("status.passed")
+	case passed+pending == count:
+		return statusOK, l.t("status.pending")
 	default:
 		return statusWarn, l.t("status.overdue")
 	}
