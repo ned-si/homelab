@@ -1,0 +1,36 @@
+# Scraped by the main Prometheus, so the figures survive a restart of either
+# pod: otel-fanout's per-exporter sent and failed counters, and the
+# o11y-compare Prometheus's own prometheus_tsdb_* values.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: otel-fanout
+  namespace: o11y-compare
+  labels:
+    release: kube-prometheus-stack
+  annotations:
+    ignore-check.kube-linter.io/dangling-servicemonitor: the Service comes from the opentelemetry-collector chart, not deploy/
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: otel-fanout
+  endpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: prometheus-o11y-compare
+  namespace: o11y-compare
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus-o11y-compare
+  endpoints:
+    - port: web
+      interval: 30s
