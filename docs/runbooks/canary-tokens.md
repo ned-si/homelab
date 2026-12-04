@@ -24,10 +24,13 @@ The list CI and the drill read is
 | Canary | Decoy | Planted in | Touch seen by |
 | --- | --- | --- | --- |
 | `pod-token` | ServiceAccount `ops-admin` and its token Secret `ops-admin-token`, one per namespace, bound to nothing ([`components/canary-plant`](../../components/canary-plant/)) | the token path `/var/run/secrets/kubernetes.io/serviceaccount` of `immich-server`, `mealie`, `paperless`, `calibre-web`, `audiobookshelf`, `home-assistant`, `jellyfin`, `plex` and `seerr` | Tetragon, policy `homelab-canary-files`: a read of a file under the token path in a pod labelled `homelab.lilalala.com/canary: plant` (`kind="read"`) |
+| `aws-key` | the access key of the IAM user `ned-si-homelab-backups-admin`, which has no policy ([`bootstrap/aws-backup`](../../bootstrap/aws-backup/main.tf)) | the Secret `backup-verify/s3-backup-admin`, beside the verifier's real `s3-backup` | `aws-cost-exporter`: CloudTrail event history, every enabled region, every 5 minutes; any event by the user (`kind="use"`, with `region`, `event_name`, `source_ip`) |
 
 The token controller writes each token into its Secret in the cluster, so
-git holds the Secret with no data. Names and places are public; values are
-not.
+git holds the Secret with no data. The AWS key exists in the tofu state and
+in [`platform/secrets/s3-backup-admin.sops.yaml`](../../platform/secrets/s3-backup-admin.sops.yaml.example)
+as SOPS ciphertext, sealed by `scripts/canary-aws-seal.sh`
+([secrets.md](../secrets.md)). Names and places are public; values are not.
 
 ## Drill `pod-token`
 
@@ -91,6 +94,66 @@ and nine planted pods `Running`.
 A drill older than 100 days, or none, raises `CanaryDetectionBlind`
 (`reason="drill-stale"`): run the drill.
 
+## Drill `aws-key`
+
+1. Check the poll first, read-only (`q` from
+   [Before you start](alerts/README.md#before-you-start)):
+
+   ```sh
+   q 'aws_canary_configured'
+   q 'time() - aws_canary_last_success_timestamp_seconds'
+   q 'aws_canary_regions_polled'
+   q 'aws_canary_key_events'
+   ```
+
+   Expected: `1`, under `600` seconds, at least `17` regions, and no
+   `aws_canary_key_events` series (no use in the last hour).
+
+2. Run the drill:
+
+   ```sh
+   export KUBECONFIG=<the admin kubeconfig>
+   scripts/canary-drill.sh aws-key
+   ```
+
+   It recreates the marker ConfigMap `monitoring/canary-drill-aws-key`,
+   reads the decoy Secret by name (`-o name`, no value), then creates the
+   Job [`canary-drill-aws-key`](../../platform/canary-tokens/drill/aws-key-job.yaml)
+   in `backup-verify`. The Job runs `aws sts get-caller-identity` and
+   `aws s3 ls` with the decoy key and passes only when the first prints
+   the decoy's ARN and the second is denied. CloudTrail event history
+   lags up to about 15 minutes, so the drill waits up to 40 minutes.
+
+   Expected (about 10 to 30 minutes):
+
+   ```text
+     read: backup-verify/s3-backup-admin (name only)
+     use: arn:aws:iam::<account>:user/ned-si-homelab-backups-admin, s3 ls AccessDenied
+   canary-drill: aws-key PASS
+     kinds: use
+     use: region=eu-central-1 event_name=GetCallerIdentity source_ip=<the home WAN IP>
+     use: region=eu-central-1 event_name=ListBuckets source_ip=<the home WAN IP>
+     firing <n> s after the first touch
+     ntfy-urgent: sent +1, failed +0
+   ```
+
+3. On the phone: `DRILL CRITICAL: CanaryTokenTouched [aws-key]`, priority 5.
+
+4. The exporter's window is 60 minutes, so the alert resolves about an
+   hour after the Job; ntfy shows `DRILL Resolved: ...`. The marker window
+   is 90 minutes, so the resolve stays a drill.
+
+If it differs:
+
+| Exit | Meaning | Do |
+| --- | --- | --- |
+| 1 | the Job did not complete: no ARN, or `s3 ls` was allowed | `kubectl -n backup-verify logs job/canary-drill-aws-key` within 10 minutes. `s3 ls: allowed`: someone gave the decoy user a permission; remove it (`aws iam list-attached-user-policies`, `list-user-policies`, `list-groups-for-user` for the user) and run `tofu plan`. `get-caller-identity failed`: the sealed key is not the state's, reseal (Rotate, below) |
+| 4 | no `drill="true"` alert in 40 minutes | the poll is blind: step 1, then `kubectl -n monitoring logs deploy/aws-cost-exporter --since=1h \| grep -i canary` |
+| 5, 6 | as for `pod-token` | as for `pod-token` |
+
+A failed drill Job does not page, and the automation dashboard leaves
+`canary-drill-*` Jobs out of the restore tests.
+
 ## On a touch
 
 Follow [alerts/CanaryTokenTouched.md](alerts/CanaryTokenTouched.md):
@@ -111,6 +174,21 @@ kubectl -n <namespace> delete secret ops-admin-token
 Expected: Argo CD recreates the Secret within its sync interval and the
 token controller writes a new token. The planted pods see the new token
 when the kubelet refreshes the volume (about a minute). Then run the drill.
+
+`aws-key`, after a real use or a scanner finding the key in plaintext
+(a leak): the operator replaces the key by hand, reseals it and merges the
+new file under a marker.
+
+```sh
+aws login --profile homelab --region eu-central-1
+scripts/tofu.sh bootstrap/aws-backup apply -replace=aws_iam_access_key.canary
+scripts/canary-aws-seal.sh --rotate
+scripts/canary-drill.sh aws-key --marker-only    # before scripts/pr-merge.sh
+```
+
+Expected: `tofu` replaces one resource; the seal prints only the path.
+Commit the file, set its date in `ci/secret-rotation.tsv`, merge, then run
+the drill. The old key stops working at the apply.
 
 ## Add a plant
 
@@ -146,6 +224,10 @@ is the only tool that touches them.
   `/run/secrets/...`) inside a pod labelled
   `homelab.lilalala.com/canary: plant`: no `kubectl exec` that reads, lists
   with content, copies (`kubectl cp`) or archives it.
+- The Secret `s3-backup-admin` in `backup-verify`, and the access key of
+  the IAM user `ned-si-homelab-backups-admin`: no `envFrom` or
+  `secretKeyRef` to it, no `aws` call with it, no `tofu output
+  canary_access_key` except in `scripts/canary-aws-seal.sh`.
 - The internal pentest ([pentest/runbooks/internal.md](../pentest/runbooks/internal.md))
   runs a pod in `theater`, a planted namespace: it starts under
   `scripts/canary-drill.sh pod-token --marker-only`, renewed every 60

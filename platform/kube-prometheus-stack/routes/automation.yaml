@@ -22,7 +22,8 @@ spec:
 
         # Backup Jobs (restic, dumps, pre-sync backups) and restore tests.
         # completionTime is set only when a Job succeeds; a failed one is
-        # dated by its start.
+        # dated by its start. The canary drill Job in backup-verify is no
+        # restore test.
         - record: automation:event:timestamp_seconds
           expr: |
             max by (source, kind, app, what, result, url) (
@@ -49,7 +50,7 @@ spec:
           expr: |
             max by (source, kind, app, what, result, url) (
               label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
-                max by (namespace, job_name) (kube_job_status_completion_time{namespace="backup-verify"})
+                max by (namespace, job_name) (kube_job_status_completion_time{namespace="backup-verify", job_name!~"canary-drill-.+"})
               , "source", "kubernetes", "", ""), "kind", "restore-test", "", ""), "result", "ok", "", "")
               , "app", "backup-verify", "", ""), "what", "$1", "job_name", "(.*)")
               , "url", "/d/homelab-data-protection", "", "")
@@ -59,7 +60,7 @@ spec:
             max by (source, kind, app, what, result, url) (
               label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
                 (
-                  max by (namespace, job_name) (kube_job_status_start_time{namespace="backup-verify"})
+                  max by (namespace, job_name) (kube_job_status_start_time{namespace="backup-verify", job_name!~"canary-drill-.+"})
                   and on (namespace, job_name) (max by (namespace, job_name) (kube_job_status_failed) > 0)
                 )
                 unless on (namespace, job_name) kube_job_status_completion_time

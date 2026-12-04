@@ -1,0 +1,84 @@
+# The aws-key drill (scripts/canary-drill.sh aws-key creates and deletes it;
+# in no kustomization). It uses the decoy key from the decoy Secret, so
+# CloudTrail records GetCallerIdentity and ListBuckets by the decoy user,
+# and proves the key grants nothing: exit 0 only when the caller is an IAM
+# user and `s3 ls` is denied. A Job, not a bare Pod: the verify-jobs
+# network policy opens 443 only to pods of a Job in backup-verify.
+# Runbook: docs/runbooks/canary-tokens.md#drill-aws-key.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: canary-drill-aws-key
+  namespace: backup-verify
+  labels:
+    app.kubernetes.io/name: canary-drill
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: canary-drill
+    spec:
+      restartPolicy: Never
+      serviceAccountName: backup-verify
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aws
+          # renovate: datasource=docker depName=amazon/aws-cli
+          image: amazon/aws-cli:2.43.2@sha256:a78e90514d530c381797ce712a684c3213a0ef12b984837891041aa35766fd49
+          command: ["/bin/sh", "-c"]
+          # Prints the ARN and one verdict line; never the error text, which
+          # names the account.
+          args:
+            - |
+              arn=$(aws sts get-caller-identity --query Arn --output text 2>/dev/null) || {
+                echo "get-caller-identity failed"; exit 1; }
+              case "$arn" in
+                arn:aws:iam::*:user/*) echo "$arn" ;;
+                *) echo "get-caller-identity: not an IAM user"; exit 1 ;;
+              esac
+              if out=$(aws s3 ls 2>&1); then
+                echo "s3 ls: allowed, the decoy grants access"; exit 1
+              fi
+              case "$out" in
+                *AccessDenied*) echo "s3 ls: AccessDenied"; exit 0 ;;
+              esac
+              echo "s3 ls: failed without AccessDenied"; exit 1
+          envFrom:
+            # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION.
+            - secretRef:
+                name: s3-backup-admin
+          env:
+            - name: AWS_PAGER
+              value: ""
+            - name: HOME
+              value: /work
+          volumeMounts:
+            - name: work
+              mountPath: /work
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+              ephemeral-storage: 16Mi
+            limits:
+              memory: 256Mi
+              ephemeral-storage: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: work
+          emptyDir:
+            sizeLimit: 64Mi

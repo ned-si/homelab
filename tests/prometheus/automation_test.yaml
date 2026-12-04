@@ -77,3 +77,23 @@ tests:
               automation:event:timestamp_seconds{source="tuppr", kind="upgrade", app="talos",
               what="talos upgrade (cluster)", result="Upgrading", url="/d/homelab-nodes"}
             value: 300
+
+  # The canary drill Job in backup-verify, done or failed, is no restore test.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_completion_time{namespace="backup-verify", job_name="canary-drill-aws-key"}'
+        values: '650x10'
+      - series: 'kube_job_status_start_time{namespace="backup-verify", job_name="canary-drill-aws-key-old"}'
+        values: '600x10'
+      - series: 'kube_job_status_failed{namespace="backup-verify", job_name="canary-drill-aws-key-old", reason="BackoffLimitExceeded"}'
+        values: '1x10'
+      - series: 'kube_job_status_completion_time{namespace="backup-verify", job_name="bv-postgres-3"}'
+        values: '700x10'
+    promql_expr_test:
+      - expr: automation:event:timestamp_seconds
+        eval_time: 5m
+        exp_samples:
+          - labels: >-
+              automation:event:timestamp_seconds{source="kubernetes", kind="restore-test", app="backup-verify",
+              what="bv-postgres-3", result="ok", url="/d/homelab-data-protection"}
+            value: 700

@@ -51,6 +51,17 @@ canaries:
       - { namespace: seerr, kind: Deployment, workload: seerr, container: seerr }
       - { namespace: immich, kind: Deployment, workload: immich-server, container: main }
 
+  # An AWS key beside the backup credentials, of an IAM user with no policy
+  # (bootstrap/aws-backup). aws-cost-exporter reads CloudTrail event history
+  # for any event by the user; event history lags up to about 15 minutes.
+  - id: aws-key
+    kinds: [use]
+    wait_minutes: 40
+    secrets:
+      - { namespace: backup-verify, name: s3-backup-admin, watched: true }
+    iam_user: ned-si-homelab-backups-admin
+    drill_job: platform/canary-tokens/drill/aws-key-job.yaml
+
 # The only files under deploy/ and scripts/ that may name a decoy (CI): the
 # rendered decoys and the planted workloads.
 allowed_refs:
@@ -76,3 +87,5 @@ allowed_refs:
   - deploy/apps/theater/deployment-plex.yaml
   - deploy/apps/theater/secret-ops-admin-token.yaml
   - deploy/apps/theater/serviceaccount-ops-admin.yaml
+  - deploy/platform/aws-exporter/deployment-aws-cost-exporter.yaml
+  - scripts/canary-aws-seal.sh

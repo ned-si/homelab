@@ -77,8 +77,30 @@ spec:
           "canary", "$1", "configmap", "canary-drill-(.+)")
         or
         label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-pod-token"}), "canary", "pod-token", "", "")
+        or
+        label_replace(absent(kube_configmap_created{namespace="monitoring", configmap="canary-drill-aws-key"}), "canary", "aws-key", "", "")
       for: 15m
       labels:
         action: review
         reason: drill-stale
+        severity: warning
+    - alert: CanaryDetectionBlind
+      annotations:
+        description: 'aws-cost-exporter has not read CloudTrail event history in every
+          region for 30 minutes, or its canary loop is off: a use of the AWS decoy
+          key would not page.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryDetectionBlind.md
+        summary: Canary aws-key cannot see CloudTrail
+      expr: |
+        label_replace(
+          aws_canary_configured == 0
+          or
+          time() - aws_canary_last_success_timestamp_seconds > 1800
+          or
+          absent(aws_canary_configured),
+          "canary", "aws-key", "", "")
+      for: 15m
+      labels:
+        action: review
+        reason: aws
         severity: warning

@@ -265,6 +265,7 @@ mapping names no policy, or an ID is malformed.
 | Every workload (Pod Security admission) | `enforce: restricted` in the platform and admin namespaces plus `home` and `system-upgrade`; `baseline` or `privileged` elsewhere, each with its reason in the header of [namespaces.yaml](../infrastructure/namespaces/namespaces.yaml); `scripts/ci/kyverno.sh` blocks what a `restricted` namespace would reject; the alert `PodSecurityEnforceDenied` pages on a denial ([runbooks/pod-security.md](runbooks/pod-security.md)) | same file |
 | Supply chain: Renovate to `main` | `disallow-latest-tag`, `check-deprecated-apis`, and the `image-digest` rule of `scripts/ci/repo_policy.py` | same file |
 | Code execution in an internet-facing app (detection) | The `pod-token` canary: a decoy ServiceAccount token, bound to nothing, at the token path of the nine app containers reachable from the internet that run their own code; Tetragon's `homelab-canary-files` sees a read and `CanaryTokenTouched` pages day and night ([runbooks/canary-tokens.md](runbooks/canary-tokens.md)) | [controls.yaml](../platform/tetragon/policies/controls.yaml): MITRE T1552.001, NIST CSF DE.CM-09 |
+| Stolen cluster Secrets or backups used from anywhere (detection) | The `aws-key` canary: the key of an IAM user with no policy, in the Secret `backup-verify/s3-backup-admin`; `aws-cost-exporter` reads CloudTrail event history in every enabled region every 5 minutes and `CanaryTokenTouched` pages on any event by the user, within 30 minutes ([runbooks/canary-tokens.md](runbooks/canary-tokens.md)) | MITRE T1552, T1078.004 |
 
 Inside a workload, a compromised app process runs with the profile of
 [architecture.md](architecture.md#admission-policy-kyverno): non-root where the
@@ -286,7 +287,12 @@ Jellyfin, Plex and Seerr mount one at
 `/var/run/secrets/kubernetes.io/serviceaccount`, and reading it pages
 ([runbooks/canary-tokens.md](runbooks/canary-tokens.md)). The token
 authenticates and grants nothing; nothing watches its use since the audit
-log reader was dropped.
+log reader was dropped. An intruder who dumps the cluster's Secrets, an
+etcd snapshot or a backup also gets an AWS key named like a backup admin
+(`s3-backup-admin`); any call with it, even `sts get-caller-identity`,
+pages once CloudTrail event history has it (up to about 15 minutes, plus
+the 5-minute poll). S3 data events are not in event history, so the key
+names no bucket.
 
 CIS sections 1 to 4 (control plane, etcd, kubelet and their files) are set by
 Talos, not re-implemented here.
