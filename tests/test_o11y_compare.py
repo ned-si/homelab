@@ -5,14 +5,18 @@ import contextlib
 import http.server
 import importlib.util
 import json
+import os
 import random
+import re
 import socket
 import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -641,3 +645,737 @@ def test_import_main(fake_signoz, monkeypatch, capsys):
     monkeypatch.setattr(importer, "admin_password", no_password)
     assert importer.main([]) == 1
     assert capsys.readouterr().err == "error: password: cannot read\n"
+
+
+# Benchmark: platform/o11y-compare/bench/bench.py against a local Grafana and SigNoz.
+
+def _bench():
+    spec = importlib.util.spec_from_file_location("o11y_bench", ROOT / "bench" / "bench.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+bench = _bench()
+W0, W1 = "2026-12-07T10:00:00Z", "2026-12-07T11:00:00Z"
+
+
+def _grafana_ok(rows=3):
+    frame = {"schema": {}, "data": {"values": [list(range(rows)), list(range(rows))]}}
+    return {"results": {"A": {"status": 200, "frames": [frame, frame]}}}
+
+
+def _signoz_ok(kind="time_series"):
+    if kind == "raw":
+        result = {"queryName": "A", "rows": [{"timestamp": "t", "data": {}}] * 4}
+    elif kind == "scalar":
+        result = {"queryName": "A", "columns": [], "data": [[1], [2]]}
+    else:
+        result = {"queryName": "A", "aggregations": [{"index": 0, "series": [{"values": []}] * 2}]}
+    return {"status": "success", "data": {"type": kind, "data": {"results": [result]}}}
+
+
+class FakeUIs:
+    """Grafana's /api/ds/query and data source proxy, SigNoz's /api/v5/query_range."""
+
+    def __init__(self):
+        self.requests = []
+        self.answers = {"grafana": (200, _grafana_ok()), "signoz": (200, _signoz_ok())}
+        self.traces = [{"traceID": "late", "startTimeUnixNano": str(1796637600 * 10**9 + 5)},
+                       {"traceID": "first", "startTimeUnixNano": str(1796637600 * 10**9 + 1)},
+                       {"traceID": "before", "startTimeUnixNano": str(1796637600 * 10**9 - 1)}]
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, doc):
+                raw = json.dumps(doc).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                fake.requests.append(("GET", self.path, {k.lower(): v for k, v in self.headers.items()}, None))
+                self._send(200, {"traces": fake.traces})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                fake.requests.append(("POST", self.path, {k.lower(): v for k, v in self.headers.items()}, body))
+                code, doc = fake.answers["grafana" if self.path == "/api/ds/query" else "signoz"]
+                self._send(code, doc)
+
+            def log_message(self, *args):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def env(self, tmp_path, queries=None, grafana_token="g-tok", signoz_key="s-key"):
+        secrets = tmp_path / "secrets"
+        secrets.mkdir(exist_ok=True)
+        for name, value in (("grafana-token", grafana_token), ("signoz-api-key", signoz_key)):
+            if value is not None:
+                (secrets / name).write_text(value + "\n")
+        qfile = tmp_path / "queries.json"
+        qfile.write_text(json.dumps(queries if queries is not None else _queries()))
+        return {"BENCH_QUERIES": str(qfile), "BENCH_SECRETS": str(secrets), "BENCH_WINDOW": f"{W0}/{W1}",
+                "BENCH_GRAFANA_URL": self.base, "BENCH_SIGNOZ_URL": self.base}
+
+
+@pytest.fixture
+def uis():
+    fake = FakeUIs()
+    yield fake
+    fake.httpd.shutdown()
+    fake.httpd.server_close()
+
+
+def _run_bench(env, monkeypatch, rounds=2):
+    monkeypatch.setattr(bench, "ROUNDS", rounds)
+    lines = []
+    code = bench.main([], env=env, sleep=lambda s: None, out=lambda **f: lines.append(f))
+    return code, lines
+
+
+def test_bench_validates_the_committed_queries():
+    assert bench.validate(_queries()) == []
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda d: d["queries"].append(dict(d["queries"][0])), "duplicate id"),
+    (lambda d: d["queries"][0].pop("grafana"), "missing grafana body"),
+    (lambda d: d["queries"][0].pop("signoz"), "missing signoz body"),
+    (lambda d: d["queries"][0].update(range="7d"), "range '7d'"),
+    (lambda d: d["queries"][0]["signoz"].update(noCache=False), "noCache"),
+    (lambda d: d["queries"][0].pop("id"), "no id"),
+    (lambda d: d.update(queries=[]), "no queries list"),
+])
+def test_bench_bad_queries_exit_2_before_any_request(uis, tmp_path, monkeypatch, mutate, message):
+    doc = _queries()
+    mutate(doc)
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch)
+    assert code == 2 and uis.requests == []
+    assert lines[-1]["level"] == "ERROR" and message in lines[-1]["msg"]
+
+
+@pytest.mark.parametrize("key", ["grafana-token", "signoz-api-key"])
+def test_bench_empty_token_exits_2_naming_the_key(uis, tmp_path, monkeypatch, key):
+    env = uis.env(tmp_path, **{("grafana_token" if key == "grafana-token" else "signoz_key"): ""})
+    code, lines = _run_bench(env, monkeypatch)
+    assert code == 2 and key in lines[-1]["msg"] and uis.requests == []
+
+
+@pytest.mark.parametrize("window", ["", "2026-12-07T10:00:00Z", "a/b", f"{W1}/{W0}", "2026-12-07T10:00:00/" + W1])
+def test_bench_bad_window_exits_2(uis, tmp_path, monkeypatch, window):
+    env = {**uis.env(tmp_path), "BENCH_WINDOW": window}
+    code, lines = _run_bench(env, monkeypatch)
+    assert code == 2 and "window" in lines[-1]["msg"]
+
+
+@pytest.mark.parametrize("contender, key", [("grafana", "grafana-token"), ("signoz", "signoz-api-key")])
+def test_bench_401_exits_2_naming_the_secret_key(uis, tmp_path, monkeypatch, contender, key):
+    doc = _queries()
+    doc["queries"] = [_entry(doc, "M1")]
+    uis.answers[contender] = (401, {"message": "unauthorized"})
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch)
+    assert code == 2 and key in lines[-1]["msg"]
+
+
+def test_bench_interleaves_contenders_and_spaces_runs(uis, tmp_path, monkeypatch):
+    doc = _queries()
+    doc["queries"] = [_entry(doc, "M1")]
+    slept = []
+    monkeypatch.setattr(bench, "ROUNDS", 4)
+    lines = []
+    assert bench.main([], env=uis.env(tmp_path, doc), sleep=slept.append, out=lambda **f: lines.append(f)) == 0
+    runs = [(r["round"], r["contender"]) for r in lines if "round" in r]
+    assert runs == [(0, "grafana"), (0, "signoz"), (1, "grafana"), (1, "signoz"), (2, "signoz"), (2, "grafana"),
+                    (3, "grafana"), (3, "signoz"), (4, "signoz"), (4, "grafana")]
+    assert slept == [bench.GAP_S] * (len(runs) - 1)
+    assert [r["warmup"] for r in lines if "round" in r][:2] == [True, True]
+    summaries = [r for r in lines if "summary" in r]
+    assert [(s["summary"], s["contender"], s["runs"], s["errors"], s["failed"]) for s in summaries] == [
+        ("M1", "grafana", 5, 0, False), ("M1", "signoz", 5, 0, False)]
+    assert lines[-1] == {"msg": "done", "cache": "off", "queries": 1, "failed": []}
+    posts = [r for r in uis.requests if r[0] == "POST"]
+    assert {r[2].get("authorization") for r in posts if r[1] == "/api/ds/query"} == {"Bearer g-tok"}
+    assert {r[2].get("signoz-api-key") for r in posts if r[1] == "/api/v5/query_range"} == {"s-key"}
+    # The same absolute range for every run: end = W1, 24 h clipped to W0.
+    start, end = 1796637600000, 1796641200000
+    assert {(r[3]["from"], r[3]["to"]) for r in posts if r[1] == "/api/ds/query"} == {(str(start), str(end))}
+    assert {(r[3]["start"], r[3]["end"], r[3]["noCache"]) for r in posts if r[1] != "/api/ds/query"} == {(start, end, True)}
+
+
+def test_bench_fills_the_trace_id_of_the_first_cycle_at_w0(uis, tmp_path, monkeypatch):
+    doc = _queries()
+    doc["queries"] = [_entry(doc, "T5")]
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch, rounds=0)
+    assert code == 0
+    (search,) = [r for r in uis.requests if r[0] == "GET"]
+    assert search[1].startswith("/api/datasources/proxy/uid/o11y-tempo/api/search?")
+    assert urllib.parse.parse_qs(urllib.parse.urlsplit(search[1]).query)["start"] == ["1796637600"]
+    bodies = [r[3] for r in uis.requests if r[0] == "POST"]
+    assert bodies[0]["queries"][0]["query"] == "first"
+    assert bodies[1]["compositeQuery"]["queries"][0]["spec"]["filter"]["expression"] == "trace_id = 'first'"
+    uis.traces = []
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch, rounds=0)
+    assert code == 2 and "no collect.cycle trace" in lines[-1]["msg"]
+
+
+def test_bench_counts_error_bodies_and_fails_a_query_over_two_errors(uis, tmp_path, monkeypatch):
+    doc = _queries()
+    doc["queries"] = [_entry(doc, "L2")]
+    uis.answers["grafana"] = (200, {"results": {"A": {"status": 400, "error": "parse error"}}})
+    uis.answers["signoz"] = (200, {"status": "error", "error": {"message": "bad filter"}})
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch, rounds=2)
+    assert code == 0
+    runs = [r for r in lines if "round" in r]
+    assert all(r["status"] == 200 and r["error"] for r in runs)
+    assert {r["error"] for r in runs} == {"A: parse error", "bad filter"}
+    summaries = [r for r in lines if "summary" in r]
+    assert all(s["errors"] == 3 and s["failed"] and s["p50_ms"] is None for s in summaries)
+    assert lines[-1]["failed"] == ["L2/grafana", "L2/signoz"]
+
+
+def test_bench_http_errors_and_bad_json_are_errors(uis, tmp_path, monkeypatch):
+    doc = _queries()
+    doc["queries"] = [_entry(doc, "L1")]
+    uis.answers["grafana"] = (500, {"message": "boom"})
+    uis.answers["signoz"] = (200, ["not", "an", "object"])
+    code, lines = _run_bench(uis.env(tmp_path, doc), monkeypatch, rounds=0)
+    g, s = [r for r in lines if "round" in r]
+    assert (g["status"], s["status"]) == (500, 200) and "boom" in g["error"] and s["error"]
+
+
+def test_bench_percentiles_are_nearest_rank_without_the_warm_up():
+    runs = [{"ms": 1000.0, "warmup": True, "error": None, "rows": 1}]
+    runs += [{"ms": float(i), "warmup": False, "error": None, "rows": 2} for i in range(20, 0, -1)]
+    runs += [{"ms": 5000.0, "warmup": False, "error": "x", "rows": 0}]
+    s = bench.summarise("M1", "grafana", runs, 0, 1)
+    assert (s["first_ms"], s["p50_ms"], s["p95_ms"], s["max_ms"]) == (1000.0, 10.0, 19.0, 20.0)
+    assert (s["errors"], s["failed"], s["rows"], s["runs"]) == (1, False, 2, 22)
+    assert bench.nearest_rank([], 50) is None and bench.nearest_rank([7.0], 95) == 7.0
+
+
+def test_bench_request_bodies():
+    doc = _queries()
+    t4 = _entry(doc, "T4")
+    body = bench.grafana_body(t4, 0, 259200000)
+    assert [t["refId"] for t in body["queries"]] == ["A", "B"]
+    assert all(t["datasource"] == {"uid": "o11y-tempo"} for t in body["queries"])
+    m3 = bench.grafana_body(_entry(doc, "M3"), 0, 259200000)["queries"][0]
+    assert (m3["intervalMs"], m3["maxDataPoints"]) == (300000, 864)
+    assert "start" not in _entry(doc, "M1")["signoz"]
+    w0, w1 = bench.parse_window(f"{W0}/{W1}")
+    assert bench.interval(_entry(doc, "M3"), w0, w1) == (1796637600000, 1796641200000)
+    w0 = bench.parse_time("2026-12-01T00:00:00Z")
+    assert bench.interval(_entry(doc, "M3"), w0, w1) == (1796641200000 - 259200000, 1796641200000)
+
+
+@pytest.mark.parametrize("doc, kind, expected", [
+    (_grafana_ok(3), "time_series", (2, None)),
+    (_grafana_ok(3), "raw", (6, None)),
+    ({"results": {}}, "raw", (0, "no results")),
+])
+def test_bench_grafana_rows(doc, kind, expected):
+    assert bench.grafana_rows(doc, kind) == expected
+
+
+@pytest.mark.parametrize("doc, expected", [
+    (_signoz_ok("time_series"), (2, None)), (_signoz_ok("raw"), (4, None)), (_signoz_ok("scalar"), (2, None)),
+    ({"status": "success", "data": {}}, (0, "no results")), ({"status": "error", "error": "x"}, (0, "x")),
+])
+def test_bench_signoz_rows(doc, expected):
+    assert bench.signoz_rows(doc) == expected
+
+
+def test_bench_transport_errors_and_timeouts():
+    status, raw, ms = bench.post("http://127.0.0.1:1/x", {}, {}, timeout=2)
+    assert status == "error" and ms >= 0
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    try:
+        status, _, _ = bench.post(f"http://127.0.0.1:{listener.getsockname()[1]}/x", {}, {}, timeout=0.3)
+    finally:
+        listener.close()
+    assert status == "timeout"
+
+
+def test_bench_manifest():
+    (sa, cron) = docs("bench/cronjob.yaml")
+    spec = cron["spec"]
+    assert (sa["kind"], cron["kind"], spec["suspend"], spec["concurrencyPolicy"]) == (
+        "ServiceAccount", "CronJob", True, "Forbid")
+    job = spec["jobTemplate"]["spec"]
+    pod = job["template"]["spec"]
+    (container,) = pod["containers"]
+    assert job["activeDeadlineSeconds"] == 3600 and pod["automountServiceAccountToken"] is False
+    assert container["command"] == ["python3", "-u", "/app/bench.py"]
+    assert container["resources"] == {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}}
+    assert {v["name"]: v for v in pod["volumes"]}["secrets"]["secret"]["secretName"] == "o11y-bench"
+    kust = load("bench/kustomization.yaml")
+    assert kust["configMapGenerator"] == [{"name": "o11y-bench", "files": ["bench.py", "queries.json"]}]
+    loki = load("values-loki.yaml")["singleBinary"]["affinity"]
+    assert pod["affinity"] == loki
+    assert "o11y-compare/o11y-bench" in (REPO / "ci" / "non-backup-cronjobs.txt").read_text().split()
+
+
+# Measurement: scripts/o11y-compare-measure.py with a fake kubectl and a fake clock.
+
+measure = _script("o11y-compare-measure.py")
+GO_LIVE = "2026-12-07T10:20:00Z"
+NOW = "2026-12-11T12:30:00Z"
+RATE = 0.5
+FAKE_KUBECTL = f"""#!{sys.executable}
+import json, os, sys, urllib.request
+body = json.dumps({{"argv": sys.argv[1:], "stdin": sys.stdin.read()}}).encode()
+req = urllib.request.Request(os.environ["FAKE_KUBECTL_URL"], data=body, method="POST")
+with urllib.request.urlopen(req, timeout=30) as resp:
+    doc = json.loads(resp.read())
+sys.stdout.write(doc["out"])
+sys.stderr.write(doc.get("err", ""))
+sys.exit(doc["rc"])
+"""
+
+
+def _ts(text):
+    return measure.parse_time(text, "t").timestamp()
+
+
+class World:
+    """The cluster as the fake kubectl sees it: items at RATE per second per contender and signal."""
+
+    def __init__(self):
+        self.calls, self.sql = [], []
+        self.bad_hours: dict[str, list[str]] = {}
+        self.factor = {}
+        self.restarts, self.starts = [], []
+        self.ch_ratio = 0.5
+        self.services = list(measure.SERVICES)
+        self.metric_services = list(measure.SERVICES)
+        self.fail_sql = None
+        self.fault = None
+        self.job_status = {"succeeded": 1, "startTime": "2026-12-11T12:30:00Z", "completionTime": "2026-12-11T12:50:00Z"}
+        self.bench_log = [{"summary": q, "contender": c, "rows": 3, "errors": 0, "failed": False}
+                          for q in ("L3", "L4", "T3", "T4", "T5") for c in ("grafana", "signoz")]
+        self.bench_log.append({"msg": "done", "cache": "off", "failed": []})
+        self.created = []
+
+    def __call__(self, argv, stdin):
+        self.calls.append((argv, stdin))
+        args = [a for a in argv if not a.startswith("--request-timeout")]
+        if args[:2] == ["get", "--raw"]:
+            url = urllib.parse.urlsplit(args[2])
+            return self.raw(url.path, {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()})
+        if "clickhouse-client" in args:
+            return self.clickhouse(stdin)
+        if "deployment" in args:
+            env = [{"name": "DASHBOARD_FAULT", "value": self.fault}] if self.fault else []
+            return 0, json.dumps({"spec": {"template": {"spec": {"containers": [{"name": "web", "env": env}]}}}})
+        if "--dry-run=client" in args:
+            return 0, json.dumps({"kind": "Job", "metadata": {"name": args[4]}, "spec": {"template": {"spec": {
+                "containers": [{"name": "bench", "env": [{"name": "BENCH_WINDOW", "value": ""}]}]}}}})
+        if args[2:4] == ["create", "-f"]:
+            self.created.append(json.loads(stdin))
+            return 0, "job.batch/x created\n"
+        if args[2:4] == ["get", "job"]:
+            return 0, json.dumps({"status": self.job_status})
+        if args[2] == "logs":
+            return 0, "\n".join(json.dumps(x) for x in self.bench_log) + "\nnot json\n"
+        if args[2:4] == ["get", "pods"]:
+            return 0, json.dumps({"items": [{"spec": {"nodeName": "homelab-w-1"}}]})
+        if args[2:4] == ["get", "pod"]:
+            return 0, json.dumps({"spec": {"nodeName": "homelab-w-1"}})
+        return 1, ""
+
+    def vector(self, value, metric=None):
+        return 0, json.dumps({"status": "success", "data": {"resultType": "vector", "result": [] if value is None else [
+            {"metric": metric or {}, "value": [0, str(value)]}]}})
+
+    def raw(self, path, p):
+        q = p.get("query") or p.get("q") or ""
+        if path.endswith("/api/v1/query_range"):
+            return self.hourly(q, int(p["start"]), int(p["end"]))
+        if path.endswith("/loki/api/v1/query"):
+            secs = int(q.split("[")[1].split("s]")[0])
+            return self.vector(RATE * secs * self.factor.get("loki", 1))
+        if path.endswith("/api/metrics/query_range"):
+            a, b = int(p["start"]), int(p["end"])
+            value = RATE * (b - a) * self.factor.get("tempo", 1)
+            return 0, json.dumps({"series": [{"labels": [], "samples": [
+                {"timestampMs": str(a * 1000), "value": value}, {"timestampMs": str(b * 1000), "value": 99999}]}]})
+        at = int(p["time"])
+        if "increase(otelcol_exporter_" in q:
+            secs = int(q.split("[")[-1].split("s]")[0])
+            exporter = q.split('exporter="')[1].split('"')[0]
+            if "send_failed" in q:
+                return self.vector(3600 * len(self.bad_hours.get(exporter, [])))
+            return self.vector(RATE * secs)
+        if "kube_pod_container_status_restarts_total" in q:
+            return 0, json.dumps({"status": "success", "data": {"result": [
+                {"metric": r, "value": [at, "1"]} for r in self.restarts if r["namespace"] in q]}})
+        if "last_terminated_reason" in q:
+            return self.vector(1, {"reason": "OOMKilled"})
+        if "kube_pod_start_time" in q:
+            return 0, json.dumps({"status": "success", "data": {"result": [
+                {"metric": {"pod": pod}, "value": [at, str(_ts(t))]} for ns_, pod, t in self.starts if ns_ in q]}})
+        if "kubelet_volume_stats_capacity_bytes" in q:
+            return self.vector(self.ch_ratio)
+        if "kubelet_volume_stats_used_bytes" in q:
+            return self.vector(at * 2)
+        if "prometheus_tsdb_storage_blocks_bytes" in q:
+            return self.vector(at * 3)
+        if "prometheus_tsdb_" in q:
+            return self.vector(7)
+        if "node_cpu_seconds_total" in q:
+            return self.vector(0.25, {"instance": "10.0.0.4:9100"})
+        if "node_uname_info" in q:
+            return self.vector(1, {"instance": "10.0.0.4:9100", "nodename": "homelab-w-1"})
+        return 1, ""
+
+    def hourly(self, q, start, end):
+        result = []
+        for exporter in ("otlp_http/signoz", "otlp_http/loki", "otlp_http/tempo", "otlp_http/prom"):
+            values = []
+            for t in range(start, end + 1, 3600):
+                hour = measure.iso(datetime.fromtimestamp(t - 3600, timezone.utc))
+                if "send_failed" in q:
+                    values.append([t, "5" if hour in self.bad_hours.get(exporter, []) else "0"])
+                else:
+                    values.append([t, str(RATE * 3600)])
+            result.append({"metric": {"exporter": exporter}, "values": values})
+        return 0, json.dumps({"status": "success", "data": {"resultType": "matrix", "result": result}})
+
+    def clickhouse(self, sql):
+        self.sql.append(sql)
+        if self.fail_sql and self.fail_sql in sql:
+            return 1, ""
+        if sql.startswith("SELECT count()"):
+            times = [_ts(t.replace(" ", "T") + "Z") for t in re.findall(r"toDateTime64\('([^']+)'", sql)]
+            nums = [int(n) / 1e9 for n in re.findall(r"timestamp [<>]=? (\d+)", sql)]
+            bounds = times or nums
+            if not bounds:
+                return 0, "123456\n"
+            store = "signoz_traces" if "signoz_index_v3" in sql else "signoz_logs"
+            return 0, f"{int(RATE * (bounds[1] - bounds[0]) * self.factor.get(store, 1))}\n"
+        if sql.startswith("SELECT engine, engine_full"):
+            return 0, "ReplicatedMergeTree\tReplicatedMergeTree('/p', '{replica}') ORDER BY x TTL t SETTINGS index_granularity = 8192\n"
+        if "FROM system.parts" in sql:
+            if "'o11y_bench'" in sql:
+                return 0, "1000\t10\n"
+            return 0, "500000\t5000\n"
+        if "DISTINCT serviceName" in sql:
+            return 0, "".join(s + "\n" for s in self.services)
+        if "DISTINCT resource_attrs" in sql:
+            return 0, "".join(s + "\n" for s in self.metric_services)
+        if "getSetting" in sql:
+            return 0, "false\tfalse\n"
+        return 0, ""
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    w = World()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            rc, out = w(req["argv"], req["stdin"])
+            raw = json.dumps({"rc": rc, "out": out, "err": "" if rc == 0 else "fake: no answer\n"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake = bindir / "kubectl"
+    fake.write_text(FAKE_KUBECTL)
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_KUBECTL_URL", f"http://127.0.0.1:{httpd.server_address[1]}")
+    monkeypatch.setenv("O11Y_MEASURE_NOW", NOW)
+    monkeypatch.delenv("O11Y_MEASURE_KUBECTL", raising=False)
+    w.out = tmp_path / "out"
+    w.out.mkdir()
+    yield w
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _measure(world, *args, go_live=GO_LIVE):
+    return measure.main([*args, "--go-live-a", go_live, "--out", str(world.out)])
+
+
+def _check(world):
+    assert _measure(world, "--check") == 0
+    return json.loads((world.out / "check.json").read_text())
+
+
+def test_check_splits_periods_on_failed_sends_and_suggests_a_window(world):
+    world.bad_hours = {"otlp_http/tempo": ["2026-12-07T14:00:00Z"]}
+    world.restarts = [{"namespace": "o11y-compare", "pod": "loki-0", "container": "loki"}]
+    world.starts = [("o11y-compare", "tempo-0", "2026-12-09T03:10:00Z"), ("signoz", "signoz-otel-collector-x", "2026-12-01T00:00:00Z")]
+    doc = _check(world)
+    assert doc["range"] == ["2026-12-07T11:00:00Z", "2026-12-11T12:00:00Z"]
+    assert [(p["start"], p["end"], p["complete"]) for p in doc["periods"]] == [
+        ("2026-12-07T11:00:00Z", "2026-12-07T14:00:00Z", True),
+        ("2026-12-07T15:00:00Z", "2026-12-11T12:00:00Z", True)]
+    assert doc["suggested_window"]["window"] == "2026-12-07T15:00:00Z/2026-12-10T15:00:00Z"
+    assert {(p["contender"], p["signal"]) for p in doc["pairs"]} == set(measure.PAIRS["a"])
+    tempo = [p for p in doc["pairs"] if p["exporter"] == "otlp_http/tempo"][0]
+    assert tempo["failed"] == 3600 and tempo["first_point"] == "2026-12-07T11:00:00Z"
+    assert tempo["last_point"] == "2026-12-11T12:00:00Z"
+    # Restarts are listed, the second period still runs through the tempo-0 recreation.
+    assert [(r["pod"], r["kind"], r["reason"]) for r in doc["restarts"]] == [
+        ("loki-0", "restart", "OOMKilled"), ("tempo-0", "start", "pod created or recreated")]
+
+
+def test_check_counts_outside_one_percent_make_a_period_incomplete(world):
+    world.factor = {"tempo": 0.98}
+    doc = _check(world)
+    (period,) = doc["periods"]
+    assert period["complete"] is False
+    assert [c["agree"] for c in period["counts"] if c["contender"] == "grafana" and c["signal"] == "traces"] == [False]
+    assert doc["suggested_window"] is None and doc["complete_at"] == "2026-12-14T12:00:00Z"
+    world.factor = {"loki": 1.009}
+    assert _check(world)["periods"][0]["complete"] is True
+
+
+def test_check_before_72_hours_gives_the_hour_it_completes(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2026-12-08T12:30:00Z")
+    doc = _check(world)
+    assert doc["suggested_window"] is None and doc["complete_at"] == "2026-12-10T11:00:00Z"
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2026-12-07T10:50:00Z")
+    doc = _check(world)
+    assert doc["periods"] == [] and "less than one whole hour" in doc["note"]
+
+
+def test_go_live_parsing(world, capsys):
+    assert _measure(world, "--check", go_live="yesterday") == 2
+    assert "--go-live-a" in capsys.readouterr().err
+    assert measure.main(["--check", "--go-live-a", GO_LIVE, "--go-live-b", "2026-12-20", "--out", str(world.out)]) == 2
+    assert "--go-live-b" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        measure.main(["--go-live-a", GO_LIVE])
+
+
+def test_out_is_refused_in_a_tracked_directory(world, tmp_path, capsys):
+    assert measure.main(["--check", "--go-live-a", GO_LIVE, "--out", str(REPO / "docs")]) == 2
+    assert "not git-ignored" in capsys.readouterr().err
+    assert measure.main(["--check", "--go-live-a", GO_LIVE, "--out", str(tmp_path / "missing")]) == 2
+    assert measure.main(["--check", "--go-live-a", GO_LIVE]) == 2
+    repo = tmp_path / "repo"
+    (repo / "results").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".gitignore").write_text("results/\n")
+    assert measure.main(["--check", "--go-live-a", GO_LIVE, "--out", str(repo / "results")]) == 0
+    (repo / ".gitignore").write_text("")
+    assert measure.main(["--check", "--go-live-a", GO_LIVE, "--out", str(repo / "results")]) == 2
+
+
+WINDOW = "2026-12-07T15:00:00Z/2026-12-10T15:00:00Z"
+
+
+@pytest.mark.parametrize("window, message", [
+    ("2026-12-07T15:00:00Z", "<W0>/<W1>"),
+    ("2026-12-07T15:30:00Z/2026-12-10T15:30:00Z", "whole hours"),
+    ("2026-12-07T15:00:00Z/2026-12-10T14:00:00Z", "shorter than 72 h"),
+    ("2026-12-08T12:00:00Z/2026-12-11T12:00:00Z", "at least 1 h ago"),
+    ("2026-12-07T10:00:00Z/2026-12-10T10:00:00Z", "not inside a complete period"),
+])
+def test_window_bounds(world, capsys, window, message):
+    _check(world)
+    assert _measure(world, "--works", "--window", window) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_window_needs_a_matching_check_json(world, capsys):
+    assert _measure(world, "--works", "--window", WINDOW) == 2
+    assert "check.json" in capsys.readouterr().err
+    _check(world)
+    assert _measure(world, "--works", "--window", WINDOW, go_live="2026-12-07T09:00:00Z") == 2
+    assert "another experiment" in capsys.readouterr().err
+
+
+def test_window_at_most_13_days_after_go_live(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2026-12-25T12:00:00Z")
+    _check(world)
+    assert _measure(world, "--works", "--window", "2026-12-18T00:00:00Z/2026-12-21T00:00:00Z") == 2
+    assert "13 days" in capsys.readouterr().err
+
+
+def _b(world, *args, go_live_b="2026-12-14T10:05:00Z"):
+    return measure.main([*args, "--go-live-a", GO_LIVE, "--go-live-b", go_live_b, "--out", str(world.out)])
+
+
+def test_experiment_b_window_must_contain_the_fault_window(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2026-12-18T12:00:00Z")
+    assert _b(world, "--check") == 0
+    check = json.loads((world.out / "check.json").read_text())
+    assert check["experiment"] == "b" and "complete_at" not in check
+    assert {(p["contender"], p["signal"]) for p in check["pairs"]} == set(measure.PAIRS["b"])
+    window = "2026-12-14T11:00:00Z/2026-12-17T11:00:00Z"
+    assert _b(world, "--works", "--window", window) == 2
+    assert "no DASHBOARD_FAULT" in capsys.readouterr().err
+    world.fault = "fr-light@2026-12-15T09:00:00Z"
+    assert _b(world, "--works", "--window", window) == 2
+    assert "not fr-light" in capsys.readouterr().err
+    world.fault = "fr-light@2026-12-17T09:00:00Z/2026-12-17T15:00:00Z"
+    assert _b(world, "--works", "--window", window) == 2
+    assert "fault window 2026-12-17T09:00:00Z/2026-12-17T15:00:00Z" in capsys.readouterr().err
+    world.fault = "fr-light@2026-12-15T09:00:00Z/2026-12-15T15:00:00Z"
+    assert _b(world, "--works", "--window", window) == 0
+    works = json.loads((world.out / "works.json").read_text())
+    honeycomb = [r for r in works["items"]["1_every_signal_arrives"]["rows"] if r["contender"] == "honeycomb"]
+    assert honeycomb[0]["agree"] is True
+
+
+def _baseline(world, **extra):
+    path = world.out / "baseline.json"
+    path.write_text(json.dumps({"signoz_traces": {"bytes": 1800, "rows": 0},
+                                "signoz_metrics": {"bytes": 173000, "rows": 10}, **extra}))
+    return str(path)
+
+
+def test_disk_refused_at_the_weekend_at_night_and_at_80_percent(world, monkeypatch, capsys):
+    _check(world)
+    base = _baseline(world)
+    for at, nxt in (("2026-12-12T12:00:00Z", "2026-12-14T08:00:00Z"), ("2026-12-11T19:00:00Z", "2026-12-14T08:00:00Z"),
+                    ("2026-12-10T06:59:00Z", "2026-12-10T08:00:00Z")):
+        monkeypatch.setenv("O11Y_MEASURE_NOW", at)
+        assert _measure(world, "--disk", "--window", WINDOW, "--baseline", base) == 2
+        assert f"may start at {nxt}" in capsys.readouterr().err
+    monkeypatch.setenv("O11Y_MEASURE_NOW", NOW)
+    world.ch_ratio = 0.8
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline", base) == 2
+    assert "80.0% used" in capsys.readouterr().err
+    assert not any("CREATE" in s or "DROP" in s for s in world.sql)
+
+
+@pytest.mark.parametrize("content", [None, "not json", '{"signoz_traces": {"bytes": 1}}'])
+def test_disk_needs_a_baseline(world, capsys, content):
+    _check(world)
+    args = ["--disk", "--window", WINDOW]
+    if content is not None:
+        (world.out / "b.json").write_text(content)
+        args += ["--baseline", str(world.out / "b.json")]
+    assert _measure(world, *args) == 2
+    assert "--baseline" in capsys.readouterr().err
+
+
+def test_disk_figures(world):
+    _check(world)
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline",
+                    _baseline(world, signoz_meter={"bytes": 100, "rows": 1})) == 0
+    doc = json.loads((world.out / "disk.json").read_text())
+    lines = doc["lines"]
+    window_s = 72 * 3600
+    assert lines["signoz_traces"]["bytes"] == 3000 and lines["signoz_traces"]["items"] == 10
+    assert lines["signoz_traces"]["bytes_per_item"] == 300
+    assert lines["signoz_logs"]["bytes"] == 2000 and lines["signoz_logs"]["items"] == 10
+    assert lines["signoz_metrics"]["items"] == RATE * window_s and lines["signoz_metrics"]["samples_v4_rows"] == 10
+    assert lines["signoz_span_metrics"]["samples_v4_rows"] == 10 and "bytes_per_item" not in lines["signoz_span_metrics"]
+    full = lines["signoz_traces_full"]
+    assert (full["bytes"], full["items_held"]) == (500000 - 1800, 123456) and "invalid" not in full
+    assert full["window_bytes"] == pytest.approx((500000 - 1800) / 123456 * 10)
+    assert lines["shared"]["signoz_meter"]["growth_bytes"] == 500000 - 100
+    assert lines["shared"]["signoz_metadata"]["growth_bytes"] is None
+    assert lines["loki"]["bytes"] == 2 * window_s and lines["loki"]["items"] == RATE * window_s
+    assert lines["tempo"]["items"] == RATE * window_s
+    assert lines["prometheus"]["bytes"] == 3 * window_s and lines["prometheus"]["items"] == RATE * window_s
+    assert lines["prometheus"]["wal_bytes"] == 7
+    creates = [s for s in world.sql if s.startswith("CREATE TABLE")]
+    assert len(creates) == 9
+    assert all("ENGINE = MergeTree() SETTINGS index_granularity = 8192" in s and "TTL" not in s for s in creates)
+    drops = [i for i, s in enumerate(world.sql) if s == "DROP DATABASE IF EXISTS o11y_bench"]
+    made = [i for i, s in enumerate(world.sql) if s.startswith("CREATE")]
+    assert len(drops) == 2 and drops[0] < min(made) and drops[1] > max(made)
+    inserts = [s for s in world.sql if s.startswith("INSERT")]
+    assert any("scope_name = 'homelab-dashboard'" in s for s in inserts)
+    assert any(r"metric_name LIKE 'signoz\\_%'" in s and "NOT" not in s.split("WHERE")[1][:5] for s in inserts)
+
+
+def test_disk_marks_full_footprints_invalid_with_other_sources(world):
+    world.services = [*measure.SERVICES, "vector"]
+    world.metric_services = [*measure.SERVICES, ""]
+    _check(world)
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline", _baseline(world)) == 0
+    lines = json.loads((world.out / "disk.json").read_text())["lines"]
+    assert lines["signoz_traces_full"]["invalid"] == "other sources: 'vector'"
+    assert lines["signoz_metrics_full"]["invalid"] == "other sources: ''"
+    assert "invalid" not in lines["signoz_traces"]
+
+
+def test_disk_drops_o11y_bench_when_a_copy_fails(world):
+    _check(world)
+    world.fail_sql = "INSERT INTO o11y_bench.logs_v2"
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline", _baseline(world)) == 0
+    lines = json.loads((world.out / "disk.json").read_text())["lines"]
+    assert "error" in lines["signoz_logs"] and lines["signoz_traces"]["bytes"] == 3000
+    assert world.sql[-1].startswith("SELECT") and world.sql.count("DROP DATABASE IF EXISTS o11y_bench") == 2
+    world.sql.clear()
+    world.fail_sql = "CREATE DATABASE"
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline", _baseline(world)) == 1
+    assert world.sql[-1] == "DROP DATABASE IF EXISTS o11y_bench"
+
+
+def test_disk_in_b_marks_the_grafana_stores_invalid_after_29_days(world, monkeypatch):
+    world.fault = "fr-light@2027-01-06T09:00:00Z/2027-01-06T15:00:00Z"
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2027-01-08T12:00:00Z")
+    assert _b(world, "--check", go_live_b="2027-01-05T09:30:00Z") == 0
+    assert _b(world, "--disk", "--window", "2027-01-05T10:00:00Z/2027-01-08T10:00:00Z",
+              "--baseline", _baseline(world), go_live_b="2027-01-05T09:30:00Z") == 0
+    lines = json.loads((world.out / "disk.json").read_text())["lines"]
+    assert "29 days" in lines["loki"]["invalid"] and "29 days" in lines["tempo"]["invalid"]
+    assert "signoz_logs" not in lines and "signoz_metrics" not in lines and "signoz_span_metrics" in lines
+    assert lines["honeycomb"]["bytes"] is None
+
+
+def test_scratch_engine():
+    full = "ReplicatedReplacingMergeTree('/p', '{replica}', ver) PARTITION BY x ORDER BY y TTL z SETTINGS a = 1, b = 'v'"
+    assert measure.scratch_engine("ReplicatedReplacingMergeTree", full) == "ReplacingMergeTree(ver) SETTINGS a = 1, b = 'v'"
+    assert measure.scratch_engine("MergeTree", "MergeTree ORDER BY y") == "MergeTree()"
+
+
+def test_bench_job_runs_on_the_window(world, monkeypatch):
+    _check(world)
+    monkeypatch.setattr(measure, "POLL_S", 0)
+    assert _measure(world, "--bench", "--window", WINDOW) == 0
+    doc = json.loads((world.out / "bench.json").read_text())
+    (job,) = world.created
+    assert job["spec"]["template"]["spec"]["containers"][0]["env"] == [{"name": "BENCH_WINDOW", "value": WINDOW}]
+    assert doc["job"] == "o11y-bench-20261211123000" and doc["succeeded"] and doc["cache"] == "off"
+    assert doc["node_cpu"] == {"homelab-w-1": 0.25} and doc["bench_node"] == "homelab-w-1"
+    assert set(doc["store_nodes"].values()) == {"homelab-w-1"} and len(doc["summaries"]) == 10
+    world.job_status = {}
+    monkeypatch.setattr(measure, "BENCH_WAIT_S", 0)
+    assert _measure(world, "--bench", "--window", WINDOW) == 1
+
+
+def test_works_answers_the_script_items(world, capsys):
+    _check(world)
+    assert _measure(world, "--works", "--window", WINDOW) == 0
+    items = json.loads((world.out / "works.json").read_text())["items"]
+    assert items["1_every_signal_arrives"]["ok"] and items["4_search_and_filter_same_rows"]["ok"] is None
+    (world.out / "bench.json").write_text(json.dumps({"summaries": world.bench_log[:-1]}))
+    world.restarts = [{"namespace": "signoz", "pod": "chi-signoz-clickhouse-cluster-0-0-0", "container": "clickhouse"}]
+    assert _measure(world, "--works", "--window", WINDOW) == 0
+    items = json.loads((world.out / "works.json").read_text())["items"]
+    assert items["4_search_and_filter_same_rows"]["ok"] and items["5_span_attributes_and_trace_id"]["ok"]
+    assert items["6_complete_no_refusal_restarts_listed"]["restarts"][0]["pod"] == "chi-signoz-clickhouse-cluster-0-0-0"
+    assert [items[k]["by"] for k in ("2_panels_render", "3_trace_to_logs", "7_operator_check")] == ["operator"] * 3
+
+
+def test_kubectl_failure_names_the_step(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_KUBECTL", str(world.out / "no-such-kubectl"))
+    assert _measure(world, "--check") == 1
+    assert "error: step sent logs: kubectl failed" in capsys.readouterr().err
