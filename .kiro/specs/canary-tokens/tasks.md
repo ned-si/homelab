@@ -133,11 +133,11 @@ path (`.kiro/specs/canary-tokens/`) on #1618, so the issue links the spec.
       and `AccessDenied` for `s3 ls`; no `drill="false"` series; sent
       `ntfy-urgent` notifications titled `DRILL CRITICAL: CanaryTokenTouched [aws-key]`,
       none failed. [1.4, 2.1, 2.4, 2.6, 2.7, 5.2-5.5, 7.4, 8.1, 9.2, 10.4] (#2164)
-- [ ] 6. `docs(specs): canary-tokens done`: the area spec
+- [x] 6. `docs(specs): canary-tokens done`: the area spec
       [observability-alerting](../observability-alerting/) updated (the
       canary page, its route through quiet hours, the blind alert, a
       history line with the PRs of tasks 1 to 5); every task ticked with its
       PR; this spec `status: done` with `closed:`; the index in
       [../README.md](../README.md) moved to done; issue #1618 closed and
       its board item set to Done. Check: `ci` green (`spec-lifecycle`).
-      [9]
+      [9] (#2180)

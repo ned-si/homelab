@@ -76,7 +76,9 @@ still hear when the house is down.
 #### Acceptance criteria
 
 1. WHILE it is 23:00-08:00 Europe/Zurich, EVERY ntfy route SHALL mute
-   (`quiet-hours`); a group still firing at 08:00 notifies once.
+   (`quiet-hours`); a group still firing at 08:00 notifies once. Only the
+   `ntfy-urgent` receiver (same topic) stays unmuted, for `GatewayDown`
+   and `CanaryTokenTouched` (Requirement 7).
    (`alertmanager-test.sh` checks every ntfy route and the 08:00 flush)
 2. THE GitHub Actions workflows SHALL NOT post to ntfy; a failure on `main`
    SHALL be `GitHubWorkflowFailed` (`action: review`). (2026-12-03,
@@ -97,8 +99,9 @@ disruption narrowly and for a bounded time.
 1. WHEN `scripts/maintenance-silence.sh <namespace|node/<node>|cluster>
    <duration> <reason>` runs, THE system SHALL create a silence of 1m-12h
    and print its ID; `--expire <id>` ends it. (`tests/bash/test_maintenance_silence.sh`)
-2. THE `cluster` target SHALL never silence `Watchdog`.
-   (`maintenance-silence.sh`)
+2. THE `cluster` target SHALL never silence `Watchdog`, and no target
+   SHALL silence `CanaryTokenTouched`. (`maintenance-silence.sh`,
+   `tests/bash/test_maintenance_silence.sh`)
 
 ### Requirement 5: Dashboards as code
 
@@ -138,3 +141,30 @@ memory views to work, without trusting unverified kubelets.
    `infrastructure/kubelet-serving-cert-approver/`)
 3. THE API server SHALL verify metrics-server through the CA bundle on the
    APIService, not `insecureSkipTLSVerify`.
+
+### Requirement 7: A touched decoy pages
+
+**User story:** As the operator, I want the first read or use of a decoy
+credential to reach me at once, since it means someone is inside or has
+stolen something, and a drill to read as a drill.
+
+#### Acceptance criteria
+
+1. WHEN a decoy of `platform/canary-tokens/decoys.yaml` is read
+   (`pod-token`: Tetragon policy `homelab-canary-files` on the planted
+   token file) or used (`aws-key`: CloudTrail event history, polled by
+   `platform/aws-exporter/`), THE system SHALL raise `CanaryTokenTouched`
+   (`severity: critical`, `category: security`, `action: human`).
+   (`routes/canary-alerts.yaml`, `tests/prometheus/canary_test.yaml`,
+   `tests/test_aws_exporter.py`)
+2. THE page SHALL go to `ntfy-urgent`, through quiet hours, one group per
+   canary and drill flag. (`tests/alertmanager/routes.txt`,
+   `alertmanager-test.sh`)
+3. WHILE a `canary-drill-<canary>` marker made by `scripts/canary-drill.sh`
+   is under 90 minutes old, the alert SHALL carry `drill="true"` and the
+   ntfy title SHALL start with `DRILL`. (`canary_test.yaml`,
+   `tests/bash/test_canary_drill.sh`)
+4. IF a detection source goes blind (the AWS poll not configured, older
+   than 30 minutes or absent) or a canary has not been drilled in 100 days,
+   THEN THE system SHALL raise `CanaryDetectionBlind` (`action: review`).
+   (`canary_test.yaml`, `tests/test_canary_tokens.py`)
