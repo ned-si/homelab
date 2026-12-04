@@ -151,11 +151,6 @@ func TestGoldenPages(t *testing.T) {
 		path string
 	}{
 		{"full", fullDaily, fixtureNow, "/"},
-		{"since", since, fixtureNow, "/"},
-		{"exhausted", exhausted, fixtureNow, "/"},
-		{"alarms", alarms, fixtureNow, "/"},
-		{"stale-live", fixture, fixtureNow.Add(2 * time.Hour), "/"},
-		{"stale-blocks", staleBlocks, fixtureNow, "/"},
 		{"empty", nil, fixtureNow, "/"},
 		{"fr-full", fullDaily, fixtureNow, "/fr/"},
 	}

@@ -171,8 +171,6 @@ def test_dashboard_golden_pages_pass(page):
 def test_dashboard_golden_pages_exist():
     assert {p.name for p in DASHBOARD_GOLDEN} >= {
         "full.golden.html",
-        "since.golden.html",
-        "exhausted.golden.html",
         "empty.golden.html",
         "notfound.golden.html",
         "fr-full.golden.html",

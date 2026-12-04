@@ -212,7 +212,10 @@ To add or change a string:
    cd dashboard && go test ./internal/web -update && git diff --stat internal/web/testdata
    ```
 
-   Expected: `ok`, and only the golden pages you meant to change.
+   Expected: `ok`, and only the golden pages you meant to change. A string
+   shown only in another state of the page (budgets exhausted, alarms,
+   cards under 30 days, stale figures) is an edit in `TestPageStates`
+   (`internal/web/states_test.go`): change it there by hand.
 4. Run `scripts/ci/dashboard-check.sh --all` from the repository root.
 
 `TestCatalogue` fails on a key in one language only, an empty value, an
