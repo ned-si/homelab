@@ -1026,7 +1026,9 @@ pages. The stale ones are `action: review`, on the Homelab / Alerts dashboard
 without a notification: `BackupVerifyStale` (no pass in 8 days),
 `BackupVerifyDataStale` (no monthly pack read in 36 days),
 `PaperlessRestoreStale` (no passing Paperless restore test in 35 days, or none
-on record) and `BackupVerifyMissing` (no passing result of a check at all). A Job that crashes
+on record), `BackupVerifyMissing` (no passing result of a check at all) and
+`CNPGRestoreTestMissing` (a CNPG cluster seen for 8 days with no `postgres`
+result, as when it is not in `postgres-targets.txt`). A Job that crashes
 before pushing also fires the stock `KubeJobFailed`. Group `backup.lock`:
 `BackupLockBroken` (`critical`, pages) and `BackupLockCheckStale`
 (`warning`, `action: review`, no passing lock test in 8 days or none on record).

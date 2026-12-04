@@ -149,6 +149,7 @@ a link to their page.
 - [BackupVerifyDataStale](BackupVerifyDataStale.md): no monthly pack read in 36 days
 - [PaperlessRestoreStale](PaperlessRestoreStale.md): no passing Paperless restore test in 35 days
 - [BackupVerifyMissing](BackupVerifyMissing.md): no restore test result on record
+- [CNPGRestoreTestMissing](CNPGRestoreTestMissing.md): a CNPG cluster 8 days old with no restore test on record
 - [BackupLockCheckStale](BackupLockCheckStale.md): no passing lock test in 8 days
 - [CNPGBackupMetricsMissing](CNPGBackupMetricsMissing.md): a Postgres instance without the backup sidecar
 - [TalosDriftCheckStale](TalosDriftCheckStale.md): no Talos drift check in 2 days
