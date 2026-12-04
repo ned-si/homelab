@@ -525,3 +525,46 @@ def test_charts_route_headers_match_website():
     assert "media-src" not in csp
     assert "img-src 'self';" in csp
     assert charts["content-security-policy"] == csp.replace("img-src 'self';", "img-src 'self'; media-src 'self';")
+
+
+# tetragon.Filter fields (api/v1/tetragon/events.proto): an unknown one stops the agent.
+FILTER_FIELDS = {
+    "binary_regex", "namespace", "health_check", "pid", "pid_set", "event_set", "pod_regex",
+    "arguments_regex", "labels", "policy_names", "capabilities", "parent_binary_regex",
+    "cel_expression", "parent_arguments_regex", "container_id", "in_init_tree",
+    "ancestor_binary_regex", "container_name_regex", "namespace_regex",
+}
+REGEX_FIELDS = {k for k in FILTER_FIELDS if k.endswith("_regex")}
+
+
+def export_deny_list() -> list[dict]:
+    """The filters as Tetragon reads them: a stream of JSON objects."""
+    text = docs(REPO / "platform" / "tetragon" / "values.yaml")[0]["tetragon"]["exportDenyList"]
+    decoder, rest, out = json.JSONDecoder(), text.strip(), []
+    while rest:
+        obj, end = decoder.raw_decode(rest)
+        out.append(obj)
+        rest = rest[end:].lstrip()
+    return out
+
+
+def test_export_deny_list_keeps_detections():
+    """The export drops only host exec, host runc's privileges-raise and exact polling loops (#2165)."""
+    for f in export_deny_list():
+        assert set(f) <= FILTER_FIELDS, f"unknown filter field(s) {sorted(set(f) - FILTER_FIELDS)} in {f}"
+        for key in REGEX_FIELDS & set(f):
+            for pattern in f[key]:
+                re.compile(pattern)
+                assert pattern.startswith("^") and pattern.endswith("$"), f"{key} {pattern!r}: anchor it"
+        if f == {"health_check": True}:
+            continue
+        events = set(f.get("event_set", []))
+        assert events in ({"PROCESS_EXEC"}, {"PROCESS_KPROBE"}), f"one event type per line: {f}"
+        if events == {"PROCESS_KPROBE"}:
+            # Only host runc's own setuid/setgid/capset: every alert allowlists it.
+            assert f == {"event_set": ["PROCESS_KPROBE"], "policy_names": ["privileges-raise"],
+                         "namespace": [""], "binary_regex": ["^/usr/bin/runc$"]}, f
+        elif "binary_regex" in f:
+            assert "parent_binary_regex" in f, f"exec filter without a parent: {f}"
+        else:
+            assert f == {"event_set": ["PROCESS_EXEC"], "namespace": ["", "kube-system", "tetragon"]}, f

@@ -20,13 +20,55 @@ tetragon:
       memory: 768Mi
   exportFileMaxSizeMB: 10
   exportFileMaxBackups: 2
-  # One filter per line; lines are OR'ed, the fields of a line AND'ed.
+  # One JSON object per filter (it may wrap); filters are OR'ed, the fields
+  # of a filter AND'ed.
   exportAllowList: |-
     {"event_set":["PROCESS_EXEC", "PROCESS_KPROBE", "PROCESS_TRACEPOINT", "PROCESS_LSM", "PROCESS_UPROBE"]}
-  # Exec on the host ("") and in the system namespaces is metrics only.
+  # Metrics only, never exported (docs/observability.md#runtime-tetragon):
+  # exec on the host ("") and in the system namespaces; host runc raising to
+  # root (every container start and exec probe, allowlisted by the alerts);
+  # runc's own init in a container; then fixed polling loops, one filter each,
+  # matched on namespace, container, binary, parent and arguments: the
+  # democratic-csi node plugin, CNPG's pg_isready, jamulus-ping, Calibre-Web's
+  # sleep, Immich's network statistics and the eMMC wear collector. A change
+  # in any field exports the event again.
   exportDenyList: |-
     {"health_check":true}
     {"event_set":["PROCESS_EXEC"], "namespace":["", "kube-system", "tetragon"]}
+    {"event_set":["PROCESS_KPROBE"], "policy_names":["privileges-raise"], "namespace":[""], "binary_regex":["^/usr/bin/runc$"]}
+    {"event_set":["PROCESS_EXEC"], "binary_regex":["^/proc/self/fd/6$"], "parent_binary_regex":["^/usr/bin/runc$"], "arguments_regex":["^init$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^csi-driver$"],
+     "binary_regex":["^/usr/bin/(findmnt|realpath|lsblk|df)$"], "parent_binary_regex":["^/usr/local/bin/node$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^csi-driver$"],
+     "binary_regex":["^/home/csi/app/bin/liveness-probe$"], "parent_binary_regex":["^/usr/bin/(runc|containerd-shim-runc-v2)$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^csi-driver$"], "binary_regex":["^/usr/local/bin/node$"],
+     "parent_binary_regex":["^/home/csi/app/bin/liveness-probe$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^cleanup$"], "binary_regex":["^/bin/sleep$"],
+     "parent_binary_regex":["^/bin/sh$"], "arguments_regex":["^2$"]}
+    {"event_set":["PROCESS_EXEC"], "container_name_regex":["^postgres$"], "binary_regex":["^/usr/bin/pg_isready$"],
+     "parent_binary_regex":["^/controller/manager$"], "arguments_regex":["^/usr/bin/pg_isready -U postgres -d postgres -q$"]}
+    {"event_set":["PROCESS_EXEC"], "container_name_regex":["^postgres$"], "binary_regex":["^/usr/lib/postgresql/[0-9]+/bin/pg_isready$"],
+     "parent_binary_regex":["^/usr/bin/pg_isready$"], "arguments_regex":["^-U postgres -d postgres -q$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["jamulus"], "container_name_regex":["^jamulus$"], "binary_regex":["^/usr/local/bin/jamulus-ping$"],
+     "parent_binary_regex":["^/usr/bin/(runc|containerd-shim-runc-v2)$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["jamulus"], "container_name_regex":["^jamulus$"], "binary_regex":["^/usr/bin/(timeout|od|tr)$"],
+     "parent_binary_regex":["^/usr/local/bin/jamulus-ping$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["jamulus"], "container_name_regex":["^jamulus$"], "binary_regex":["^/usr/bin/head$"],
+     "parent_binary_regex":["^/usr/bin/timeout$"], "arguments_regex":["^-c 13$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["books"], "container_name_regex":["^calibre-web$"], "binary_regex":["^/usr/bin/sleep$"],
+     "parent_binary_regex":["^/usr/bin/bash$"], "arguments_regex":["^5$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["immich"], "container_name_regex":["^main$"], "binary_regex":["^/bin/sh$"],
+     "parent_binary_regex":["^/usr/local/bin/node$"],
+     "arguments_regex":["^-c \"cat /sys/class/net/eth0/operstate; (cat /sys/class/net/eth0/statistics/[rt]x_(bytes|dropped|errors); )+\"$",
+                        "^-c \"ip route 2> /dev/null \\| grep default\"$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["immich"], "container_name_regex":["^main$"], "binary_regex":["^/usr/bin/cat$"],
+     "parent_binary_regex":["^/bin/sh$"], "arguments_regex":["^/sys/class/net/eth0/(operstate|statistics/[rt]x_(bytes|dropped|errors))$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["immich"], "container_name_regex":["^main$"], "binary_regex":["^/usr/bin/grep$"],
+     "parent_binary_regex":["^/bin/sh$"], "arguments_regex":["^default$"]}
+    {"event_set":["PROCESS_EXEC"], "namespace":["monitoring"], "container_name_regex":["^emmc-wear$"], "binary_regex":["^/bin/(sleep|cat|mv)$"],
+     "parent_binary_regex":["^/bin/sh$"],
+     "arguments_regex":["^300$", "^/host/sys/bus/mmc/devices/mmc[0-9]+:[0-9a-f]+/(life_time|pre_eol_info)$",
+                        "^/run/textfile/emmc\\.prom\\.tmp /run/textfile/emmc\\.prom$"]}
   prometheus:
     metricsLabelFilter: "namespace,workload,binary"
     serviceMonitor:

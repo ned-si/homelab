@@ -299,7 +299,7 @@ ambient capabilities. Its hostPath mounts and the host network are why
 
 ## Runtime (Tetragon)
 
-Tetragon (`platform/tetragon`, chart `tetragon` 1.7.1, Argo CD app
+Tetragon (`platform/tetragon`, chart `tetragon` 1.8.0, Argo CD app
 `tetragon`, namespace `tetragon`, PSA `privileged`) runs one eBPF agent per
 node and records process exec and exit, plus the events of the vendored
 upstream TracingPolicies in `platform/tetragon/policies/` (list, commit and
@@ -333,9 +333,22 @@ only records: a read of the decoy ServiceAccount token in a pod labelled
 drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
 
 - Events: JSON on the `export-stdout` container's stdout, which Vector
-  collects. Exported: every policy event and process exec outside the host and
-  `kube-system`/`tetragon`. The export file is on the `/run` tmpfs, 10 MiB and
-  two rotated copies.
+  collects into SigNoz. Exported: every policy event and every process exec
+  in a pod, except what `exportDenyList` in `platform/tetragon/values.yaml`
+  keeps to metrics:
+  - exec on the host and in `kube-system`/`tetragon`;
+  - `privileges-raise` events of host `/usr/bin/runc`: runc becoming root
+    on every container start and exec probe, which the Runtime* alerts
+    allowlist;
+  - runc's own `init` exec in a container (`/proc/self/fd/6`);
+  - fixed polling loops, each matched on namespace, container, binary,
+    parent and arguments: the democratic-csi node plugin, CNPG's
+    `pg_isready`, `jamulus-ping`, Calibre-Web's `sleep 5`, Immich's network
+    statistics and the eMMC wear sidecar.
+
+  The metrics count every event before these lists, so the alerts, the
+  canary and the dashboards see the dropped ones too. The export file is on
+  the `/run` tmpfs, 10 MiB and two rotated copies.
 - Metrics: the chart's ServiceMonitor, labels `namespace`, `workload` and
   `binary`.
 
@@ -345,10 +358,13 @@ Check:
 kubectl --request-timeout=10s -n tetragon get ds tetragon
 kubectl --request-timeout=10s get tracingpolicies
 kubectl --request-timeout=10s -n tetragon exec ds/tetragon -c tetragon -- tetra tracingpolicy list
+kubectl --request-timeout=10s -n tetragon logs ds/tetragon -c export-stdout --since=10m \
+  | jq -cR 'fromjson? | .process_kprobe | select(.policy_name == "privileges-raise" and .process.binary == "/usr/bin/runc" and .process.pod == null)' \
+  | wc -l
 ```
 
 Expected: 4/4 ready, seven policies, each `enabled` in the agent; the two
-`homelab-block-*` in their mode above.
+`homelab-block-*` in their mode above; `0` host runc events in the export.
 
 ## SigNoz
 
@@ -743,6 +759,13 @@ Two failure modes this cluster has had:
 - Only symptoms and a few infrastructure criticals notify
   ([sre.md](sre.md#why-it-is-like-this)): sending every `warning` and
   `critical` sent eight notifications for one Keycloak outage.
+- Tetragon's noise is dropped from the export, not from SigNoz's retention:
+  runc and the fixed polling loops were 95% of Tetragon's rows and add
+  nothing to an investigation, while the metrics still count them. The
+  cost: `kubectl logs ... -c export-stdout` no longer shows them either, and
+  no runbook starts from them. Dropping them in Vector was rejected: Tetragon
+  and Vector would still handle every event, and `vector_log_events_total`
+  would count events SigNoz never stores.
 - Credentials as mounted files, not values: nothing about the destination
   devices is in git.
 - eMMC wear from sysfs through a node-exporter sidecar: Talos has no metric
