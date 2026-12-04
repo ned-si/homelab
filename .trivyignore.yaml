@@ -13,7 +13,7 @@
 #
 # Reproduce the unfiltered list:
 #     trivy config . --severity HIGH,CRITICAL --ignorefile /dev/null \
-#       --skip-check-update
+#       --skip-dirs policies/kyverno/tests --skip-check-update
 # ---------------------------------------------------------------------------
 misconfigurations:
   # =========================================================================
@@ -194,39 +194,6 @@ misconfigurations:
       ships with the hardening change, not with the parity adoption.
     expired_at: 2027-01-31
 
-  # =========================================================================
-  # TEST FIXTURES -- deliberately non-compliant, never applied
-  # =========================================================================
-  # policies/kyverno/tests/resources.yaml holds the objects the Kyverno policy
-  # tests must reject or accept: privileged Pods, Pods without a security
-  # context. No Application syncs policies/. Fixing them would remove the very
-  # cases the tests exist for.
-  - id: AVD-KSV-0017
-    paths:
-      - "policies/kyverno/tests/resources.yaml"
-    statement: >-
-      Kyverno policy test fixture: the privileged Pod and Deployment are the
-      cases disallow-privileged-containers must reject. Never applied; no
-      Application syncs policies/.
-    expired_at: 2027-04-01
-  - id: AVD-KSV-0118
-    paths:
-      - "policies/kyverno/tests/resources.yaml"
-      - "policies/kyverno/tests/exceptions/resources.yaml"
-    statement: >-
-      Kyverno policy test fixtures set no securityContext on purpose: each one
-      isolates the field its policy tests. Never applied; no Application syncs
-      policies/.
-    expired_at: 2027-04-01
-  - id: AVD-KSV-0005
-    paths:
-      - "policies/kyverno/tests/exceptions/resources.yaml"
-    statement: >-
-      Kyverno exception test fixture: the two DaemonSets add SYS_ADMIN, the
-      case the tetragon exception must skip and disallow-capabilities must
-      reject. Never applied; no Application syncs policies/.
-    expired_at: 2027-04-01
-
   # readOnlyRootFilesystem: these images write to their own filesystem with no
   # way to relocate it. Same position as `no-read-only-root-fs` in
   # .kube-linter.yaml. Listed file by file, so a new workload reports again.
@@ -282,12 +249,3 @@ misconfigurations:
       Keycloak) set no readOnlyRootFilesystem; setting it restarts them, so it
       ships with the hardening change, not with the parity adoption.
     expired_at: 2027-01-31
-  - id: AVD-KSV-0014
-    paths:
-      - "policies/kyverno/tests/resources.yaml"
-      - "policies/kyverno/tests/exceptions/resources.yaml"
-    statement: >-
-      Kyverno policy test fixtures set no securityContext on purpose: each one
-      isolates the field its policy tests. Never applied; no Application syncs
-      policies/.
-    expired_at: 2027-04-01
