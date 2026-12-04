@@ -252,3 +252,11 @@ go, not what the experiment measures.
   committed values, Kyverno CI over the render of
   `scripts/ci/render_apps.py`, and task 4's one-object server dry runs
   in `homelab-dashboard`.
+- Dashboard formats (task 7). SigNoz v0.153 keeps v2 dashboards (Perses,
+  `schemaVersion: v6`) behind `/api/v2/dashboards`, and a panel takes
+  exactly one query: T4's count and mean are two aggregations of one
+  builder query, while Tempo needs two TraceQL metrics queries (one
+  function each), sent in one `/api/ds/query` request, so `queries.json`
+  holds Grafana `targets` as a list. SigNoz PromQL selects the dotted
+  histogram names in the quoted form (`{"<name>.bucket"}`), as its v5
+  `PromQuery` documents; the import after task 7 shows the series.
