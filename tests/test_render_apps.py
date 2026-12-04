@@ -238,6 +238,17 @@ def test_render_error_exits_1(tmp_path, fake_helm, monkeypatch):
     assert "ERROR legacy/inline: helm pull failed: Error: chart not found" in r.stdout
 
 
+def test_helm_template_error_prints_full_stderr(tmp_path, fake_helm, monkeypatch):
+    # Regression: the immich schema failure printed only Helm's first line, not the value path.
+    root, out = tmp_path / "repo", tmp_path / "out"
+    legacy_tree(root)
+    monkeypatch.setenv("FAKE_HELM_SCHEMA_FAIL", "1")
+    r = run_render(root, out)
+    assert r.returncode == 1
+    assert "ERROR legacy/inline: helm template failed: Error: values don't meet" in r.stdout
+    assert "- at '/server': additional properties 'foo' not allowed" in r.stdout
+
+
 def test_chart_cache_is_reused_and_pruned(tmp_path, fake_helm, monkeypatch):
     root, out, cache = tmp_path / "repo", tmp_path / "out", tmp_path / "charts"
     legacy_tree(root)

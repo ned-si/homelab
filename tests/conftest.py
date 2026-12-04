@@ -21,10 +21,15 @@ FAKE_HELM = textwrap.dedent(
     #!/bin/bash
     # Fake helm: logs its argv (one call per line). `pull` writes a chart archive
     # (Chart.yaml only) to --destination; FAKE_HELM_TRANSIENT=n fails the first n
-    # pulls with a 504. `template` renders one ConfigMap per call, named after the
+    # pulls with a 504; FAKE_HELM_SCHEMA_FAIL fails `template` with a multi-line
+    # schema error. `template` renders one ConfigMap per call, named after the
     # release, carrying the concatenated -f value files.
     printf '%s\\n' "$*" >> "$FAKE_HELM_LOG"
     if [ -n "${FAKE_HELM_FAIL:-}" ]; then echo "Error: chart not found" >&2; exit 1; fi
+    if [ "$1" = template ] && [ -n "${FAKE_HELM_SCHEMA_FAIL:-}" ]; then
+      printf "Error: values don't meet the specifications of the schema(s) in the following chart(s):\\ninline-chart:\\n- at '/server': additional properties 'foo' not allowed\\n" >&2
+      exit 1
+    fi
     if [ "$1" = pull ]; then
       n=$(cat "$FAKE_HELM_LOG.n" 2>/dev/null || echo 0)
       if [ "$n" -lt "${FAKE_HELM_TRANSIENT:-0}" ]; then
