@@ -556,10 +556,18 @@ entries:
     link: "#2401"
   - name: Loki
     quadrant: platform
-    ring: hold
-    reason: "Indexes labels only; the fallback if the SigNoz trial fails."
-    reason_fr: "N'indexe que les labels ; la solution de repli si l'essai SigNoz échoue."
-    link: "docs/observability.md#why-it-is-like-this"
+    ring: trial
+    reason: "On trial against SigNoz: the same logs in both stacks, disk and query time compared."
+    reason_fr: "À l'essai face à SigNoz : les mêmes logs dans les deux, place disque et temps de requête comparés."
+    link: "#801"
+    moved: up
+  - name: Tempo
+    quadrant: platform
+    ring: trial
+    reason: "On trial against SigNoz: the same traces in both stacks, disk and query time compared."
+    reason_fr: "À l'essai face à SigNoz : les mêmes traces dans les deux, place disque et temps de requête comparés."
+    link: "#801"
+    moved: new
   - name: Service mesh
     quadrant: platform
     ring: hold
