@@ -32,9 +32,27 @@ while IFS= read -r f; do
 done < <(grep -rl '^kind: PrometheusRule' deploy | sort)
 [ "$n" -gt 0 ] || { echo "promtool-check: no PrometheusRule found under deploy/" >&2; exit 1; }
 
+tests=()
 for t in tests/prometheus/*_test.yaml; do
   [ -f "$t" ] || continue
   cp "$t" "$work/"
-  if ! promtool test rules "$work/$(basename "$t")"; then rc=1; fi
+  tests+=("$(basename "$t")")
 done
+
+# The slow files (databases, backup_verify, slo) take minutes each; run
+# PROMTOOL_JOBS at a time and print each file's output in one block.
+if [ "${#tests[@]}" -gt 0 ]; then
+  mkdir "$work/out"
+  # shellcheck disable=SC2016 # $1 is expanded by the inner sh
+  (cd "$work" && printf '%s\n' "${tests[@]}" | xargs -P "${PROMTOOL_JOBS:-4}" -n 1 sh -c \
+    'promtool test rules "$1" > "out/$1.log" 2>&1; echo $? > "out/$1.rc"' _) || true
+  for t in "${tests[@]}"; do
+    if [ "$(cat "$work/out/$t.rc" 2>/dev/null)" = 0 ]; then
+      echo "ok    tests/prometheus/$t"
+    else
+      echo "FAIL  tests/prometheus/$t"; rc=1
+    fi
+    sed 's/^/      /' "$work/out/$t.log" 2>/dev/null
+  done
+fi
 exit "$rc"
