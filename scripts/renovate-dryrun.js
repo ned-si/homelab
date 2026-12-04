@@ -9,8 +9,9 @@
  * comment?
  *
  * Usage: node scripts/renovate-dryrun.js
- * Exits 1 if any `# renovate:` annotation fails to yield a match, or if a
- * data-store image is not held by the data-store majors rule.
+ * Exits 1 if any `# renovate:` annotation fails to yield a match, if one
+ * tracks an OpenTofu provider, or if a data-store image is not held by the
+ * data-store majors rule.
  */
 'use strict';
 
@@ -121,6 +122,15 @@ const suspect = uniq.filter((d) => d.depName === '(none)' || !d.currentValue);
 if (suspect.length) {
   console.log('\nDETECTIONS MISSING depName OR version:');
   suspect.forEach((d) => console.log(`  ${d.file}:${d.line}`));
+  rc = 1;
+}
+// OpenTofu providers belong to the native terraform manager, which updates
+// .terraform.lock.hcl too. A regex annotation opens a second pull request
+// without the lock file, and `tofu init` fails on it (#2197).
+const tofuProviders = uniq.filter((d) => d.datasource === 'terraform-provider');
+if (tofuProviders.length) {
+  console.log('\nterraform-provider ANNOTATIONS (drop them, the terraform manager tracks providers):');
+  tofuProviders.forEach((d) => console.log(`  ${d.file}:${d.line}`));
   rc = 1;
 }
 if (rc === 0) {

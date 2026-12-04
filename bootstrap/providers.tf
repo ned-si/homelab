@@ -4,13 +4,11 @@ terraform {
 
   required_providers {
     kubernetes = {
-      source = "hashicorp/kubernetes"
-      # renovate: datasource=terraform-provider depName=hashicorp/kubernetes
+      source  = "hashicorp/kubernetes"
       version = "3.6.0"
     }
     helm = {
-      source = "hashicorp/helm"
-      # renovate: datasource=terraform-provider depName=hashicorp/helm
+      source  = "hashicorp/helm"
       version = "3.3.0"
     }
   }
