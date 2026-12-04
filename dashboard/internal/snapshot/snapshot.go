@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 12
+const Version = 13
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
@@ -180,6 +180,7 @@ type Databases struct {
 	RecoveryWindowSeconds *int     `json:"recovery_window_seconds"`
 	RestorePassed         int      `json:"restore_passed"`
 	RestoreFailed         int      `json:"restore_failed"`
+	RestorePending        int      `json:"restore_pending"`
 	RestoreRows           *int     `json:"restore_rows"`
 	RestoreMedianSeconds  *int     `json:"restore_median_seconds"`
 	Freshness30d          *float64 `json:"freshness_30d"`
@@ -583,7 +584,7 @@ func (c *Cluster) check() []error {
 		{"up", d.Up},
 		{"base_fresh", d.BaseFresh},
 		{"wal_archiving + wal_behind", d.WALArchiving + d.WALBehind},
-		{"restore_passed + restore_failed", d.RestorePassed + d.RestoreFailed},
+		{"restore_passed + restore_failed + restore_pending", d.RestorePassed + d.RestoreFailed + d.RestorePending},
 	} {
 		if f.n > d.Count {
 			errs = append(errs, fmt.Errorf("cluster.databases: %s %d above count %d", f.name, f.n, d.Count))

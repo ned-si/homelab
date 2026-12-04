@@ -248,6 +248,8 @@ tests:
             value: 0
           - labels: 'cluster:cnpg_restore_passed:count'
             value: 8
+          - labels: 'cluster:cnpg_restore_pending:count'
+            value: 0
           - labels: 'cluster:cnpg_restore_rows:sum'
             value: 8000
           - labels: 'cluster:cnpg_wal_archived:increase24h'
@@ -920,6 +922,49 @@ tests:
         exp_samples:
           - labels: 'cluster:cnpg_databases:count'
             value: 4
+
+  # At minute 14000: immich-db passed; home-assistant-postgresql, seen for
+  # 9 days and never tested, is overdue; seerr-postgresql, first seen 2 days
+  # ago and never tested, is pending; keycloak-db, as new, has a failed run
+  # and is not pending. Scraped every 10 minutes for promtool's 10,000
+  # samples per query: the 9-day subquery holds 1,296 per database.
+  - interval: 10m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="immich", cluster="immich-db", pod="immich-db-1", instance="a"}'
+        values: '1x1400'
+      - series: 'cnpg_collector_up{namespace="home", cluster="home-assistant-postgresql", pod="home-assistant-postgresql-1", instance="a"}'
+        values: '1x1400'
+      - series: 'cnpg_collector_up{namespace="seerr", cluster="seerr-postgresql", pod="seerr-postgresql-1", instance="a"}'
+        values: '_x1100 1x300'
+      - series: 'cnpg_collector_up{namespace="keycloak", cluster="keycloak-db", pod="keycloak-db-1", instance="a"}'
+        values: '_x1100 1x300'
+      - series: 'backup_verify_last_run_timestamp_seconds{pod="pushgateway-a", check="postgres", target="immich-db"}'
+        values: '780000x1400'
+      - series: 'backup_verify_last_success_timestamp_seconds{pod="pushgateway-a", check="postgres", target="immich-db"}'
+        values: '780000x1400'
+      - series: 'backup_verify_last_run_timestamp_seconds{pod="pushgateway-a", check="postgres", target="keycloak-db"}'
+        values: '_x1200 800000x200'
+    promql_expr_test:
+      - expr: cluster:cnpg_databases:count
+        eval_time: 14000m
+        exp_samples:
+          - labels: 'cluster:cnpg_databases:count'
+            value: 4
+      - expr: cluster:cnpg_restore_passed:count
+        eval_time: 14000m
+        exp_samples:
+          - labels: 'cluster:cnpg_restore_passed:count'
+            value: 1
+      - expr: cluster:cnpg_restore_failed:count
+        eval_time: 14000m
+        exp_samples:
+          - labels: 'cluster:cnpg_restore_failed:count'
+            value: 1
+      - expr: cluster:cnpg_restore_pending:count
+        eval_time: 14000m
+        exp_samples:
+          - labels: 'cluster:cnpg_restore_pending:count'
+            value: 1
 
   # The Pushgateway pod serving the results goes away at minute 1440 and a
   # new one serves them again from minute 2880: same counts, rows and median

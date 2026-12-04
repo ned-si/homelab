@@ -484,8 +484,23 @@ func databaseTiles(l *locale, d snapshot.Databases) []tile {
 			Details: []string{l.t("db.recovery.detail")}}
 	}
 
-	restore := tile{Label: l.t(restoreLabel), Value: of(d.RestorePassed), Details: []string{l.t("db.restore.detail")}}
-	restore.Status, restore.Word = restoreStatus(l, d.RestorePassed, d.RestoreFailed, d.Count)
+	restore := tile{Label: l.t(restoreLabel), Value: of(d.RestorePassed)}
+	restore.Status, restore.Word = restoreStatus(l, d.RestorePassed, d.RestoreFailed, d.RestorePending, d.Count)
+	// The databases without a pass, by reason, so "8 of 9" names the ninth.
+	overdue := d.Count - d.RestorePassed - d.RestoreFailed - d.RestorePending
+	for _, g := range []struct {
+		n         int
+		one, many string
+	}{
+		{d.RestoreFailed, "db.restore.failed.one", "db.restore.failed"},
+		{overdue, "db.restore.overdue.one", "db.restore.overdue"},
+		{d.RestorePending, "db.restore.pending.one", "db.restore.pending"},
+	} {
+		if g.n > 0 {
+			restore.Details = append(restore.Details, l.f(l.plural(g.n, g.one, g.many), strconv.Itoa(g.n)))
+		}
+	}
+	restore.Details = append(restore.Details, l.t("db.restore.detail"))
 	if d.RestoreRows != nil {
 		restore.Details = append(restore.Details, l.f("db.restore.rows", l.thousands(*d.RestoreRows)))
 	}

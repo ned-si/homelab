@@ -41,6 +41,7 @@ func TestDatabaseQueries(t *testing.T) {
 		`cluster:cnpg_base_backup_fresh:count`,
 		`cluster:cnpg_restore_passed:count`,
 		`cluster:cnpg_restore_failed:count`,
+		`cluster:cnpg_restore_pending:count`,
 		`cluster:cnpg_data:bytes`,
 		`cluster:cnpg_base_backup_age:max_seconds`,
 		`cluster:cnpg_recovery_window:min_seconds`,
@@ -75,8 +76,8 @@ func unix(ts []time.Time) []int64 {
 	return out
 }
 
-// Requirement 14.3 and the clamp: every count within count, wal_behind and
-// restore_failed within what is left.
+// Requirement 14.3 and the clamp: every count within count, wal_behind,
+// restore_failed and restore_pending within what is left.
 func TestDatabaseClamp(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 25, 20, 30), http.StatusNoContent)
 	for q, v := range map[string]float64{
@@ -86,6 +87,7 @@ func TestDatabaseClamp(t *testing.T) {
 		"cluster:cnpg_wal_behind:count":           3,
 		"cluster:cnpg_restore_passed:count":       9,
 		"cluster:cnpg_restore_failed:count":       1,
+		"cluster:cnpg_restore_pending:count":      2,
 		"cluster:sqlite_databases_up:count":       10,
 		"cluster:sqlite_backup_fresh:count":       10,
 		"cluster:sqlite_restore_passed:count":     8,
@@ -96,9 +98,9 @@ func TestDatabaseClamp(t *testing.T) {
 		e.fake.dbs[q] = v
 	}
 	d := e.push(t).Cluster.Databases
-	got := [6]int{d.Up, d.BaseFresh, d.WALArchiving, d.WALBehind, d.RestorePassed, d.RestoreFailed}
-	if want := [6]int{8, 8, 7, 1, 8, 0}; got != want {
-		t.Errorf("up, base_fresh, wal_archiving, wal_behind, restore_passed, restore_failed = %v, want %v", got, want)
+	got := [7]int{d.Up, d.BaseFresh, d.WALArchiving, d.WALBehind, d.RestorePassed, d.RestoreFailed, d.RestorePending}
+	if want := [7]int{8, 8, 7, 1, 8, 0, 0}; got != want {
+		t.Errorf("up, base_fresh, wal_archiving, wal_behind, restore_passed, restore_failed, restore_pending = %v, want %v", got, want)
 	}
 	engines := [6]int{d.SQLiteUp, d.SQLiteBackupFresh, d.SQLiteRestorePassed, d.SQLiteRestoreFailed, d.ValkeyRedisUp, d.ClickHouseUp}
 	if want := [6]int{9, 9, 8, 1, 3, 1}; engines != want {
@@ -136,8 +138,8 @@ func TestDatabasesNumbersOnly(t *testing.T) {
 	if err := json.Unmarshal(dry, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Cluster.Databases) != 23 {
-		t.Errorf("databases has %d keys, want 23", len(doc.Cluster.Databases))
+	if len(doc.Cluster.Databases) != 24 {
+		t.Errorf("databases has %d keys, want 24", len(doc.Cluster.Databases))
 	}
 	for k, v := range doc.Cluster.Databases {
 		if _, ok := v.(float64); !ok {

@@ -33,10 +33,13 @@ func TestDatabaseRules(t *testing.T) {
 		{"base, all fresh", r(baseBackupStatus(english, 8, 8)), r(statusOK, "Fresh")},
 		{"base, one stale", r(baseBackupStatus(english, 7, 8)), r(statusBad, "Stale")},
 		{"base, none", r(baseBackupStatus(english, 0, 0)), r(statusNone, noData)},
-		{"restore, all passed", r(restoreStatus(english, 8, 0, 8)), r(statusOK, "Passed")},
-		{"restore, one overdue", r(restoreStatus(english, 7, 0, 8)), r(statusWarn, "Overdue")},
-		{"restore, one failed", r(restoreStatus(english, 7, 1, 8)), r(statusBad, "Failed")},
-		{"restore, none", r(restoreStatus(english, 0, 0, 0)), r(statusNone, noData)},
+		{"restore, all passed", r(restoreStatus(english, 8, 0, 0, 8)), r(statusOK, "Passed")},
+		{"restore, one overdue", r(restoreStatus(english, 7, 0, 0, 8)), r(statusWarn, "Overdue")},
+		{"restore, one pending", r(restoreStatus(english, 8, 0, 1, 9)), r(statusOK, "Pending")},
+		{"restore, one pending, one overdue", r(restoreStatus(english, 7, 0, 1, 9)), r(statusWarn, "Overdue")},
+		{"restore, one failed", r(restoreStatus(english, 7, 1, 0, 8)), r(statusBad, "Failed")},
+		{"restore, one failed, one pending", r(restoreStatus(english, 7, 1, 1, 9)), r(statusBad, "Failed")},
+		{"restore, none", r(restoreStatus(english, 0, 0, 0, 0)), r(statusNone, noData)},
 		{"freshness, 100%", r(freshnessStatus(english, new(100.0))), r(statusOK, "Met")},
 		{"freshness, 99%", r(freshnessStatus(english, new(99.0))), r(statusOK, "Met")},
 		{"freshness, under 99%", r(freshnessStatus(english, new(98.999))), r(statusBad, "Missed")},
@@ -89,6 +92,25 @@ func TestDatabaseTiles(t *testing.T) {
 		t.Errorf("databaseTiles(null figures) mismatch (-want +got):\n%s", diff)
 	}
 
+	// The databases without a pass, by reason, before the schedule (#2172).
+	for _, tc := range []struct {
+		d       snapshot.Databases
+		word    string
+		details []string
+	}{
+		{snapshot.Databases{Count: 9, RestorePassed: 8, RestorePending: 1}, "Pending",
+			[]string{"1 new, not yet tested", "Weekly, rolling 8 days"}},
+		{snapshot.Databases{Count: 9, RestorePassed: 6, RestoreFailed: 1, RestorePending: 1}, "Failed",
+			[]string{"1 failed", "1 overdue, no pass in 8 days", "1 new, not yet tested", "Weekly, rolling 8 days"}},
+	} {
+		got := databaseTiles(english, tc.d)[4]
+		if got.Word != tc.word || !cmp.Equal(got.Details, tc.details) {
+			t.Errorf("restore tile of %+v = %q %q, want %q %q", tc.d, got.Word, got.Details, tc.word, tc.details)
+		}
+	}
+	if got := databaseTiles(french, snapshot.Databases{Count: 9, RestorePassed: 7, RestorePending: 2})[4].Details[0]; got != "2 nouvelles, pas encore testées" {
+		t.Errorf("French pending detail = %q, want 2 nouvelles, pas encore testées", got)
+	}
 	// A window of under a day is 0 days; one day is singular.
 	for s, value := range map[int][]part{86399: english.one("0", "unit.days"), 86400: english.one("1", "unit.day"), 172800: english.one("2", "unit.days")} {
 		got := databaseTiles(english, snapshot.Databases{Count: 1, RecoveryWindowSeconds: &s})[3]

@@ -400,6 +400,7 @@ has no string, so no name can travel in it.
 | `base_oldest_seconds` | The largest age of a database's latest base backup, integer seconds 0 or more (rounded down), `null` without one |
 | `recovery_window_seconds` | The shortest point-in-time recovery window, integer seconds 0 or more (rounded down), `null` without one |
 | `restore_passed`, `restore_failed` | Databases whose latest restore test passed in the rolling 8 days, and whose latest visible test failed; integers, their sum at most `count` |
+| `restore_pending` | Databases first seen under 8 days ago with no restore test on record, so no weekly run has covered them yet (version 13, #2172); integer, with the two above at most `count` |
 | `restore_rows` | Rows compared in each database's latest passing restore test in the rolling 8 days, summed; integer 0 or more, `null` without a result |
 | `restore_median_seconds` | Median time to a Ready restored cluster over those tests, integer seconds (rounded down), `null` without a result |
 | `freshness_30d` | The lowest backup freshness of a database over the rolling 30 days, 0-100 at full precision, `null` without a series |
@@ -963,7 +964,7 @@ when the alert would fire:
 | Databases (task 26) | `up` equal to `count` ("Up") | — | `up` below `count` ("Down") | A database is down after 10 minutes without a series or with `cnpg_collector_up` 0 (the shortest `for:` of the CNPG alerts), so a pod restart changes nothing; `CNPGMetricsAbsent` when none reports |
 | WAL archiving | `wal_archiving` equal to `count` ("Archiving") | Below, and `wal_archiving + wal_behind` equal to `count` ("Behind") | Otherwise: a database failing or not up ("Failing") | `CNPGWALArchivingFailing`; `CNPGWALArchiveLag` (more than 5 files waiting) is `warn`, because the page has no `for:` and a burst of writes queues files for a minute |
 | Base backups | `base_fresh` equal to `count` ("Fresh") | — | Below ("Stale") | `CNPGBaseBackupTooOld` (26 h, also the backup-freshness SLO's), `CNPGBackupFailed`; no warning band, so the nightly cycle (up to about 24 h old just before each backup) never turns the tile amber |
-| Restore tests | `restore_passed` equal to `count` ("Passed") | None failed, some without a test in the rolling 8 days ("Overdue") | `restore_failed` above 0 ("Failed") | `BackupVerifyFailed` (pages), `BackupVerifyStale` (8 days, review) |
+| Restore tests | `restore_passed` equal to `count` ("Passed"), or `restore_passed + restore_pending` equal to `count` ("Pending") | None failed, some without a test in the rolling 8 days and not pending ("Overdue") | `restore_failed` above 0 ("Failed") | `BackupVerifyFailed` (pages), `BackupVerifyStale` (8 days, review); a pending database is too new for any of them |
 | Backup freshness | 99% or more ("Met") | — | Below 99% ("Missed") | The objective of `homelab-backup-slo` (`docs/backups.md`, Freshness) |
 | Point-in-time recovery | — | — | — | No status: the window is a property of the retention, not a health signal; `none` with "No data" when `null` |
 | Every database tile with `count` 0 | — | — | — | `none` with "No data": nothing reports, so nothing can be judged |
@@ -2147,7 +2148,7 @@ tile is `noDataTile(label)`:
 | WAL archiving | `wal_archiving`, unit "of <count>" | "Archiving", "Behind", "Failing" | "<wal_archived_24h> files archived, rolling 24 h" (`thousands`) |
 | Base backups | `base_fresh`, unit "of <count>" | "Fresh", "Stale" | "Nightly, each in the rolling 26 h"; "Oldest <durationText(base_oldest_seconds)> ago" |
 | Point-in-time recovery | `recovery_window_seconds / 86400` rounded down, unit "days" | none (no class) | "The shortest window of all databases" |
-| Restore tests | `restore_passed`, unit "of <count>" | "Passed", "Overdue", "Failed" | "Weekly, rolling 8 days"; "<restore_rows> rows compared" (`thousands`); "Median <durationText(restore_median_seconds)> to a restored copy" |
+| Restore tests | `restore_passed`, unit "of <count>" | "Passed", "Pending", "Overdue", "Failed" | One line per reason a database has no pass, when above 0: "<n> failed", "<n> overdue, no pass in 8 days", "<n> new, not yet tested" (`restore_pending`); "Weekly, rolling 8 days"; "<restore_rows> rows compared" (`thousands`); "Median <durationText(restore_median_seconds)> to a restored copy" |
 | Backup freshness | `pct(freshness_30d)`, unit "%" | "Met", "Missed" | "Worst database, rolling 30 days, target 99.00%" |
 
 A detail line whose figure is `null` is left out; a tile whose value is

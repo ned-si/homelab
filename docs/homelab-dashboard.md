@@ -337,7 +337,9 @@ up for 10 minutes; WAL archiving "Behind" (amber) with more than 5 files
 waiting, "Failing" when one fails or is down; base backups "Stale" with
 none in 26 h or a failed one since the last good one; restore tests
 "Overdue" (amber) without a pass in 8 days, "Failed" when the latest
-failed; backup freshness "Missed" under 99%. The recovery window has no
+failed, "Pending" (green) when the only databases without a pass were
+first seen under 8 days ago and have no test on record yet, with one
+detail line per reason ("1 new, not yet tested"); backup freshness "Missed" under 99%. The recovery window has no
 colour, and with no database reporting every tile reads "No data". The
 other engines follow the same "Down" rule; SQLite backups is "Stale" when
 an app has no backup in 26 h, otherwise "Failed" when a restore test

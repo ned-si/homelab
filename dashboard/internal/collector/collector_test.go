@@ -95,6 +95,7 @@ func fakeDatabases() map[string]float64 {
 		"cluster:cnpg_recovery_window:min_seconds":             2658197.8,
 		"cluster:cnpg_restore_passed:count":                    8,
 		"cluster:cnpg_restore_failed:count":                    0,
+		"cluster:cnpg_restore_pending:count":                   0,
 		"cluster:cnpg_restore_rows:sum":                        1031332,
 		"cluster:cnpg_restore_duration:median_seconds":         414.5,
 		`min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})`: 0.99966,
