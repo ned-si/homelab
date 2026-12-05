@@ -34,7 +34,7 @@ spec:
       containers:
         - name: aws
           # renovate: datasource=docker depName=amazon/aws-cli
-          image: amazon/aws-cli:2.43.2@sha256:a78e90514d530c381797ce712a684c3213a0ef12b984837891041aa35766fd49
+          image: amazon/aws-cli:2.43.3@sha256:60216609894490414bd7b7e59738bd5fccbc885d131dd2d862c704766307c25d
           command: ["/bin/sh", "-c"]
           # Prints the ARN and one verdict line; never the error text, which
           # names the account.
