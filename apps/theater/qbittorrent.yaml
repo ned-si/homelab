@@ -26,7 +26,7 @@ spec:
       containers:
         - name: qbittorrent
           # renovate: datasource=docker depName=ghcr.io/hotio/qbittorrent
-          image: ghcr.io/hotio/qbittorrent:release-5.3.1@sha256:7148aa46b83ed24fdd57551d2d7e2315822bd3bd3c1dfff26bd26f8214f35a0f
+          image: ghcr.io/hotio/qbittorrent:release-5.3.1@sha256:3fd8383bff259c2de092a7a6472f17ca84c9eda92da55539ef7c66946ea07bd0
           imagePullPolicy: Always
           # Root profile: s6 runs as root and drops to hotio (1000) with
           # s6-setuidgid, which needs SETGID, SETUID and KILL to stop it.
