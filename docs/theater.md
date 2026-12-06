@@ -324,8 +324,8 @@ Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
 
 | Indexer | Privacy | State |
 |---|---|---|
-| BT.etree, Internet Archive, Knaben, LimeTorrents, The Pirate Bay, TorrentDownload, World-torrent | public | enabled, profile `Standard`, tag `books` |
-| EBookBay, Torrent9 | public | disabled (see below) |
+| BT.etree, Internet Archive, Knaben, LimeTorrents, The Pirate Bay, World-torrent | public | enabled, profile `Standard`, tag `books` |
+| EBookBay, Torrent9, TorrentDownload | public | disabled (see below) |
 | C411 | private | enabled, profile `Manual only` |
 | IPTorrents | private | disabled (see below) |
 
@@ -369,6 +369,11 @@ freeleech releases, because other automatic grabs break its ratio rules.
   It keeps the profile `Standard` and the tag `books`. To try it again:
   Prowlarr, Indexers, Torrent9, Test; if it passes, enable it and remove it
   from `MUST_BE_DISABLED`.
+- TorrentDownload is disabled: from 2026-12-02 its search path answered a
+  Cloudflare challenge (403 "Just a moment"), so every search failed and
+  `ArrIndexersFailing` fired. Its home page still passes Prowlarr's Test, so
+  Test is no proof. Prowlarr needs FlareSolverr for it, which the cluster
+  does not run (#2244). It keeps the profile `Standard` and the tag `books`.
 
 Prowlarr keeps this in its database, not in git. Check it after adding an
 indexer (read-only):
