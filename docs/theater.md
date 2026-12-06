@@ -389,17 +389,19 @@ qBittorrent has no global ratio or seeding-time limit and the categories
 inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
-are queued and stop uploading. These are app settings (Options, BitTorrent,
-Torrent Queueing), not in git. Check them (read-only):
+are queued and stop uploading. Global caps: download 40 MiB/s, upload
+10 MiB/s, 200 connections. These are app settings (Options, BitTorrent and
+Speed), kept in `qBittorrent.conf` on the `qbittorrent-config` volume, not in
+git. Check them (read-only):
 
 ```sh
 kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   http://localhost:8080/api/v2/app/preferences | jq -r '[.queueing_enabled,
   .max_active_torrents, .max_active_downloads, .max_active_uploads,
-  .dont_count_slow_torrents] | @tsv'
+  .dont_count_slow_torrents, .dl_limit, .up_limit, .max_connec] | @tsv'
 ```
 
-Expected: `true 30 10 10 true`.
+Expected: `true 30 10 10 true 41943040 10485760 200`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -430,6 +432,10 @@ Expected: `category private ok; <n> private torrent(s), <m> newly force-started`
   slots for days and every other download waited. Uncounting slow torrents
   alone is not enough, because libtorrent still counts them against the total
   cap. Uploads stay at 10, so most public seeds remain queued.
+- Global speed and connection caps: on 2026-12-06 the unblocked queue pulled
+  about 100 MB/s, and minutes later every node and the NAS dropped off the
+  LAN (#2247). The caps keep qBittorrent's load on its node's NIC well below
+  that.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,
