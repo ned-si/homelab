@@ -730,7 +730,8 @@ def renovate_updates(pulls: list[dict], dashboard: dict | None, now: dt.datetime
             section = h[1]
             continue
         c = re.match(r"^\s*- \[[ xX]\] (.*)$", line) if section in TRACKING_SECTIONS else None
-        u = c and title_update(re.sub(r"<!--.*?-->", "", c[1]))
+        # The line's branch marker (`<!-- unschedule-branch=... -->`) precedes the title.
+        u = c and title_update(c[1].rsplit("-->", 1)[-1])
         if u:
             updates.append({"name": u[0], "version": u[1], "by": "dashboard"})
     return updates
