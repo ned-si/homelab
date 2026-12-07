@@ -2,8 +2,8 @@
 # OpenTofu GitOps for the AWS modules under bootstrap/, with drift detection.
 #
 #   pull request  plan every module, one summary comment (account ID replaced)
-#   push to main  plan, then apply bootstrap/aws-backup
-#   daily         the same: drift in aws-backup is corrected by the apply
+#   push to main  plan, then apply bootstrap/aws-backup and bootstrap/outside-probe
+#   daily         the same: drift in either is corrected by the apply
 #
 # Guards fail the run (GitHubWorkflowFailed): a plan that deletes, replaces or
 # forgets is never applied (use scripts/tofu.sh), and pending changes in the
@@ -16,6 +16,7 @@ on:
   pull_request:
     paths:
       - bootstrap/aws-backup/**
+      - bootstrap/outside-probe/**
       - bootstrap/github-oidc/**
       - bootstrap/tofu-state/**
       - .github/workflows/tofu.yaml
@@ -25,6 +26,7 @@ on:
     branches: [main]
     paths:
       - bootstrap/aws-backup/**
+      - bootstrap/outside-probe/**
       - bootstrap/github-oidc/**
       - bootstrap/tofu-state/**
       - .github/workflows/tofu.yaml
@@ -59,6 +61,7 @@ jobs:
       pull-requests: write
     outputs:
       aws_backup: ${{ steps.plan.outputs.aws_backup }}
+      outside_probe: ${{ steps.plan.outputs.outside_probe }}
       plan_only: ${{ steps.plan.outputs.plan_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,17 +84,20 @@ jobs:
         id: plan
         env:
           TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
+          # bootstrap/outside-probe; plans print it as (sensitive value).
+          TF_VAR_ping_url: ${{ secrets.OUTSIDE_PROBE_PING_URL }}
           AWS_ACCOUNT_ID: ${{ steps.aws.outputs.aws-account-id }}
         run: |
           set -euo pipefail
           fail=0
-          for m in bootstrap/aws-backup bootstrap/github-oidc bootstrap/tofu-state; do
+          for m in bootstrap/aws-backup bootstrap/outside-probe bootstrap/github-oidc bootstrap/tofu-state; do
             echo "::group::$m"
             scripts/ci/tofu-run.sh plan "$m" || fail=1
             echo "::endgroup::"
           done
           dir="$RUNNER_TEMP/tofu"
           echo "aws_backup=$(cat "$dir/bootstrap-aws-backup.status")" >> "$GITHUB_OUTPUT"
+          echo "outside_probe=$(cat "$dir/bootstrap-outside-probe.status")" >> "$GITHUB_OUTPUT"
           pending=""
           for n in bootstrap-github-oidc bootstrap-tofu-state; do
             [ "$(cat "$dir/$n.status")" = no-changes ] || pending="$pending ${n#bootstrap-}"
@@ -115,7 +121,7 @@ jobs:
             echo "<!-- tofu-plan -->"
             echo "### tofu plan for ${SHA:0:7}"
             echo
-            echo "On merge, CI applies bootstrap/aws-backup unless the plan deletes, replaces or forgets a resource."
+            echo "On merge, CI applies bootstrap/aws-backup and bootstrap/outside-probe unless the plan deletes, replaces or forgets a resource."
             echo "bootstrap/github-oidc and bootstrap/tofu-state are applied by hand (scripts/tofu.sh)."
             for f in "$dir"/*.md; do
               n=$(basename "$f" .md)
@@ -144,7 +150,10 @@ jobs:
 
   apply:
     needs: plan
-    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.aws_backup != 'no-changes' && needs.plan.outputs.aws_backup != '' }}
+    if: >-
+      ${{ github.event_name != 'pull_request' && (
+        (needs.plan.outputs.aws_backup != 'no-changes' && needs.plan.outputs.aws_backup != '') ||
+        (needs.plan.outputs.outside_probe != 'no-changes' && needs.plan.outputs.outside_probe != '')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -169,6 +178,7 @@ jobs:
 
       - name: tofu apply bootstrap/aws-backup
         id: apply
+        if: ${{ needs.plan.outputs.aws_backup != 'no-changes' && needs.plan.outputs.aws_backup != '' }}
         env:
           TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
           AWS_ACCOUNT_ID: ${{ steps.aws.outputs.aws-account-id }}
@@ -180,8 +190,25 @@ jobs:
           { echo "## tofu apply"; cat "$RUNNER_TEMP/tofu/bootstrap-aws-backup.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
+      - name: tofu apply bootstrap/outside-probe
+        id: apply_probe
+        if: ${{ needs.plan.outputs.outside_probe != 'no-changes' && needs.plan.outputs.outside_probe != '' }}
+        env:
+          TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
+          TF_VAR_ping_url: ${{ secrets.OUTSIDE_PROBE_PING_URL }}
+          AWS_ACCOUNT_ID: ${{ steps.aws.outputs.aws-account-id }}
+        run: |
+          set -euo pipefail
+          rc=0
+          scripts/ci/tofu-run.sh apply bootstrap/outside-probe || rc=$?
+          echo "status=$(cat "$RUNNER_TEMP/tofu/bootstrap-outside-probe.status")" >> "$GITHUB_OUTPUT"
+          { echo "## tofu apply"; cat "$RUNNER_TEMP/tofu/bootstrap-outside-probe.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       # Drift corrected by a scheduled apply: no notification; the Automation
       # dashboard reads this step by name from the GitHub API.
       - name: Drift corrected
-        if: ${{ success() && github.event_name == 'schedule' && steps.apply.outputs.status == 'changes' }}
-        run: echo "Drift in bootstrap/aws-backup corrected; the changes are in the tofu apply summary."
+        if: >-
+          ${{ success() && github.event_name == 'schedule' &&
+          (steps.apply.outputs.status == 'changes' || steps.apply_probe.outputs.status == 'changes') }}
+        run: echo "Drift in bootstrap/aws-backup or bootstrap/outside-probe corrected; the changes are in the tofu apply summary."

@@ -149,7 +149,13 @@ date its values were last set. The class sets how long a value may live:
 
 An Actions secret with no sealed copy gets its own row,
 `actions-secret:<NAME>`: `SCORECARD_TOKEN` (`api-token`; a fine-grained token,
-read-only on this repository, that lets Scorecard read branch protection).
+read-only on this repository, that lets Scorecard read branch protection) and
+`OUTSIDE_PROBE_PING_URL` (`static`, like the heartbeat URL: the ping URL of
+the healthchecks.io check `homelab-outside`, also in the encrypted
+`bootstrap/outside-probe` state and the outside probe function's encrypted
+configuration). A leaked ping URL lets someone send fake rounds; rotate it
+from the check's page, set the Actions secret again (value on stdin) and
+re-run the `tofu` workflow on `main`.
 
 Credentials outside git follow the same classes: the Actions secret
 `AUTO_ROLLBACK_TOKEN` (the same value as `argocd-notifications`, so the same

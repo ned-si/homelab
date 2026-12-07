@@ -31,14 +31,14 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       `tofu` run on main is green. [4.3] (#2270)
 - [ ] 3. The outside probe, branch `feat/outside-probe`, title
       `feat(observability): probe the public names from AWS`.
-  - [ ] 3.1 `bootstrap/outside-probe/` with `lambda/outside_probe.py`
+  - [x] 3.1 `bootstrap/outside-probe/` with `lambda/outside_probe.py`
         and `lambda/targets.json`, `tests/test_outside_probe_lambda.py`
-        ([design, 3](design.md#3-the-outside-probe)). [2.1, 2.2, 4.1, 4.2]
-  - [ ] 3.2 The `tofu` workflow plans and applies the module
+        ([design, 3](design.md#3-the-outside-probe)). [2.1, 2.2, 4.1, 4.2] (#2281)
+  - [x] 3.2 The `tofu` workflow plans and applies the module
         ([design, 5](design.md#5-the-tofu-workflow)); repo-policy
         `outside-probe` with its tests ([design, 10](design.md#10-repo-policy));
         `docs/bootstrap.md`, `docs/decisions.md` (AWS only),
-        `docs/secrets.md` (the Actions secret). [2.1, 4.1, 6.1]
+        `docs/secrets.md` (the Actions secret). [2.1, 4.1, 6.1] (#2281)
   - [ ] 3.3 Cadence gate, read-only, after 24 hours of rounds: at least
         274 of 288 rounds recorded (`n_pings`), the 95th-percentile lag `L`
         from a 2-hour sample of `last_ping`, and the operator reads

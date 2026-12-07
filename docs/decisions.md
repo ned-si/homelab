@@ -690,3 +690,21 @@ that adds the parents' names (no built-in Keycloak mapper does it, and a
 script mapper is custom code in the identity provider). A rule for one
 subgroup, such as the cousins, gets its own spec. Details: spec
 keycloak-subgroups, [add-a-person.md](runbooks/add-a-person.md).
+
+## One cloud: AWS
+
+The homelab's cloud resources are in one AWS account, the one that holds the
+backups; Cloudflare is DNS only (operator, 2026-12-07). Anything that must
+run outside the house runs there, at no cost within the always-free tiers:
+the outside probe is a Lambda function on an EventBridge Scheduler schedule
+(`bootstrap/outside-probe`, [observability.md](observability.md#outside-probe)).
+Its roles are bound by a permissions boundary that allows only writing their
+own log group and invoking the function, and the `tofu` apply role can create
+them only under that boundary ([bootstrap.md](bootstrap.md#drift-detection)),
+so nothing there can reach the backups.
+
+Why: one provider, one set of credentials and one OpenTofu workflow, already
+in place with GitHub OIDC. Rejected: a Cloudflare Worker (a second cloud with
+its own deploy path), GitHub Actions schedules (most scheduled runs of this
+repository are dropped, #2095) and third-party uptime services (a new account
+and one more party that could notify).

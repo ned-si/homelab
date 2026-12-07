@@ -1685,3 +1685,67 @@ def test_restic_readonly_root_973(tmp_path):
         "readOnlyRootFilesystem": True}
     r = policy(tmp_path / "b", renders=[("paperless", "2+3", "apps", "paperless", [cj])])
     assert rule_fails(r, "restic-readonly-root") == []
+OUTSIDE_HOSTS = ["auth", "cinema", "watch", "media", "archive", "cook", "syncthing", "blog", "homelab", "techradar",
+                 "charts", "docs"]
+PUBLIC_PROBE = """apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata: {{name: {name}}}
+spec:
+  jobName: blackbox-public
+  interval: {interval}
+  module: {module}
+  targets:
+    staticConfig:
+      labels: {{probe: public}}
+      static: {static}
+      relabelingConfigs:
+        - action: replace
+          sourceLabels: [__param_target]
+          regex: "https://([^.]+)\\\\..*"
+          targetLabel: app
+          replacement: "$1"
+"""
+
+
+def outside_files(targets, interval="30s", extra_static=()):
+    static = [f"https://{h}.lilalala.com/" for h in OUTSIDE_HOSTS] + list(extra_static)
+    return {"platform/blackbox-exporter/probes/probes.yaml":
+            PUBLIC_PROBE.format(name="public-https", interval=interval, module="http_2xx", static=json.dumps(static))
+            + "---\n" + PUBLIC_PROBE.format(name="gated", interval="30s", module="http_gated",
+                                            static='["https://gated.lilalala.com/"]'),
+            "bootstrap/outside-probe/lambda/targets.json": json.dumps(targets)}
+
+
+OK_TARGETS = [f"https://{h}.lilalala.com/" for h in OUTSIDE_HOSTS]
+
+
+@pytest.mark.parametrize("targets,interval,extra,want", [
+    (OK_TARGETS, "30s", (), []),
+    (OK_TARGETS[:11] + ["https://elsewhere.example.org/"], "30s", (),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: entry 11 is not a target of a public "
+      "http_2xx Probe in platform/blackbox-exporter/probes"]),
+    (OK_TARGETS[:11] + ["https://gated.lilalala.com/"], "30s", (),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: entry 11 is not a target of a public "
+      "http_2xx Probe in platform/blackbox-exporter/probes"]),
+    (OK_TARGETS + ["https://wishlist.lilalala.com/"], "30s", ("https://wishlist.lilalala.com/",),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: entry 12 is a hidden app or has no "
+      "app label"]),
+    (OK_TARGETS + ["https://sonarr.lilalala.com/"], "30s", ("https://sonarr.lilalala.com/",),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: entry 12 is a hidden app or has no "
+      "app label"]),
+    (OK_TARGETS[:11], "30s", (),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: 11 targets, fewer than 12"]),
+    (OK_TARGETS + OK_TARGETS[:1], "30s", (),
+     ["FAIL outside-probe: bootstrap/outside-probe/lambda/targets.json: a target is listed twice"]),
+    (OK_TARGETS, "1m", (),
+     ["FAIL outside-probe: platform/blackbox-exporter/probes/probes.yaml: Probe public-https has interval 1m, "
+      "not the 30s the SLO rules divide by"]),
+])
+def test_outside_probe(tmp_path, targets, interval, extra, want):
+    r = policy(tmp_path, files=outside_files(targets, interval, extra))
+    assert fails(r) == want
+    assert "outside-probe" in r.stdout
+
+
+def test_outside_probe_real_targets():
+    assert len(json.loads((REPO / "bootstrap/outside-probe/lambda/targets.json").read_text())) == 12

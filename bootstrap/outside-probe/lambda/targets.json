@@ -1,0 +1,14 @@
+[
+  "https://auth.lilalala.com/realms/homelab",
+  "https://cinema.lilalala.com/health",
+  "https://watch.lilalala.com/identity",
+  "https://media.lilalala.com/api/server/ping",
+  "https://archive.lilalala.com/accounts/login/",
+  "https://cook.lilalala.com/api/app/about",
+  "https://syncthing.lilalala.com/rest/noauth/health",
+  "https://nedsi.io/",
+  "https://blog.nedsi.io/",
+  "https://homelab.nedsi.io/",
+  "https://techradar.nedsi.io/",
+  "https://charts.nedsi.io/"
+]

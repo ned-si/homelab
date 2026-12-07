@@ -325,6 +325,7 @@ Every root module under `bootstrap/` keeps its state in the S3 bucket
 | `bootstrap/tofu-state` | the state bucket itself |
 | `bootstrap/aws-backup` | backup bucket, both IAM users and their secret keys |
 | `bootstrap/github-oidc` | the GitHub OIDC provider, the plan and apply roles, and the permissions boundary of the outside probe's roles |
+| `bootstrap/outside-probe` | the outside probe: its Lambda function (with the ping URL in its configuration), schedule, log group and two roles ([observability.md](observability.md#outside-probe)) |
 | `bootstrap` | once applied, the age key and the Git token |
 
 - **Client-side encryption.** The `encryption` block in each `providers.tf`
@@ -359,9 +360,9 @@ through GitHub OIDC (no stored keys):
 
 | Event | Does |
 |---|---|
-| pull request touching `bootstrap/{aws-backup,github-oidc,tofu-state}/` | `tofu plan` of all three with the plan role; one comment with the changed addresses and the plan text (sensitive values masked, account ID replaced) |
-| push to `main` | the same plan, then `tofu apply` of `bootstrap/aws-backup` with the apply role |
-| daily 05:17 UTC | the same: any change on `main` is drift; `bootstrap/aws-backup` is corrected and the drift posted to ntfy |
+| pull request touching `bootstrap/{aws-backup,outside-probe,github-oidc,tofu-state}/` | `tofu plan` of all four with the plan role; one comment with the changed addresses and the plan text (sensitive values masked, account ID replaced) |
+| push to `main` | the same plan, then `tofu apply` of `bootstrap/aws-backup` and `bootstrap/outside-probe`, each when its plan has changes, with the apply role |
+| daily 05:17 UTC | the same: any change on `main` is drift; `bootstrap/aws-backup` and `bootstrap/outside-probe` are corrected |
 
 Guards:
 
@@ -386,7 +387,11 @@ role's grants change only with a hand apply of `bootstrap/github-oidc`
 widen itself.
 
 Repository secrets: `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN` (secrets so
-Actions masks the account ID), `TOFU_STATE_PASSPHRASE`, `NTFY_TOPIC`. A pull
+Actions masks the account ID), `TOFU_STATE_PASSPHRASE`, `NTFY_TOPIC`, and
+`OUTSIDE_PROBE_PING_URL`, the ping URL of the healthchecks.io check
+`homelab-outside`, passed as `TF_VAR_ping_url` to the plan and apply of
+`bootstrap/outside-probe` (a sensitive variable: plans print
+`(sensitive value)`). A pull
 request run can read the encrypted states and has the passphrase, so the IAM
 secret keys in the `bootstrap/aws-backup` state are as safe as write access to
 this repository.
@@ -403,7 +408,7 @@ gh workflow run tofu.yaml
 ```
 
 Expected: `Apply complete! Resources: 6 added`, then a green `tofu` run whose
-summary shows `no-changes` for all three modules.
+summary shows `no-changes` for all four modules.
 
 Talos machine configs have their own in-cluster check
 ([talos.md](talos.md#drift-check)); Kubernetes objects are Argo CD's
