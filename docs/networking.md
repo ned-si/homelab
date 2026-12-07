@@ -76,9 +76,7 @@ selectors (`infrastructure/cilium/ip-pools.yaml`):
 Addresses the router forwards to are pinned with the `lbipam.cilium.io/ips`
 annotation: `.254` on the Gateway (through `spec.infrastructure.annotations`),
 `.200` on `theater/qbittorrent-seed`, `.201` on `syncthing/syncthing-protocol`,
-`.202` on `jamulus/jamulus`. `.203` on `theater/plex-lan` is pinned too
-because Plex advertises it to LAN clients
-([theater](theater.md#plex-on-the-lan)); the router does not forward to it.
+`.202` on `jamulus/jamulus`.
 
 Cilium L2 announcements answer ARP for these addresses
 (`infrastructure/cilium/l2-announcement-policy.yaml`: every node, LoadBalancer
@@ -97,7 +95,7 @@ kubectl get svc -A --field-selector spec.type=LoadBalancer
 Expected: `gateway/cilium-gateway-shared` on `192.168.1.254`,
 `theater/qbittorrent-seed` on `192.168.1.200`, `syncthing/syncthing-protocol` on
 `192.168.1.201`, `jamulus/jamulus` on `192.168.1.202` (`41124/UDP`, no node
-port), `theater/plex-lan` on `192.168.1.203` (`32400/TCP`).
+port).
 
 ## Gateway
 
