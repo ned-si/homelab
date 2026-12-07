@@ -39,7 +39,12 @@ Chart.yaml.
 Remote charts are fetched by chart_fetch.py (`helm pull` with retries) into
 $CHART_CACHE, or a temporary directory when it is unset, and templated from
 the archive. --prune-chart-cache removes the cache entries this render did
-not use, so a cache saved after it holds only the pinned charts.
+not use, so a cache saved after it holds only the pinned charts. Helm loads
+every remote `$ref` in values.schema.json at template time, without retry, so
+one failed request fails the render; when a schema in the same archive
+declares that URL as its `$id` (immich bundles the bjw-s common schema it
+refers to), the chart is templated from an extracted copy whose ref points at
+that file instead.
 
 Output (CI scratch, not deploy/): <out>/<app>/manifests.yaml, all of an
 Application's objects in one file (legacy apps under <out>/legacy/<app>/,
@@ -63,6 +68,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -150,6 +156,52 @@ def sources_of(app: dict) -> list[dict]:
     return []
 
 
+def rewrite_refs(node, target: dict[str, str]) -> int:
+    """Point every `$ref` whose URL (before `#`) is a key of target at its value; return the count."""
+    count = 0
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            base, sep, fragment = ref.partition("#")
+            if base in target:
+                node["$ref"] = target[base] + sep + fragment
+                count += 1
+        children = node.values()
+    elif isinstance(node, list):
+        children = node
+    else:
+        return 0
+    return count + sum(rewrite_refs(child, target) for child in children)
+
+
+def local_schema_refs(archive: Path, scratch: Path) -> Path:
+    """The chart to template: the archive, or an extracted copy whose remote
+    schema refs point at the schemas in the archive that declare those URLs as `$id`."""
+    with tarfile.open(archive) as tf:
+        schemas = {}
+        for member in tf.getmembers():
+            if member.isfile() and member.name.rpartition("/")[2] == "values.schema.json":
+                try:
+                    schemas[member.name] = json.load(tf.extractfile(member))
+                except ValueError:
+                    continue  # helm template reports it
+        dest = Path(tempfile.mkdtemp(prefix="chart-", dir=scratch))
+        target = {
+            str(s["$id"]).partition("#")[0]: (dest / name).as_uri()
+            for name, s in schemas.items()
+            if isinstance(s, dict) and str(s.get("$id", "")).startswith(("http://", "https://"))
+        }
+        changed = [name for name, s in schemas.items() if rewrite_refs(s, target)]
+        if not changed:
+            dest.rmdir()
+            return archive
+        tf.extractall(dest, filter="data")
+        top = tf.getnames()[0].partition("/")[0]
+    for name in changed:
+        (dest / name).write_text(json.dumps(schemas[name]))
+    return dest / top
+
+
 class Renderer:
     def __init__(self, root: Path, out: Path, kube_version: str):
         self.root = root
@@ -171,7 +223,7 @@ class Renderer:
         except chart_fetch.FetchError as exc:
             raise RenderError(str(exc)) from exc
         self.charts_used.add(archive.parent.resolve())
-        return [str(archive)]
+        return [str(local_schema_refs(archive, self.tmp))]
 
     def cleanup(self) -> None:
         shutil.rmtree(self.helm_home, ignore_errors=True)
