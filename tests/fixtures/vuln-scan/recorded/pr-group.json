@@ -1,0 +1,16 @@
+{
+ "body": "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [antonbabenko/pre-commit-terraform](https://redirect.github.com/antonbabenko/pre-commit-terraform) | repository | patch | `v1.109.5` → `v1.109.6` |\n| [renovatebot/pre-commit-hooks](https://redirect.github.com/renovatebot/pre-commit-hooks) | repository | minor | `45.6.3` → `45.17.0` |\n\n",
+ "labels": [
+  {
+   "name": "dependencies"
+  },
+  {
+   "name": "renovate"
+  }
+ ],
+ "number": 2248,
+ "title": "chore(deps): update pre-commit hooks",
+ "user": {
+  "login": "renovate[bot]"
+ }
+}

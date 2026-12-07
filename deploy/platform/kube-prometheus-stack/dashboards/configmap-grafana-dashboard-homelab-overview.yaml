@@ -1768,7 +1768,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "min(github_workflow_last_success{scope=\"main\"})",
+              "expr": "min(github_workflow_last_success{scope=\"main\", workflow!=\"vuln-scan\"})",
               "refId": "A",
               "legendFormat": "",
               "instant": true,
