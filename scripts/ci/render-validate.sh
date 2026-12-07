@@ -11,6 +11,9 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/lib/helm_pin.sh
+. scripts/lib/helm_pin.sh
+helm_pin "$ROOT" || exit 1
 out=$(mktemp -d "${TMPDIR:-/tmp}/render-validate.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 rc=0

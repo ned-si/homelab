@@ -174,8 +174,9 @@ repos:
       # The CI `render` job, end to end: render every Application the way Argo
       # CD does, kubeconform it against the pinned schemas, then
       # scripts/ci/repo-policy.sh (pins, invariants, kube-linter, deploy/
-      # matches its sources). Needs helm, kubectl, kubeconform and kube-linter
-      # (`task tools`) and network for the Helm charts, so it runs on push.
+      # matches its sources). Needs kubectl, kubeconform and kube-linter
+      # (`task tools`; Helm is CI's, from scripts/lib/helm_pin.sh) and network
+      # for the Helm charts, so it runs on push.
       - id: ci-render
         name: render, kubeconform, repo-policy (CI render job)
         entry: scripts/ci/render-validate.sh
