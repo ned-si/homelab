@@ -846,6 +846,43 @@ spec:
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------
+# Plex on the LAN: the `plex-lan` LoadBalancer (192.168.1.203, no router
+# forward). When the announcing node holds the pod, the client keeps its LAN
+# address (`fromCIDR`). Otherwise that node SNATs it to its CiliumInternalIP
+# and the tunnel carries it as `world`, which a CIDR rule never matches.
+# Only the LAN reaches `world` here: the router forwards nothing to .203 or
+# the node ports (docs/theater.md, "Plex on the LAN").
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: plex-lan
+  namespace: theater
+spec:
+  description: >-
+    Plex: HTTP on 32400 from household devices on 192.168.1.0/24 through the
+    plex-lan LoadBalancer, direct or SNATed by the announcing node.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: plex
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromCIDR:
+        - 192.168.1.0/24
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
 # The four CloudNativePG clusters, selected by `cnpg.io/cluster: Exists`
 # (instances and the operator's Jobs). The Barman Cloud sidecar runs in the
 # instance pod: policy `postgres-backups`.
