@@ -105,7 +105,9 @@ is why it is third.
 **Samsung Tizen TV.** Plex is a first-class store app; Jellyfin's Tizen client is
 a community build that needs sideloading. That asymmetry is a real reason to keep
 Plex as the TV client even where Jellyfin handles media better, and it is why
-"just use Jellyfin" is not the answer here.
+"just use Jellyfin" is not the answer here. The Samsung Plex app needs "Allow
+Insecure Connections: Always" to use the LAN path, or Direct Play freezes after
+a seek ([theater](../theater.md#tv-setup-at-home)).
 
 **Do not put Plex or Jellyfin behind the SSO proxy.** TV clients cannot complete
 an OIDC redirect. They keep their own authentication — see the header of

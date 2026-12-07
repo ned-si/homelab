@@ -308,12 +308,46 @@ for the stream cap:
 | `LanNetworksBandwidth` (LAN Networks) | `192.168.1.0/24,10.244.3.150/32,10.244.2.169/32,10.244.0.228/32,10.244.1.48/32` | empty |
 | `customConnections` (Custom server access URLs) | `http://192.168.1.203:32400,https://theater.lilalala.com` | `https://theater.lilalala.com` |
 
-Plex publishes both URLs to plex.tv; clients try them and use the one that
-answers, so a client at home takes the LAN address and Plex classes it as
-LAN (Dashboard: local). Requests through the Gateway come from Envoy's
+Plex publishes both URLs to plex.tv, and Plex classes a client on the LAN
+address as LAN (Dashboard: local). Requests through the Gateway come from Envoy's
 addresses (identity `ingress`), outside these networks, so remote users
 stay WAN and keep the cap. The LAN URL is plain HTTP: the Plex token crosses the
 home network unencrypted ([threat model](threat-model.md#the-lan)).
+
+Plex's request log tags every client `(WAN)`, LAN ones included. The
+classification that counts is the `Streaming Resource: ... changed location
+to LAN` line and the Dashboard.
+
+### TV setup at home
+
+plex.tv offers the LAN address to apps as an HTTPS name,
+`https://192-168-1-203.<server-id>.plex.direct:32400`. That name does not
+resolve at home: the Sunrise Connect Box drops every DNS answer that carries
+a private address (DNS rebind protection), whichever resolver is asked, and
+it has no setting to turn this off. An app that only tries secure
+connections then falls back to `https://theater.lilalala.com` through the
+Gateway, and the Samsung app freezes in Direct Play on that path after a
+seek, skip or pause. On the plain HTTP LAN URL it does not.
+
+On the Samsung TV, in the Plex app settings:
+
+| Setting | Value |
+| --- | --- |
+| Allow Insecure Connections | Always |
+| Prefer Insecure Connections (when present) | On same network as server |
+| Direct Play | on |
+
+Then quit the app fully and start it again. "On same network as server" for
+Allow Insecure Connections is not enough: the Samsung app often does not
+detect the server as local and never tries plain HTTP. The Google TV
+Streamer plays fine through either path and needs no change.
+
+Check while the TV plays: app.plex.tv, Dashboard, the session shows Local
+with address `192.168.1.203`.
+
+If the TV turns remote again after a node reset, the CiliumInternalIPs above
+have changed: update them in `apps/theater/arr-import-lists.yaml` from the
+`kubectl get ciliumnodes` output.
 
 Check from a computer at home:
 
