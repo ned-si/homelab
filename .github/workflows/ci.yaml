@@ -62,8 +62,11 @@ env:
   KUBE_LINTER_SHA256: 1a6d8419b11971372971fdbc22682b684ebfb7cf1c39591662d1b6ca736c41df
   KYVERNO_VERSION: v1.19.1
   KYVERNO_SHA256: b38228f367fc0fdc2b08f4c83ea50ac5f16c60ff8d62d76a66157c33c47b70ae
+  # HELM_DARWIN_SHA256 pins the macOS archive scripts/lib/helm_pin.sh runs for
+  # the local renders (the ci-render pre-push hook).
   HELM_VERSION: v3.22.0
   HELM_SHA256: 1e4ab49e429626cf6c6958d914248b78c9730803c2751b87627e171dc800e7bb
+  HELM_DARWIN_SHA256: 4c9982a6cdeb458b60258df66b55398ca5b19293f6877faffe2909ad6f23dfe0
   # kubectl is the kustomize renderer: v1.36.3 embeds kustomize v5.8.1, the
   # EXPECT_KUSTOMIZE of scripts/render-deploy.sh in the layered tree.
   KUBECTL_VERSION: v1.36.3

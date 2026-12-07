@@ -38,6 +38,9 @@ step() { # name cmd...
 step check-pins bash scripts/ci/check-pins.sh .
 
 if [ -z "$render" ]; then
+  # shellcheck source=scripts/lib/helm_pin.sh
+  . scripts/lib/helm_pin.sh
+  helm_pin "$ROOT" || exit 1
   render="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/render-policy"
   step render python3 scripts/ci/render_apps.py --out "$render"
 fi
