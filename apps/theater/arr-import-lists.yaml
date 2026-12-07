@@ -2,7 +2,8 @@
 # watchlist" and "Plex library updates"): a PostSync Job upserts per app the
 # import list `Plex Watchlist` (quality profile HD-Original) and the connection
 # `Plex` (a library update on every import), and turns on Plex's periodic
-# library scan and caps remote streams per user. All read the `plex-token`
+# library scan, caps remote streams per user and sets Plex's LAN networks and
+# server URLs (docs/theater.md, "Plex on the LAN"). All read the `plex-token`
 # Secret. UI changes to these are overwritten.
 ---
 apiVersion: v1
@@ -122,9 +123,14 @@ data:
     print("plex: " + ", ".join(f"{k}={v}" for k, v in PREFS.items()))
 
     # Remote streams per user: Plex transcodes in software on the RK3588, so
-    # one friend cannot take the CPU (spec friends-media-requests). Read
-    # first: a renamed preference must fail here, not be written blindly.
-    CAP = ("WanPerUserStreamCount", "2")
+    # one friend cannot take the CPU (spec friends-media-requests). LAN
+    # path: LAN clients are local and get the plex-lan address (plex.yaml);
+    # the Gateway's Envoy addresses stay WAN (docs/theater.md, "Plex on the
+    # LAN"). Read first: a renamed preference must fail here, not be written
+    # blindly.
+    CHECKED = {"WanPerUserStreamCount": "2",
+               "LanNetworksBandwidth": "192.168.1.0/24",
+               "customConnections": "http://192.168.1.203:32400,https://theater.lilalala.com"}
     def plex_prefs(method, query=""):
         req = urllib.request.Request(f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs{query}", method=method,
                                      headers={"X-Plex-Token": os.environ["PLEX_TOKEN"],
@@ -136,11 +142,12 @@ data:
         except urllib.error.HTTPError as e:
             raise SystemExit(f"{method} plex /:/prefs: HTTP {e.code}")
     current = {s["id"]: str(s.get("value")) for s in plex_prefs("GET")["MediaContainer"]["Setting"]}
-    if CAP[0] not in current:
-        raise SystemExit(f"plex: no preference {CAP[0]}")
-    if current[CAP[0]] != CAP[1]:
-        plex_prefs("PUT", "?" + urllib.parse.urlencode(dict([CAP])))
-    print(f"plex: {CAP[0]}={CAP[1]}")
+    for k, v in CHECKED.items():
+        if k not in current:
+            raise SystemExit(f"plex: no preference {k}")
+        if current[k] != v:
+            plex_prefs("PUT", "?" + urllib.parse.urlencode({k: v}))
+        print(f"plex: {k}={v}")
 ---
 # Applies all of it after every sync. Re-run by hand: sync `theater` in Argo CD.
 apiVersion: batch/v1

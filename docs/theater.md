@@ -251,8 +251,9 @@ kubectl -n theater logs job/arr-import-lists
 
 Expected: one `import list 'Plex Watchlist'` line each for sonarr and radarr,
 one `connection 'Plex'` line each, one `plex:` line for the library scan
-(next section) and `plex: WanPerUserStreamCount=2` ([remote
-streams](#plex-remote-streams)).
+(next section), `plex: WanPerUserStreamCount=2` ([remote
+streams](#plex-remote-streams)) and one line each for `LanNetworksBandwidth`
+and `customConnections` ([Plex on the LAN](#plex-on-the-lan)).
 
 ## Plex library updates
 
@@ -278,6 +279,43 @@ the home network (Plex preference `WanPerUserStreamCount`). The `arr-import-list
 and sets it to 2 when it differs; it fails with `plex: no preference
 WanPerUserStreamCount` if Plex renames it. Streams on the LAN are not
 capped.
+
+## Plex on the LAN
+
+Devices at home reach Plex directly on `http://192.168.1.203:32400`, the
+LoadBalancer Service `theater/plex-lan` (`apps/theater/plex.yaml`), with no
+router forward. Remote users keep `https://theater.lilalala.com` through the
+Gateway. The Cilium policy `plex-lan`
+(`infrastructure/network-policies/10-theater.yaml`) admits `192.168.1.0/24`
+on 32400.
+
+The `arr-import-lists` Job reads and sets two Plex preferences, as it does
+for the stream cap:
+
+| Preference (Plex UI, Network) | Value | Before (rollback) |
+| --- | --- | --- |
+| `LanNetworksBandwidth` (LAN Networks) | `192.168.1.0/24` | empty |
+| `customConnections` (Custom server access URLs) | `http://192.168.1.203:32400,https://theater.lilalala.com` | `https://theater.lilalala.com` |
+
+Plex publishes both URLs to plex.tv; clients try them and use the one that
+answers, so a client at home takes the LAN address and Plex classes it as
+LAN (Dashboard: local). Requests through the Gateway come from Envoy's
+`10.244.x.x` addresses, outside `192.168.1.0/24`, so remote users stay
+WAN and keep the cap. The LAN URL is plain HTTP: the Plex token crosses the
+home network unencrypted ([threat model](threat-model.md#the-lan)).
+
+Check from a computer at home:
+
+```sh
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://192.168.1.203:32400/identity
+```
+
+Expected: `200`.
+
+Rollback: revert the pull request, then set both preferences back through
+Plex's API (the reverted Job no longer touches them), from the Plex pod
+with its `PlexOnlineToken`:
+`PUT /:/prefs?LanNetworksBandwidth=&customConnections=https%3A%2F%2Ftheater.lilalala.com`.
 
 ## Indexers
 

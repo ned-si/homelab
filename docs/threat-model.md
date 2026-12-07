@@ -203,6 +203,10 @@ risk ([decisions.md](decisions.md#seerr-one-plex-login-an-accepted-risk)).
   `192.168.1.0/24` only, and only the SMB user `nedsi` gets into its
   folders: a guest can connect but the dataset's ACL gives it no access
   ([runbooks/nfs-hardening.md](runbooks/nfs-hardening.md)).
+- Residual (Plex): LAN clients use plain HTTP on `192.168.1.203:32400`
+  ([theater.md](theater.md#plex-on-the-lan)), so a device on the LAN that
+  sees their traffic can read a household Plex token. Not forwarded by the
+  router; remote clients keep TLS through the Gateway.
 - Residual: one flat network with consumer devices on it; the BMC and the NAS
   web UI are reachable by anything on the LAN; the SMB share stays on for the
   household's Windows and macOS machines; NFS and iSCSI trust the client's
