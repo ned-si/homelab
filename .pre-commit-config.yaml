@@ -109,7 +109,7 @@ repos:
   # when none is on PATH. CI's `lint` runs `tofu fmt -check -recursive`
   # instead.
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: v1.109.5
+    rev: v1.109.6
     hooks:
       - id: terraform_fmt
         files: ^bootstrap/
@@ -142,7 +142,7 @@ repos:
   # npm package into the pre-commit cache on first use (about a minute).
   # ---------------------------------------------------------------------------
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 45.6.3
+    rev: 45.17.0
     hooks:
       - id: renovate-config-validator
         args: [--strict]
