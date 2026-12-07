@@ -324,7 +324,7 @@ Every root module under `bootstrap/` keeps its state in the S3 bucket
 |---|---|
 | `bootstrap/tofu-state` | the state bucket itself |
 | `bootstrap/aws-backup` | backup bucket, both IAM users and their secret keys |
-| `bootstrap/github-oidc` | the GitHub OIDC provider and the plan and apply roles |
+| `bootstrap/github-oidc` | the GitHub OIDC provider, the plan and apply roles, and the permissions boundary of the outside probe's roles |
 | `bootstrap` | once applied, the age key and the Git token |
 
 - **Client-side encryption.** The `encryption` block in each `providers.tf`
@@ -374,8 +374,16 @@ Guards:
 
 | Role (`bootstrap/github-oidc`) | Trusted `sub` | Can |
 |---|---|---|
-| `homelab-github-tofu-plan` | `repo:ned-si/homelab:pull_request`, `repo:ned-si/homelab:ref:refs/heads/main` | read the buckets' configuration (not the backup objects), the managed IAM users and roles, and the three states |
-| `homelab-github-tofu-apply` | `repo:ned-si/homelab:ref:refs/heads/main` | create and update the `bootstrap/aws-backup` resources, read and write its state; no delete |
+| `homelab-github-tofu-plan` | `repo:ned-si/homelab:pull_request`, `repo:ned-si/homelab:ref:refs/heads/main` | read the buckets' configuration (not the backup objects), the managed IAM users and roles, the outside probe's function, schedule and log group, and the four states |
+| `homelab-github-tofu-apply` | `repo:ned-si/homelab:ref:refs/heads/main` | create and update the `bootstrap/aws-backup` and `bootstrap/outside-probe` resources, read and write their states; create the probe's roles (`homelab-outside-probe-*`) only with the boundary `homelab-outside-probe-boundary` and pass them only to Lambda and EventBridge Scheduler; no delete |
+
+The boundary allows writing the log group `/aws/lambda/homelab-outside-probe`
+and invoking the function `homelab-outside-probe`, nothing else: whatever the
+apply role writes into the probe's role policies, those roles cannot reach the
+backups or any other resource of the account. The boundary and the apply
+role's grants change only with a hand apply of `bootstrap/github-oidc`
+(`scripts/tofu.sh bootstrap/github-oidc apply`), so the apply role cannot
+widen itself.
 
 Repository secrets: `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN` (secrets so
 Actions masks the account ID), `TOFU_STATE_PASSPHRASE`, `NTFY_TOPIC`. A pull
@@ -394,7 +402,7 @@ gh secret set TOFU_STATE_PASSPHRASE   # paste the value from the password manage
 gh workflow run tofu.yaml
 ```
 
-Expected: `Apply complete! Resources: 5 added`, then a green `tofu` run whose
+Expected: `Apply complete! Resources: 6 added`, then a green `tofu` run whose
 summary shows `no-changes` for all three modules.
 
 Talos machine configs have their own in-cluster check

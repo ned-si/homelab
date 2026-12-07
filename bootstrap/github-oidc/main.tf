@@ -2,7 +2,7 @@
 # GitHub Actions to AWS without stored keys: the OIDC provider and the two
 # roles .github/workflows/tofu.yaml assumes. Plan: read-only on every module's
 # resources and state, from pull requests and main. Apply: bootstrap/aws-backup
-# only, from main only.
+# and bootstrap/outside-probe only, from main only.
 #
 # This module and bootstrap/tofu-state are applied by hand, so the apply role
 # cannot change its own permissions:
@@ -31,8 +31,47 @@ locals {
   ]
   github_role_arn_pattern = "arn:aws:iam::${local.account_id}:role/homelab-github-tofu-*"
 
-  # Modules the plan role reads; the apply role writes only aws-backup.
-  planned_modules = ["bootstrap/aws-backup", "bootstrap/github-oidc", "bootstrap/tofu-state"]
+  # The outside probe (bootstrap/outside-probe): a function, its schedule, its
+  # log group and two roles.
+  probe_name          = "homelab-outside-probe"
+  probe_function_arn  = "arn:aws:lambda:${var.region}:${local.account_id}:function:${local.probe_name}"
+  probe_schedule_arn  = "arn:aws:scheduler:${var.region}:${local.account_id}:schedule/default/${local.probe_name}"
+  probe_log_group_arn = "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/${local.probe_name}"
+  probe_role_arn_glob = "arn:aws:iam::${local.account_id}:role/${local.probe_name}-*"
+  probe_boundary_arn  = "arn:aws:iam::${local.account_id}:policy/${local.probe_name}-boundary"
+  probe_state_key     = "bootstrap/outside-probe/terraform.tfstate"
+
+  # Modules the plan role reads; the apply role writes only aws-backup and
+  # outside-probe.
+  planned_modules = ["bootstrap/aws-backup", "bootstrap/github-oidc", "bootstrap/tofu-state", "bootstrap/outside-probe"]
+}
+
+# ---------------------------------------------------------------------------
+# The ceiling of the outside probe's roles: write its own log group, invoke
+# its own function, nothing else. The apply role can create those roles only
+# with this boundary, so whatever it writes into their policies, they cannot
+# reach the backups or anything else in the account.
+# ---------------------------------------------------------------------------
+data "aws_iam_policy_document" "probe_boundary" {
+  statement {
+    sid       = "OwnLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${local.probe_log_group_arn}:*"]
+  }
+
+  statement {
+    sid       = "InvokeProbe"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [local.probe_function_arn]
+  }
+}
+
+resource "aws_iam_policy" "probe_boundary" {
+  name        = "${local.probe_name}-boundary"
+  description = "Permissions boundary of the outside probe's roles (bootstrap/outside-probe)"
+  policy      = data.aws_iam_policy_document.probe_boundary.json
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -135,7 +174,35 @@ data "aws_iam_policy_document" "plan" {
     resources = concat(local.backup_user_arns, [
       local.github_role_arn_pattern,
       aws_iam_openid_connect_provider.github.arn,
+      local.probe_role_arn_glob,
+      local.probe_boundary_arn,
     ])
+  }
+
+  statement {
+    sid    = "ProbeRead"
+    effect = "Allow"
+    actions = [
+      "lambda:Get*",
+      "lambda:List*",
+      "scheduler:GetSchedule",
+      "scheduler:ListTagsForResource",
+      "logs:ListTagsForResource",
+    ]
+    resources = [
+      local.probe_function_arn,
+      local.probe_schedule_arn,
+      local.probe_log_group_arn,
+      "${local.probe_log_group_arn}:*",
+    ]
+  }
+
+  # DescribeLogGroups has no resource-level permission.
+  statement {
+    sid       = "LogGroupsDescribe"
+    effect    = "Allow"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["*"]
   }
 }
 
@@ -224,6 +291,114 @@ data "aws_iam_policy_document" "apply" {
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${local.state_bucket_arn}/bootstrap/aws-backup/terraform.tfstate.tflock"]
+  }
+
+  # bootstrap/outside-probe: create and update, nothing that deletes.
+  statement {
+    sid    = "ProbeFunctionWrite"
+    effect = "Allow"
+    actions = [
+      "lambda:CreateFunction",
+      "lambda:UpdateFunctionCode",
+      "lambda:UpdateFunctionConfiguration",
+      "lambda:GetFunction*",
+      "lambda:ListVersionsByFunction",
+      "lambda:GetPolicy",
+      "lambda:TagResource",
+      "lambda:ListTags",
+    ]
+    resources = [local.probe_function_arn]
+  }
+
+  statement {
+    sid    = "ProbeScheduleWrite"
+    effect = "Allow"
+    actions = [
+      "scheduler:CreateSchedule",
+      "scheduler:UpdateSchedule",
+      "scheduler:GetSchedule",
+      "scheduler:TagResource",
+      "scheduler:ListTagsForResource",
+    ]
+    resources = [local.probe_schedule_arn]
+  }
+
+  statement {
+    sid    = "ProbeLogGroupWrite"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:PutRetentionPolicy",
+      "logs:TagResource",
+      "logs:ListTagsForResource",
+    ]
+    resources = [local.probe_log_group_arn, "${local.probe_log_group_arn}:*"]
+  }
+
+  # DescribeLogGroups has no resource-level permission.
+  statement {
+    sid       = "LogGroupsDescribe"
+    effect    = "Allow"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["*"]
+  }
+
+  # The probe's roles exist only under the boundary: a role or an inline
+  # policy without it is refused.
+  statement {
+    sid    = "ProbeRolesBounded"
+    effect = "Allow"
+    actions = [
+      "iam:CreateRole",
+      "iam:PutRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+    ]
+    resources = [local.probe_role_arn_glob]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.probe_boundary_arn]
+    }
+  }
+
+  statement {
+    sid    = "ProbeRolesRead"
+    effect = "Allow"
+    actions = [
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:ListRolePolicies",
+      "iam:ListAttachedRolePolicies",
+      "iam:TagRole",
+      "iam:UpdateAssumeRolePolicy",
+    ]
+    resources = [local.probe_role_arn_glob]
+  }
+
+  statement {
+    sid       = "ProbeRolesPass"
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = [local.probe_role_arn_glob]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com", "scheduler.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "ProbeStateReadWrite"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${local.state_bucket_arn}/${local.probe_state_key}"]
+  }
+
+  statement {
+    sid       = "ProbeStateLock"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${local.state_bucket_arn}/${local.probe_state_key}.tflock"]
   }
 }
 

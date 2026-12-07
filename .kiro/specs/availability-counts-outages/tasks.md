@@ -19,7 +19,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       `gh secret list --repo ned-si/homelab` lists `OUTSIDE_PROBE_PING_URL`;
       the check list call with the key returns one check with status `new`.
       [2.3, 2.7, 4.2]
-- [ ] 2. AWS grants for the outside probe, branch
+- [x] 2. AWS grants for the outside probe, branch
       `feat/outside-probe-grants`, title
       `feat(bootstrap): let tofu deploy the outside probe`:
       `bootstrap/github-oidc` gains the permissions boundary, the plan and
@@ -28,7 +28,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       After the merge the **operator** applies it by hand
       (`scripts/tofu.sh bootstrap/github-oidc apply`). Check: the pull
       request's tofu plan shows only additions to `github-oidc`; the next
-      `tofu` run on main is green. [4.3]
+      `tofu` run on main is green. [4.3] (#2270)
 - [ ] 3. The outside probe, branch `feat/outside-probe`, title
       `feat(observability): probe the public names from AWS`.
   - [ ] 3.1 `bootstrap/outside-probe/` with `lambda/outside_probe.py`
