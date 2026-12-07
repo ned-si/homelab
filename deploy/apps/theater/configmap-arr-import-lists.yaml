@@ -121,9 +121,19 @@ data:
     print("plex: " + ", ".join(f"{k}={v}" for k, v in PREFS.items()))
 
     # Remote streams per user: Plex transcodes in software on the RK3588, so
-    # one friend cannot take the CPU (spec friends-media-requests). Read
-    # first: a renamed preference must fail here, not be written blindly.
-    CAP = ("WanPerUserStreamCount", "2")
+    # one friend cannot take the CPU (spec friends-media-requests). LAN
+    # path: LAN clients are local and get the plex-lan address (plex.yaml);
+    # the Gateway's Envoy addresses stay WAN (docs/theater.md, "Plex on the
+    # LAN"). Read first: a renamed preference must fail here, not be written
+    # blindly.
+    # The /32s are the nodes' CiliumInternalIPs (cp-1, cp-2, cp-3, w-1): a
+    # LAN client reaches Plex SNATed to one when the plex-lan announcer is
+    # not the Plex node. They change on a node reset: read them from
+    # `kubectl get ciliumnodes` again. Envoy's addresses are not among them.
+    CHECKED = {"WanPerUserStreamCount": "2",
+               "LanNetworksBandwidth": "192.168.1.0/24,10.244.3.150/32,10.244.2.169/32,"
+                                       "10.244.0.228/32,10.244.1.48/32",
+               "customConnections": "http://192.168.1.203:32400,https://theater.lilalala.com"}
     def plex_prefs(method, query=""):
         req = urllib.request.Request(f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs{query}", method=method,
                                      headers={"X-Plex-Token": os.environ["PLEX_TOKEN"],
@@ -135,11 +145,12 @@ data:
         except urllib.error.HTTPError as e:
             raise SystemExit(f"{method} plex /:/prefs: HTTP {e.code}")
     current = {s["id"]: str(s.get("value")) for s in plex_prefs("GET")["MediaContainer"]["Setting"]}
-    if CAP[0] not in current:
-        raise SystemExit(f"plex: no preference {CAP[0]}")
-    if current[CAP[0]] != CAP[1]:
-        plex_prefs("PUT", "?" + urllib.parse.urlencode(dict([CAP])))
-    print(f"plex: {CAP[0]}={CAP[1]}")
+    for k, v in CHECKED.items():
+        if k not in current:
+            raise SystemExit(f"plex: no preference {k}")
+        if current[k] != v:
+            plex_prefs("PUT", "?" + urllib.parse.urlencode({k: v}))
+        print(f"plex: {k}={v}")
 kind: ConfigMap
 metadata:
   name: arr-import-lists
