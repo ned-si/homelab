@@ -153,6 +153,7 @@ a link to their page.
 - [BackupLockCheckStale](BackupLockCheckStale.md): no passing lock test in 8 days
 - [CNPGBackupMetricsMissing](CNPGBackupMetricsMissing.md): a Postgres instance without the backup sidecar
 - [TalosDriftCheckStale](TalosDriftCheckStale.md): no Talos drift check in 2 days
+- [QBittorrentCleanupStale](QBittorrentCleanupStale.md): no complete stale-download cleanup run for over an hour
 - [VulnEnrichmentStale](VulnEnrichmentStale.md): no KEV/EPSS enrichment in 3 days
 - [KyvernoReportsStale](KyvernoReportsStale.md): no Kyverno background scan for 3 hours
 - [LANInventoryFailing](LANInventoryFailing.md): no ARP scan for 30 minutes
@@ -189,6 +190,7 @@ a link to their page.
 - [GitHubWorkflowFailed](GitHubWorkflowFailed.md): the latest run on main of a publish, scan or apply workflow failed
 - [PaperlessIngestSlow](PaperlessIngestSlow.md): two canary uploads in a row over 5 minutes to findable
 - [ArrIndexersFailing](ArrIndexersFailing.md): Prowlarr indexers failing for 6 hours
+- [QBittorrentQueueStuck](QBittorrentQueueStuck.md): qBittorrent has downloaded nothing for 12 hours with downloads queued
 - [LANNewDeviceSeen](LANNewDeviceSeen.md): new hardware on the LAN
 
 ### Used by appointment

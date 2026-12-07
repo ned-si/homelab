@@ -76,7 +76,6 @@ Change specs, active:
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | task 1: the open facts, then experiment A (tasks 2-10) and the operator's go on experiment B (task 11) |
 | [own-code-vulnerability-scan](own-code-vulnerability-scan/) | 2026-12-07 | #2272 | task 2: the exporter, then the alerts (task 3), forwarded ports as exposure (task 4) and the first-party image page (task 5) |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
-| [qbittorrent-config-and-cleanup](qbittorrent-config-and-cleanup/) | 2026-12-07 | #2263 | task 2: the stale-download cleanup, then the stuck-queue alert (task 3) |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
 
@@ -103,6 +102,7 @@ Change specs, done:
 | [pentest-programme](pentest-programme/) | 2026-11-03 | 2026-11-16, task 6 deferred |
 | [per-app-hardening](per-app-hardening/) | 2026-11-04 | 2026-11-13 |
 | [pod-security-restricted](pod-security-restricted/) | 2026-11-04 | 2026-11-06 |
+| [qbittorrent-config-and-cleanup](qbittorrent-config-and-cleanup/) | 2026-12-07 | 2026-12-07 |
 | [scorecard-hardening](scorecard-hardening/) | 2026-10-16 | 2026-10-26 |
 | [self-hosted-jamulus](self-hosted-jamulus/) | 2026-11-25 | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |

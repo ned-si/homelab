@@ -45,6 +45,11 @@ needs one ([README](../README.md)).
       41124, the probe and `JamulusDown`, the DNS name, the pentest scope
       and threat model, the docs. (#1713, #1720, #1723, #1729, #1734,
       #1745)
+- [x] 26. qBittorrent preferences as code, stale downloads removed and
+      searched again, the stuck-queue and stale-cleanup review alerts,
+      change spec
+      [qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
+      [8] (#2269, #2276, #2286)
 
 ## Moved to the backlog (2026-10-26)
 

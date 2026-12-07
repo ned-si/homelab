@@ -36,3 +36,38 @@ spec:
       labels:
         action: review
         severity: warning
+    - alert: QBittorrentQueueStuck
+      annotations:
+        description: 'qBittorrent''s download rate has been 0 B/s at every cleanup
+          run for 12 hours while downloads wait in its queue. The cleanup removes
+          dead downloads of the apps that grab, so the cause is one it does not handle:
+          protected dead torrents (private, forced, tagged, uncategorised) holding
+          the slots, the WAN, a full /data, or a stopped session.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentQueueStuck.md
+        summary: qBittorrent has downloaded nothing for 12 hours with downloads queued
+      expr: |
+        max(qbittorrent_download_speed_bytes{job="qbittorrent-cleanup"}) == 0
+        and on () max(qbittorrent_downloads{job="qbittorrent-cleanup", state="queued"}) > 0
+        and on () time() - max(push_time_seconds{job="qbittorrent-cleanup"}) < 1800
+      for: 12h
+      labels:
+        action: review
+        namespace: theater
+        severity: warning
+    - alert: QBittorrentCleanupStale
+      annotations:
+        description: 'The CronJob theater/qbittorrent-cleanup has not completed a
+          run for over an hour: it is suspended or not scheduled, its runs fail (qBittorrent
+          unreachable, an owner app unreadable or with a setting off), or its push
+          to the Pushgateway is refused. Stale downloads are not removed and QBittorrentQueueStuck
+          cannot be trusted meanwhile.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentCleanupStale.md
+        summary: No complete qbittorrent-cleanup run for over an hour
+      expr: |
+        time() - max(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"}) > 3600
+        or absent(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"})
+      for: 30m
+      labels:
+        action: review
+        namespace: theater
+        severity: warning

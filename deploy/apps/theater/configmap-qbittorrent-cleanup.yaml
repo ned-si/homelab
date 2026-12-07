@@ -15,7 +15,11 @@ data:
 
     QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
     RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
+    PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
     WAIT_SECONDS = 120  # leaves the 30 s calls room within activeDeadlineSeconds (300)
+    REASONS = ("forced", "private", "uncategorised", "no-owner", "tagged", "private-indexer",
+               "private-unknown", "untracked", "invalid")
+    STARTED = ("downloading", "metaDL", "stalledDL", "checkingDL", "allocating")
     STRIKE = re.compile(r"cleanup-strike-(\d+)")
     HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}", re.I)
     APPS = {"sonarr": "arr", "radarr": "arr", "lidarr": "arr", "lazylibrarian": "lazylibrarian"}
@@ -313,6 +317,56 @@ data:
         return ", ".join(f"{k} {v}" for k, v in sorted(c.items()))
 
 
+    def downloads(torrents):
+        """Auto-managed incomplete downloads waiting in the queue, and started."""
+        n = {"queued": 0, "started": 0}
+        for t in torrents:
+            if valid(t) and not t["force_start"] and t["progress"] < 1:
+                if t["state"] == "queuedDL":
+                    n["queued"] += 1
+                elif t["state"] in STARTED:
+                    n["started"] += 1
+        return n
+
+
+    def metrics_text(speed, queue, removed, protected, finished=None):
+        """The run's figures; `finished` (the end time) only in a complete run."""
+        lines = ["# TYPE qbittorrent_download_speed_bytes gauge", f"qbittorrent_download_speed_bytes {speed}",
+                 "# TYPE qbittorrent_downloads gauge"]
+        lines += [f'qbittorrent_downloads{{state="{s}"}} {n}' for s, n in sorted(queue.items())]
+        lines.append("# TYPE qbittorrent_cleanup_removed gauge")
+        lines += [f'qbittorrent_cleanup_removed{{owner="{o}"}} {n}' for o, n in sorted(removed.items())]
+        lines.append("# TYPE qbittorrent_cleanup_protected gauge")
+        lines += [f'qbittorrent_cleanup_protected{{reason="{r}"}} {protected.get(r, 0)}' for r in REASONS]
+        if finished is not None:
+            lines += ["# TYPE qbittorrent_cleanup_last_success_timestamp_seconds gauge",
+                      f"qbittorrent_cleanup_last_success_timestamp_seconds {finished:.0f}"]
+        return "\n".join(lines) + "\n"
+
+
+    def event_text(n, result, when):
+        """The Homelab / Automation timeline event of a run that removed downloads, no title."""
+        what = f"{n} stale download{'' if n == 1 else 's'} removed"
+        return ("# TYPE automation_event_timestamp_seconds gauge\n"
+                f'automation_event_timestamp_seconds{{source="qbittorrent-cleanup",kind="cleanup",app="theater",'
+                f'what="{what}",result="{result}",url="/d/homelab-automation"}} {when:.0f}\n')
+
+
+    def push(method, group, text):
+        """True when the Pushgateway took it. POST replaces only the metric names sent."""
+        req = urllib.request.Request(f"{PUSHGATEWAY}/metrics/job/{group}", data=text.encode(), method=method,
+                                     headers={"Content-Type": "text/plain; version=0.0.4"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                if 200 <= r.status < 300:
+                    return True
+                why = f"HTTP {r.status}"
+        except OSError as e:
+            why = str(e)
+        print(f"WARNING push {group}: {why}", flush=True)
+        return False
+
+
     def main():
         global DRY
         if os.environ.get("DRY_RUN", "0") not in ("0", "1"):
@@ -359,13 +413,20 @@ data:
         if not isinstance(torrents, list):
             print("ERROR torrents/info: list expected")
             return 1
-        # With nothing moving (WAN down, still reported `firewalled`), every download looks stalled.
-        if transfer["connection_status"] == "disconnected":
-            print("disconnected: no strikes")
-            return 0
-        if transfer["dl_info_speed"] == 0 and transfer["up_info_speed"] == 0:
-            print("no transfer: no strikes")
-            return 0
+        queue = downloads(torrents)
+        removed = collections.Counter({app: 0 for app in owners})
+
+        def finish(code, protected):
+            # The event first: when it fails, the figures go without the success time.
+            if DRY:
+                return code
+            n = sum(removed.values())
+            if n and not push("PUT", "qbittorrent-cleanup-event",
+                              event_text(n, "ok" if code == 0 else "failed", time.time())):
+                code = 1
+            text = metrics_text(transfer["dl_info_speed"], queue, removed, protected,
+                                time.time() if code == 0 else None)
+            return code if push("POST", "qbittorrent-cleanup", text) else 1
 
         now = time.time()
         protected = collections.Counter()
@@ -382,6 +443,14 @@ data:
             if verdict == "candidate":
                 wanted.add(rules["owners"][t["category"]]["app"])
             seen.append((t, verdict))
+
+        # With nothing moving (WAN down, still reported `firewalled`), every download looks stalled.
+        if transfer["connection_status"] == "disconnected":
+            print("disconnected: no strikes")
+            return finish(0, protected)
+        if transfer["dl_info_speed"] == 0 and transfer["up_info_speed"] == 0:
+            print("no transfer: no strikes")
+            return finish(0, protected)
 
         state = {}  # app -> (tracked, setting off) or None when unreadable
         for app in sorted(wanted):
@@ -434,7 +503,6 @@ data:
                         print(f"WARNING {path} {tag} failed: {' '.join(hashes)}", flush=True)
                         errors.append(f"{path} {tag}")
 
-        removed = collections.Counter({app: 0 for app in owners})
         due.sort(key=lambda d: d[0]["added_on"])
         for t, app, record in due[rules["max_removals"]:]:
             print(f"deferred {t['hash']} {t['category']}: over max_removals", flush=True)
@@ -459,8 +527,7 @@ data:
               f"protected {sum(protected.values())} ({counts(protected)})", flush=True)
         if errors:
             print(f"ERROR run failed: {len(errors)} error(s)")
-            return 1
-        return 0
+        return finish(1 if errors else 0, protected)
 
 
     if __name__ == "__main__":

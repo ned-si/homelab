@@ -32,6 +32,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: paperless-canary
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: theater
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: qbittorrent-cleanup
     ports:
     - port: http
       protocol: TCP

@@ -2,7 +2,10 @@
 # site), from the exportarr sidecar (apps/theater/metrics.yaml). Prowlarr's
 # backoff keeps short tracker outages under the 6-hour check, which counts
 # enabled indexers only. Indexer names are in the message, not a label, so a
-# list change does not notify again. Tests: tests/prometheus/arr_test.yaml.
+# list change does not notify again. The qBittorrent alerts read what the
+# CronJob qbittorrent-cleanup pushes to the Pushgateway every 10 minutes
+# (apps/theater/qbittorrent-cleanup.yaml); `namespace: theater` because the
+# pushed series carry backup-verify. Tests: tests/prometheus/arr_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -33,3 +36,45 @@ spec:
               cookie, or a site that is gone. Prowlarr -> System -> Status
               names them; update the credentials or disable the indexer, and
               remove one that has no definition (docs/theater.md "Indexers").
+        # Every push for 12 h at 0 B/s with a download queued, the pushes
+        # current: by then the cleanup has had a full round on dead downloads.
+        - alert: QBittorrentQueueStuck
+          expr: |
+            max(qbittorrent_download_speed_bytes{job="qbittorrent-cleanup"}) == 0
+            and on () max(qbittorrent_downloads{job="qbittorrent-cleanup", state="queued"}) > 0
+            and on () time() - max(push_time_seconds{job="qbittorrent-cleanup"}) < 1800
+          for: 12h
+          labels:
+            severity: warning
+            action: review
+            namespace: theater
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentQueueStuck.md
+            summary: "qBittorrent has downloaded nothing for 12 hours with downloads queued"
+            description: >-
+              qBittorrent's download rate has been 0 B/s at every cleanup run
+              for 12 hours while downloads wait in its queue. The cleanup
+              removes dead downloads of the apps that grab, so the cause is
+              one it does not handle: protected dead torrents (private,
+              forced, tagged, uncategorised) holding the slots, the WAN, a
+              full /data, or a stopped session.
+        # The last run that exited 0; failed runs push without it.
+        - alert: QBittorrentCleanupStale
+          expr: |
+            time() - max(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"}) > 3600
+            or absent(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"})
+          for: 30m
+          labels:
+            severity: warning
+            action: review
+            namespace: theater
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentCleanupStale.md
+            summary: "No complete qbittorrent-cleanup run for over an hour"
+            description: >-
+              The CronJob theater/qbittorrent-cleanup has not completed a run
+              for over an hour: it is suspended or not scheduled, its runs fail
+              (qBittorrent unreachable, an owner app unreadable or with a
+              setting off), or its push to the Pushgateway is refused. Stale
+              downloads are not removed and QBittorrentQueueStuck cannot be
+              trusted meanwhile.

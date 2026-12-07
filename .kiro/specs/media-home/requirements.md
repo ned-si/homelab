@@ -193,3 +193,29 @@ Built by the change spec [paperless-documents](../paperless-documents/).
    full-text search; `PaperlessIngestFailing` (13 hours without success) and
    `PaperlessIngestSlow` (over 5 minutes twice in a row) SHALL page.
    (`tests/prometheus/paperless_test.yaml`, `tests/test_paperless_canary.py`)
+
+### Requirement 8: Downloads keep moving
+
+**User story:** As the operator, I want qBittorrent's limits in git and dead
+downloads replaced on their own, so that the queue never waits for days.
+Built by the change spec
+[qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
+
+#### Acceptance criteria
+
+1. EVERY 10 minutes, THE CronJob `qbittorrent-private-seed` SHALL set the
+   qBittorrent preferences of `preferences.json` that differ and fail
+   naming a key that does not take. (`tests/test_qbittorrent_private_seed.py`)
+2. EVERY 10 minutes, THE CronJob `qbittorrent-cleanup` SHALL remove a
+   download of Sonarr, Radarr or LazyLibrarian without metadata for 1 hour
+   of active time (3rd strike) or without data for 6 hours (6th strike),
+   through its owner, so the release is blocklisted and searched again;
+   private, forced, tagged, uncategorised and complete torrents SHALL never
+   be touched. (`apps/theater/qbittorrent-cleanup.yaml`,
+   `tests/test_qbittorrent_cleanup.py`)
+3. WHEN qBittorrent has downloaded nothing for 12 hours with downloads
+   queued, `QBittorrentQueueStuck` SHALL fire; WHEN no cleanup run has
+   completed for an hour, `QBittorrentCleanupStale` SHALL fire after 30
+   minutes; both for review, no page. A run that removed downloads SHALL
+   show on the Homelab / Automation timeline.
+   (`tests/prometheus/arr_test.yaml`, `tests/alertmanager/routes.txt`)

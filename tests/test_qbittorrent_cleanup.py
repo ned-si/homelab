@@ -210,6 +210,7 @@ class Fake:
         self.history = []
         self.failing = set()
         self.keep_in_client = False
+        self.push_failing = set()
         self.calls = []
 
     def find(self, h):
@@ -222,7 +223,18 @@ class Fake:
         return [c for c in self.calls if c[0] == method and c[1] == path]
 
     def writes(self):
-        return [c for c in self.calls if c[0] != "GET" and c[1] != "/api/v2/auth/login"]
+        """Writes to qBittorrent and the owners; the pushes are in pushes()."""
+        return [c for c in self.calls if c[0] != "GET" and c[1] != "/api/v2/auth/login"
+                and not c[1].startswith("/metrics/")]
+
+    def pushes(self, group="qbittorrent-cleanup"):
+        """(method, {series: value}) per push to the Pushgateway group."""
+        out = []
+        for method, path, _, raw in self.calls:
+            if path == f"/metrics/job/{group}":
+                series = dict(ln.rsplit(" ", 1) for ln in raw.splitlines() if ln and not ln.startswith("#"))
+                out.append((method, series))
+        return out
 
     def start(self):
         fake = self
@@ -244,6 +256,8 @@ class Fake:
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
                 fake.calls.append((method, url.path, query, raw))
+                if url.path.startswith("/metrics/job/"):
+                    return self.reply(500 if url.path.split("/")[-1] in fake.push_failing else 200)
                 app = next((a for a in ("sonarr", "radarr", "lazylibrarian") if url.path.startswith(f"/arr/{a}/")), None)
                 if app in fake.failing:
                     return self.reply(500, {"error": "boom"})
@@ -314,6 +328,9 @@ class Fake:
             def do_DELETE(self):
                 self.handle_any("DELETE")
 
+            def do_PUT(self):
+                self.handle_any("PUT")
+
             def log_message(self, *args):
                 pass
 
@@ -345,7 +362,7 @@ def run(fake, tmp_path):
         path.write_text(text)
         env = dict(os.environ, **OWNER_ENV, RULES=str(path), DRY_RUN="1" if dry else "0",
                    QBITTORRENT_USER="cleanup", QBITTORRENT_PASS="x")
-        env["QBITTORRENT_URL"] = f"http://127.0.0.1:{fake.port}"
+        env["QBITTORRENT_URL"] = env["PUSHGATEWAY"] = f"http://127.0.0.1:{fake.port}"
         return subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=60)
     return go
 
@@ -460,6 +477,11 @@ def test_no_strikes_while_nothing_moves(fake, run, transfer, line):
     assert line in r.stdout
     assert fake.writes() == []
     assert not any(c[1].startswith("/arr/") for c in fake.calls)
+    ((method, series),) = fake.pushes()  # a complete run: the figures and the success time
+    assert method == "POST"
+    assert series["qbittorrent_download_speed_bytes"] == str(transfer["dl_info_speed"])
+    assert "qbittorrent_cleanup_last_success_timestamp_seconds" in series
+    assert fake.pushes("qbittorrent-cleanup-event") == []
 
 
 def test_pack_removed_in_one_bulk_call(fake, run):
@@ -542,6 +564,13 @@ def test_owner_error_leaves_its_torrents_and_others_proceed(fake, run):
     assert [t["hash"] for t in fake.torrents] == [film["hash"], fresh_film["hash"]]
     assert fake.tags(film["hash"]) == "cleanup-strike-2"
     assert fake.tags(fresh_film["hash"]) == "cleanup-strike-1"
+    # An errored run: POST keeps the last success time the Pushgateway holds.
+    ((method, series),) = fake.pushes()
+    assert method == "POST"
+    assert "qbittorrent_cleanup_last_success_timestamp_seconds" not in series
+    assert series['qbittorrent_cleanup_removed{owner="sonarr"}'] == "1"
+    ((_, event),) = fake.pushes("qbittorrent-cleanup-event")
+    assert 'result="failed"' in next(iter(event))
 
 
 def test_invalid_rules_send_no_request(fake, run):
@@ -577,3 +606,77 @@ def test_dry_run_only_reads(fake, run):
     assert f"would clear {done['hash']} tv-shows" in r.stdout
     assert "dry run: stale 3, struck 1, removed 2" in r.stdout
     assert len(fake.torrents) == 4
+    assert not any(c[1].startswith("/metrics/") for c in fake.calls)
+
+
+# Signals: the Pushgateway figures and the Automation event.
+
+def test_downloads_counts_auto_managed_incomplete_ones(cleanup):
+    ts = [torrent(1, state="queuedDL"), torrent(2, state="queuedDL", force=True),
+          torrent(3, state="downloading"), torrent(4, state="stalledDL", private=False), torrent(5),
+          torrent(6, state="forcedDL", force=True), torrent(7, state="stalledUP", progress=1),
+          torrent(8, state="stoppedDL"), {"hash": "bad"}]
+    assert cleanup.downloads(ts) == {"queued": 1, "started": 3}
+
+
+def test_metrics_text(cleanup):
+    lines = cleanup.metrics_text(0, {"queued": 4, "started": 10}, {"sonarr": 1, "radarr": 0},
+                                 {"untracked": 2}, finished=1700000000.4).splitlines()
+    assert "qbittorrent_download_speed_bytes 0" in lines
+    assert 'qbittorrent_downloads{state="queued"} 4' in lines
+    assert 'qbittorrent_downloads{state="started"} 10' in lines
+    assert 'qbittorrent_cleanup_removed{owner="sonarr"} 1' in lines
+    assert 'qbittorrent_cleanup_removed{owner="radarr"} 0' in lines
+    assert 'qbittorrent_cleanup_protected{reason="untracked"} 2' in lines
+    assert 'qbittorrent_cleanup_protected{reason="invalid"} 0' in lines
+    assert len([ln for ln in lines if ln.startswith("qbittorrent_cleanup_protected{")]) == len(cleanup.REASONS)
+    assert "qbittorrent_cleanup_last_success_timestamp_seconds 1700000000" in lines
+    assert "last_success" not in cleanup.metrics_text(0, {"queued": 0, "started": 0}, {}, {})
+
+
+def test_complete_run_pushes_the_event_then_the_figures(fake, run):
+    t = torrent(1, tags="cleanup-strike-2")
+    fake.torrents = [t, torrent(2, state="queuedDL"), torrent(3, state="downloading")]
+    fake.queues["sonarr"] = [queue_record(7, t)]
+    before = int(time.time())
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c[1] for c in fake.calls if c[1].startswith("/metrics/")] == [
+        "/metrics/job/qbittorrent-cleanup-event", "/metrics/job/qbittorrent-cleanup"]
+    ((method, event),) = fake.pushes("qbittorrent-cleanup-event")
+    assert method == "PUT"
+    ((series, value),) = event.items()
+    assert series == ('automation_event_timestamp_seconds{source="qbittorrent-cleanup",kind="cleanup",'
+                      'app="theater",what="1 stale download removed",result="ok",url="/d/homelab-automation"}')
+    assert int(value) >= before
+    ((method, figures),) = fake.pushes()
+    assert method == "POST"
+    assert figures["qbittorrent_download_speed_bytes"] == "1000"
+    assert figures['qbittorrent_downloads{state="queued"}'] == "1"
+    assert figures['qbittorrent_downloads{state="started"}'] == "2"
+    assert figures['qbittorrent_cleanup_removed{owner="sonarr"}'] == "1"
+    assert figures['qbittorrent_cleanup_removed{owner="lazylibrarian"}'] == "0"
+    assert int(figures["qbittorrent_cleanup_last_success_timestamp_seconds"]) >= before
+
+
+def test_run_without_removals_pushes_no_event(fake, run):
+    fake.torrents = [torrent(1, state="downloading")]
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake.pushes("qbittorrent-cleanup-event") == []
+    ((_, figures),) = fake.pushes()
+    assert "qbittorrent_cleanup_last_success_timestamp_seconds" in figures
+
+
+@pytest.mark.parametrize("failing", ["qbittorrent-cleanup", "qbittorrent-cleanup-event"])
+def test_failed_push_fails_the_run(fake, run, failing):
+    fake.push_failing = {failing}
+    t = torrent(1, tags="cleanup-strike-2")
+    fake.torrents = [t]
+    fake.queues["sonarr"] = [queue_record(7, t)]
+    r = run()
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"WARNING push {failing}: HTTP Error 500" in r.stdout
+    # A failed event push: the figures go without the success time.
+    ((_, figures),) = fake.pushes()
+    assert ("qbittorrent_cleanup_last_success_timestamp_seconds" in figures) == (failing == "qbittorrent-cleanup")
