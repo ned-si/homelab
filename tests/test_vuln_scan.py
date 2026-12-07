@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -508,6 +509,17 @@ def test_class_steps_match_the_workflow():
         assert "github.event_name != 'pull_request'" in steps[vs.CLASS_STEPS[c]]["if"]
     assert "pull_request" not in steps[vs.CLASS_STEPS["info"]]["if"]
     assert "Scan" in steps and steps["Classify"]["id"] == "classify"
+
+
+def test_class_steps_match_the_alert_rules():
+    doc = yaml.safe_load((REPO / "platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml").read_text())
+    exprs = {r["alert"]: r["expr"] for g in doc["spec"]["groups"] for r in g["rules"]}
+    for c, alert in (("page", "VulnScanKnownExploited"), ("review", "VulnScanFindings"),
+                     ("info", "VulnScanTrackedByRenovate")):
+        assert re.findall(r'\bstep="([^"]*)"', exprs[alert]) == [vs.CLASS_STEPS[c]]
+    excluded = re.findall(r'\bstep!~"([^"]*)"', exprs["VulnScanFailed"])
+    assert len(excluded) == 1
+    assert set(excluded[0].split("|")) == {vs.CLASS_STEPS["page"], vs.CLASS_STEPS["review"]}
 
 
 def test_overview_ci_on_main_excludes_vuln_scan():

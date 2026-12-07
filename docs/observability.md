@@ -610,6 +610,29 @@ kubectl -n monitoring delete job vuln-enrich-manual
 
 Tests: `tests/test_vuln_enrich.py`, `tests/prometheus/vuln_enrich_test.yaml`.
 
+Own code (the Go modules, Python requirements, workflow actions, OpenTofu
+providers and CI tool pins) is scanned by the `vuln-scan` workflow four
+times a day ([dependencies.md](dependencies.md#finding-vulnerable-dependencies)),
+with the same rule: KEV plus exposure is what a person acts on now. Each
+finding gets one class, first match wins; each class is a step of the run,
+which github-exporter publishes and PrometheusRule `homelab-vuln-scan`
+(`platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml`) reads:
+
+| Class | Rule | Alert |
+| --- | --- | --- |
+| waived | an unexpired waiver in `ci/vuln-scan.yaml` names the advisory and the component | none, run summary |
+| page | KEV in an exposed component, or malicious anywhere | `VulnScanKnownExploited`, pages (`warning`) |
+| review | KEV in a component that is not exposed, or fixable and not tracked by Renovate | `VulnScanFindings`, Alerts dashboard |
+| info | fixable and tracked by Renovate | `VulnScanTrackedByRenovate`, INFO |
+| listed | neither fixable nor KEV, or not reachable and neither KEV nor malicious | none, run summary |
+
+Every component counts as exposed unless `ci/vuln-scan.yaml` lists it under
+`not_exposed`. The class alerts read the newest run whose `Classify` step
+passed, so a failed scan does not clear them; `VulnScanFailed` reports the
+failed scan and `VulnScanNotRun` a scan missing for 36 hours (both review).
+Why and how: [the design](../.kiro/specs/own-code-vulnerability-scan/design.md#the-priority-rules).
+Tests: `tests/test_vuln_scan.py`, `tests/prometheus/vuln_scan_test.yaml`.
+
 ## Argo CD alerts
 
 Failed deploys are alerts, not GitHub issues. PrometheusRule `homelab-argocd`

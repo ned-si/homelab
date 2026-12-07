@@ -188,7 +188,7 @@ PAGE, grouped by alert name (the persistent burns by app); repeated every
 | Expired credentials and accounts | `CertificateExpiringSoon` (a renewal failed), `CertificateExpiringVerySoon`, `CertificateNotReady`, `NASExporterFailing` (an API key revoked) |
 | A user-facing burn that outlasted remediation | `SLOErrorBudgetBurnFastPersistent` (still failing after 30 min), `SLOErrorBudgetBurnSlowPersistent` (a slow burn for a day), `SLOLatencyBudgetBurnSlowPersistent` (up but slow for a day), `PaperlessIngestFailing` (no upload findable for 13 h) |
 | Monitoring went blind | `SLOProbesAbsent`, `SLOTargetProbeAbsent`, `KubeStateMetricsAbsent`, `NodeExporterAbsent`, `CertManagerMetricsAbsent`, `ArgoCDMetricsAbsent`, `NASExporterAbsent`, `AlertmanagerNotificationsFailing`, `AlertmanagerHasNoReceiverConfigured` |
-| Security | any `critical` alert labelled `category: security`: the runtime detections `RuntimeEscapeToHost` (T1611), `RuntimePrivilegeEscalation` (T1068), `RuntimeKernelModuleLoad` (T1547.006), `RuntimeUnexpectedBPF` (T1014), each outside its allowlist in `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`; `RuntimeBlocked` (T1611, T1547.006), any event of an enforcing policy in `platform/tetragon/enforce/`, which inhibits the technique alert of the same event; `CanaryTokenTouched` (T1552), a decoy credential read, changed or used, `DRILL` in the title during a drill, through quiet hours |
+| Security | any `critical` alert labelled `category: security`: the runtime detections `RuntimeEscapeToHost` (T1611), `RuntimePrivilegeEscalation` (T1068), `RuntimeKernelModuleLoad` (T1547.006), `RuntimeUnexpectedBPF` (T1014), each outside its allowlist in `platform/kube-prometheus-stack/routes/tetragon-alerts.yaml`; `RuntimeBlocked` (T1611, T1547.006), any event of an enforcing policy in `platform/tetragon/enforce/`, which inhibits the technique alert of the same event; `CanaryTokenTouched` (T1552), a decoy credential read, changed or used, `DRILL` in the title during a drill, through quiet hours; `VulnScanKnownExploited` (warning: quiet hours, repeated daily), a dependency of our own code known exploited (CISA KEV) in an exposed component, or malicious anywhere ([dependencies.md](dependencies.md#finding-vulnerable-dependencies)) |
 | Heartbeat | `Watchdog`, to healthchecks.io every 5 minutes; healthchecks.io notifies ntfy when it stops |
 
 ALERT (`action: review`): a person must act, but days of delay cost nothing
@@ -197,11 +197,11 @@ dashboard lists them with their runbook:
 
 | Why it can wait | Alerts |
 | --- | --- |
-| A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h), `QBittorrentCleanupStale` (1 h 30) |
+| A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h), `QBittorrentCleanupStale` (1 h 30), `VulnScanNotRun` (no vulnerability scan on `main` in 36 h), `VulnScanFailed` (the latest scan failed before it classified; the class alerts keep the last classified run) |
 | Drift self-heal does not clear (the apps run as before) | `ArgoCDAppStillOutOfSync` (OutOfSync for 3 h: usually objects a `prune: false` Application keeps after a chart upgrade) |
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
 | Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days) |
-| Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it) |
+| Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it), `VulnScanFindings` (a vulnerability in our own dependencies, fixable without a Renovate update or known exploited where not exposed: fixed within 60 days) |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
 | A home energy reader or its readings (no user impact; the house runs the same) | `EnergyReaderDown`, `EnergyReadingsMissing` |
@@ -216,7 +216,9 @@ rebooting for an upgrade) and `HomelabNASUnreachable` (a switch flap), which
 also feed the outage guard; `ArgoCDAppDegraded`, `ArgoCDSyncFailed` and
 `ArgoCDAppOutOfSync` (auto-rollback and self-heal); `ServiceHasNoReadyBackend`,
 `StatefulSetHasNoReadyReplica`, `PodStuckNotRunning`, `PodPendingTooLong`,
-`PodNotReady`; and the chart's pod, workload and node alerts. The Homelab /
+`PodNotReady`; `VulnScanTrackedByRenovate` (a vulnerability in our own
+dependencies that a Renovate pull request fixes); and the chart's pod,
+workload and node alerts. The Homelab /
 Automation dashboard marks them as annotations, and the Alerts dashboard
 lists them with the recent INFO events.
 

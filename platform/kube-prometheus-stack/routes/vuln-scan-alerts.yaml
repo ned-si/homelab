@@ -1,0 +1,94 @@
+# The own-code vulnerability scan (workflow vuln-scan), from the step
+# conclusions github-exporter publishes. The step names are the contract with
+# .github/workflows/vuln-scan.yaml (tests/test_vuln_scan.py holds them equal);
+# no run ID in the labels, so a finding still present keeps one alert
+# (.kiro/specs/own-code-vulnerability-scan/design.md).
+# Tests: tests/prometheus/vuln_scan_test.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-vuln-scan
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.vuln-scan
+      rules:
+        - alert: VulnScanKnownExploited
+          expr: |
+            max by (workflow) (
+              github_workflow_run_step{workflow="vuln-scan", run="classified",
+                step="Known exploited or malicious", conclusion="failure"}
+            ) == 1
+          for: 15m
+          # Bridges an exporter restart or a missed scrape without a second
+          # notification.
+          keep_firing_for: 1h
+          labels:
+            severity: warning
+            action: human
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanKnownExploited.md
+            summary: "A dependency of our own code is known exploited or malicious"
+            description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+        - alert: VulnScanFindings
+          expr: |
+            max by (workflow) (
+              github_workflow_run_step{workflow="vuln-scan", run="classified",
+                step="Untracked findings", conclusion="failure"}
+            ) == 1
+          for: 15m
+          keep_firing_for: 1h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanFindings.md
+            summary: "A fixable vulnerability in our own dependencies has no Renovate update"
+            description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+        - alert: VulnScanTrackedByRenovate
+          expr: |
+            max by (workflow) (
+              github_workflow_run_step{workflow="vuln-scan", run="classified",
+                step="Tracked by Renovate", conclusion="success"}
+            ) == 1
+          for: 15m
+          keep_firing_for: 1h
+          labels:
+            severity: info
+            action: auto
+          annotations:
+            summary: "A vulnerability in our own dependencies waits on a Renovate update"
+            description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+        - alert: VulnScanFailed
+          # Every step but the two class steps, whose failure is a finding.
+          expr: |
+            max by (workflow) (
+              github_workflow_run_step{workflow="vuln-scan", run="latest",
+                conclusion!~"success|skipped",
+                step!~"Known exploited or malicious|Untracked findings"}
+            ) == 1
+          for: 15m
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanFailed.md
+            summary: "The latest vuln-scan run on main did not finish its scan"
+            description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its failed step."
+        - alert: VulnScanNotRun
+          expr: |
+            time() - max by (workflow) (
+              max_over_time(github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}[37h])
+            ) > 36 * 3600
+            or absent_over_time(github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}[37h])
+          for: 15m
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanNotRun.md
+            summary: "No vuln-scan run on main completed in 36 hours"
+            description: "The scan runs four times a day; check gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1."

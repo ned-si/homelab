@@ -1,0 +1,186 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-vuln-scan.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A page finding in the classified run. The latest run's page step failed
+  # too: a class step is a finding, never VulnScanFailed.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Scan", conclusion="success"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Classify", conclusion="success"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Known exploited or malicious", conclusion="failure"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="skipped"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Tracked by Renovate", conclusion="skipped"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Scan", conclusion="success"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Known exploited or malicious", conclusion="failure"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Untracked findings", conclusion="skipped"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: VulnScanKnownExploited
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: VulnScanKnownExploited
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: warning
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanKnownExploited.md
+              summary: "A dependency of our own code is known exploited or malicious"
+              description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+      - eval_time: 20m
+        alertname: VulnScanFindings
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: VulnScanTrackedByRenovate
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: VulnScanFailed
+        exp_alerts: []
+
+  # Review and info findings; the latest run's Scan was cancelled (the job
+  # timeout), so its class steps never ran and the classified run stays.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Known exploited or malicious", conclusion="skipped"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="failure"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Tracked by Renovate", conclusion="success"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Scan", conclusion="cancelled"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Classify", conclusion="skipped"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VulnScanKnownExploited
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: VulnScanFindings
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: warning
+              action: review
+            exp_annotations: &review
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanFindings.md
+              summary: "A fixable vulnerability in our own dependencies has no Renovate update"
+              description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+      - eval_time: 20m
+        alertname: VulnScanTrackedByRenovate
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: info
+              action: auto
+            exp_annotations:
+              summary: "A vulnerability in our own dependencies waits on a Renovate update"
+              description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
+      - eval_time: 10m
+        alertname: VulnScanFailed
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: VulnScanFailed
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanFailed.md
+              summary: "The latest vuln-scan run on main did not finish its scan"
+              description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its failed step."
+
+  # A skipped Scan and a failed class step in the latest run: no failure.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Scan", conclusion="skipped"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Classify", conclusion="success"}'
+        values: '1x60'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Untracked findings", conclusion="failure"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: VulnScanFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: VulnScanFindings
+        exp_alerts: []
+
+  # A class alert holds through a 15-minute gap (an exporter restart) and
+  # clears an hour after the series ends.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="failure"}'
+        values: '1x30 _x15 1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VulnScanFindings
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: warning
+              action: review
+            exp_annotations: *review
+      - eval_time: 42m
+        alertname: VulnScanFindings
+        exp_alerts:
+          - exp_labels:
+              workflow: vuln-scan
+              severity: warning
+              action: review
+            exp_annotations: *review
+      - eval_time: 150m
+        alertname: VulnScanFindings
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: VulnScanKnownExploited
+        exp_alerts: []
+
+  # The newest completed run started at time 0 and none followed.
+  - interval: 1m
+    input_series:
+      - series: 'github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}'
+        values: '0x2200'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: VulnScanNotRun
+        exp_alerts: []
+      - eval_time: 36h16m
+        alertname: VulnScanNotRun
+        exp_alerts:
+          - exp_labels: &notrun
+              workflow: vuln-scan
+              severity: warning
+              action: review
+            exp_annotations: &notrun_annotations
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanNotRun.md
+              summary: "No vuln-scan run on main completed in 36 hours"
+              description: "The scan runs four times a day; check gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1."
+
+  # No series at all for 37 hours (github-exporter down, or never published).
+  - interval: 1m
+    input_series:
+      - series: 'up{job="github-exporter"}'
+        values: '0x2220'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: VulnScanNotRun
+        exp_alerts:
+          - exp_labels: *notrun
+            exp_annotations: *notrun_annotations
