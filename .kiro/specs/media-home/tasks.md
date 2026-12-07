@@ -49,7 +49,7 @@ needs one ([README](../README.md)).
       searched again, the stuck-queue and stale-cleanup review alerts,
       change spec
       [qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
-      [8] (#2269, #2276)
+      [8] (#2269, #2276, #2286)
 
 ## Moved to the backlog (2026-10-26)
 
