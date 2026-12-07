@@ -1,7 +1,7 @@
 """apps/theater/qbittorrent-private.yaml: the private-seed script against a fake qBittorrent WebUI.
 
-The script is taken from the ConfigMap with yq and pointed at a local server.
-Each test reproduces a bug that reached main and names its pull request.
+The script and preferences.json are taken from the ConfigMap with yq and pointed at a local server.
+The login and restart tests each reproduce a bug that reached main and name its pull request.
 """
 import http.server
 import json
@@ -11,15 +11,24 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 import pytest
 
-from conftest import REPO
+from conftest import FIXTURES, REPO
 
 MANIFEST = REPO / "apps/theater/qbittorrent-private.yaml"
 ROOT_LINE = 'ROOT = "http://qbittorrent.theater.svc.cluster.local:8080"'
-WEBUI = {"bypass_auth_subnet_whitelist_enabled": True, "bypass_auth_subnet_whitelist": "10.244.0.0/16",
-         "web_ui_reverse_proxy_enabled": False}
+PREFS_LINE = 'PREFS_FILE = "/scripts/preferences.json"'
+PRIVATE_HASH = "a" * 40
+
+
+def configmap_key(key):
+    return subprocess.run(["yq", f'.data["{key}"] | select(. != null)', str(MANIFEST)],
+                          capture_output=True, text=True, check=True).stdout
+
+
+MANAGED = json.loads(configmap_key("preferences.json"))
 
 
 def free_port():
@@ -28,8 +37,16 @@ def free_port():
         return s.getsockname()[1]
 
 
-def fake_webui(port, login):
-    """A qBittorrent WebUI whose auth/login answers `login` = (status, body)."""
+def fake_webui(port, login, prefs=None, ignored=()):
+    """A qBittorrent WebUI whose auth/login answers `login` = (status, body).
+
+    It keeps a preference store (the managed values unless `prefs` is given), applies
+    setPreferences except for the `ignored` keys, lists one private torrent and records
+    every POST as (path, form) in `srv.calls`.
+    """
+    store = dict(MANAGED if prefs is None else prefs)
+    calls = []
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def reply(self, status, body=b"", ctype="text/plain"):
             self.send_response(status)
@@ -44,17 +61,24 @@ def fake_webui(port, login):
             if self.path == "/":
                 self.reply(200, b"<html></html>", "text/html")
             elif self.path == "/api/v2/app/preferences":
-                self.reply(200, json.dumps(WEBUI).encode(), "application/json")
+                self.reply(200, json.dumps(store).encode(), "application/json")
             elif self.path == "/api/v2/torrents/info":
-                self.reply(200, b"[]", "application/json")
+                torrents = [{"hash": PRIVATE_HASH, "private": True, "category": "", "force_start": False}]
+                self.reply(200, json.dumps(torrents).encode(), "application/json")
             else:
                 self.reply(404)
 
         def do_POST(self):
-            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            form = {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+            if self.path != "/api/v2/auth/login":
+                calls.append((self.path, form))
             if self.path == "/api/v2/auth/login":
                 self.reply(login[0], login[1].encode())
-            elif self.path == "/api/v2/torrents/createCategory":
+            elif self.path == "/api/v2/app/setPreferences":
+                store.update({k: v for k, v in json.loads(form["json"]).items() if k not in ignored})
+                self.reply(200)
+            elif self.path in ("/api/v2/torrents/createCategory", "/api/v2/torrents/setForceStart"):
                 self.reply(200)
             else:
                 self.reply(404)
@@ -63,6 +87,7 @@ def fake_webui(port, login):
             pass
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.calls, srv.store = calls, store
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -70,10 +95,13 @@ def fake_webui(port, login):
 @pytest.fixture
 def script(tmp_path):
     def make(port):
-        src = subprocess.run(["yq", '.data["private-seed.py"] | select(. != null)', str(MANIFEST)],
-                             capture_output=True, text=True, check=True).stdout
-        assert ROOT_LINE in src and "time.sleep(10)" in src
-        src = src.replace(ROOT_LINE, f'ROOT = "http://127.0.0.1:{port}"').replace("time.sleep(10)", "time.sleep(0.2)")
+        src = configmap_key("private-seed.py")
+        assert ROOT_LINE in src and PREFS_LINE in src and "time.sleep(10)" in src
+        prefs = tmp_path / "preferences.json"
+        prefs.write_text(configmap_key("preferences.json"))
+        src = (src.replace(ROOT_LINE, f'ROOT = "http://127.0.0.1:{port}"')
+               .replace(PREFS_LINE, f'PREFS_FILE = "{prefs}"')
+               .replace("time.sleep(10)", "time.sleep(0.2)"))
         path = tmp_path / "private-seed.py"
         path.write_text(src)
         return path
@@ -83,6 +111,23 @@ def script(tmp_path):
 def run(path):
     env = dict(os.environ, QBITTORRENT_USER="seed", QBITTORRENT_PASS="x")
     return subprocess.run([sys.executable, str(path)], capture_output=True, text=True, env=env, timeout=60)
+
+
+def run_against(script, **webui):
+    port = free_port()
+    srv = fake_webui(port, (204, ""), **webui)
+    try:
+        return run(script(port)), srv
+    finally:
+        srv.shutdown()
+
+
+def set_prefs_calls(srv):
+    return [json.loads(form["json"]) for path, form in srv.calls if path == "/api/v2/app/setPreferences"]
+
+
+def force_started(srv):
+    return [form["hashes"] for path, form in srv.calls if path == "/api/v2/torrents/setForceStart"]
 
 
 @pytest.mark.parametrize("login, ok", [
@@ -118,3 +163,47 @@ def test_waits_for_a_restarting_webui_1155(script):
         srv.shutdown()
     assert proc.returncode == 0, out + err
     assert "waiting for qBittorrent" in out
+
+
+def test_no_drift_sets_nothing(script):
+    r, srv = run_against(script)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert set_prefs_calls(srv) == []
+    assert f"preferences ok ({len(MANAGED)} managed, 0 changed)" in r.stdout
+    assert force_started(srv) == [PRIVATE_HASH]
+
+
+def test_drift_on_two_keys_is_set_in_one_call(script):
+    live = dict(MANAGED, max_connec=201, dl_limit=0)
+    r, srv = run_against(script, prefs=live)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert set_prefs_calls(srv) == [{"max_connec": 200, "dl_limit": 41943040}]
+    assert "set max_connec 201 -> 200" in r.stdout
+    assert "set dl_limit 0 -> 41943040" in r.stdout
+    assert f"preferences ok ({len(MANAGED)} managed, 2 changed)" in r.stdout
+    assert srv.store == MANAGED
+
+
+def test_same_value_other_type_is_drift(script):
+    # 1 == True in Python, not in the API's JSON.
+    r, srv = run_against(script, prefs=dict(MANAGED, queueing_enabled=1))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert set_prefs_calls(srv) == [{"queueing_enabled": True}]
+
+
+def test_ignored_key_fails_the_run_after_force_start(script):
+    # qBittorrent ignores unknown or renamed keys silently: the read-back catches it.
+    r, srv = run_against(script, prefs=dict(MANAGED, max_connec=201), ignored={"max_connec"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "preferences not applied: max_connec" in r.stderr
+    assert "preferences ok" not in r.stdout
+    assert force_started(srv) == [PRIVATE_HASH]
+    assert "category private ok" in r.stdout
+
+
+def test_managed_keys_exist_in_qbittorrent_5_3_1():
+    # Names and JSON types of app/preferences, recorded from the live 5.3.1 API.
+    known = json.loads((FIXTURES / "qbittorrent-5.3.1-preferences.json").read_text())
+    for key, value in MANAGED.items():
+        assert key in known, key
+        assert known[key] == type(value).__name__, key

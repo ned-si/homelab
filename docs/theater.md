@@ -406,9 +406,18 @@ inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
 are queued and stop uploading. Global caps: download 40 MiB/s, upload
-10 MiB/s, 200 connections. These are app settings (Options, BitTorrent and
-Speed), kept in `qBittorrent.conf` on the `qbittorrent-config` volume, not in
-git. Check them (read-only):
+10 MiB/s, 200 connections. These settings are code: `preferences.json` in
+ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
+the units of the WebUI API (`app/preferences`, bytes per second for the speed
+caps). It holds the queue and slow-torrent settings, the speed and connection
+caps, the ratio and seeding-time limits (all off), listen port 50000 without
+UPnP, automatic torrent management for new torrents, and the WebUI auth bypass.
+Every 10 minutes the CronJob `qbittorrent-private-seed` sets each managed
+preference that differs, logs it as `set <key> <old> -> <new>`, reads them back
+and fails when one did not stick, so a UI change to one is undone within 10
+minutes. Change them by pull request. Every other preference (the default save
+path, DHT, PEX, encryption, the alternative speed limits) stays an app setting,
+changed in the UI. Check them (read-only):
 
 ```sh
 kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
@@ -431,7 +440,9 @@ rule is met. Check the last run (read-only):
 kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-private-seed --tail=1
 ```
 
-Expected: `category private ok; <n> private torrent(s), <m> newly force-started`.
+Expected: `category private ok; <n> private torrent(s), <m> newly force-started`,
+after a line `preferences ok (<n> managed, <m> changed)` (`--tail=2`). A failed
+run names the preferences it could not set: `preferences not applied: <keys>`.
 
 ## Why it is like this
 
@@ -452,6 +463,14 @@ Expected: `category private ok; <n> private torrent(s), <m> newly force-started`
   about 100 MB/s, and minutes later every node and the NAS dropped off the
   LAN (#2247). The caps keep qBittorrent's load on its node's NIC well below
   that.
+- qBittorrent's preferences are applied through the WebUI API by the existing
+  10-minute CronJob, not written into `qBittorrent.conf` by an init container
+  or set by a PostSync Job. The config file's keys changed names and units
+  between 4.x and 5.x, a change there needs a restart, and qBittorrent rewrites
+  the file on exit; a PostSync Job that fails fails the `theater` sync and
+  triggers the automatic rollback. The API names are the ones the check above
+  reads. The default save path is not managed: categories save relative to it,
+  so resetting it would move every torrent on the share again.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,
