@@ -130,6 +130,11 @@ objects and rule ids only; values are never printed.
                         a Probe under platform/blackbox-exporter/probes/ with the
                         label probe: public expects only codes 200-399, so our own
                         probes never add to the public 4xx figures
+  outside-probe         every blackbox-public Probe has interval 30s (the SLO rules
+                        divide by 30); every entry of
+                        bootstrap/outside-probe/lambda/targets.json is a target of
+                        a probe: public http_2xx Probe whose app is not hidden
+                        (theater, wishlist, seerr, *arr); at least 12, no duplicate
   expected-ingresses    every <ns>/<name> in ci/expected-ingresses.txt is rendered
                         by the new layout
   alert-tests           every alert of a PrometheusRule under platform/ or apps/
@@ -290,6 +295,11 @@ NAS_NFS_SPEC = {
 }
 BLACKBOX_VALUES = "platform/blackbox-exporter/values.yaml"
 BLACKBOX_PROBES = "platform/blackbox-exporter/probes"
+OUTSIDE_PROBE_TARGETS = "bootstrap/outside-probe/lambda/targets.json"
+OUTSIDE_PROBE_MIN_TARGETS = 12
+# The download and request tooling the public dashboard never names; *arr
+# apps too (the name ends in "arr").
+HIDDEN_APPS = ("theater", "wishlist", "seerr")
 # What the backup bucket policy must deny to everyone (docs/backups.md#immutable-versions).
 LOCK_ACTIONS = {"s3:DeleteObjectVersion", "s3:PutBucketVersioning", "s3:DeleteBucket"}
 CI_WORKFLOW = ".github/workflows/ci.yaml"
@@ -1147,6 +1157,53 @@ class Policy:
                 if bad:
                     self.fail(rule, f"{BLACKBOX_VALUES}: module {module} of public Probe {name} expects "
                                     f"{', '.join(map(str, bad))}, outside 200-399")
+
+    def rule_outside_probe(self) -> None:
+        rule = "outside-probe"
+        probes = self.root / BLACKBOX_PROBES
+        if not probes.is_dir():
+            return
+        self.on(rule)
+        public: dict[str, str | None] = {}  # target URL -> its app label
+        for path in sorted(probes.glob("*.yaml")):
+            for d in yaml_file_docs(path):
+                spec = d.get("spec") or {}
+                if d.get("kind") != "Probe" or spec.get("jobName") != "blackbox-public":
+                    continue
+                if spec.get("interval") != "30s":
+                    self.fail(rule, f"{BLACKBOX_PROBES}/{path.name}: Probe {self.name_of(d)} has interval "
+                                    f"{spec.get('interval')}, not the 30s the SLO rules divide by")
+                static = (spec.get("targets") or {}).get("staticConfig") or {}
+                if (static.get("labels") or {}).get("probe") != "public" or spec.get("module") != "http_2xx":
+                    continue
+                relabel = next((r for r in static.get("relabelingConfigs") or []
+                                if r.get("targetLabel") == "app" and r.get("sourceLabels") == ["__param_target"]), None)
+                for url in static.get("static") or []:
+                    m = re.fullmatch(relabel["regex"], url) if relabel and relabel.get("regex") else None
+                    public[url] = m.expand(relabel.get("replacement", "$1").replace("$", "\\")) if m else None
+        targets_file = self.root / OUTSIDE_PROBE_TARGETS
+        if not targets_file.is_file():
+            return
+        try:
+            targets = json.loads(targets_file.read_text())
+        except ValueError:
+            self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: not JSON")
+            return
+        if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
+            self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: not a list of URLs")
+            return
+        if len(targets) < OUTSIDE_PROBE_MIN_TARGETS:
+            self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: {len(targets)} targets, fewer than {OUTSIDE_PROBE_MIN_TARGETS}")
+        if len(set(targets)) != len(targets):
+            self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: a target is listed twice")
+        for i, url in enumerate(targets):
+            if url not in public:
+                self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: entry {i} is not a target of a public http_2xx Probe "
+                                f"in {BLACKBOX_PROBES}")
+                continue
+            app = public[url]
+            if app is None or app in HIDDEN_APPS or app.endswith("arr"):
+                self.fail(rule, f"{OUTSIDE_PROBE_TARGETS}: entry {i} is a hidden app or has no app label")
 
     def rule_monitor_selected(self) -> None:
         rule = "monitor-selected"
@@ -2064,7 +2121,8 @@ class Policy:
                      self.rule_root_profiles, self.rule_bootstrap_chart_versions, self.rule_cnpg_backup,
                      self.rule_backup_bucket_lock, self.rule_kiro_tracked, self.rule_cilium_explicit_xds,
                      self.rule_keycloak_group_names, self.rule_nas_nfs_deny,
-                     self.rule_monitor_selected, self.rule_public_probe_codes, self.rule_appproject_kinds, self.rule_spec_lifecycle,
+                     self.rule_monitor_selected, self.rule_public_probe_codes, self.rule_outside_probe,
+                     self.rule_appproject_kinds, self.rule_spec_lifecycle,
                      self.rule_pentest_roe, self.rule_pentest_runbooks, self.rule_pentest_reports,
                      self.rule_expected_ingresses, self.rule_alert_tests, self.rule_alert_runbooks,
                      self.rule_backup_slo_targets, self.rule_k8s_version,

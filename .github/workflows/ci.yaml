@@ -241,7 +241,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
           # -backend=false: no AWS credentials or state passphrase in CI.
-          for d in bootstrap bootstrap/aws-backup bootstrap/github-oidc bootstrap/tofu-state; do
+          for d in bootstrap bootstrap/aws-backup bootstrap/outside-probe bootstrap/github-oidc bootstrap/tofu-state; do
             if [ -d "$d" ] && ls "$d"/*.tf >/dev/null 2>&1; then
               echo "::group::$d"
               (cd "$d" && tofu init -backend=false -input=false -no-color && tofu validate -no-color)
