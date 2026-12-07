@@ -10,3 +10,5 @@ expected:
     package: tj-actions/changed-files
     kev: true
     malicious: true
+  - advisory: GHSA-0000-0000-0000
+    package: requests
