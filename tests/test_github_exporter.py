@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import time
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -212,3 +213,139 @@ def test_families_are_contiguous():
             assert name not in seen, f"{name} split across the output"
             seen.add(name)
             last = name
+
+
+def scan_run(run_id, age, conclusion="success", event="schedule", branch="main"):
+    return wf_run("vuln-scan", run_id, age, event, "vuln-scan", branch=branch, conclusion=conclusion)
+
+
+def scan_jobs(scan="success", classify="success", tracked="skipped"):
+    return {"jobs": [{"name": "Vulnerability scan", "conclusion": "success", "steps": [
+        {"name": "Scan", "conclusion": scan},
+        {"name": "Classify", "conclusion": classify},
+        {"name": "Tracked by Renovate", "conclusion": tracked},
+        {"name": None, "conclusion": "success"}]}]}
+
+
+def scan_get(runs, jobs, calls):
+    answers = {"/workflows?": {"workflows": [
+                   {"id": 5, "name": "vuln-scan", "state": "active", "path": ".github/workflows/vuln-scan.yaml"}]},
+               "/workflows/5/runs": {"workflow_runs": runs},
+               "/issues": [], "state=open": [], "state=closed": []}
+
+    def get(path):
+        m = re.search(r"/runs/(\d+)/jobs", path)
+        if m:
+            calls.append(int(m.group(1)))
+            answer = jobs[int(m.group(1))]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer, {}
+        for key in sorted(answers, key=lambda k: k != "/issues"):
+            if key in path:
+                return answers[key], {"X-RateLimit-Remaining": "40"}
+        raise AssertionError(path)
+    return get
+
+
+def steps(text: str, view: str) -> set[tuple[str, str, str]]:
+    out = set()
+    for line in text.splitlines():
+        if line.startswith("github_workflow_run_step{"):
+            lab = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', line))
+            assert lab["workflow"] == "vuln-scan" and line.endswith(" 1")
+            if lab["run"] == view:
+                out.add((lab["job"], lab["step"], lab["conclusion"]))
+    return out
+
+
+def scan_collect(mod, runs, jobs, calls=None):
+    mod.get = scan_get(runs, jobs, [] if calls is None else calls)
+    return mod.collect()
+
+
+JOB = "Vulnerability scan"
+
+
+def test_step_series_of_the_newest_run():
+    mod = load()
+    runs = [scan_run(101, 3600), scan_run(100, 90000), {**scan_run(102, 60), "status": "in_progress"}]
+    text = scan_collect(mod, runs, {101: scan_jobs(tracked="success"), 100: scan_jobs()})
+    want = {(JOB, "Scan", "success"), (JOB, "Classify", "success"), (JOB, "Tracked by Renovate", "success")}
+    assert steps(text, "latest") == want
+    assert steps(text, "classified") == want
+    m = metrics(text)
+    assert m['github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}'] == mod.started(runs[0])
+
+
+def test_failed_classify_keeps_classified_on_the_older_run():
+    mod = load()
+    jobs = {102: scan_jobs(classify="failure"), 101: scan_jobs(tracked="success")}
+    text = scan_collect(mod, [scan_run(102, 60, "failure"), scan_run(101, 3600)], jobs)
+    assert (JOB, "Classify", "failure") in steps(text, "latest")
+    assert (JOB, "Tracked by Renovate", "success") in steps(text, "classified")
+
+
+def test_cancelled_and_timed_out_runs_count():
+    for concl in ("cancelled", "timed_out"):
+        mod = load()
+        jobs = {102: scan_jobs(scan="cancelled", classify="cancelled"), 101: scan_jobs()}
+        text = scan_collect(mod, [scan_run(102, 60, concl), scan_run(101, 3600)], jobs)
+        assert (JOB, "Scan", "cancelled") in steps(text, "latest")
+        assert (JOB, "Classify", "success") in steps(text, "classified")
+        m = metrics(text)
+        assert m['github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}'] == mod.ts(iso(60))
+
+
+def test_run_without_steps_publishes_the_run_conclusion():
+    mod = load()
+    jobs = {102: {"jobs": []}, 101: scan_jobs()}
+    text = scan_collect(mod, [scan_run(102, 60, "startup_failure"), scan_run(101, 3600)], jobs)
+    assert steps(text, "latest") == {("(run)", "(run)", "startup_failure")}
+    assert (JOB, "Classify", "success") in steps(text, "classified")
+
+
+def test_skipped_and_pull_request_runs_are_ignored():
+    mod = load()
+    calls = []
+    runs = [scan_run(103, 30, "skipped"), scan_run(102, 60, "failure", event="pull_request", branch="feat"),
+            scan_run(101, 3600)]
+    text = scan_collect(mod, runs, {101: scan_jobs()}, calls)
+    assert calls == [101]
+    assert (JOB, "Scan", "success") in steps(text, "latest")
+    m = metrics(text)
+    assert m['github_workflow_last_complete_run_timestamp_seconds{workflow="vuln-scan"}'] == mod.ts(iso(3600))
+
+
+def test_unread_runs_keep_the_previous_series():
+    mod = load()
+    jobs = {101: scan_jobs(tracked="success"), 102: scan_jobs(scan="failure", classify="skipped")}
+    scan_collect(mod, [scan_run(101, 3600)], jobs)
+    mod.STEP_JOBS_PER_CYCLE = 0
+    text = scan_collect(mod, [scan_run(102, 60, "failure"), scan_run(101, 3600)], jobs)
+    assert (JOB, "Tracked by Renovate", "success") in steps(text, "latest")
+    assert (JOB, "Tracked by Renovate", "success") in steps(text, "classified")
+    # A failed read: logged, retried next cycle, the previous series stay.
+    mod.STEP_JOBS_PER_CYCLE = 2
+    jobs[102] = urllib.error.HTTPError("u", 502, "bad gateway", {}, None)
+    text = scan_collect(mod, [scan_run(102, 60, "failure"), scan_run(101, 3600)], jobs)
+    assert (JOB, "Tracked by Renovate", "success") in steps(text, "latest")
+    jobs[102] = scan_jobs(scan="failure", classify="skipped")
+    text = scan_collect(mod, [scan_run(102, 60, "failure"), scan_run(101, 3600)], jobs)
+    assert (JOB, "Scan", "failure") in steps(text, "latest")
+    assert (JOB, "Scan", "success") in steps(text, "classified")
+
+
+def test_step_reads_have_their_own_restart_budget():
+    mod = load()
+    mod.JOBS_PER_CYCLE = 0
+    calls = []
+    runs = [scan_run(103, 60, "failure"), scan_run(102, 600, "failure"), scan_run(101, 3600)]
+    jobs = {103: scan_jobs(classify="failure"), 102: scan_jobs(classify="failure"), 101: scan_jobs()}
+    text = scan_collect(mod, runs, jobs, calls)
+    assert calls == [103, 102]
+    assert (JOB, "Classify", "failure") in steps(text, "latest")
+    assert steps(text, "classified") == set()
+    text = scan_collect(mod, runs, jobs, calls)
+    assert calls == [103, 102, 101]
+    assert (JOB, "Classify", "success") in steps(text, "classified")

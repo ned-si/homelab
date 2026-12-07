@@ -8,7 +8,10 @@ cycle; conditional requests (ETag, a 304 is free) keep that well inside the
 unauthenticated quota of 60 requests/hour per IP. The repository is public,
 so no credential is used. For auto-rollback (also while it is disabled) and
 tofu it reads their last runs on main, and the jobs of each completed run
-once.
+once. For vuln-scan it reads the jobs of its completed main runs, at most
+STEP_JOBS_PER_CYCLE per cycle, and publishes the step conclusions of the
+newest one (run="latest") and of the newest whose Classify step succeeded
+(run="classified").
 
 For the Homelab / Automation dashboard it also writes one series per event of
 the last EVENT_DAYS days, automation_event_timestamp_seconds{source, kind,
@@ -44,6 +47,13 @@ EVENT_WINDOW = int(os.environ.get("EVENT_DAYS", "7")) * 86400
 # Workflows whose runs are automation events, and how many runs of each.
 TIMELINE_WORKFLOWS = ("auto-rollback", "tofu")
 TIMELINE_RUNS = 15
+# Workflows whose step conclusions are published: vuln-scan encodes its
+# finding classes as steps (docs/observability.md). Their own jobs budget,
+# so the timeline's backlog after a restart cannot delay them.
+STEP_WORKFLOWS = ("vuln-scan",)
+CLASSIFY_STEP = "Classify"
+STEP_JOBS_PER_CYCLE = 2
+STEP_EVENTS = ("schedule", "workflow_dispatch")
 ALERTMANAGER_URL = os.environ.get("ALERTMANAGER_URL", "")
 ARGO_NAMESPACE = os.environ.get("ARGO_NAMESPACE", "argo")
 ARGO_URL = os.environ.get("ARGO_URL", "https://argo.lilalala.com")
@@ -56,6 +66,9 @@ _etags: dict[str, tuple[str, object]] = {}
 _jobs: dict[int, list] = {}
 JOBS_PER_CYCLE = 5
 _jobs_budget = JOBS_PER_CYCLE
+_step_jobs_budget = STEP_JOBS_PER_CYCLE
+# (workflow, view) -> the run shown in that view, kept until a newer one is read.
+_views: dict[tuple[str, str], dict] = {}
 _metrics = "# no data yet\n"
 _lock = threading.Lock()
 
@@ -160,6 +173,60 @@ def run_jobs(run_id: int) -> list | None:
     return _jobs[run_id]
 
 
+def step_jobs(run_id: int) -> list | None:
+    """run_jobs() for the step workflows, on the same cache but with its own
+    budget of STEP_JOBS_PER_CYCLE reads per collection."""
+    global _step_jobs_budget
+    if run_id not in _jobs:
+        if _step_jobs_budget <= 0:
+            return None
+        _step_jobs_budget -= 1
+        try:
+            body, _ = get(f"/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=20")
+        except urllib.error.HTTPError as e:
+            log("error", "jobs read failed", run=run_id, error=f"HTTP {e.code}")
+            _step_jobs_budget = 0
+            return None
+        _jobs[run_id] = body.get("jobs", [])
+    return _jobs[run_id]
+
+
+def step_views(o: Out, wf: str, runs: list) -> None:
+    """The step conclusions of the newest completed main run (latest) and of
+    the newest whose Classify step succeeded (classified). Every conclusion
+    but skipped counts: a run stopped by its job timeout must show."""
+    cands = sorted((r for r in runs if r.get("status") == "completed" and r.get("head_branch") == "main"
+                    and r.get("event") in STEP_EVENTS and r.get("conclusion") != "skipped"),
+                   key=started, reverse=True)
+    if cands:
+        o.g("github_workflow_last_complete_run_timestamp_seconds",
+            "Start of the newest completed run on main (step workflows).", started(cands[0]), workflow=wf)
+    for i, r in enumerate(cands):
+        jobs = step_jobs(r["id"])
+        if jobs is None:  # not read yet: an older run must not replace a view
+            break
+        if i == 0:
+            _views[(wf, "latest")] = r
+        if any(s.get("name") == CLASSIFY_STEP and s.get("conclusion") == "success"
+               for j in jobs for s in j.get("steps") or []):
+            _views[(wf, "classified")] = r
+            break
+    for view in ("latest", "classified"):
+        r = _views.get((wf, view))
+        if r is None:
+            continue
+        steps = [(j.get("name"), s.get("name"), s.get("conclusion"))
+                 for j in _jobs.get(r["id"]) or [] for s in j.get("steps") or []]
+        steps = [x for x in steps if all(x)]
+        if not steps:  # startup_failure, no jobs: the run's own conclusion
+            steps = [("(run)", "(run)", r.get("conclusion") or "unknown")]
+        for job, step, concl in steps:
+            o.g("github_workflow_run_step",
+                "1 per step of the newest completed main run (run=latest) and of the newest whose "
+                "Classify step succeeded (run=classified), with the step's conclusion.",
+                1, workflow=wf, run=view, job=job, step=step, conclusion=concl)
+
+
 def run_result(workflow: str, r: dict) -> tuple[str, str, str]:
     """(kind, app, result) of an auto-rollback or tofu run. Until its jobs are
     read, a successful run says `success`."""
@@ -245,8 +312,9 @@ def silence_events(o: Out, silences: list, now: float) -> None:
 
 
 def collect() -> str:
-    global _jobs_budget
+    global _jobs_budget, _step_jobs_budget
     _jobs_budget = JOBS_PER_CYCLE
+    _step_jobs_budget = STEP_JOBS_PER_CYCLE
     now = time.time()
     o = Out()
     workflows, hdr = get(f"/repos/{REPO}/actions/workflows?per_page=50")
@@ -285,6 +353,8 @@ def collect() -> str:
                 started(r), workflow=wf, scope=scope)
             o.g("github_workflow_last_run_duration_seconds", "Duration of the latest completed run.",
                 max(0.0, ts(r["updated_at"]) - started(r)), workflow=wf, scope=scope)
+        if wf in STEP_WORKFLOWS:
+            step_views(o, wf, runs.get("workflow_runs", []))
         if wf in TIMELINE_WORKFLOWS:
             # The runs on main only: pull request plans would crowd the
             # scheduled and merge runs out of the last 30.
