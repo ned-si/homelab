@@ -386,8 +386,22 @@ freeleech-only option on, or set Sync Profile `Manual only` if the definition
 has none. `WARN` (freeleech-only on, manual profile) does not fail.
 
 qBittorrent has no global ratio or seeding-time limit and the categories
-inherit that, so torrents seed until removed. Queueing is on with 10 active
-torrents: beyond that, seeds are queued and stop uploading.
+inherit that, so torrents seed until removed. Queueing is on: at most 30
+active torrents, of which 10 downloads and 10 uploads, and slow torrents
+(under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
+are queued and stop uploading. Global caps: download 40 MiB/s, upload
+10 MiB/s, 200 connections. These are app settings (Options, BitTorrent and
+Speed), kept in `qBittorrent.conf` on the `qbittorrent-config` volume, not in
+git. Check them (read-only):
+
+```sh
+kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
+  http://localhost:8080/api/v2/app/preferences | jq -r '[.queueing_enabled,
+  .max_active_torrents, .max_active_downloads, .max_active_uploads,
+  .dont_count_slow_torrents, .dl_limit, .up_limit, .max_connec] | @tsv'
+```
+
+Expected: `true 30 10 10 true 41943040 10485760 200`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -411,8 +425,17 @@ Expected: `category private ok; <n> private torrent(s), <m> newly force-started`
   Gateway would break on Cilium upgrades. The apps keep Forms login rather
   than `External` auth so their local admin stays usable as break-glass.
 - Private torrents are force-started by a CronJob because qBittorrent has no
-  per-category queue limit. The alternative, raising or removing the global
-  queue, would also keep every public seed active.
+  per-category queue limit. The alternative, removing the global queue, would
+  keep every public seed active.
+- Slow torrents do not count, and the total cap (30) is above the download
+  cap (10): on 2026-12-06 ten dead book torrents with no seeds held all ten
+  slots for days and every other download waited. Uncounting slow torrents
+  alone is not enough, because libtorrent still counts them against the total
+  cap. Uploads stay at 10, so most public seeds remain queued.
+- Global speed and connection caps: on 2026-12-06 the unblocked queue pulled
+  about 100 MB/s, and minutes later every node and the NAS dropped off the
+  LAN (#2247). The caps keep qBittorrent's load on its node's NIC well below
+  that.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,
