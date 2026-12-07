@@ -49,7 +49,7 @@ spec:
               # Same image as home-assistant-postgresql (database.yaml), so
               # pg_dump always matches the server.
               # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
-              image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:84dec7a9ef8f378ce785742f66dd5659ebcae8674c062298e74d8d3672dfebab
+              image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:549fb90bb0f5ec531b2e26fb3181f94f616e57d3e9661437522f0532860672c9
               imagePullPolicy: IfNotPresent
               command: ["/bin/bash", "-c"]
               args:
