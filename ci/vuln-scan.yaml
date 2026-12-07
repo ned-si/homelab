@@ -1,0 +1,49 @@
+# What scripts/ci/vuln_scan.py treats as reachable from the internet, how
+# CI tool pins map to OSV packages, and the waivers
+# (.kiro/specs/own-code-vulnerability-scan/design.md).
+not_exposed:
+  - component: techradar
+    reason: generator run in CI; the site serves its static output
+  - component: drumcharts
+    reason: generator run in CI; the site serves its static output
+  - component: ci
+    reason: Python packages used only in CI
+  - component: esphome
+    reason: firmware built on the operator's Mac
+  - component: bootstrap
+    reason: OpenTofu runs on the operator's Mac and in the tofu workflow
+  - component: .github
+    reason: actions run in CI on GitHub's runners; malicious code pages anyway
+  - component: tools
+    reason: CI tools run on GitHub's runners; malicious code pages anyway
+
+# One entry per <NAME>_VERSION in the top-level env of
+# .github/workflows/ci.yaml, keyed by <NAME>; the package is the module line
+# of the project's go.mod at that version.
+tools:
+  KUBECONFORM: {ecosystem: Go, package: github.com/yannh/kubeconform}
+  ACTIONLINT: {ecosystem: Go, package: github.com/rhysd/actionlint}
+  SHELLCHECK: {none: "Haskell binary: no OSV package for the release"}
+  GITLEAKS: {ecosystem: Go, package: github.com/zricethezav/gitleaks/v8}
+  TRIVY: {ecosystem: Go, package: github.com/aquasecurity/trivy}
+  KUBE_LINTER: {ecosystem: Go, package: golang.stackrox.io/kube-linter}
+  KYVERNO: {ecosystem: Go, package: github.com/kyverno/kyverno}
+  HELM: {ecosystem: Go, package: helm.sh/helm/v3}
+  KUBECTL: {ecosystem: Go, package: k8s.io/kubernetes}
+  KIND: {ecosystem: Go, package: sigs.k8s.io/kind}
+  TOFU: {ecosystem: Go, package: github.com/opentofu/opentofu}
+  PROMTOOL: {ecosystem: Go, package: github.com/prometheus/prometheus}
+  ALERTMANAGER: {ecosystem: Go, package: github.com/prometheus/alertmanager}
+  TALHELPER: {ecosystem: Go, package: github.com/budimanjojo/talhelper/v3}
+  TALOSCTL: {ecosystem: Go, package: github.com/siderolabs/talos}
+  HUGO: {ecosystem: Go, package: github.com/gohugoio/hugo}
+  HTMLTEST: {ecosystem: Go, package: github.com/wjdp/htmltest}
+  EXIFTOOL: {none: "Perl distribution: no OSV package for the release"}
+  COSIGN: {ecosystem: Go, package: github.com/sigstore/cosign/v3}
+  GOLANGCI_LINT: {ecosystem: Go, package: github.com/golangci/golangci-lint/v2}
+  CHROME_HEADLESS_SHELL: {none: no OSV ecosystem for Chrome for Testing}
+  K8S: {none: "the schema version kubeconform validates against, not a tool"}
+
+# Each: id (advisory ID or alias), component, reason (up to 200
+# characters), expires (a date at most 183 days ahead).
+waivers: []

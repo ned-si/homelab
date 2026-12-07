@@ -1,0 +1,1678 @@
+{
+ "GHSA-22wc-j8c9-7gxg": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144395"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-367"
+   ]
+  },
+  "id": "GHSA-22wc-j8c9-7gxg"
+ },
+ "GHSA-386w-3w6q-9c53": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "3.13.2"
+       },
+       {
+        "fixed": "4.2.12"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144405"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-667"
+   ]
+  },
+  "id": "GHSA-386w-3w6q-9c53"
+ },
+ "GHSA-4whp-jx7j-xvrm": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/gohugoio/hugo"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0.140.2"
+       },
+       {
+        "fixed": "0.170.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-140394"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-79"
+   ]
+  },
+  "id": "GHSA-4whp-jx7j-xvrm"
+ },
+ "GHSA-57mc-wxv7-332q": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144339"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-1322"
+   ]
+  },
+  "id": "GHSA-57mc-wxv7-332q"
+ },
+ "GHSA-5qxg-3g64-7g62": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144338"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-770"
+   ]
+  },
+  "id": "GHSA-5qxg-3g64-7g62"
+ },
+ "GHSA-69rv-9gxw-r2jh": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "4.2.1"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144351"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-367"
+   ]
+  },
+  "id": "GHSA-69rv-9gxw-r2jh"
+ },
+ "GHSA-6hxh-7x44-pwfg": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144389"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-412"
+   ]
+  },
+  "id": "GHSA-6hxh-7x44-pwfg"
+ },
+ "GHSA-6w8w-m5rc-xhvp": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144403"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-283"
+   ]
+  },
+  "id": "GHSA-6w8w-m5rc-xhvp"
+ },
+ "GHSA-7mx6-8qvh-pvc4": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144382"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-283"
+   ]
+  },
+  "id": "GHSA-7mx6-8qvh-pvc4"
+ },
+ "GHSA-8f2v-28m2-26xx": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144388"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-59"
+   ]
+  },
+  "id": "GHSA-8f2v-28m2-26xx"
+ },
+ "GHSA-8gxc-gmm5-cjc4": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144383"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-460"
+   ]
+  },
+  "id": "GHSA-8gxc-gmm5-cjc4"
+ },
+ "GHSA-8rc5-4fr6-64pw": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.72.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-63328",
+   "GO-2026-6250"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-22"
+   ]
+  },
+  "id": "GHSA-8rc5-4fr6-64pw"
+ },
+ "GHSA-9hjg-9r4m-mvj7": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.32.4"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2024-47081",
+   "PYSEC-2026-1872"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-522"
+   ]
+  },
+  "id": "GHSA-9hjg-9r4m-mvj7"
+ },
+ "GHSA-9wx4-h78v-vm56": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.32.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2024-35195",
+   "PYSEC-2026-1873"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-670"
+   ]
+  },
+  "id": "GHSA-9wx4-h78v-vm56"
+ },
+ "GHSA-c7vg-7rqj-fjhq": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144340"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-410"
+   ]
+  },
+  "id": "GHSA-c7vg-7rqj-fjhq"
+ },
+ "GHSA-cx2x-xp53-fq3w": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144335"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-665"
+   ]
+  },
+  "id": "GHSA-cx2x-xp53-fq3w"
+ },
+ "GHSA-f37p-fqrx-f498": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144392"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-412"
+   ]
+  },
+  "id": "GHSA-f37p-fqrx-f498"
+ },
+ "GHSA-f65c-c2qh-wf3m": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144333"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-834"
+   ]
+  },
+  "id": "GHSA-f65c-c2qh-wf3m"
+ },
+ "GHSA-fff3-xpx8-wvvv": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144394"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-283"
+   ]
+  },
+  "id": "GHSA-fff3-xpx8-wvvv"
+ },
+ "GHSA-fmp2-7mgr-gp5h": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144334"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-427"
+   ]
+  },
+  "id": "GHSA-fmp2-7mgr-gp5h"
+ },
+ "GHSA-gc5v-m9x4-r6x2": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.33.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-25645",
+   "PYSEC-2026-2275"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-377"
+   ]
+  },
+  "id": "GHSA-gc5v-m9x4-r6x2"
+ },
+ "GHSA-gqj6-5294-r46r": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144381"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-732"
+   ]
+  },
+  "id": "GHSA-gqj6-5294-r46r"
+ },
+ "GHSA-gvhc-qmqx-22pq": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "4.2.1"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144350"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-345"
+   ]
+  },
+  "id": "GHSA-gvhc-qmqx-22pq"
+ },
+ "GHSA-h4mc-mqxc-5vrm": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144384"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-667"
+   ]
+  },
+  "id": "GHSA-h4mc-mqxc-5vrm"
+ },
+ "GHSA-hjx8-83j4-9x3q": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144353"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-73"
+   ]
+  },
+  "id": "GHSA-hjx8-83j4-9x3q"
+ },
+ "GHSA-j77v-qg7h-37qr": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144387"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-835"
+   ]
+  },
+  "id": "GHSA-j77v-qg7h-37qr"
+ },
+ "GHSA-j8r2-6x86-q33q": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "2.3.0"
+       },
+       {
+        "fixed": "2.31.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2023-32681",
+   "PYSEC-2023-74"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-200"
+   ]
+  },
+  "id": "GHSA-j8r2-6x86-q33q"
+ },
+ "GHSA-jcf5-mpj4-xfg8": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "4.2.1"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144349"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-610"
+   ]
+  },
+  "id": "GHSA-jcf5-mpj4-xfg8"
+ },
+ "GHSA-jcqr-c9r9-vgjh": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144342"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-400"
+   ]
+  },
+  "id": "GHSA-jcqr-c9r9-vgjh"
+ },
+ "GHSA-jw9g-h6rh-jp8v": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144393"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-283"
+   ]
+  },
+  "id": "GHSA-jw9g-h6rh-jp8v"
+ },
+ "GHSA-mcj4-mphf-j9ff": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.71.1"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-55092",
+   "GO-2026-6294"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-22"
+   ]
+  },
+  "id": "GHSA-mcj4-mphf-j9ff"
+ },
+ "GHSA-q3fv-x8vg-qqm4": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.71.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-54448",
+   "GO-2026-5983"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-400",
+    "CWE-770",
+    "CWE-789"
+   ]
+  },
+  "id": "GHSA-q3fv-x8vg-qqm4"
+ },
+ "GHSA-q5j8-xrw5-8mhf": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144391"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-732"
+   ]
+  },
+  "id": "GHSA-q5j8-xrw5-8mhf"
+ },
+ "GHSA-qg3h-xpfc-449f": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144336"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-407"
+   ]
+  },
+  "id": "GHSA-qg3h-xpfc-449f"
+ },
+ "GHSA-qhq2-c99f-cqjv": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144404"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-755"
+   ]
+  },
+  "id": "GHSA-qhq2-c99f-cqjv"
+ },
+ "GHSA-r48h-jr2j-9g78": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/hashicorp/terraform-provider-aws"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "1.14.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2018-9057"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-332"
+   ]
+  },
+  "id": "GHSA-r48h-jr2j-9g78"
+ },
+ "GHSA-r48v-r4vw-h9v8": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/gohugoio/hugo"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0.56.0"
+       },
+       {
+        "fixed": "0.170.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-140395"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-22"
+   ]
+  },
+  "id": "GHSA-r48v-r4vw-h9v8"
+ },
+ "GHSA-v72p-9mx4-gh3c": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144352"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-413"
+   ]
+  },
+  "id": "GHSA-v72p-9mx4-gh3c"
+ },
+ "GHSA-vggp-mrgc-7g8j": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144385"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-367"
+   ]
+  },
+  "id": "GHSA-vggp-mrgc-7g8j"
+ },
+ "GHSA-x3f4-g3q6-f985": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "filelock"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "4.3.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-144386"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-367"
+   ]
+  },
+  "id": "GHSA-x3f4-g3q6-f985"
+ },
+ "GHSA-x84v-xcm2-53pg": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.20.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2018-18074",
+   "PYSEC-2018-28"
+  ],
+  "database_specific": {
+   "cwe_ids": [
+    "CWE-522"
+   ]
+  },
+  "id": "GHSA-x84v-xcm2-53pg"
+ },
+ "GO-2025-3521": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "k8s.io/kubernetes"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2025-1767",
+   "GHSA-3wgm-2gw2-vh5m"
+  ],
+  "id": "GO-2025-3521"
+ },
+ "GO-2025-3547": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "k8s.io/kubernetes"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "1.3.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2024-7598",
+   "GHSA-r56h-j38w-hrqq"
+  ],
+  "id": "GO-2025-3547"
+ },
+ "GO-2025-3615": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/kyverno/kyverno"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "BIT-kyverno-2025-15613",
+   "CVE-2025-15613",
+   "GHSA-459x-q9hg-4gpq"
+  ],
+  "id": "GO-2025-3615"
+ },
+ "GO-2026-5264": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/prometheus/prometheus"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.305.2"
+       },
+       {
+        "introduced": "0.306.0"
+       },
+       {
+        "fixed": "0.311.3"
+       },
+       {
+        "introduced": "1.0.0-rc.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   },
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/prometheus/prometheus/v2"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "BIT-prometheus-2026-42154",
+   "CVE-2026-42154",
+   "GHSA-8rm2-7qqf-34qm"
+  ],
+  "id": "GO-2026-5264"
+ },
+ "GO-2026-5983": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.71.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-54448",
+   "GHSA-q3fv-x8vg-qqm4"
+  ],
+  "id": "GO-2026-5983"
+ },
+ "GO-2026-6250": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.72.0"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-63328",
+   "GHSA-8rc5-4fr6-64pw"
+  ],
+  "id": "GO-2026-6250"
+ },
+ "GO-2026-6294": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "Go",
+     "name": "github.com/aquasecurity/trivy"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "0.71.1"
+       }
+      ],
+      "type": "SEMVER"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-55092",
+   "GHSA-mcj4-mphf-j9ff"
+  ],
+  "id": "GO-2026-6294"
+ },
+ "PYSEC-2018-28": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.20.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2018-18074",
+   "GHSA-x84v-xcm2-53pg"
+  ],
+  "id": "PYSEC-2018-28"
+ },
+ "PYSEC-2023-74": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "2.3.0"
+       },
+       {
+        "fixed": "2.31.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2023-32681",
+   "GHSA-j8r2-6x86-q33q"
+  ],
+  "id": "PYSEC-2023-74"
+ },
+ "PYSEC-2026-1872": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.32.4"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2024-47081",
+   "GHSA-9hjg-9r4m-mvj7"
+  ],
+  "id": "PYSEC-2026-1872"
+ },
+ "PYSEC-2026-1873": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.32.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2024-35195",
+   "GHSA-9wx4-h78v-vm56"
+  ],
+  "id": "PYSEC-2026-1873"
+ },
+ "PYSEC-2026-2275": {
+  "affected": [
+   {
+    "package": {
+     "ecosystem": "PyPI",
+     "name": "requests"
+    },
+    "ranges": [
+     {
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "2.33.0"
+       }
+      ],
+      "type": "ECOSYSTEM"
+     }
+    ]
+   }
+  ],
+  "aliases": [
+   "CVE-2026-25645",
+   "GHSA-gc5v-m9x4-r6x2"
+  ],
+  "id": "PYSEC-2026-2275"
+ }
+}

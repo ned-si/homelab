@@ -57,7 +57,8 @@ tracks carries a `# renovate:` comment that names its datasource.
 | Check | Covers | Runs |
 | --- | --- | --- |
 | GitHub vulnerability alerts | the manifests GitHub parses (`go.mod`, requirements files, Actions) | continuously, on GitHub |
-| `govulncheck` | the Go modules and the standard library, reachable code only | the `dashboard`, `techradar` and `drumcharts` jobs of `ci` |
+| `vuln-scan` | every Go module (its own `govulncheck`), the `requirements*.txt` files, the `uses:` of the workflows, the OpenTofu providers and the CI tool pins of `ci.yaml` (OSV), checked against the CISA KEV catalog and Renovate's open updates; each finding classed page, review, info or listed, exposure and waivers in `ci/vuln-scan.yaml` ([observability.md](observability.md#vulnerability-priority)) | workflow `vuln-scan`, four times a day (01:23, 07:23, 13:23, 19:23 UTC), without a push; run summary and artifact `vuln-scan` |
+| `govulncheck` | the Go modules and the standard library, reachable code only | the `dashboard`, `portal`, `techradar` and `drumcharts` jobs of `ci` |
 | Trivy config scan | the configuration files (manifests, Dockerfiles, OpenTofu); CRITICAL fails, a HIGH count above the merge base fails | the `security` job of `ci` |
 | CodeQL | Go, Python and the workflows | workflow `codeql` |
 | trivy-operator | every running image, fixable MEDIUM and above, rescanned every 24 h | in the cluster ([observability.md](observability.md#vulnerability-priority)) |
@@ -90,3 +91,11 @@ beyond the merge have a runbook: Talos and Kubernetes in
 - Automerge on CI rather than an approval queue: one operator, and an
   update that waits for a person ages
   ([decisions.md](decisions.md#no-human-gates)).
+- `vuln-scan` on a schedule, with OSV and each module's `govulncheck`: a
+  new advisory against a pin we already have is found within a day, not at
+  the next push. OSV is the database Renovate's security updates use, so
+  "tracked by Renovate" compares like with like. Rejected: Trivy's
+  dependency scan, which reads neither the lock files nor the `uses:` lines
+  and downloads its database on every run; and GitHub's vulnerability
+  alerts as the source, which the job token cannot read and which match at
+  module level only.

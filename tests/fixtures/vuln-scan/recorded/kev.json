@@ -1,0 +1,30 @@
+{
+ "catalogVersion": "2026.12.04",
+ "count": 1814,
+ "vulnerabilities": [
+  {
+   "cveID": "CVE-2026-33634",
+   "cwes": [
+    "CWE-506"
+   ],
+   "product": "Trivy",
+   "vendorProject": "Aquasecurity"
+  },
+  {
+   "cveID": "CVE-2025-30066",
+   "cwes": [
+    "CWE-506"
+   ],
+   "product": "changed-files GitHub Action",
+   "vendorProject": "tj-actions"
+  },
+  {
+   "cveID": "CVE-2026-139934",
+   "cwes": [
+    "CWE-863"
+   ],
+   "product": "Azure API Management (APIM)",
+   "vendorProject": "Microsoft"
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "vulns": [
+  {
+   "affected": [
+    {
+     "package": {
+      "ecosystem": "GitHub Actions",
+      "name": "tj-actions/changed-files"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "41"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    "CVE-2023-51664"
+   ],
+   "database_specific": {
+    "cwe_ids": [
+     "CWE-74",
+     "CWE-77"
+    ]
+   },
+   "id": "GHSA-mcph-m25j-8j63"
+  },
+  {
+   "affected": [
+    {
+     "package": {
+      "ecosystem": "GitHub Actions",
+      "name": "tj-actions/changed-files"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "0"
+        },
+        {
+         "fixed": "46.0.1"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    "CVE-2025-30066"
+   ],
+   "database_specific": {
+    "cwe_ids": [
+     "CWE-506"
+    ]
+   },
+   "id": "GHSA-mrrh-fwg8-r2c3"
+  }
+ ]
+}

@@ -1,0 +1,190 @@
+{
+  "config": {
+    "protocol_version": "v1.0.0",
+    "scanner_name": "govulncheck",
+    "scanner_version": "v1.10.0",
+    "db": "https://vuln.go.dev",
+    "db_last_modified": "2026-12-04T21:12:45Z",
+    "go_version": "go1.27.4",
+    "scan_level": "symbol",
+    "scan_mode": "source"
+  }
+}
+{
+  "progress": {
+    "message": "Fetching vulnerabilities from the database..."
+  }
+}
+{
+  "osv": {
+    "id": "GO-2022-1059",
+    "aliases": [
+      "CVE-2022-32149",
+      "GHSA-69ch-w2m2-3vjp"
+    ],
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.3.8"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+{
+  "osv": {
+    "id": "GO-2026-5970",
+    "aliases": [
+      "CVE-2026-56852"
+    ],
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.39.0"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+{
+  "osv": {
+    "id": "GO-2026-6629",
+    "aliases": [
+      "CVE-2026-56851"
+    ],
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.41.0"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+{
+  "progress": {
+    "message": "Checking the code against the vulnerabilities..."
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2022-1059",
+    "fixed_version": "v0.3.8",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.7"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-5970",
+    "fixed_version": "v0.39.0",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.7"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6629",
+    "fixed_version": "v0.41.0",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.7"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2022-1059",
+    "fixed_version": "v0.3.8",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.7",
+        "package": "golang.org/x/text/language"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2022-1059",
+    "fixed_version": "v0.3.8",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.7",
+        "package": "golang.org/x/text/language",
+        "function": "ParseAcceptLanguage",
+        "position": {
+          "filename": "language/parse.go",
+          "offset": 5495,
+          "line": 158,
+          "column": 6
+        }
+      },
+      {
+        "module": "example.com/vuln-scan-canary",
+        "package": "example.com/vuln-scan-canary",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 196,
+          "line": 11,
+          "column": 46
+        }
+      }
+    ]
+  }
+}

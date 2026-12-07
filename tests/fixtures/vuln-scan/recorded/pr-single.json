@@ -1,0 +1,16 @@
+{
+ "body": "This PR contains the following updates:\n\n| Package | Change | [Age](https://docs.renovatebot.com/merge-confidence/) | [Confidence](https://docs.renovatebot.com/merge-confidence/) |\n|---|---|---|---|\n| [filelock](https://redirect.github.com/tox-dev/filelock) ([changelog](https://py-filelock.readthedocs.io/en/latest/changelog.html)) | `==4.3.2` → `==4.3.3` | ![age](https://developer.mend.io/api/mc/badges/age/pypi/filelock/4.3.3?slim=true) | ![confidence](https://developer.mend.io/api/mc/badges/confidence/pypi/filelock/4.3.2/4.3.3?slim=true) |\n\n",
+ "labels": [
+  {
+   "name": "dependencies"
+  },
+  {
+   "name": "renovate"
+  }
+ ],
+ "number": 2230,
+ "title": "chore(deps): update filelock to v4.3.3",
+ "user": {
+  "login": "renovate[bot]"
+ }
+}
