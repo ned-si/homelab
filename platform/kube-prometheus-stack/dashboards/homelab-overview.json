@@ -659,9 +659,210 @@
       "panels": []
     },
     {
+      "type": "stat",
+      "title": "Platform, from the internet, 30 days",
+      "description": "slo:availability:ratio_rate30d{app=\"platform\"}: the share of time the homelab answered from the internet (the outside probe, every 5 minutes). Red below the 99.5% objective. No data: no read of the outside probe in an hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "slo:availability:ratio_rate30d{app=\"platform\"}",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.995
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 43,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 12
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Platform error budget left",
+      "description": "slo:error_budget_remaining:ratio_rate30d{app=\"platform\"}. 100% = untouched, 0% = spent.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp_min(slo:error_budget_remaining:ratio_rate30d{app=\"platform\"}, -1)",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 44,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 12
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Outside probe, last round",
+      "description": "Age of the latest round the outside probe recorded. Amber past the freshness bound (slo:platform_freshness_bound:seconds, 720 s), red an hour later, when OutsideProbeBlind fires.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "time() - max(outside_probe_last_round_timestamp_seconds)",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 720
+              },
+              {
+                "color": "red",
+                "value": 4320
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 45,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 12
+      }
+    },
+    {
       "type": "bargauge",
       "title": "Availability, 30 days",
-      "description": "slo:availability:ratio_rate30d. Red below the 99.5% objective.",
+      "description": "slo:availability:ratio_rate30d. Red below the 99.5% objective. Apps are measured in the cluster every 30 s through their public names; failed scrapes and gaps without any scrape count as down. platform is measured from the internet by the outside probe.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -722,7 +923,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 12
+        "y": 16
       }
     },
     {
@@ -789,7 +990,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 12
+        "y": 16
       }
     },
     {
@@ -854,7 +1055,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 12
+        "y": 16
       }
     },
     {
@@ -931,7 +1132,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 12
+        "y": 16
       }
     },
     {
@@ -996,7 +1197,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 24
       }
     },
     {
@@ -1063,7 +1264,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 28
+        "y": 32
       }
     },
     {
@@ -1130,7 +1331,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 28
+        "y": 32
       }
     },
     {
@@ -1183,7 +1384,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 32
       }
     },
     {
@@ -1195,7 +1396,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 40
       },
       "panels": []
     },
@@ -1272,7 +1473,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 37
+        "y": 41
       }
     },
     {
@@ -1355,7 +1556,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 37
+        "y": 41
       }
     },
     {
@@ -1367,7 +1568,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 49
       },
       "panels": []
     },
@@ -1435,7 +1636,7 @@
         "h": 4,
         "w": 12,
         "x": 0,
-        "y": 46
+        "y": 50
       }
     },
     {
@@ -1502,7 +1703,7 @@
         "h": 4,
         "w": 12,
         "x": 12,
-        "y": 46
+        "y": 50
       }
     },
     {
@@ -1569,7 +1770,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 50
+        "y": 54
       }
     },
     {
@@ -1636,7 +1837,7 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 50
+        "y": 54
       }
     },
     {
@@ -1703,7 +1904,7 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 50
+        "y": 54
       }
     },
     {
@@ -1765,7 +1966,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 50
+        "y": 54
       }
     },
     {
@@ -1842,7 +2043,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 54
+        "y": 58
       }
     },
     {
@@ -1908,7 +2109,7 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 54
+        "y": 58
       }
     },
     {
@@ -1970,7 +2171,7 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 54
+        "y": 58
       }
     },
     {
@@ -2037,7 +2238,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 54
+        "y": 58
       }
     },
     {
@@ -2095,7 +2296,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 58
+        "y": 62
       }
     },
     {
@@ -2153,7 +2354,7 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 58
+        "y": 62
       }
     },
     {
@@ -2165,7 +2366,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 62
+        "y": 66
       },
       "panels": []
     },
@@ -2243,7 +2444,7 @@
         "h": 5,
         "w": 8,
         "x": 0,
-        "y": 63
+        "y": 67
       }
     },
     {
@@ -2320,7 +2521,7 @@
         "h": 5,
         "w": 16,
         "x": 8,
-        "y": 63
+        "y": 67
       }
     },
     {
@@ -2373,7 +2574,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 68
+        "y": 72
       }
     },
     {
@@ -2449,7 +2650,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 68
+        "y": 72
       }
     },
     {
@@ -2516,7 +2717,7 @@
         "h": 10,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 78
       }
     },
     {
@@ -2569,7 +2770,7 @@
         "h": 10,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 78
       }
     }
   ]
