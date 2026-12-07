@@ -1,0 +1,2 @@
+# Canary of scripts/ci/vuln_scan.py: a version with a known advisory.
+requests==2.19.1

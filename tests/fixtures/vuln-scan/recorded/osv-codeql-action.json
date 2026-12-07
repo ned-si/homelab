@@ -1,0 +1,53 @@
+{
+ "vulns": [
+  {
+   "affected": [
+    {
+     "package": {
+      "ecosystem": "GitHub Actions",
+      "name": "github/codeql-action"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "3.26.11"
+        },
+        {
+         "fixed": "3.28.3"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ]
+    },
+    {
+     "package": {
+      "ecosystem": "GitHub Actions",
+      "name": "github/codeql-action"
+     },
+     "ranges": [
+      {
+       "events": [
+        {
+         "introduced": "2.26.11"
+        }
+       ],
+       "type": "ECOSYSTEM"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    "CVE-2025-24362"
+   ],
+   "database_specific": {
+    "cwe_ids": [
+     "CWE-215",
+     "CWE-532"
+    ]
+   },
+   "id": "GHSA-vqf5-2xx6-9wfm"
+  }
+ ]
+}

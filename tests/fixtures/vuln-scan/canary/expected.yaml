@@ -1,0 +1,12 @@
+# Advisories the canary must produce: Scan fails when one is missing,
+# Classify when a flagged one is not KEV or malicious.
+expected:
+  - advisory: GHSA-x84v-xcm2-53pg
+    package: requests
+  - advisory: GO-2022-1059
+    package: golang.org/x/text
+    level: symbol
+  - advisory: GHSA-mrrh-fwg8-r2c3
+    package: tj-actions/changed-files
+    kev: true
+    malicious: true

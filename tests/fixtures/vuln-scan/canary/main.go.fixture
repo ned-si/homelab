@@ -1,0 +1,13 @@
+// Calls a function of golang.org/x/text v0.3.7 that GO-2022-1059 names.
+package main
+
+import (
+	"fmt"
+
+	"golang.org/x/text/language"
+)
+
+func main() {
+	tags, _, err := language.ParseAcceptLanguage("en-US,fr;q=0.8")
+	fmt.Println(tags, err)
+}
