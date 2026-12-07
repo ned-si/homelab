@@ -183,6 +183,15 @@ func TestValidateRefuses(t *testing.T) {
 			as[0], as[1] = as[1], as[0]
 		}, true},
 		{"one app missing", func(d map[string]any) { obj(d, "availability")["apps"] = apps(d)[1:] }, true},
+		// Version 14: the platform's entry, with its fixed id and name.
+		{"no platform", func(d map[string]any) { delete(obj(d, "availability"), "platform") }, false},
+		{"platform with another id", func(d map[string]any) { obj(d, "availability", "platform")["id"] = "immich" }, false},
+		{"platform with another name", func(d map[string]any) { obj(d, "availability", "platform")["name"] = "Homelab" }, false},
+		{"platform with 29 daily values", func(d map[string]any) {
+			p := obj(d, "availability", "platform")
+			p["availability_daily"] = p["availability_daily"].([]any)[1:]
+		}, false},
+		{"platform with an extra key", func(d map[string]any) { obj(d, "availability", "platform")["region"] = "eu" }, false},
 		{"cluster as_of after generated_at", func(d map[string]any) {
 			obj(d, "cluster")["as_of"] = "2026-11-20T17:00:01+01:00"
 		}, false},

@@ -162,7 +162,7 @@ func TestStateOfSeveralProbes(t *testing.T) {
 	if diff := cmp.Diff(map[string]float64{"media": 0.999, "observability": 0.75}, got); diff != "" {
 		t.Errorf("todayValues() mismatch (-want +got):\n%s", diff)
 	}
-	want := `avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal", app=~"grafana|signoz|prometheus|alertmanager"}[61200s]))`
+	want := "avg(" + probeRatio(`job=~"blackbox-public|blackbox-internal", app=~"grafana|signoz|prometheus|alertmanager"`, "61200s") + ")"
 	if e.fake.count(want) != 1 {
 		t.Errorf("no query %s in %v", want, e.fake.queries)
 	}
@@ -173,15 +173,15 @@ func TestTodayWindow(t *testing.T) {
 		now  time.Time
 		want string
 	}{
-		{zurich(2026, 11, 20, 0, 0).Add(30 * time.Second), "[60s]"},
-		{zurich(2026, 11, 20, 17, 0), "[61200s]"},
+		{zurich(2026, 11, 20, 0, 0).Add(30 * time.Second), "60s"},
+		{zurich(2026, 11, 20, 17, 0), "61200s"},
 		// The last Sunday of March: 02:00 does not exist, 10:00 is 9 h in.
-		{zurich(2026, 3, 29, 10, 0), "[32400s]"},
+		{zurich(2026, 3, 29, 10, 0), "32400s"},
 	}
 	for _, tc := range tests {
 		e := newEnv(t, tc.now, http.StatusNoContent)
 		e.c.Cycle(t.Context())
-		if n := e.fake.count(`avg by (app) (avg_over_time(probe_success{job="blackbox-public", app=~"media|cook|archive|watch|syncthing|auth|nedsi|blog|homelab"}` + tc.want + "))"); n != 1 {
+		if n := e.fake.count("avg by (app) (" + probeRatio(`job="blackbox-public", app=~"media|cook|archive|watch|syncthing|auth|nedsi|blog|homelab"`, tc.want) + ")"); n != 1 {
 			t.Errorf("at %v: %d queries of today's bar with %s, want 1: %v", tc.now, n, tc.want, e.fake.queries)
 		}
 	}
@@ -204,7 +204,7 @@ func TestFinishedDaysOnce(t *testing.T) {
 			finished := func() []string {
 				var out []string
 				for _, q := range e.fake.queries {
-					if strings.HasPrefix(q, `avg by (app) (avg_over_time(probe_success{job="blackbox-public"`) && wholeDayRE.MatchString(q) {
+					if strings.HasPrefix(q, "avg by (app) (sum by (job, instance, app) (sum_over_time(") && wholeDayRE.MatchString(q) {
 						out = append(out, q)
 					}
 				}

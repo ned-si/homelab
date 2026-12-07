@@ -209,12 +209,17 @@ func contains(t *testing.T, body string, want ...string) {
 	}
 }
 
-// Acceptance criterion 6: one card per shown app, and every status class
-// next to its word.
+// Acceptance criterion 6: the Platform card first, then one card per shown
+// app, and every status class next to its word.
 func TestFullPageCardsAndStatuses(t *testing.T) {
 	body := page(t, fullDaily(t))
-	if got, want := strings.Count(body, `<div class="card">`), len(snapshot.Shown()); got != want {
-		t.Errorf("%d cards, want %d (one per shown app)", got, want)
+	if got, want := strings.Count(body, `<div class="card">`), len(snapshot.Shown())+1; got != want {
+		t.Errorf("%d cards, want %d (the platform and one per shown app)", got, want)
+	}
+	if !strings.Contains(body, `<div class="cards">
+<div class="card">
+<h3>Platform <span class="state`) {
+		t.Error("the Platform card is not the first availability card")
 	}
 	for _, s := range snapshot.Shown() {
 		if !strings.Contains(body, "<h3>"+template.HTMLEscapeString(s.Name)+" <span class=\"state") {
@@ -236,6 +241,21 @@ func TestFullPageCardsAndStatuses(t *testing.T) {
 	if !regexp.MustCompile(`<rect class="(ok|warn|bad) today"[^>]*><title>2026-11-20 \(today so far\): 99\.80%</title>`).MatchString(body) {
 		t.Error("no bar of today so far")
 	}
+}
+
+// Without facts from the outside probe the Platform card reads No data.
+func TestPlatformNoData(t *testing.T) {
+	doc := fullDaily(t)
+	p := sub(doc, "availability")["platform"].(map[string]any)
+	p["state"], p["availability_30d"], p["error_budget_remaining_30d"] = "none", nil, nil
+	days := p["availability_daily"].([]any)
+	for i := range days {
+		days[i] = nil
+	}
+	body := page(t, doc)
+	contains(t, body, `<h3>Platform <span class="state none">No data</span></h3>
+<p class="meta">Up when more than half of the sites answer from the internet.</p>
+<p class="stat"><span class="status none">No data</span></p>`)
 }
 
 // Acceptance criterion 17: the certificates, cluster and project cards with

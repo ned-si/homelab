@@ -33,7 +33,9 @@ type part struct {
 }
 
 type appCard struct {
-	Name         string
+	Name string
+	// Meta is a line under the title: how the platform is measured.
+	Meta         string
 	State        status
 	StateWord    string
 	Availability string
@@ -894,6 +896,9 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		}
 		f.Scorecard = &b
 	}
+	platform := card(l, s.Availability.Platform, s.Availability.Days)
+	platform.Meta = l.t("card.platform")
+	f.Apps = append(f.Apps, platform)
 	for _, a := range s.Availability.Apps {
 		f.Apps = append(f.Apps, card(l, a, s.Availability.Days))
 	}
