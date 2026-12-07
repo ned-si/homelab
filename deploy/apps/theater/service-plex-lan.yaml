@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/theater
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/theater and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    lbipam.cilium.io/ips: 192.168.1.203
+  labels:
+    app.kubernetes.io/name: plex
+  name: plex-lan
+  namespace: theater
+spec:
+  ports:
+  - name: http
+    port: 32400
+    protocol: TCP
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: plex
+  type: LoadBalancer

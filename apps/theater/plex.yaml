@@ -135,3 +135,25 @@ spec:
       protocol: TCP
   selector:
     app.kubernetes.io/name: plex
+---
+# LAN clients connect here directly instead of through the Gateway; Plex
+# advertises the address in customConnections (arr-import-lists.yaml). No
+# router forward: LAN only (docs/theater.md, "Plex on the LAN").
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: plex
+  name: plex-lan
+  namespace: theater
+  annotations:
+    lbipam.cilium.io/ips: "192.168.1.203"
+spec:
+  type: LoadBalancer
+  ports:
+    - name: http
+      port: 32400
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: plex
