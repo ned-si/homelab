@@ -137,6 +137,10 @@ that application's failing conditions and resources.
 - [AlertmanagerNotificationsFailing](AlertmanagerNotificationsFailing.md): Alertmanager cannot deliver
 - [AlertmanagerHasNoReceiverConfigured](AlertmanagerHasNoReceiverConfigured.md): Alertmanager sent nothing in 6 hours
 
+## Security findings
+
+- [VulnScanKnownExploited](VulnScanKnownExploited.md): a known exploited dependency of our own code in an exposed component, or malicious code anywhere
+
 ## Not urgent: the Alerts dashboard
 
 These need a person within days, not now, and send no notification of any
@@ -155,6 +159,8 @@ a link to their page.
 - [TalosDriftCheckStale](TalosDriftCheckStale.md): no Talos drift check in 2 days
 - [QBittorrentCleanupStale](QBittorrentCleanupStale.md): no complete stale-download cleanup run for over an hour
 - [VulnEnrichmentStale](VulnEnrichmentStale.md): no KEV/EPSS enrichment in 3 days
+- [VulnScanNotRun](VulnScanNotRun.md): no completed vulnerability scan on main in 36 hours
+- [VulnScanFailed](VulnScanFailed.md): the latest vulnerability scan on main failed before it classified
 - [KyvernoReportsStale](KyvernoReportsStale.md): no Kyverno background scan for 3 hours
 - [LANInventoryFailing](LANInventoryFailing.md): no ARP scan for 30 minutes
 - [LANInventoryAbsent](LANInventoryAbsent.md): lan-inventory not scraped
@@ -192,6 +198,7 @@ a link to their page.
 - [ArrIndexersFailing](ArrIndexersFailing.md): Prowlarr indexers failing for 6 hours
 - [QBittorrentQueueStuck](QBittorrentQueueStuck.md): qBittorrent has downloaded nothing for 12 hours with downloads queued
 - [LANNewDeviceSeen](LANNewDeviceSeen.md): new hardware on the LAN
+- [VulnScanFindings](VulnScanFindings.md): a vulnerability in our own dependencies to fix within 60 days (fixable without a Renovate update, or known exploited in a component that is not exposed)
 
 ### Used by appointment
 

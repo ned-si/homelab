@@ -54,3 +54,5 @@ resources:
   - home-energy.yaml
   # GitHub Actions failures on main: GitHubWorkflowFailed.
   - github-alerts.yaml
+  # The own-code vulnerability scan: VulnScanKnownExploited and the rest.
+  - vuln-scan-alerts.yaml

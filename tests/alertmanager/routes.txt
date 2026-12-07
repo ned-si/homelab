@@ -63,6 +63,8 @@ ntfy alertname=RuntimeBlocked severity=critical category=security mitre_techniqu
 # ntfy-urgent (an automated triage route must not take it).
 ntfy-urgent alertname=CanaryTokenTouched severity=critical category=security mitre_technique=T1552 canary=kube-token kind=read user=talos:admin drill=false
 ntfy-urgent alertname=CanaryTokenTouched severity=critical category=security mitre_technique=T1552 canary=pod-token kind=read namespace=mealie drill=true
+# Known exploited or malicious code in our own dependencies: quiet hours apply.
+ntfy alertname=VulnScanKnownExploited severity=warning workflow=vuln-scan
 #
 # ALERT: a person acts, but not now (`action: review`): no notification,
 # the Homelab / Alerts dashboard only. A Backup* name does not reach the
@@ -94,6 +96,9 @@ null alertname=PaperlessIngestSlow severity=warning
 null alertname=JamulusDown severity=warning target=192.168.1.202:41124
 null alertname=EnergyReaderDown severity=warning reader=solar
 null alertname=EnergyReadingsMissing severity=warning reader=grid
+null alertname=VulnScanFindings severity=warning workflow=vuln-scan
+null alertname=VulnScanFailed severity=warning workflow=vuln-scan
+null alertname=VulnScanNotRun severity=warning workflow=vuln-scan
 #
 # INFO: automation handles it (`action: auto`), Grafana only. The node and
 # NAS alerts also reach the outage guard's topic.
