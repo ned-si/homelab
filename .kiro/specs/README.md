@@ -74,7 +74,7 @@ Change specs, active:
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | task 1: the open facts, then experiment A (tasks 2-10) and the operator's go on experiment B (task 11) |
-| [own-code-vulnerability-scan](own-code-vulnerability-scan/) | 2026-12-07 | #2272 | task 4: forwarded ports as exposure, then the first-party image page (task 5) |
+| [own-code-vulnerability-scan](own-code-vulnerability-scan/) | 2026-12-07 | #2272 | task 5: the first-party image page |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
