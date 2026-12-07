@@ -42,12 +42,13 @@ spec:
               protocol: TCP
 
     # The *arr apps poll the WebUI API (download client); the
-    # `qbittorrent-private-seed` CronJob force-starts private torrents.
+    # `qbittorrent-private-seed` CronJob force-starts private torrents and
+    # `qbittorrent-cleanup` removes stale downloads.
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [sonarr, radarr, lidarr, qbittorrent-private-seed]
+              values: [sonarr, radarr, lidarr, qbittorrent-private-seed, qbittorrent-cleanup]
       toPorts:
         - ports:
             - port: "8080"
@@ -165,14 +166,15 @@ spec:
             - port: "7878"
               protocol: TCP
 
-    # Recyclarr, the bazarr-settings and bazarr-nightly Jobs and
-    # arr-import-lists, by their own labels: the job-name selector would also
-    # grant the backup jobs these ports. None touches Lidarr (8686).
+    # Recyclarr, the bazarr-settings and bazarr-nightly Jobs,
+    # arr-import-lists and qbittorrent-cleanup, by their own labels: the
+    # job-name selector would also grant the backup jobs these ports. None
+    # touches Lidarr (8686).
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [recyclarr-sync, bazarr-settings, bazarr-nightly, arr-import-lists]
+              values: [recyclarr-sync, bazarr-settings, bazarr-nightly, arr-import-lists, qbittorrent-cleanup]
       toPorts:
         - ports:
             - port: "8989"
@@ -510,6 +512,66 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# qbittorrent-cleanup: qBittorrent and the APIs of the apps that grab.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: qbittorrent-cleanup
+  namespace: theater
+spec:
+  description: >-
+    qbittorrent-cleanup job: egress to the qBittorrent WebUI API and the
+    Sonarr, Radarr and LazyLibrarian APIs. No ingress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: qbittorrent-cleanup
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: qbittorrent
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # The matching ingress rules are on `arr-apps` and `lazylibrarian`.
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: sonarr
+      toPorts:
+        - ports:
+            - port: "8989"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: radarr
+      toPorts:
+        - ports:
+            - port: "7878"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: lazylibrarian
+      toPorts:
+        - ports:
+            - port: "5299"
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------
@@ -1026,6 +1088,14 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: prowlarr
+      toPorts:
+        - ports:
+            - port: "5299"
+              protocol: TCP
+    # qbittorrent-cleanup reads its settings and download history.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: qbittorrent-cleanup
       toPorts:
         - ports:
             - port: "5299"

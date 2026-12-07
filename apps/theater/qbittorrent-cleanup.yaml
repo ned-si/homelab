@@ -1,0 +1,588 @@
+# Stale downloads (docs/theater.md, "Stale downloads"). Every 10 minutes this
+# CronJob strikes each started download of an owner's category that has had no
+# metadata for 1 h of active time, or no data for 6 h, with a qBittorrent tag
+# `cleanup-strike-<n>`. On the 3rd strike without metadata or the 6th without
+# data it removes the torrent through the app that grabbed it, so the release
+# is blocklisted and searched again. Private, forced, tagged, uncategorised and
+# complete torrents are never touched. `DRY_RUN=1` only reads.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qbittorrent-cleanup
+  namespace: theater
+data:
+  # Thresholds and owners. An owner is the app that grabbed the torrents of a
+  # category; a category without one is never touched. Lidarr: #2264.
+  rules.json: |
+    {
+      "metadata_hours": 1,
+      "stalled_hours": 6,
+      "metadata_strikes": 3,
+      "stalled_strikes": 6,
+      "max_removals": 10,
+      "private_indexers": ["C411", "IPTorrents"],
+      "owners": {
+        "tv-shows": {
+          "app": "sonarr", "kind": "arr", "key_env": "SONARR_API_KEY",
+          "url": "http://sonarr.theater.svc.cluster.local:8989/arr/sonarr/api/v3"
+        },
+        "movies": {
+          "app": "radarr", "kind": "arr", "key_env": "RADARR_API_KEY",
+          "url": "http://radarr.theater.svc.cluster.local:7878/arr/radarr/api/v3"
+        },
+        "ebooks": {
+          "app": "lazylibrarian", "kind": "lazylibrarian", "key_env": "LAZYLIBRARIAN_API_KEY",
+          "url": "http://lazylibrarian.theater.svc.cluster.local:5299/arr/lazylibrarian/api"
+        },
+        "audiobooks": {
+          "app": "lazylibrarian", "kind": "lazylibrarian", "key_env": "LAZYLIBRARIAN_API_KEY",
+          "url": "http://lazylibrarian.theater.svc.cluster.local:5299/arr/lazylibrarian/api"
+        }
+      }
+    }
+  cleanup.py: |
+    import collections, http.cookiejar, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+
+    QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
+    RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
+    WAIT_SECONDS = 120  # leaves the 30 s calls room within activeDeadlineSeconds (300)
+    STRIKE = re.compile(r"cleanup-strike-(\d+)")
+    HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}", re.I)
+    APPS = {"sonarr": "arr", "radarr": "arr", "lidarr": "arr", "lazylibrarian": "lazylibrarian"}
+    LIMITS = {"metadata_hours": ("number", 0.25, 48), "stalled_hours": ("number", 1, 168),
+              "metadata_strikes": ("int", 1, 10), "stalled_strikes": ("int", 3, 36),
+              "max_removals": ("int", 1, 50)}
+    DRY = False
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+    class RulesError(Exception):
+        pass
+
+
+    class OwnerError(Exception):
+        pass
+
+
+    def integer(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
+
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+    def load_rules(path, env):
+        try:
+            with open(path) as f:
+                rules = json.load(f)
+        except (OSError, ValueError) as e:
+            raise RulesError(f"rules.json: {e}")
+        if not isinstance(rules, dict):
+            raise RulesError("rules.json: not an object")
+        keys = set(LIMITS) | {"private_indexers", "owners"}
+        for k in sorted(keys ^ set(rules)):
+            raise RulesError(f"rules.json: {k}: {'missing' if k in keys else 'unknown key'}")
+        for k, (kind, lo, hi) in LIMITS.items():
+            v = rules[k]
+            if not (integer(v) if kind == "int" else number(v)) or not lo <= v <= hi:
+                raise RulesError(f"rules.json: {k}: {kind} {lo}-{hi} expected")
+        names = rules["private_indexers"]
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
+            raise RulesError("rules.json: private_indexers: non-empty list of names expected")
+        if not isinstance(rules["owners"], dict):
+            raise RulesError("rules.json: owners: object expected")
+        apps = {}
+        for cat, o in rules["owners"].items():
+            where = f"rules.json: owners.{cat}"
+            if not cat:
+                raise RulesError("rules.json: owners: empty category")
+            if not isinstance(o, dict) or set(o) != {"app", "kind", "url", "key_env"}:
+                raise RulesError(f"{where}: app, kind, url and key_env expected")
+            if o["app"] not in APPS:
+                raise RulesError(f"{where}: app: one of {', '.join(APPS)} expected")
+            if o["kind"] != APPS[o["app"]]:
+                raise RulesError(f"{where}: kind: {APPS[o['app']]} expected")
+            if not isinstance(o["url"], str) or not o["url"].startswith(("http://", "https://")):
+                raise RulesError(f"{where}: url: http:// or https:// expected")
+            if not isinstance(o["key_env"], str) or not env.get(o["key_env"]):
+                raise RulesError(f"{where}: key_env: {o['key_env']} not set")
+            if apps.setdefault(o["app"], o) != o:
+                raise RulesError(f"{where}: differs from the other {o['app']} category")
+        return rules
+
+
+    def valid(t):
+        return (isinstance(t, dict) and isinstance(t.get("hash"), str) and HASH.fullmatch(t["hash"])
+                and isinstance(t.get("state"), str) and number(t.get("progress"))
+                and isinstance(t.get("category"), str) and isinstance(t.get("tags"), str)
+                and isinstance(t.get("force_start"), bool)
+                and "private" in t and (t["private"] is None or isinstance(t["private"], bool))
+                and all(integer(t.get(k)) for k in ("time_active", "last_activity", "added_on")))
+
+
+    def tag_list(t):
+        return [s.strip() for s in t["tags"].split(",") if s.strip()]
+
+
+    def strike_tags(t):
+        return [s for s in tag_list(t) if STRIKE.fullmatch(s)]
+
+
+    def stale_by_time(state, t, rules, now):
+        # time_active stops while a torrent is queued; last_activity is wall clock.
+        if state == "metaDL":
+            return t["time_active"] >= rules["metadata_hours"] * 3600
+        if state == "stalledDL":
+            limit = rules["stalled_hours"] * 3600
+            return t["time_active"] >= limit and now - t["last_activity"] >= limit
+        return False
+
+
+    def protection(t, rules):
+        if t["force_start"]:
+            return "forced"
+        if t["private"] or t["category"] == "private":
+            return "private"
+        if not t["category"]:
+            return "uncategorised"
+        if t["category"] not in rules["owners"]:
+            return "no-owner"
+        if any(not STRIKE.fullmatch(s) for s in tag_list(t)):
+            return "tagged"
+        return None
+
+
+    def classify(t, rules, now):
+        """Before the owners are read: ("fresh"|"candidate", None) or ("protected", reason).
+
+        Forced downloads are counted as protected when they would be stale otherwise;
+        they are never candidates.
+        """
+        if not valid(t):
+            return "protected", "invalid"
+        state = t["state"]
+        if state == "forcedMetaDL":
+            state = "metaDL"
+        elif state == "forcedDL" and t.get("dlspeed") == 0:
+            state = "stalledDL"
+        if t["progress"] >= 1 or not stale_by_time(state, t, rules, now):
+            return "fresh", None
+        reason = protection(t, rules)
+        if reason:
+            return "protected", reason
+        return ("candidate", None) if state == t["state"] else ("fresh", None)
+
+
+    def indexer_name(name):
+        return re.sub(r"\s*\(prowlarr\)$", "", name.strip(), flags=re.I).lower()
+
+
+    def confirm(t, record, kind, rules):
+        """After the owner is read: ("stale", None) or ("protected", reason)."""
+        if record is None:
+            return "protected", "untracked"
+        named = {indexer_name(i) for i in record["indexers"] if i.strip()}
+        if named & {indexer_name(i) for i in rules["private_indexers"]}:
+            return "protected", "private-indexer"
+        if kind == "arr" and t["private"] is None and not named:
+            return "protected", "private-unknown"
+        return "stale", None
+
+
+    def next_tags(t, stale, rules):
+        """(strike tag to add or None, strike tags to remove, remove the torrent now)."""
+        held = strike_tags(t)
+        if not stale:
+            return None, held, False
+        n = max((int(STRIKE.fullmatch(s).group(1)) for s in held), default=0) + 1
+        limit = rules["metadata_strikes"] if t["state"] == "metaDL" else rules["stalled_strikes"]
+        if n >= limit:
+            return None, [], True
+        tag = f"cleanup-strike-{n}"
+        return tag, [s for s in held if s != tag], False
+
+
+    def call(method, url, form=None, body=None, headers=None, timeout=30):
+        if DRY and method != "GET" and not url.endswith("/api/v2/auth/login"):
+            raise RuntimeError(f"dry run sent {method}")
+        headers = dict(headers or {})
+        data = None
+        if form is not None:
+            data = urllib.parse.urlencode(form).encode()
+        elif body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with opener.open(req, timeout=timeout) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+
+    def qbt_get(path, timeout=30):
+        status, text = call("GET", f"{QBT}/api/v2/{path}", timeout=timeout)
+        if status != 200:
+            raise OSError(f"{path.split('?')[0]}: HTTP {status}")
+        return json.loads(text)
+
+
+    def qbt_post(path, **form):
+        status, _ = call("POST", f"{QBT}/api/v2/{path}", form=form, headers={"Referer": QBT})
+        return 200 <= status < 300
+
+
+    def wait_for_webui():
+        # Any HTTP answer means the WebUI is up; a restart (Recreate) refuses connections.
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
+            try:
+                with urllib.request.urlopen(f"{QBT}/", timeout=10):
+                    return
+            except urllib.error.HTTPError:
+                return
+            except OSError as e:
+                if time.monotonic() >= deadline:
+                    sys.exit(f"ERROR qBittorrent unreachable for {WAIT_SECONDS}s: {e}")
+                print(f"waiting for qBittorrent: {e}", flush=True)
+                time.sleep(10)
+
+
+    class ArrOwner:
+        kind = "arr"
+
+        def __init__(self, app, url, key):
+            self.app, self.url, self.key = app, url.rstrip("/"), key
+
+        def get(self, path):
+            status, text = call("GET", self.url + path, headers={"X-Api-Key": self.key})
+            if status != 200:
+                raise OwnerError(f"{path.split('?')[0]}: HTTP {status}")
+            return json.loads(text)
+
+        def check(self):
+            """None, or the setting that keeps a removal from leading to a new search."""
+            c = self.get("/config/downloadclient")
+            for k in ("autoRedownloadFailed", "autoRedownloadFailedFromInteractiveSearch"):
+                if not isinstance(c, dict) or not isinstance(c.get(k), bool):
+                    raise OwnerError(f"/config/downloadclient: {k} missing")
+                if not c[k]:
+                    return f"{k} is off"
+            return None
+
+        def tracked(self):
+            out, page = {}, 1
+            while True:
+                q = self.get(f"/queue?page={page}&pageSize=1000")
+                if not isinstance(q, dict) or not isinstance(q.get("records"), list) or not integer(q.get("totalRecords")):
+                    raise OwnerError("/queue: records and totalRecords expected")
+                for r in q["records"]:
+                    if isinstance(r, dict) and integer(r.get("id")) and isinstance(r.get("downloadId"), str):
+                        rec = out.setdefault(r["downloadId"].lower(), {"ids": [], "indexers": []})
+                        rec["ids"].append(r["id"])
+                        if isinstance(r.get("indexer"), str):
+                            rec["indexers"].append(r["indexer"])
+                if not q["records"] or page * 1000 >= q["totalRecords"]:
+                    return out
+                page += 1
+
+        def remove(self, h, record):
+            # Blocklist, remove from qBittorrent with the data, search again.
+            query = "removeFromClient=true&blocklist=true&skipRedownload=false"
+            status, _ = call("DELETE", f"{self.url}/queue/bulk?{query}", body={"ids": record["ids"]},
+                             headers={"X-Api-Key": self.key})
+            if not 200 <= status < 300:
+                return f"queue/bulk HTTP {status}"
+            if qbt_get(f"torrents/info?hashes={h}"):
+                if not qbt_post("torrents/delete", hashes=h, deleteFiles="true"):
+                    return f"still in qBittorrent after {self.app}, delete failed"
+                print(f"deleted {h} in qBittorrent after {self.app}", flush=True)
+            return None
+
+
+    class LazyLibrarianOwner:
+        kind = "lazylibrarian"
+
+        def __init__(self, app, url, key):
+            self.app, self.url, self.key = app, url, key
+
+        def get(self, cmd, **params):
+            # The key is in the query: never log the URL.
+            q = urllib.parse.urlencode({"apikey": self.key, "cmd": cmd, **params})
+            status, text = call("GET", f"{self.url}?{q}")
+            if status != 200:
+                raise OwnerError(f"{cmd}: HTTP {status}")
+            data = json.loads(text)
+            if not isinstance(data, list):
+                raise OwnerError(f"{cmd}: list expected")
+            return data
+
+        def check(self):
+            v = self.get("readCFG", name="blacklist_failed", group="General")
+            return None if v == [1] else f"blacklist_failed is {json.dumps(v)}, not [1]"
+
+        def tracked(self):
+            # getHistory lists the wanted rows whatever the book's status (getSnatched does not).
+            out = {}
+            for r in self.get("getHistory"):
+                if (isinstance(r, dict) and isinstance(r.get("DownloadID"), str)
+                        and isinstance(r.get("Status"), str) and r["Status"] == "Snatched"):
+                    out.setdefault(r["DownloadID"].lower(), {"ids": [], "indexers": []})["ids"].append(r.get("BookID"))
+            return out
+
+        def remove(self, h, record):
+            # LazyLibrarian's postprocessor then marks the rows Failed and the book Wanted.
+            if not qbt_post("torrents/delete", hashes=h, deleteFiles="true"):
+                return "torrents/delete failed"
+            return None
+
+
+    def counts(c):
+        return ", ".join(f"{k} {v}" for k, v in sorted(c.items()))
+
+
+    def main():
+        global DRY
+        if os.environ.get("DRY_RUN", "0") not in ("0", "1"):
+            print("ERROR DRY_RUN: 0 or 1 expected")
+            return 2
+        DRY = os.environ.get("DRY_RUN", "0") == "1"
+        try:
+            rules = load_rules(RULES_FILE, os.environ)
+        except RulesError as e:
+            print(f"ERROR {e}")
+            return 2
+        if not (os.environ.get("QBITTORRENT_USER") and os.environ.get("QBITTORRENT_PASS")):
+            print("ERROR QBITTORRENT_USER and QBITTORRENT_PASS required")
+            return 2
+        owners = {}
+        for o in rules["owners"].values():
+            cls = ArrOwner if o["kind"] == "arr" else LazyLibrarianOwner
+            owners.setdefault(o["app"], cls(o["app"], o["url"], os.environ[o["key_env"]]))
+        would = "would " if DRY else ""
+        errors = []
+
+        def error(msg):
+            print(f"ERROR {msg}", flush=True)
+            errors.append(msg)
+
+        wait_for_webui()
+        # qBittorrent 5.2 answers 204 with the session cookie; older ones 200 "Ok.".
+        status, body = call("POST", f"{QBT}/api/v2/auth/login", headers={"Referer": QBT},
+                            form={"username": os.environ["QBITTORRENT_USER"],
+                                  "password": os.environ["QBITTORRENT_PASS"]})
+        if not (status == 204 or (status == 200 and body.strip() == "Ok.")):
+            print(f"ERROR login failed: HTTP {status}")
+            return 1
+        try:
+            transfer = qbt_get("transfer/info")
+            torrents = qbt_get("torrents/info", timeout=60)
+        except (OSError, ValueError) as e:
+            print(f"ERROR qBittorrent: {e}")
+            return 1
+        if not (isinstance(transfer, dict) and isinstance(transfer.get("connection_status"), str)
+                and integer(transfer.get("dl_info_speed")) and integer(transfer.get("up_info_speed"))):
+            print("ERROR transfer/info: connection_status, dl_info_speed and up_info_speed expected")
+            return 1
+        if not isinstance(torrents, list):
+            print("ERROR torrents/info: list expected")
+            return 1
+        # With nothing moving (WAN down, still reported `firewalled`), every download looks stalled.
+        if transfer["connection_status"] == "disconnected":
+            print("disconnected: no strikes")
+            return 0
+        if transfer["dl_info_speed"] == 0 and transfer["up_info_speed"] == 0:
+            print("no transfer: no strikes")
+            return 0
+
+        now = time.time()
+        protected = collections.Counter()
+        seen, wanted = [], set()
+        for t in torrents:
+            verdict, reason = classify(t, rules, now)
+            if reason == "invalid":
+                h = t.get("hash") if isinstance(t, dict) else None
+                print(f"WARNING invalid torrent {h if isinstance(h, str) else '?'}", flush=True)
+                protected[reason] += 1
+                continue
+            if reason:
+                protected[reason] += 1
+            if verdict == "candidate":
+                wanted.add(rules["owners"][t["category"]]["app"])
+            seen.append((t, verdict))
+
+        state = {}  # app -> (tracked, setting off) or None when unreadable
+        for app in sorted(wanted):
+            try:
+                off = owners[app].check()
+                state[app] = (owners[app].tracked(), off)
+            except (OSError, ValueError, OwnerError) as e:
+                error(f"{app}: {e}")
+                state[app] = None
+                continue
+            if off:
+                error(f"{app}: {off}: nothing removed for it")
+
+        adds, removes = collections.defaultdict(list), collections.defaultdict(list)
+        due, stale, struck = [], 0, 0
+        for t, verdict in seen:
+            owner = rules["owners"].get(t["category"])
+            app = owner["app"] if owner else None
+            if app in state and state[app] is None:
+                continue  # owner unreadable: strike tags as they are
+            record = None
+            if verdict == "candidate":
+                tracked, off = state[app]
+                record = tracked.get(t["hash"].lower())
+                verdict, reason = confirm(t, record, owners[app].kind, rules)
+                if reason:
+                    protected[reason] += 1
+            add, drop, remove_now = next_tags(t, verdict == "stale", rules)
+            h = t["hash"]
+            if verdict == "stale":
+                stale += 1
+            if remove_now:
+                if not state[app][1]:
+                    due.append((t, app, record))
+                continue
+            if add:
+                struck += 1
+                limit = rules["metadata_strikes"] if t["state"] == "metaDL" else rules["stalled_strikes"]
+                print(f"{would}strike {h} {t['category']} {t['state']} {add[len('cleanup-strike-'):]}/{limit}", flush=True)
+                adds[add].append(h)
+            elif drop:
+                print(f"{would}clear {h} {t['category']}", flush=True)
+            for tag in drop:
+                removes[tag].append(h)
+
+        if not DRY:
+            for path, groups in (("torrents/addTags", adds), ("torrents/removeTags", removes)):
+                for tag, hashes in sorted(groups.items()):
+                    if not qbt_post(path, hashes="|".join(hashes), tags=tag):
+                        print(f"WARNING {path} {tag} failed: {' '.join(hashes)}", flush=True)
+                        errors.append(f"{path} {tag}")
+
+        removed = collections.Counter({app: 0 for app in owners})
+        due.sort(key=lambda d: d[0]["added_on"])
+        for t, app, record in due[rules["max_removals"]:]:
+            print(f"deferred {t['hash']} {t['category']}: over max_removals", flush=True)
+        for t, app, record in due[:rules["max_removals"]]:
+            h = t["hash"]
+            if DRY:
+                print(f"would remove {h} {t['category']} {t['state']} via {app}", flush=True)
+                removed[app] += 1
+                continue
+            try:
+                why = owners[app].remove(h, record)
+            except (OSError, ValueError) as e:
+                why = str(e)
+            if why:
+                error(f"remove {h} {app}: {why}")
+                continue
+            removed[app] += 1
+            print(f"removed {h} {t['category']} {t['state']} via {app}", flush=True)
+
+        print(f"{'dry run: ' if DRY else ''}stale {stale}, struck {struck}, "
+              f"removed {sum(removed.values())} ({counts(removed)}), "
+              f"protected {sum(protected.values())} ({counts(protected)})", flush=True)
+        if errors:
+            print(f"ERROR run failed: {len(errors)} error(s)")
+            return 1
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: qbittorrent-cleanup
+  namespace: theater
+spec:
+  suspend: false
+  # Between the private-seed runs, so a newly flagged private torrent is
+  # force-started before this one reads it.
+  schedule: "5-59/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No retry: strikes stay at least 10 minutes apart.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: qbittorrent-cleanup
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: cleanup
+              # renovate: datasource=docker depName=python
+              image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/cleanup.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: DRY_RUN
+                  value: "0"
+                # The qBittorrent WebUI login the *arr apps use and
+                # LazyLibrarian's API key (apps/secrets/lazylibrarian.sops.yaml).
+                - name: QBITTORRENT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: lazylibrarian
+                      key: QBITTORRENT_USER
+                - name: QBITTORRENT_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: lazylibrarian
+                      key: QBITTORRENT_PASS
+                - name: LAZYLIBRARIAN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: lazylibrarian
+                      key: API_KEY
+                # apps/secrets/recyclarr-api-keys.sops.yaml
+                - name: SONARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: recyclarr-api-keys
+                      key: SONARR_API_KEY
+                - name: RADARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: recyclarr-api-keys
+                      key: RADARR_API_KEY
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: qbittorrent-cleanup

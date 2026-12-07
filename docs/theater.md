@@ -395,6 +395,102 @@ Expected: `category private ok; <n> private torrent(s), <m> newly force-started`
 after a line `preferences ok (<n> managed, <m> changed)` (`--tail=2`). A failed
 run names the preferences it could not set: `preferences not applied: <keys>`.
 
+## Stale downloads
+
+The CronJob `qbittorrent-cleanup` (`apps/theater/qbittorrent-cleanup.yaml`,
+every 10 minutes at minute 5, 15, ...) removes downloads that hold a queue slot
+without moving, and the app that grabbed them searches another release. The
+thresholds and the owners are `rules.json` in the same ConfigMap.
+
+A download is stale when it is in an owner's category, not force-started, not
+complete, and either:
+
+- `metaDL` (no metadata) for 1 hour of active time, or
+- `stalledDL` for 6 hours of active time with no data for 6 hours.
+
+Active time (`time_active`) does not grow while a torrent is queued, so the
+queue itself never makes a download stale. Each run that finds a download
+stale adds a strike, the qBittorrent tag `cleanup-strike-<n>`. The 3rd strike
+in `metaDL` or the 6th in `stalledDL` removes it, at most 10 per run, the
+oldest additions first. A run that finds it no longer stale, or protected,
+removes its strike tags, so strikes are consecutive. A Job started by hand
+(`kubectl create job --from=cronjob/qbittorrent-cleanup`) adds a strike early.
+
+| Category | Owner | Removal |
+|---|---|---|
+| `tv-shows` | Sonarr | queue API: remove from the client, blocklist, search again |
+| `movies` | Radarr | same |
+| `ebooks`, `audiobooks` | LazyLibrarian | deleted in qBittorrent with its files; LazyLibrarian marks it failed ([books.md](books.md#acquisition)) |
+
+A download is removed only when its owner tracks it: its hash in the Sonarr or
+Radarr queue, or a LazyLibrarian `getHistory` row `Snatched` with that
+`DownloadID`. Before removing anything for an owner, the run checks the
+settings that make the owner search again: `autoRedownloadFailed` and
+`autoRedownloadFailedFromInteractiveSearch` in Sonarr and Radarr (Settings,
+Download Clients), `blacklist_failed` in LazyLibrarian. One off: nothing is
+removed for that owner and the run fails naming it.
+
+Never struck or removed (the first match is the reason counted):
+
+| Reason | Rule |
+|---|---|
+| `forced` | force-started, which includes every private torrent (the CronJob `qbittorrent-private-seed`) |
+| `private` | flagged private by qBittorrent, or category `private` |
+| `uncategorised` | no category (the books runs' manual adds) |
+| `no-owner` | a category without an owner: `movies-editions`, `music` until Lidarr has a download client (#2264) |
+| `tagged` | any tag other than `cleanup-strike-<n>` |
+| `private-indexer` | grabbed by Sonarr or Radarr from C411 or IPTorrents |
+| `private-unknown` | no metadata yet and the Sonarr or Radarr queue names no indexer |
+| `untracked` | its owner does not track it |
+| `invalid` | qBittorrent returned a field of the wrong type (logged as a `WARNING`) |
+
+To keep a download from being removed, give it any tag. Seeding, queued,
+stopped, checking and errored torrents are never candidates.
+
+A run that sees no transfer at all (download and upload both 0 B/s, as during
+a WAN outage, when qBittorrent still reports `firewalled`) or a
+`disconnected` qBittorrent gives no strike and changes no tag. An owner whose
+API fails keeps its torrents' strike tags as they are, and the run fails.
+
+Check the last run (read-only):
+
+```sh
+kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-cleanup --tail=20
+```
+
+Expected: one line per strike (`strike <hash> <category> <state> <n>/<limit>`),
+removal (`removed <hash> <category> <state> via <owner>`) and error, then
+`stale <n>, struck <n>, removed <n> (lazylibrarian <n>, radarr <n>, sonarr <n>), protected <n> (<reason> <n>, ...)`.
+The log names hashes and categories, never titles.
+
+Dry run, read-only, from the Mac over the tailnet: forward the four Services,
+then run the script from the ConfigMap with `127.0.0.1` URLs and `DRY_RUN=1`.
+It sends only `GET` requests (and the qBittorrent login) and logs each strike
+and removal it would make with `would`. The API keys are read inside the pods
+and never printed.
+
+```sh
+cd "$(mktemp -d)"
+for s in qbittorrent:8080 sonarr:8989 radarr:7878 lazylibrarian:5299; do
+  kubectl -n theater port-forward "svc/${s%%:*}" "${s##*:}" > /dev/null 2>&1 &
+done
+yq '.data["cleanup.py"] | select(. != null)' ~/repos/homelab/apps/theater/qbittorrent-cleanup.yaml > cleanup.py
+yq '.data["rules.json"] | select(. != null)' ~/repos/homelab/apps/theater/qbittorrent-cleanup.yaml \
+  | sed -E 's#http://[a-z]+\.theater\.svc\.cluster\.local:#http://127.0.0.1:#' > rules.json
+key() { kubectl -n theater exec "deploy/$1" -c "$1" -- \
+  sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml; }
+export SONARR_API_KEY=$(key sonarr) RADARR_API_KEY=$(key radarr)
+export LAZYLIBRARIAN_API_KEY=$(kubectl -n theater exec deploy/lazylibrarian -c lazylibrarian -- \
+  sed -n 's/^api_key *= *//p' /config/config.ini)
+export QBITTORRENT_USER=$(kubectl -n theater get secret lazylibrarian -o jsonpath='{.data.QBITTORRENT_USER}' | base64 -d)
+export QBITTORRENT_PASS=$(kubectl -n theater get secret lazylibrarian -o jsonpath='{.data.QBITTORRENT_PASS}' | base64 -d)
+QBITTORRENT_URL=http://127.0.0.1:8080 RULES=rules.json DRY_RUN=1 python3 cleanup.py
+kill $(jobs -p)
+```
+
+Expected: the `would strike` and `would remove` lines, then
+`dry run: stale <n>, struck <n>, removed <n> (...)`, exit 0.
+
 ## Why it is like this
 
 - One oauth2-proxy routing by path, not one per app or Gateway external
@@ -422,6 +518,18 @@ run names the preferences it could not set: `preferences not applied: <keys>`.
   triggers the automatic rollback. The API names are the ones the check above
   reads. The default save path is not managed: categories save relative to it,
   so resetting it would move every torrent on the share again.
+- Stale downloads are removed by a small script in git, not Decluttarr,
+  Cleanuparr or qbit_manage. On 2026-12-06 LazyLibrarian owned every dead
+  download, and Decluttarr does not support it; Cleanuparr does, but keeps its
+  settings in its own database behind a web UI, a stateful service for a few of
+  its features; qbit_manage cannot blocklist a release in the app that grabbed
+  it. The protections (category `private`, tags as the mark of a manual add,
+  `movies-editions`) are specific to this setup and tested in CI. The
+  thresholds count active time, so a long queue never makes a download stale,
+  and the strikes give a download started again after days in the queue at
+  least 50 minutes to move. Sonarr's and Radarr's own failed-download handling
+  stays: it is the "search again" step, but it only warns on `metaDL` and
+  `stalledDL`.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,

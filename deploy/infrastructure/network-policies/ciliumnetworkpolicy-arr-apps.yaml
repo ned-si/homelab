@@ -120,6 +120,7 @@ spec:
         - bazarr-settings
         - bazarr-nightly
         - arr-import-lists
+        - qbittorrent-cleanup
     toPorts:
     - ports:
       - port: "8989"

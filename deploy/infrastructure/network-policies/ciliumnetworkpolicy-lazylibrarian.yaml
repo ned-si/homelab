@@ -68,3 +68,10 @@ spec:
     - ports:
       - port: "5299"
         protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: qbittorrent-cleanup
+    toPorts:
+    - ports:
+      - port: "5299"
+        protocol: TCP
