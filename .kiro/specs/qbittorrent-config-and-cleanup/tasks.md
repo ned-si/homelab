@@ -8,7 +8,7 @@ queue settings), task 3 needs task 2 (it extends the cleanup script).
 Titles, hashes and tracker URLs stay in local evidence files; pull
 requests give counts. Requirement numbers in brackets.
 
-- [ ] 1. qBittorrent preferences as code, branch
+- [x] 1. qBittorrent preferences as code (#2269), branch
       `feat/qbittorrent-preferences`, title
       `feat(theater): qBittorrent preferences as code`:
       `preferences.json` in ConfigMap `qbittorrent-private` and the
