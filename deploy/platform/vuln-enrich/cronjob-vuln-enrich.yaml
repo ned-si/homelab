@@ -33,6 +33,10 @@ spec:
             - python3
             - -u
             - /app/enrich.py
+            env:
+            - name: FORWARDED_PORTS
+              value: 192.168.1.254:80/tcp 192.168.1.254:443/tcp 192.168.1.201:22000/tcp
+                192.168.1.201:22000/udp 192.168.1.200:50000/tcp 192.168.1.202:41124/udp
             image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
             name: enrich
             resources:
@@ -61,7 +65,7 @@ spec:
           serviceAccountName: vuln-enrich
           volumes:
           - configMap:
-              name: vuln-enrich-dk2b9d5f6f
+              name: vuln-enrich-c7thf527bb
             name: app
   schedule: 20 6 * * *
   startingDeadlineSeconds: 3600
