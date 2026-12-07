@@ -708,6 +708,10 @@ Only Alertmanager pushes to the operator's phone (operator, 2026-12-03), on
 the ntfy routes of [sre.md](sre.md#paging): a page is urgent and actionable,
 everything else is an alert or an event on the dashboards. The one exception
 is healthchecks.io, which notifies when Alertmanager itself has gone quiet.
+Only the heartbeat check has an integration: the outside probe's check
+`homelab-outside` has none (operator, 2026-12-07), and its silence is the
+review alert `OutsideProbeBlind`
+([observability.md](observability.md#outside-probe)).
 
 - GitHub Actions workflows post nothing to ntfy. A failure on `main` of a
   publish, `dast`, `fuzz`, `secret-age`, `tailscale-policy` or `tofu` is

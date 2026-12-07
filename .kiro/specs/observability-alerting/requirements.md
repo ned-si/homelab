@@ -51,6 +51,18 @@ number that says whether they are up enough.
 4. THE budget states (healthy, at risk, exhausted) and what each changes SHALL
    follow [sre.md](../../../docs/sre.md#error-budget-policy); budget
    exhaustion changes the work, never the deploys.
+5. Unmeasured time SHALL count as down: a failed probe scrape and the
+   probes missing between two public probe scrapes more than 2 minutes
+   apart are failed probes, for every app and the observability figure,
+   from the deploy of the rules on (spec
+   [availability-counts-outages](../availability-counts-outages/)).
+   (`slo.yaml`, `tests/prometheus/slo_test.yaml`)
+6. THE system SHALL publish a platform figure measured from the internet,
+   `slo:availability:ratio_rate30d{app="platform"}` and its budget, from the
+   outside probe, and raise `OutsideProbeBlind` (review) when it stops
+   learning. (`slo.yaml`, `tests/prometheus/slo_test.yaml`,
+   `tests/prometheus/slo_platform_window_test.yaml`,
+   `tests/test_outside_probe_exporter.py`)
 
 ### Requirement 2: Page only when a person has to act
 

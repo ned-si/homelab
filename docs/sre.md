@@ -9,11 +9,13 @@ by case. How they are measured and alerted on is in
 ## Service level
 
 The self-SLA is the SLO: one number, 99.5% availability over a rolling 30
-days, per user-facing app. There is no penalty and no separate, looser
-contractual figure; a second number would only be a second thing to watch.
+days, per user-facing app and for the platform as a whole. There is no
+penalty and no separate, looser contractual figure; a second number would
+only be a second thing to watch.
 
 | App (`app` label) | Service | Tier |
 | --- | --- | --- |
+| `platform` | The homelab reachable from the internet (the outside probe) | 0 |
 | `auth` | Keycloak | 1 |
 | `media` | Immich | 1 |
 | `archive` | Paperless-ngx | 1 |
@@ -39,15 +41,39 @@ which has no UDP prober, and the public path exists only while the operator
 keeps the router rule, so a public figure would measure his switch.
 Sessions are by appointment; `JamulusDown` (review) is the signal.
 
-- Availability: the share of public blackbox probes (job `blackbox-public`)
-  that succeed. The probes run inside the cluster against the public names
-  through NAT loopback.
-- Error budget: 0.5% of 30 days, about 3.6 hours a month per app.
+- Availability of an app: the share of public blackbox probes (job
+  `blackbox-public`, every 30 seconds) that succeed. The probes run inside
+  the cluster against the public names through NAT loopback.
+- Unmeasured time counts as down. A probe scrape that returned nothing
+  (`up` 0) is a failed probe, and so is every probe missing between two
+  consecutive public probe scrapes more than 2 minutes apart (Prometheus
+  dead, stuck or not scraping): the gap less one probe interval. The probes,
+  Prometheus and the NAS that holds its data share the house's failure
+  domains, so an outage of the LAN, the NAS, the cluster or the power stops
+  the measurement instead of failing it. This applies from the deploy of
+  the rules, whose recorded series start empty then: earlier gaps, the
+  2026-12-06 outage included, do not count, by decision. A gap counts
+  against every app, also one whose probes started after it, while the gap
+  is in the window.
+- The cost: each Prometheus reschedule over 2 minutes (a node reboot, an
+  upgrade) charges every app 2 to 5 minutes, 1% to 2% of its monthly budget,
+  and planned work that stops Prometheus spends every app's budget even
+  when the apps ran. A Prometheus restart loop (a 3-minute gap every 4
+  minutes) keeps every app's error at 0.75 and pages
+  `SLOErrorBudgetBurnFastPersistent` once per app after 30 minutes.
+- Availability of the platform: the share of time the homelab answered
+  from the internet. An AWS Lambda function probes the public names of the
+  apps above, except `theater` and `wishlist`, every 5 minutes from outside
+  the house; a round is down when half or more of the names fail, the
+  threshold of `GatewayDown`. The platform figure counts from its first
+  round and holds the last round's state while the outside probe is silent
+  ([observability.md](observability.md#outside-probe)). It sees what the
+  per-app figures cannot: an outage of the WAN link, the router's port
+  forwards or the public DNS alone.
+- Error budget: 0.5% of 30 days, about 3.6 hours a month per app and for
+  the platform.
 - Everything counts: planned work, power cuts, upstream bugs. No exclusions,
   so the budget never needs an argument about what counted.
-- Not seen: an outage of the WAN link alone. The external heartbeat
-  ([observability.md](observability.md#heartbeat)) covers it as a missed
-  ping, not as budget.
 
 ## Latency
 
@@ -123,7 +149,9 @@ curl -s -m 10 http://localhost:9090/api/v1/query \
 kill "$PF"
 ```
 
-Expected: one line per app in the table above, for example `cook 0.97`.
+Expected: one line per app in the table above, plus `observability` and
+`platform`, for example `cook 0.97`. No `platform` line: the outside probe
+has not been read for an hour (`OutsideProbeBlind`).
 
 | State | Condition | What changes |
 | --- | --- | --- |
@@ -144,6 +172,10 @@ While a budget is exhausted:
 - Security fixes are never held.
 - Other apps are not affected. A cluster-wide outage exhausts every budget,
   and then the whole agent pass is reliability work, as intended.
+- The platform's budget exhausted: the agent pass works on tier 0
+  reliability (the WAN path, the Gateway, the nodes, the NAS). The platform
+  has no burn alert: `GatewayDown` pages while the cluster can see the
+  outage, the heartbeat while it cannot.
 
 The state ends on its own when the value is above 0 again. Nobody declares
 it over.
@@ -200,7 +232,7 @@ dashboard lists them with their runbook:
 | A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h), `QBittorrentCleanupStale` (1 h 30), `VulnScanNotRun` (no vulnerability scan on `main` in 36 h), `VulnScanFailed` (the latest scan failed before it classified; the class alerts keep the last classified run) |
 | Drift self-heal does not clear (the apps run as before) | `ArgoCDAppStillOutOfSync` (OutOfSync for 3 h: usually objects a `prune: false` Application keeps after a chart upgrade) |
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
-| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days) |
+| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days), `OutsideProbeBlind` (no fresh outside round or no read of it for an hour) |
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it), `QBittorrentImportReview` (a complete download left for a person for 24 h: the import pass would neither import nor reject it), `VulnScanFindings` (a vulnerability in our own dependencies, fixable without a Renovate update or known exploited where not exposed: fixed within 60 days) |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
@@ -358,6 +390,26 @@ exists.
   spent and the app still burns was designed and not built (#744). It would
   reverse the rule above and add a required CI job, a scheduled workflow and
   a parser of ntfy messages.
+- Unmeasured time counts as down: the measurer shares every failure domain
+  with what it measures, and the long gaps here (the NAS hang of
+  2026-11-15, the NAS migration of 2026-11-17, the LAN outage of
+  2026-12-06) took the apps down with them. Dividing by the samples that
+  exist, as the rules first did, made those outages weigh nothing.
+  The cost is the short gaps of Prometheus restarts, counted although the
+  apps may have run. Rejected: excluding gaps (the old behaviour); counting
+  a gap only when the outside probe confirms it (a remote-write receiver
+  and an out-of-order window of days, for a gain only when Prometheus
+  alone fails); interpolating short gaps.
+- The platform figure from AWS, in the account that holds the backups,
+  behind a permissions boundary: it measures from outside the house at no
+  cost, and the cloud stays on one provider. Silence of the outside probe
+  holds the last state: inside the house silence is evidence of an outage,
+  outside it is AWS's or healthchecks.io's problem. Half of the names, the
+  threshold of `GatewayDown`: one app's outage is that app's budget, the
+  platform's needs most of the house. Rejected: GitHub Actions schedules
+  (most scheduled runs of this repository are dropped), a Cloudflare Worker
+  (Cloudflare is DNS only) and third-party uptime services (a new account
+  that could notify).
 - Triggers as thresholds, not judgement: they are checkable by a script and
   by an agent, and they cannot be argued with during an incident.
 - Page when a person has to act, not when something broke: sending every

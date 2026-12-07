@@ -32,6 +32,7 @@ Prometheus, Alertmanager and Grafana come from kube-prometheus-stack in
 | `platform/blackbox-exporter/probes/` | Public hostnames (`blackbox-public`, label `app`), internal endpoints, LAN pings |
 | `platform/github-exporter/` | Workflow, PR and Renovate metrics; `automation_event_timestamp_seconds` |
 | `platform/{truenas,usage,aws}-exporter/`, `platform/lan-inventory/` | NAS, app usage, AWS cost and S3, LAN devices |
+| `bootstrap/outside-probe/`, `platform/outside-probe/` | The outside probe (AWS Lambda every 5 minutes, results in healthchecks.io) and the exporter that reads it for the platform figure |
 | `platform/trivy-operator/`, `platform/vuln-enrich/` | CVEs in running images, ranked by KEV, EPSS and exposure |
 | `platform/canary-tokens/decoys.yaml`, `components/canary-plant/`, `platform/tetragon/canary/` | The decoys, where they are planted, the Tetragon policy on the planted file |
 | `scripts/canary-drill.sh` | The only thing that touches a decoy: drill marker, touch, page check |
