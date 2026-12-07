@@ -58,6 +58,7 @@ spec:
         - radarr
         - lidarr
         - qbittorrent-private-seed
+        - qbittorrent-cleanup
     toPorts:
     - ports:
       - port: "8080"

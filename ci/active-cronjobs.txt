@@ -31,6 +31,7 @@ books/books-configs-prune
 home/home-assistant-backup
 home/home-prune
 theater/qbittorrent-private-seed
+theater/qbittorrent-cleanup
 theater/bazarr-nightly
 backup-verify/backup-verify-files
 backup-verify/backup-verify-postgres

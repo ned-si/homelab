@@ -134,6 +134,17 @@ download whose release name, or EPUB `dc:language`, shows another language
 than the book's, and LazyLibrarian searches again. Its verdict is in the
 LazyLibrarian log (`lang-guard:`).
 
+Dead downloads (no metadata for 1 hour or no data for 6 hours of active time)
+are removed by the CronJob `qbittorrent-cleanup`
+([theater.md](theater.md#stale-downloads)) when LazyLibrarian's download
+history (`getHistory`) has them `Snatched`. It deletes the torrent with its
+files in qBittorrent. LazyLibrarian's postprocessor, every 10 minutes, then
+finds no files for the download, marks its rows `Failed` (their URL is not
+taken again, `blacklist_failed` 1) and sets the book or audiobook back to
+`Wanted`; the next book search (every 12 hours) looks for another release.
+LazyLibrarian's own aborts stay as they are: a download above 0 % that is idle
+for 2 hours (`task_age`) is failed by LazyLibrarian first.
+
 Indexers come from Prowlarr's application `LazyLibrarian`, which syncs only
 indexers tagged `books`. Only public indexers carry that tag
 ([theater.md](theater.md#indexers)). Check:
