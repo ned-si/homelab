@@ -10,10 +10,34 @@
 ---
 apiVersion: v1
 data:
+  preferences.json: |
+    {
+      "auto_tmm_enabled": true,
+      "bypass_auth_subnet_whitelist": "10.244.0.0/16",
+      "bypass_auth_subnet_whitelist_enabled": true,
+      "dl_limit": 41943040,
+      "dont_count_slow_torrents": true,
+      "listen_port": 50000,
+      "max_active_downloads": 10,
+      "max_active_torrents": 30,
+      "max_active_uploads": 10,
+      "max_connec": 200,
+      "max_inactive_seeding_time_enabled": false,
+      "max_ratio_enabled": false,
+      "max_seeding_time_enabled": false,
+      "queueing_enabled": true,
+      "slow_torrent_dl_rate_threshold": 2,
+      "slow_torrent_inactive_timer": 60,
+      "slow_torrent_ul_rate_threshold": 2,
+      "up_limit": 10485760,
+      "upnp": false,
+      "web_ui_reverse_proxy_enabled": false
+    }
   private-seed.py: |
     import http.cookiejar, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
     ROOT = "http://qbittorrent.theater.svc.cluster.local:8080"
+    PREFS_FILE = "/scripts/preferences.json"
     BASE = f"{ROOT}/api/v2"
     CATEGORY, SAVE_PATH = "private", "private"
     WAIT_SECONDS = 240  # within the Job's activeDeadlineSeconds (300)
@@ -54,21 +78,43 @@ data:
     if not (status == 204 or (status == 200 and body.strip() == "Ok.")):
         sys.exit(f"login failed: HTTP {status}")
 
-    # SSO only: no WebUI login for pod addresses, so `theater-sso` (Keycloak)
-    # is the only login. The port admits only that proxy and the in-cluster
-    # clients (10-theater.yaml); host-network sources are node addresses,
-    # outside the pod network. Reverse-proxy mode off: the client address
-    # stays the proxy's, never X-Forwarded-For.
-    WEBUI = {"bypass_auth_subnet_whitelist_enabled": True,
-             "bypass_auth_subnet_whitelist": "10.244.0.0/16",
-             "web_ui_reverse_proxy_enabled": False}
-    with opener.open(f"{BASE}/app/preferences", timeout=30) as r:
-        prefs = json.load(r)
-    if any(prefs.get(k) != v for k, v in WEBUI.items()):
-        status, _ = post("app/setPreferences", json=json.dumps(WEBUI))
-        if not 200 <= status < 300:
-            sys.exit(f"setPreferences: HTTP {status}")
-        print("WebUI auth bypass for the pod network set")
+    def read_prefs():
+        with opener.open(f"{BASE}/app/preferences", timeout=30) as r:
+            return json.load(r)
+
+    def differs(live, want):
+        # Type too: 1 == True in Python, not in the API's JSON.
+        return [k for k, v in want.items()
+                if k not in live or type(live[k]) is not type(v) or live[k] != v]
+
+    def apply_prefs():
+        # Returns (managed, changed, error); the error waits until the seeding steps ran.
+        try:
+            with open(PREFS_FILE) as f:
+                want = json.load(f)
+        except (OSError, ValueError) as e:
+            return 0, 0, f"preferences.json invalid: {e}"
+        if not isinstance(want, dict) or not want or not all(
+                isinstance(v, (bool, int, str)) for v in want.values()):
+            return 0, 0, "preferences.json invalid: not a non-empty object of bool, int or str"
+        try:
+            live = read_prefs()
+            diff = differs(live, want)
+            if diff:
+                status, _ = post("app/setPreferences",
+                                 json=json.dumps({k: want[k] for k in diff}))
+                if not 200 <= status < 300:
+                    return len(want), len(diff), f"preferences not applied: setPreferences HTTP {status}"
+                for k in diff:
+                    print(f"set {k} {json.dumps(live.get(k))} -> {json.dumps(want[k])}", flush=True)
+                bad = differs(read_prefs(), want)
+                if bad:
+                    return len(want), len(diff), f"preferences not applied: {', '.join(bad)}"
+        except (OSError, ValueError) as e:
+            return len(want), 0, f"preferences not applied: {e}"
+        return len(want), len(diff), None
+
+    managed, changed, prefs_error = apply_prefs()
 
     status, _ = post("torrents/createCategory", category=CATEGORY, savePath=SAVE_PATH)
     if status == 409:
@@ -85,7 +131,11 @@ data:
         if not 200 <= status < 300:
             sys.exit(f"setForceStart: HTTP {status}")
     private = sum(1 for t in torrents if t.get("private") or t.get("category") == CATEGORY)
+    if not prefs_error:
+        print(f"preferences ok ({managed} managed, {changed} changed)")
     print(f"category {CATEGORY} ok; {private} private torrent(s), {len(todo)} newly force-started")
+    if prefs_error:
+        sys.exit(prefs_error)
 kind: ConfigMap
 metadata:
   name: qbittorrent-private
