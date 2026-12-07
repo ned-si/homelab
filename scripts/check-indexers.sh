@@ -36,8 +36,9 @@ FREELEECH = {"freeleechonly", "freeleech"}
 # Off whatever their settings (docs/theater.md): IPTorrents has locked the
 # account; no use, freeleech included, until it restores access. EBookBay
 # serves another site's certificate. Torrent9 failed every query from
-# 2026-11-09 (ArrIndexersFailing).
-MUST_BE_DISABLED = {"ebookbay", "iptorrents", "torrent9"}
+# 2026-11-09 (ArrIndexersFailing). TorrentDownload searches sit behind a
+# Cloudflare challenge (#2244).
+MUST_BE_DISABLED = {"ebookbay", "iptorrents", "torrent9", "torrentdownload"}
 # The indexers Prowlarr should have (docs/theater.md, "Indexers"). Add one here
 # when you add it in Prowlarr; remove one whose definition Prowlarr no longer
 # ships (Prowlarr -> System -> Status, "Indexers have no definition").
