@@ -32,6 +32,7 @@ spec:
       values:
       - github-exporter
       - aws-cost-exporter
+      - outside-probe-exporter
       - prometheus-yet-another-cloudwatch-exporter
       - grafana-backup
       - vuln-enrich

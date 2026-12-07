@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "name": "homelab-outside",
+      "slug": "homelab-outside",
+      "tags": "",
+      "desc": "",
+      "grace": 2592000,
+      "n_pings": 0,
+      "status": "new",
+      "started": false,
+      "last_ping": null,
+      "next_ping": null,
+      "manual_resume": false,
+      "methods": "",
+      "subject": "",
+      "subject_fail": "",
+      "start_kw": "",
+      "success_kw": "",
+      "failure_kw": "",
+      "filter_subject": false,
+      "filter_body": false,
+      "badge_url": "https://healthchecks.io/b/2/00000000-0000-0000-0000-000000000000.svg",
+      "unique_key": "0000000000000000000000000000000000000000",
+      "timeout": 2592000
+    }
+  ]
+}

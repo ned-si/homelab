@@ -1,0 +1,14 @@
+# outside-probe-exporter: the outside probe's rounds, read from healthchecks.io,
+# as the outage series of the platform figure (docs/observability.md, Outside
+# probe). The probe itself runs in AWS (bootstrap/outside-probe).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+
+resources:
+  - deployment.yaml
+
+configMapGenerator:
+  - name: outside-probe-exporter
+    files:
+      - exporter.py

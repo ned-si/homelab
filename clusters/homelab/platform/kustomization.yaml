@@ -17,6 +17,7 @@ resources:
   - usage-exporter.yaml
   - jamulus-probe.yaml
   - aws-exporter.yaml
+  - outside-probe.yaml
   - backup-verify.yaml
   - vuln-enrich.yaml
   - talos-drift.yaml

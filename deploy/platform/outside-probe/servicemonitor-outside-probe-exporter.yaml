@@ -1,0 +1,25 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/outside-probe
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/outside-probe and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  labels:
+    app.kubernetes.io/name: outside-probe-exporter
+    release: kube-prometheus-stack
+  name: outside-probe-exporter
+  namespace: monitoring
+spec:
+  endpoints:
+  - interval: 1m
+    port: metrics
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: outside-probe-exporter
