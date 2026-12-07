@@ -2,7 +2,9 @@
 # finding is fixable (ignoreUnfixed). vuln:act_now:epss feeds the Security
 # dashboard's "Act now" table: a KEV or EPSS > 0.1 CVE in an exposed
 # namespace. VulnEnrichmentStale (`action: review`, Alerts dashboard)
-# fires after 3 days without a push.
+# fires after 3 days without a push. OwnImageKnownExploited pages on an
+# act-now KEV row in a first-party ghcr.io/ned-si/ image; upstream images
+# stay on the dashboard.
 # Tests: tests/prometheus/vuln_enrich_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
@@ -54,3 +56,21 @@ spec:
               Security dashboard's "Act now" list is out of date. Check
               kubectl -n monitoring get cronjob,jobs -l app.kubernetes.io/name=vuln-enrich
               and the last Job's log.
+        # count: the series' value is the EPSS score, 0 for a KEV CVE without one.
+        - alert: OwnImageKnownExploited
+          expr: |
+            count by (namespace, image_repository, vuln_id) (
+              vuln:act_now:epss{kev="yes", image_registry="ghcr.io", image_repository=~"ned-si/.+"}
+            ) > 0
+          for: 1h
+          labels:
+            severity: warning
+            action: human
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OwnImageKnownExploited.md
+            summary: "Known exploited {{ $labels.vuln_id }} in our image {{ $labels.image_repository }}"
+            description: >-
+              trivy-operator found {{ $labels.vuln_id }}, in the CISA KEV catalog
+              and fixable, in ghcr.io/{{ $labels.image_repository }} running in
+              the exposed namespace {{ $labels.namespace }}. Bump the image's
+              base image or Go version and publish it.

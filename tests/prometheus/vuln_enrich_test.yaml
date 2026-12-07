@@ -58,6 +58,49 @@ tests:
       - eval_time: 30m
         alertname: VulnEnrichmentStale
         exp_alerts: []
+      - eval_time: 30m
+        alertname: OwnImageKnownExploited
+        exp_alerts: []
+
+  # A KEV CVE in our own portal image and in an upstream syncthing image,
+  # both exposed: only ours pages, after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'trivy_vulnerability_id{namespace="portal", image_registry="ghcr.io", image_repository="ned-si/homelab-portal",
+                image_tag="main", resource="stdlib", installed_version="v1.26.1", fixed_version="1.26.2", vuln_id="CVE-2026-0101",
+                severity="High"}'
+        values: '1x90'
+      - series: 'trivy_vulnerability_id{namespace="syncthing", image_registry="index.docker.io", image_repository="syncthing/syncthing",
+                image_tag="2.0.1", resource="stdlib", installed_version="v1.26.1", fixed_version="1.26.2", vuln_id="CVE-2026-0101",
+                severity="High"}'
+        values: '1x90'
+      - series: 'vuln_kev{job="vuln-enrich", vuln_id="CVE-2026-0101"}'
+        values: '1x90'
+      - series: 'vuln_namespace_exposed{job="vuln-enrich", namespace="portal"}'
+        values: '1x90'
+      - series: 'vuln_namespace_exposed{job="vuln-enrich", namespace="syncthing"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OwnImageKnownExploited
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: OwnImageKnownExploited
+        exp_alerts:
+          - exp_labels:
+              namespace: portal
+              image_repository: ned-si/homelab-portal
+              vuln_id: CVE-2026-0101
+              severity: warning
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OwnImageKnownExploited.md
+              summary: "Known exploited CVE-2026-0101 in our image ned-si/homelab-portal"
+              description: >-
+                trivy-operator found CVE-2026-0101, in the CISA KEV catalog
+                and fixable, in ghcr.io/ned-si/homelab-portal running in
+                the exposed namespace portal. Bump the image's base image
+                or Go version and publish it.
 
   # A KEV CVE that FIRST has not scored yet still counts, with EPSS 0.
   - interval: 1m
