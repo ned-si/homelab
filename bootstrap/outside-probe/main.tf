@@ -139,7 +139,7 @@ data "aws_iam_policy_document" "scheduler_trust" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:scheduler:${var.region}:${local.account_id}:schedule/default/${local.name}"]
+      values   = ["arn:aws:scheduler:${var.region}:${local.account_id}:schedule-group/default"]
     }
   }
 }

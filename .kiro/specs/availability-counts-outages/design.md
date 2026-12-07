@@ -518,7 +518,7 @@ down (absent).
   would fail on an account whose concurrency limit is 10.
 - `aws_iam_role` `homelab-outside-probe-scheduler`: trust
   `scheduler.amazonaws.com` with `aws:SourceAccount` and `aws:SourceArn`
-  the schedule's ARN; the boundary; inline policy `lambda:InvokeFunction`
+  the ARN of the schedule group `default` (Scheduler refuses a schedule ARN); the boundary; inline policy `lambda:InvokeFunction`
   on the function.
 - `aws_scheduler_schedule` `homelab-outside-probe`, group `default`:
   `cron(0/5 * * * ? *)` in UTC, `flexible_time_window { mode = "OFF" }`,
