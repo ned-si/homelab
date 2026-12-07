@@ -15,7 +15,7 @@ metadata:
   namespace: theater
 spec:
   description: 'Plex: HTTP on 32400 from household devices on 192.168.1.0/24 through
-    the plex-lan LoadBalancer.'
+    the plex-lan LoadBalancer, direct or SNATed by the announcing node.'
   enableDefaultDeny:
     egress: false
     ingress: false
@@ -25,6 +25,12 @@ spec:
   ingress:
   - fromCIDR:
     - 192.168.1.0/24
+    toPorts:
+    - ports:
+      - port: "32400"
+        protocol: TCP
+  - fromEntities:
+    - world
     toPorts:
     - ports:
       - port: "32400"

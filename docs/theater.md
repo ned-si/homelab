@@ -287,21 +287,32 @@ LoadBalancer Service `theater/plex-lan` (`apps/theater/plex.yaml`), with no
 router forward. Remote users keep `https://theater.lilalala.com` through the
 Gateway. The Cilium policy `plex-lan`
 (`infrastructure/network-policies/10-theater.yaml`) admits `192.168.1.0/24`
-on 32400.
+on 32400, and `world` on 32400 for the case below.
+
+The node answering ARP for `.203` (the L2 lease holder) is often not the
+Plex node. That node then SNATs the client to its CiliumInternalIP and sends
+it through the tunnel as `world`; a CIDR rule does not match it there. Only
+the LAN reaches `world` on this port, as the router forwards nothing to
+`.203` or the node ports. Plex sees that node address, so the four
+CiliumInternalIPs are LAN networks too. They change on a node reset:
+
+```sh
+kubectl get ciliumnodes -o custom-columns='NODE:.metadata.name,IP:.spec.addresses[?(@.type=="CiliumInternalIP")].ip'
+```
 
 The `arr-import-lists` Job reads and sets two Plex preferences, as it does
 for the stream cap:
 
 | Preference (Plex UI, Network) | Value | Before (rollback) |
 | --- | --- | --- |
-| `LanNetworksBandwidth` (LAN Networks) | `192.168.1.0/24` | empty |
+| `LanNetworksBandwidth` (LAN Networks) | `192.168.1.0/24,10.244.3.150/32,10.244.2.169/32,10.244.0.228/32,10.244.1.48/32` | empty |
 | `customConnections` (Custom server access URLs) | `http://192.168.1.203:32400,https://theater.lilalala.com` | `https://theater.lilalala.com` |
 
 Plex publishes both URLs to plex.tv; clients try them and use the one that
 answers, so a client at home takes the LAN address and Plex classes it as
 LAN (Dashboard: local). Requests through the Gateway come from Envoy's
-`10.244.x.x` addresses, outside `192.168.1.0/24`, so remote users stay
-WAN and keep the cap. The LAN URL is plain HTTP: the Plex token crosses the
+addresses (identity `ingress`), outside these networks, so remote users
+stay WAN and keep the cap. The LAN URL is plain HTTP: the Plex token crosses the
 home network unencrypted ([threat model](threat-model.md#the-lan)).
 
 Check from a computer at home:
@@ -312,7 +323,7 @@ curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://192.168.1.203:32400/identit
 
 Expected: `200`.
 
-Rollback: revert the pull request, then set both preferences back through
+Rollback: revert the pull requests, then set both preferences back through
 Plex's API (the reverted Job no longer touches them), from the Plex pod
 with its `PlexOnlineToken`:
 `PUT /:/prefs?LanNetworksBandwidth=&customConnections=https%3A%2F%2Ftheater.lilalala.com`.
