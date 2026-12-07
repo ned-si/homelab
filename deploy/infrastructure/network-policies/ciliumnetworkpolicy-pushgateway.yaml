@@ -14,8 +14,8 @@ metadata:
   name: pushgateway
   namespace: backup-verify
 spec:
-  description: 'The Pushgateway: pushes from this namespace and talos-drift, scrapes
-    from monitoring.'
+  description: 'The Pushgateway: pushes from this namespace, talos-drift and qbittorrent-cleanup,
+    scrapes from monitoring.'
   enableDefaultDeny:
     egress: false
     ingress: false
@@ -31,6 +31,9 @@ spec:
     - matchLabels:
         app.kubernetes.io/name: talos-drift
         io.kubernetes.pod.namespace: system-upgrade
+    - matchLabels:
+        app.kubernetes.io/name: qbittorrent-cleanup
+        io.kubernetes.pod.namespace: theater
     toPorts:
     - ports:
       - port: "9091"

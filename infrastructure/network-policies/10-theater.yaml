@@ -524,8 +524,8 @@ metadata:
   namespace: theater
 spec:
   description: >-
-    qbittorrent-cleanup job: egress to the qBittorrent WebUI API and the
-    Sonarr, Radarr and LazyLibrarian APIs. No ingress.
+    qbittorrent-cleanup job: egress to the qBittorrent WebUI API, the
+    Sonarr, Radarr and LazyLibrarian APIs and the Pushgateway. No ingress.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: qbittorrent-cleanup
@@ -572,6 +572,16 @@ spec:
       toPorts:
         - ports:
             - port: "5299"
+              protocol: TCP
+    # The queue figures (QBittorrentQueueStuck). Ingress side: 80-backup-verify.yaml
+    # and the NetworkPolicy in platform/backup-verify/pushgateway.yaml.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+            app.kubernetes.io/name: pushgateway
+      toPorts:
+        - ports:
+            - port: "9091"
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------

@@ -77,6 +77,8 @@ null alertname=LogPipelineDiscarding severity=warning
 null alertname=SigNozCollectorAbsent severity=warning
 null alertname=HubbleCertRenewalStale severity=warning
 null alertname=ArrIndexersFailing severity=warning namespace=theater source=IndexerLongTermStatusCheck
+null alertname=QBittorrentQueueStuck severity=warning namespace=theater
+null alertname=QBittorrentCleanupStale severity=warning namespace=theater job=qbittorrent-cleanup
 null alertname=KyvernoReportsStale severity=warning
 null alertname=ArgoCDAppStillOutOfSync severity=warning name=tailscale-operator namespace=tailscale
 null alertname=LANNewDeviceSeen severity=warning mac=00:11:22:33:44:55

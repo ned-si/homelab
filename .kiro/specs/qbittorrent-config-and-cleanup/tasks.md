@@ -41,7 +41,7 @@ requests give counts. Requirement numbers in brackets.
       without the same hash; every LazyLibrarian download removed has
       its rows `Failed` in `getHistory` and its book `Wanted`; no
       protected hash in the cleanup's logs. [2, 3, 5.1, 5.2]
-- [ ] 3. Stuck-queue signal, branch `feat/qbittorrent-queue-signal`,
+- [x] 3. Stuck-queue signal, branch `feat/qbittorrent-queue-signal`,
       title `feat(observability): alert on a stuck qBittorrent queue`:
       the push and the event in `cleanup.py`, `QBittorrentQueueStuck` and
       `QBittorrentCleanupStale` in `arr-alerts.yaml`, the Pushgateway

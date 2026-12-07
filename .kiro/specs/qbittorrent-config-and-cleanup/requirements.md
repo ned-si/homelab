@@ -1,7 +1,8 @@
 ---
 kind: change
-status: active
+status: done
 created: 2026-12-07
+closed: 2026-12-07
 issue: 2263
 ---
 

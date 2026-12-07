@@ -71,3 +71,171 @@ tests:
       - eval_time: 100m
         alertname: ArrIndexersFailing
         exp_alerts: []
+
+  # QBittorrentQueueStuck: 0 B/s at every push with downloads queued fires
+  # after 12 hours, not at 11h50.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_download_speed_bytes{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x800'
+      - series: 'qbittorrent_downloads{job="qbittorrent-cleanup", namespace="backup-verify", state="queued"}'
+        values: '3x800'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x800'
+    alert_rule_test:
+      - eval_time: 710m
+        alertname: QBittorrentQueueStuck
+        exp_alerts: []
+      - eval_time: 725m
+        alertname: QBittorrentQueueStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentQueueStuck.md
+              summary: "qBittorrent has downloaded nothing for 12 hours with downloads queued"
+              description: >-
+                qBittorrent's download rate has been 0 B/s at every cleanup run
+                for 12 hours while downloads wait in its queue. The cleanup
+                removes dead downloads of the apps that grab, so the cause is
+                one it does not handle: protected dead torrents (private,
+                forced, tagged, uncategorised) holding the slots, the WAN, a
+                full /data, or a stopped session.
+
+  # One push above 0 B/s at minute 300 starts the 12 hours again.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_download_speed_bytes{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x299 5000 0x800'
+      - series: 'qbittorrent_downloads{job="qbittorrent-cleanup", namespace="backup-verify", state="queued"}'
+        values: '3x1100'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x1100'
+    alert_rule_test:
+      - eval_time: 725m
+        alertname: QBittorrentQueueStuck
+        exp_alerts: []
+      - eval_time: 1015m
+        alertname: QBittorrentQueueStuck
+        exp_alerts: []
+      - eval_time: 1025m
+        alertname: QBittorrentQueueStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentQueueStuck.md
+              summary: "qBittorrent has downloaded nothing for 12 hours with downloads queued"
+              description: >-
+                qBittorrent's download rate has been 0 B/s at every cleanup run
+                for 12 hours while downloads wait in its queue. The cleanup
+                removes dead downloads of the apps that grab, so the cause is
+                one it does not handle: protected dead torrents (private,
+                forced, tagged, uncategorised) holding the slots, the WAN, a
+                full /data, or a stopped session.
+
+  # Nothing queued: an idle client, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_download_speed_bytes{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x800'
+      - series: 'qbittorrent_downloads{job="qbittorrent-cleanup", namespace="backup-verify", state="queued"}'
+        values: '0x800'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x800'
+    alert_rule_test:
+      - eval_time: 725m
+        alertname: QBittorrentQueueStuck
+        exp_alerts: []
+
+  # The pushes stopped at minute 0: the last figures are not current, so
+  # QBittorrentCleanupStale speaks instead.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_download_speed_bytes{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x800'
+      - series: 'qbittorrent_downloads{job="qbittorrent-cleanup", namespace="backup-verify", state="queued"}'
+        values: '3x800'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x800'
+    alert_rule_test:
+      - eval_time: 725m
+        alertname: QBittorrentQueueStuck
+        exp_alerts: []
+
+  # QBittorrentCleanupStale: complete runs every 10 minutes until minute 60,
+  # then none; it fires 1h30 after the last one (minute 150).
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x9 600x9 1200x9 1800x9 2400x9 3000x9 3600x200'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: QBittorrentCleanupStale
+        exp_alerts: []
+      - eval_time: 145m
+        alertname: QBittorrentCleanupStale
+        exp_alerts: []
+      - eval_time: 155m
+        alertname: QBittorrentCleanupStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations: &cleanup-stale
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentCleanupStale.md
+              summary: "No complete qbittorrent-cleanup run for over an hour"
+              description: >-
+                The CronJob theater/qbittorrent-cleanup has not completed a run
+                for over an hour: it is suspended or not scheduled, its runs fail
+                (qBittorrent unreachable, an owner app unreadable or with a
+                setting off), or its push to the Pushgateway is refused. Stale
+                downloads are not removed and QBittorrentQueueStuck cannot be
+                trusted meanwhile.
+
+  # Failed runs keep pushing (push_time_seconds moves) without a success
+  # time: it fires 1h30 after the last complete run all the same.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x200'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x200'
+      - series: 'qbittorrent_download_speed_bytes{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '1000x200'
+    alert_rule_test:
+      - eval_time: 85m
+        alertname: QBittorrentCleanupStale
+        exp_alerts: []
+      - eval_time: 95m
+        alertname: QBittorrentCleanupStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations: *cleanup-stale
+
+  # No complete run ever pushed: fires after 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x100'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: QBittorrentCleanupStale
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: QBittorrentCleanupStale
+        exp_alerts:
+          - exp_labels:
+              job: qbittorrent-cleanup
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations: *cleanup-stale

@@ -197,11 +197,11 @@ dashboard lists them with their runbook:
 
 | Why it can wait | Alerts |
 | --- | --- |
-| A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h) |
+| A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h), `QBittorrentCleanupStale` (1 h 30) |
 | Drift self-heal does not clear (the apps run as before) | `ArgoCDAppStillOutOfSync` (OutOfSync for 3 h: usually objects a `prune: false` Application keeps after a chart upgrade) |
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
 | Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days) |
-| Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing` |
+| Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it) |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
 | A home energy reader or its readings (no user impact; the house runs the same) | `EnergyReaderDown`, `EnergyReadingsMissing` |

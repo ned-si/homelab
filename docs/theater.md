@@ -538,7 +538,35 @@ kill $(jobs -p)
 ```
 
 Expected: the `would strike` and `would remove` lines, then
-`dry run: stale <n>, struck <n>, removed <n> (...)`, exit 0.
+`dry run: stale <n>, struck <n>, removed <n> (...)`, exit 0. A dry run pushes
+nothing.
+
+Every run that read qBittorrent pushes its figures to the Pushgateway in
+`backup-verify` (group `qbittorrent-cleanup`): the total download rate
+(`qbittorrent_download_speed_bytes`), the downloads that are not
+force-started, queued and started (`qbittorrent_downloads{state}`), the
+removals per owner (`qbittorrent_cleanup_removed{owner}`) and the stale
+downloads protected per reason (`qbittorrent_cleanup_protected{reason}`). A
+run that exits 0 also pushes its end time
+(`qbittorrent_cleanup_last_success_timestamp_seconds`); a failed run keeps the
+previous one. A run that removed downloads is an event on the Homelab /
+Automation timeline, `<n> stale downloads removed`, until the next such run
+replaces it. Two review alerts, no notification
+([sre.md](sre.md#paging)):
+
+| Alert | When |
+|---|---|
+| [`QBittorrentQueueStuck`](runbooks/alerts/QBittorrentQueueStuck.md) | 0 B/s at every push for 12 hours with a download queued |
+| [`QBittorrentCleanupStale`](runbooks/alerts/QBittorrentCleanupStale.md) | no run exited 0 for 1 hour, then 30 minutes |
+
+Check the figures (read-only, `q` from
+[Before you start](runbooks/alerts/README.md#before-you-start)):
+
+```sh
+q '{job="qbittorrent-cleanup"}'
+```
+
+Expected: the series above and `push_time_seconds` under 600 seconds old.
 
 ## Why it is like this
 
@@ -579,6 +607,13 @@ Expected: the `would strike` and `would remove` lines, then
   least 50 minutes to move. Sonarr's and Radarr's own failed-download handling
   stays: it is the "search again" step, but it only warns on `metaDL` and
   `stalledDL`.
+- The stuck-queue signal comes from the cleanup's pushes, not a qBittorrent
+  exporter: the cleanup already reads the transfer state and every torrent,
+  and an exporter would be one more image and Deployment for one alert. It is
+  a review alert after 12 hours, twice the stalled threshold: by then the
+  cleanup has had a full round, so the cause is one it does not handle, and
+  nothing a user sees breaks within days. Not INFO, which is for what
+  automation handles.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,
