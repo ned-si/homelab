@@ -21,71 +21,187 @@ spec:
     name: homelab.slo.sli
     rules:
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[5m]
-        ))
+        max(timestamp(up{job="blackbox-public"}))
+          - max_over_time(slo:sli_seen:timestamp_seconds[31d] offset 1s)
+          - 30
+        > 90
+      record: slo:sli_gap_seconds
+    - expr: max(timestamp(up{job="blackbox-public"}))
+      record: slo:sli_seen:timestamp_seconds
+    - expr: up{job=~"blackbox-public|blackbox-internal", app!=""} == 0
+      labels:
+        scrape: failed
+      record: slo:probe_scrape_failed
+    - expr: |
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[5m])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[5m])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[5m]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate5m
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[30m]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[30m])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[30m])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[30m]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate30m
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[1h]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[1h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[1h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[1h]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate1h
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[2h]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[2h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[2h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[2h]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate2h
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[6h]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[6h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[6h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[6h]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate6h
   - interval: 2m
     name: homelab.slo.sli-long
     rules:
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[1d]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[1d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[1d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[1d]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate1d
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[3d]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[3d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[3d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[3d]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate3d
     - expr: |
-        1 - avg by (app) (avg_over_time(
-          probe_success{
-            job="blackbox-public",
-            app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
-          }[30d]
-        ))
+        1 - avg by (app) (
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job="blackbox-public",
+              app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+            }[30d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job="blackbox-public",
+                app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+              }[30d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[30d]) or vector(0)) / 30
+          )
+        )
       record: slo:probe_error:ratio_rate30d
     - expr: 1 - slo:probe_error:ratio_rate30d
       record: slo:availability:ratio_rate30d
@@ -107,49 +223,239 @@ spec:
   - interval: 30s
     name: homelab.slo.observability
     rules:
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[5m]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[5m])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[5m])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[5m]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate5m
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[30m]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[30m])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[30m])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[30m]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate30m
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[1h]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[1h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[1h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[1h]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate1h
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[2h]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[2h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[2h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[2h]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate2h
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[6h]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[6h])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[6h])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[6h]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate6h
   - interval: 2m
     name: homelab.slo.observability-long
     rules:
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[1d]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[1d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[1d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[1d]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate1d
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[3d]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[3d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[3d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[3d]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate3d
-    - expr: 1 - avg(avg_over_time(probe_success{job=~"blackbox-public|blackbox-internal",
-        app=~"grafana|signoz|prometheus|alertmanager"}[30d]))
+    - expr: |
+        1 - avg(
+          sum by (job, instance, app) (
+            sum_over_time({
+              __name__=~"probe_success|slo:probe_scrape_failed",
+              job=~"blackbox-public|blackbox-internal",
+              app=~"grafana|signoz|prometheus|alertmanager"
+            }[30d])
+          )
+          / (
+            sum by (job, instance, app) (
+              count_over_time({
+                __name__=~"probe_success|slo:probe_scrape_failed",
+                job=~"blackbox-public|blackbox-internal",
+                app=~"grafana|signoz|prometheus|alertmanager"
+              }[30d])
+            )
+            + scalar(sum_over_time(slo:sli_gap_seconds[30d]) or vector(0)) / 30
+          )
+        )
       labels:
         app: observability
       record: slo:probe_error:ratio_rate30d
+  - interval: 2m
+    name: homelab.slo.platform
+    rules:
+    - expr: vector(720)
+      record: slo:platform_freshness_bound:seconds
+    - expr: |
+        min_over_time(slo:platform_measured_since:timestamp_seconds[32d] offset 1s)
+          or min(outside_probe_last_round_timestamp_seconds)
+      record: slo:platform_measured_since:timestamp_seconds
+    - expr: |
+        (
+          sum(
+            clamp_min(
+              clamp_max(max by (outage) (outside_probe_outage_end_timestamp_seconds), time())
+              - on (outage)
+              clamp_min(min by (outage) (outside_probe_outage_start_timestamp_seconds), time() - 30 * 86400),
+              0
+            )
+          )
+          or vector(0)
+        )
+        / clamp_min(clamp_max(time() - slo:platform_measured_since:timestamp_seconds, 30 * 86400), 300)
+        and on () (time() - max(outside_probe_last_read_timestamp_seconds) < 3600)
+      labels:
+        app: platform
+      record: slo:probe_error:ratio_rate30d
+  - name: homelab.slo.platform-alerts
+    rules:
+    - alert: OutsideProbeBlind
+      annotations:
+        description: For an hour, either no outside round newer than the freshness
+          bound reached healthchecks.io, no round was ever recorded, or outside-probe-exporter
+          could not read the check. The platform figure holds its last state, and
+          disappears after an hour without a read.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OutsideProbeBlind.md
+        summary: 'The outside probe is blind: the platform figure has stopped learning'
+      expr: |
+        absent(outside_probe_source_up)
+        or max(outside_probe_source_up) == 0
+        or absent(outside_probe_last_round_timestamp_seconds)
+        or time() - max(outside_probe_last_round_timestamp_seconds)
+          > on () slo:platform_freshness_bound:seconds
+      for: 1h
+      labels:
+        action: review
+        severity: warning
   - name: homelab.slo.apps
     rules:
     - expr: vector(1)

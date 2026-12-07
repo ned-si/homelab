@@ -191,6 +191,7 @@ a link to their page.
 - [SigNozVolumeNearlyFull](SigNozVolumeNearlyFull.md): a SigNoz (log) volume over 85% full
 - [TetragonAgentMissing](TetragonAgentMissing.md): a node without a Tetragon agent for 30 minutes
 - [CanaryDetectionBlind](CanaryDetectionBlind.md): a canary token not proved by a drill in 100 days
+- [OutsideProbeBlind](OutsideProbeBlind.md): no fresh outside round or no read of it for an hour; the platform figure stops learning
 
 ### Quality, not an outage
 

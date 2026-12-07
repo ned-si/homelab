@@ -1,0 +1,39 @@
+# promtool unit tests for the platform rules of
+# platform/kube-prometheus-stack/routes/slo.yaml that need more than 30 days.
+# A file of its own for its 1h evaluation interval: at 30s the measured-since
+# rule's 32-day read exceeds promtool's sample limit after 83 hours.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-slo.yaml
+
+# The rules that feed others first, so a test reads one evaluation's values
+# (promtool evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.slo.sli
+  - homelab.slo.observability
+  - homelab.slo.observability-long
+  - homelab.slo.platform
+  - homelab.slo.sli-long
+
+evaluation_interval: 1h
+
+tests:
+  # An outage that started 31 days ago counts only its part inside the 30
+  # days: rounds from 0, an outage from day 1 to day 2, read at 31.5 days:
+  # 12 hours of the window's 30 days. Exporter series at a 1h interval.
+  - interval: 1h
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '0+3600x760'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '0+3600x760'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="86400"}'
+        values: '_x24 86400x736'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="86400"}'
+        values: '_x24 86400+3600x24 172800x712'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 756h
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0.016666666666666666
