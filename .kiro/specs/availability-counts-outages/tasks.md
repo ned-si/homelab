@@ -2,8 +2,7 @@
 
 Task 1 is the operator's. Tasks 2 to 6 are one pull request each, in this
 order: the AWS grants (applied by hand), the outside probe and its cadence
-gate, the rules and the exporter, the public dashboard, its deploy. The
-rules fix (task 4) does not wait for the French review (task 5). Pull
+gate, the rules and the exporter, the public dashboard, its deploy. Pull
 request bodies carry `Spec: availability-counts-outages#<n>`. Nothing here
 backfills, recomputes or annotates the 2026-12-06 outage (operator,
 2026-12-07).
@@ -89,7 +88,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       `feat(dashboard): show the platform availability`: the shared
       availability expression for the daily bars with its text test,
       `platform.go`, snapshot version 14, the Platform card first, the
-      strings in both catalogues with the operator's French, goldens,
+      strings in both catalogues (French in the operator's style), goldens,
       `docs/homelab-dashboard.md` and the homelab-dashboard design line
       ([design, 12](design.md#12-collector-snapshot-version-14-and-the-page)).
       Rebase on main; #2217 also changes `dashboard/`, keep both sides.

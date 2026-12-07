@@ -759,10 +759,10 @@ not 30 long. The fixtures, `pushfixture` and
 
 `dashboard/internal/web`: `card()` builds the platform card like an app's
 (status, since, budget, bars); the template renders it first in the
-Availability cards, with one meta line under the title. Strings, the
-French for the operator to correct:
+Availability cards, with one meta line under the title. Strings; the
+operator reviews the French live after the merge:
 
-| Key | English | French (proposed) |
+| Key | English | French |
 | --- | --- | --- |
 | `app.platform` | Platform | Plateforme |
 | `card.platform` | Up when more than half of the sites answer from the internet. | En ligne quand plus de la moitié des sites répondent depuis Internet. |
