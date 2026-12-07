@@ -802,6 +802,49 @@ tests:
           - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
             value: 0.75
 
+  # Outages the exporter reports from before the first round Prometheus saw
+  # (1800 s) count only after it: one from 300 to 900 s counts nothing.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="300"}'
+        values: '_x30 300x40'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="300"}'
+        values: '_x30 900x40'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0
+      - expr: slo:availability:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="platform"}'
+            value: 1
+
+  # One from 1200 to 2400 s spans the first round seen (1800 s): its 600 s
+  # after it count, of 1200 s measured.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="1200"}'
+        values: '_x30 1200x40'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="1200"}'
+        values: '_x30 1800+60x10 2400x30'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0.5
+
   # Without a read in the last hour there is no platform figure.
   - interval: 1m
     input_series:

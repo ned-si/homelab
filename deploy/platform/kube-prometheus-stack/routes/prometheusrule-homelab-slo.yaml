@@ -425,7 +425,10 @@ spec:
             clamp_min(
               clamp_max(max by (outage) (outside_probe_outage_end_timestamp_seconds), time())
               - on (outage)
-              clamp_min(min by (outage) (outside_probe_outage_start_timestamp_seconds), time() - 30 * 86400),
+              clamp_min(
+                min by (outage) (outside_probe_outage_start_timestamp_seconds),
+                scalar(clamp_min(slo:platform_measured_since:timestamp_seconds, time() - 30 * 86400))
+              ),
               0
             )
           )
