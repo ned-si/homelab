@@ -24,7 +24,7 @@ requests give counts. Requirement numbers in brackets.
       then the read-only check of `docs/theater.md` prints
       `true 30 10 10 true 41943040 10485760 200` before the next config
       run. [1, 5.1]
-- [ ] 2. Stale-download cleanup, branch `feat/qbittorrent-cleanup`, title
+- [x] 2. Stale-download cleanup (#2276), branch `feat/qbittorrent-cleanup`, title
       `feat(theater): remove stale downloads and search again`:
       `apps/theater/qbittorrent-cleanup.yaml` and its kustomization line,
       the network policy changes, `ci/active-cronjobs.txt`, the
