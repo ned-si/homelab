@@ -65,6 +65,7 @@ Change specs, active:
 | Spec | Created | Issue | Open |
 | --- | --- | --- | --- |
 | [alert-triage](alert-triage/) | 2026-10-27 | #762 | task 5: the cluster objects and the route |
+| [availability-counts-outages](availability-counts-outages/) | 2026-12-07 | #2251 | task 1: the outside check and its keys (operator), then the change (task 2) and the dashboard deploy (task 3) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [friends-media-requests](friends-media-requests/) | 2026-11-30 | #1949 | tasks 1-2: the invite script and the hidden names, then the Keycloak client and the app (tasks 3-5) |
