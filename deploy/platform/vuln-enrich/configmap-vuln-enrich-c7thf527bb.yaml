@@ -14,14 +14,16 @@ data:
     """Enrich the trivy-operator findings with CISA KEV, FIRST EPSS and exposure.
 
     Run daily by the vuln-enrich CronJob. Reads the CVE IDs found in running
-    images from Prometheus (`trivy_vulnerability_id`), the namespaces an HTTPRoute
-    sends traffic to from the Kubernetes API, and the two public feeds, then
-    replaces the job's metrics on the Pushgateway:
+    images from Prometheus (`trivy_vulnerability_id`), the HTTPRoutes and Services
+    from the Kubernetes API, and the two public feeds, then replaces the job's
+    metrics on the Pushgateway:
 
       vuln_kev{vuln_id}                    1: in the CISA Known Exploited list
       vuln_epss_score{vuln_id}             EPSS probability of exploitation, 0-1
       vuln_epss_percentile{vuln_id}        EPSS percentile, 0-1
-      vuln_namespace_exposed{namespace}    1: an HTTPRoute backend runs there
+      vuln_namespace_exposed{namespace}    1: an HTTPRoute backend, or a
+                                           LoadBalancer Service on a router
+                                           forward (FORWARDED_PORTS), runs there
       vuln_enrich_cves                     CVE IDs looked up
       vuln_enrich_last_success_timestamp_seconds
 
@@ -95,15 +97,42 @@ data:
         return out
 
 
-    def exposed_namespaces(routes: dict) -> set[str]:
-        """Namespaces that receive traffic from an HTTPRoute: each backendRef's
-        namespace, the route's own when the ref names none."""
+    def parse_forwards(text: str) -> set[tuple[str, int, str]]:
+        """Router forwards from FORWARDED_PORTS: space-separated
+        `<IPv4>:<1-65535>/<tcp|udp>`, at least one."""
+        out = set()
+        for entry in text.split():
+            addr, _, proto = entry.partition("/")
+            ip, _, port = addr.partition(":")
+            octets = ip.split(".")
+            if (proto not in ("tcp", "udp") or not port.isdigit() or not 1 <= int(port) <= 65535
+                    or len(octets) != 4 or not all(o.isdigit() and int(o) <= 255 for o in octets)):
+                raise ValueError(f"bad FORWARDED_PORTS entry {entry!r}")
+            out.add((ip, int(port), proto))
+        if not out:
+            raise ValueError("FORWARDED_PORTS is empty")
+        return out
+
+
+    def exposed_namespaces(routes: dict, services: dict, forwards: set[tuple[str, int, str]]) -> set[str]:
+        """Namespaces that receive traffic from the internet: each HTTPRoute
+        backendRef's namespace (the route's own when the ref names none), and the
+        namespace of every LoadBalancer Service with an address and port the
+        router forwards."""
         out = set()
         for r in routes.get("items", []):
             own = r["metadata"]["namespace"]
             for rule in r.get("spec", {}).get("rules", []) or []:
                 for ref in rule.get("backendRefs", []) or []:
                     out.add(ref.get("namespace") or own)
+        for s in services.get("items", []):
+            spec = s.get("spec", {})
+            if spec.get("type") != "LoadBalancer":
+                continue
+            ips = {i.get("ip") for i in s.get("status", {}).get("loadBalancer", {}).get("ingress", []) or []}
+            ports = {(p.get("port"), (p.get("protocol") or "TCP").lower()) for p in spec.get("ports", []) or []}
+            if any((ip, port, proto) in forwards for ip in ips for port, proto in ports):
+                out.add(s["metadata"]["namespace"])
         return out
 
 
@@ -128,6 +157,7 @@ data:
 
     def main() -> int:
         try:
+            forwards = parse_forwards(os.environ.get("FORWARDED_PORTS", ""))
             q = urllib.parse.urlencode({"query": "count by (vuln_id) (trivy_vulnerability_id)"})
             cves = our_cves(json.loads(get(f"{PROM_URL}/api/v1/query?{q}")))
             if not cves:
@@ -136,9 +166,10 @@ data:
             epss = parse_epss(get(EPSS_URL), cves)
             token = open(f"{SA}/token").read().strip()
             ctx = ssl.create_default_context(cafile=f"{SA}/ca.crt")
-            routes = json.loads(get(f"{K8S_URL}/apis/gateway.networking.k8s.io/v1/httproutes",
-                                    {"Authorization": f"Bearer {token}"}, ctx))
-            exposed = exposed_namespaces(routes)
+            auth = {"Authorization": f"Bearer {token}"}
+            routes = json.loads(get(f"{K8S_URL}/apis/gateway.networking.k8s.io/v1/httproutes", auth, ctx))
+            services = json.loads(get(f"{K8S_URL}/api/v1/services", auth, ctx))
+            exposed = exposed_namespaces(routes, services, forwards)
             body = render(cves, kev, epss, exposed, time.time()).encode()
             req = urllib.request.Request(PUSH_URL, data=body, method="PUT",
                                          headers={"Content-Type": "text/plain; version=0.0.4"})
@@ -157,5 +188,5 @@ data:
         sys.exit(main())
 kind: ConfigMap
 metadata:
-  name: vuln-enrich-dk2b9d5f6f
+  name: vuln-enrich-c7thf527bb
   namespace: monitoring

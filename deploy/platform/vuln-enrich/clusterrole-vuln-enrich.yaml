@@ -21,3 +21,9 @@ rules:
   - httproutes
   verbs:
   - list
+- apiGroups:
+  - ""
+  resources:
+  - services
+  verbs:
+  - list

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 SRC = Path(__file__).resolve().parent.parent / "platform" / "vuln-enrich" / "enrich.py"
 spec = importlib.util.spec_from_file_location("enrich", SRC)
@@ -51,14 +52,58 @@ def test_parse_epss_rejects_a_truncated_or_changed_file():
         enrich.parse_epss(bad, set())
 
 
-def test_exposed_namespaces():
+FORWARDS = {("192.168.1.202", 41124, "udp"), ("192.168.1.200", 50000, "tcp")}
+
+
+def lb(ns: str, ip: str, *ports: dict, kind: str = "LoadBalancer") -> dict:
+    return {"metadata": {"namespace": ns}, "spec": {"type": kind, "ports": list(ports)},
+            "status": {"loadBalancer": {"ingress": [{"ip": ip}]}}}
+
+
+def test_exposed_namespaces_by_route():
     routes = {"items": [
         {"metadata": {"namespace": "immich"}, "spec": {"rules": [{"backendRefs": [{"name": "immich-server"}]}]}},
         {"metadata": {"namespace": "gateway"}, "spec": {"rules": [{"backendRefs": [{"name": "argocd-server", "namespace": "argo"}]}]}},
         # A redirect-only route has no backend.
         {"metadata": {"namespace": "gateway"}, "spec": {"rules": [{"filters": [{"type": "RequestRedirect"}]}]}},
     ]}
-    assert enrich.exposed_namespaces(routes) == {"immich", "argo"}
+    assert enrich.exposed_namespaces(routes, {"items": []}, FORWARDS) == {"immich", "argo"}
+
+
+def test_exposed_namespaces_by_forward():
+    services = {"items": [
+        lb("jamulus", "192.168.1.202", {"port": 41124, "protocol": "UDP"}),
+        # Protocol defaults to TCP.
+        lb("theater", "192.168.1.200", {"port": 50000}),
+        # The forwarded address, another port.
+        lb("other-port", "192.168.1.202", {"port": 22124, "protocol": "UDP"}),
+        # The forwarded address and port, another protocol.
+        lb("other-proto", "192.168.1.202", {"port": 41124, "protocol": "TCP"}),
+        lb("cluster-ip", "192.168.1.202", {"port": 41124, "protocol": "UDP"}, kind="ClusterIP"),
+        {"metadata": {"namespace": "pending"}, "spec": {"type": "LoadBalancer", "ports": [{"port": 41124}]}},
+    ]}
+    assert enrich.exposed_namespaces({"items": []}, services, FORWARDS) == {"jamulus", "theater"}
+
+
+def test_parse_forwards():
+    assert enrich.parse_forwards(" 192.168.1.202:41124/udp\n192.168.1.200:50000/tcp ") == FORWARDS
+    for bad in ["", "  ", "192.168.1.202:41124", "192.168.1.202/udp", "192.168.1.202:0/udp",
+                "192.168.1.202:65536/tcp", "192.168.1.202:80/sctp", "192.168.1:80/tcp",
+                "192.168.1.256:80/tcp", "host:80/tcp", "192.168.1.202:80/TCP"]:
+        with pytest.raises(ValueError):
+            enrich.parse_forwards(bad)
+
+
+def test_forwarded_ports_equal_the_pentest_scope():
+    root = SRC.parent.parent.parent
+    docs = yaml.safe_load_all((SRC.parent / "cronjob.yaml").read_text())
+    cron = next(d for d in docs if d and d["kind"] == "CronJob")
+    env = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]
+    value = next(e["value"] for e in env if e["name"] == "FORWARDED_PORTS")
+    scope = yaml.safe_load((root / "docs" / "pentest" / "scope.yaml").read_text())
+    want = {f"{f['host']}:{p}" for f in scope["in_scope"]["forwarded_ports"] for p in f["ports"]}
+    assert set(value.split()) == want
+    assert enrich.parse_forwards(value)
 
 
 def test_render():
