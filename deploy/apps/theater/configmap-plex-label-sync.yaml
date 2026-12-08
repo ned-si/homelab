@@ -81,16 +81,24 @@ data:
         """(to add, to remove, labelled source items without a target) as ratingKeys.
 
         A target item that matches no source item at all keeps its label as is.
+        Editions of a film are separate items with the same GUIDs, so a key
+        found on several source items identifies none of them: those items
+        match by file only, and each edition keeps its own label.
         """
-        wanted_keys, matched_keys = set(), set()
+        seen, shared = set(), set()
         for item in source:
             k = keys(item)
+            shared |= k & seen
+            seen |= k
+        wanted_keys, matched_keys = set(), set()
+        for item in source:
+            k = keys(item) - shared
             matched_keys |= k
             if item["ratingKey"] in source_labelled:
                 wanted_keys |= k
         add, remove, found = [], [], set()
         for item in target:
-            k = keys(item)
+            k = keys(item) - shared
             rk = item["ratingKey"]
             if k & wanted_keys:
                 found |= k & wanted_keys
@@ -99,7 +107,7 @@ data:
             elif k & matched_keys and rk in target_labelled:
                 remove.append(rk)
         missing = [i["ratingKey"] for i in source
-                   if i["ratingKey"] in source_labelled and not keys(i) & found]
+                   if i["ratingKey"] in source_labelled and not (keys(i) - shared) & found]
         return sorted(add), sorted(remove), sorted(missing)
 
 
