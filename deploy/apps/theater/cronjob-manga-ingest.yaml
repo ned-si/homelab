@@ -1,0 +1,84 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/theater
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/theater and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: manga-ingest
+  namespace: theater
+spec:
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 1500
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: manga-ingest
+        spec:
+          automountServiceAccountToken: false
+          containers:
+          - command:
+            - python3
+            - /scripts/ingest.py
+            env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: QBITTORRENT_USER
+              valueFrom:
+                secretKeyRef:
+                  key: QBITTORRENT_USER
+                  name: lazylibrarian
+            - name: QBITTORRENT_PASS
+              valueFrom:
+                secretKeyRef:
+                  key: QBITTORRENT_PASS
+                  name: lazylibrarian
+            image: python:3.15.2-alpine3.25@sha256:1142f8d998f17781f98d18136dfa8f0793e30694ef1d495f3b64490b0efc570c
+            imagePullPolicy: IfNotPresent
+            name: ingest
+            resources:
+              limits:
+                memory: 128Mi
+              requests:
+                cpu: 10m
+                memory: 32Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+            volumeMounts:
+            - mountPath: /scripts
+              name: scripts
+              readOnly: true
+            - mountPath: /data
+              name: data
+          restartPolicy: Never
+          securityContext:
+            runAsGroup: 1000
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+          - configMap:
+              name: manga-ingest
+            name: scripts
+          - name: data
+            nfs:
+              path: /mnt/homelab/k8s/nfs
+              server: 192.168.1.228
+  schedule: 7,37 * * * *
+  successfulJobsHistoryLimit: 1
+  suspend: false

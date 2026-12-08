@@ -59,6 +59,7 @@ spec:
         - lidarr
         - qbittorrent-private-seed
         - qbittorrent-cleanup
+        - manga-ingest
     toPorts:
     - ports:
       - port: "8080"

@@ -22,6 +22,8 @@ resources:
   # Book acquisition for the books namespace (docs/books.md).
   - lazylibrarian.yaml
   - backup-lazylibrarian.yaml
+  # Copies finished manga packs into Calibre-Web's ingest folder (docs/books.md).
+  - manga-ingest.yaml
   # Subtitles for Sonarr and Radarr (docs/theater.md, "Subtitles").
   - bazarr.yaml
   - backup-bazarr.yaml
