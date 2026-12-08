@@ -4,7 +4,8 @@
 # only (CI covers manifests), reports live 24 h.
 operator:
   scanJobsConcurrentLimit: 1
-  scanJobTimeout: 10m
+  # Above trivy.timeout, so Trivy reports its own timeout.
+  scanJobTimeout: 20m
   scannerReportTTL: 24h
   vulnerabilityScannerEnabled: true
   vulnerabilityScannerScanOnlyCurrentRevisions: true
@@ -59,6 +60,15 @@ trivy:
   # Unfixed CVEs are not actionable here: images move only with upstream.
   ignoreUnfixed: true
   severity: MEDIUM,HIGH,CRITICAL
+  # Trivy takes linux/amd64 from a multi-arch image unless told otherwise,
+  # and fails on an image without it (homelab-site). The nodes run arm64:
+  # scan what runs.
+  configFile:
+    image:
+      platform: linux/arm64
+  # The scan Job downloads the Java DB (about 1 GiB, about 4 minutes) for
+  # images with Java archives; 5m left calibre-web unscanned.
+  timeout: 15m0s
   # `severity` does not drop findings without a severity (mostly Go module
   # advisories): about 60% of the entries. They are not actionable and push
   # the largest reports past the 2 MiB etcd request limit, so the report is
