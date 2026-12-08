@@ -28,7 +28,7 @@ spec:
       expr: |
         max by (workflow) (
           github_workflow_run_step{workflow="vuln-scan", run="classified",
-            step="Known exploited or malicious", conclusion="failure"}
+            step="Known exploited or malicious", conclusion="success"}
         ) == 1
       for: 15m
       keep_firing_for: 1h
@@ -44,7 +44,7 @@ spec:
       expr: |
         max by (workflow) (
           github_workflow_run_step{workflow="vuln-scan", run="classified",
-            step="Untracked findings", conclusion="failure"}
+            step="Untracked findings", conclusion="success"}
         ) == 1
       for: 15m
       keep_firing_for: 1h
