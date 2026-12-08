@@ -13,7 +13,6 @@ ha-solar-energy
 homelab-dashboard
 household-portal
 keycloak-subgroups
-nas-on-truenas-scale
 own-code-vulnerability-scan
 paperless-documents
 paperless-personal-spaces
@@ -24,6 +23,3 @@ qbittorrent-config-and-cleanup
 scorecard-hardening
 self-hosted-jamulus
 site-theme-language
-wave3-network-logs
-wave3-reliability
-wave3-runtime-security

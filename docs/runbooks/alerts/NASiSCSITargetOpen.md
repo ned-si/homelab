@@ -61,4 +61,4 @@ kubectl -n democratic-csi delete job nas-iscsi-guard-manual
 ## Links
 
 - [observability.md: NAS metrics](../../observability.md#nas-metrics)
-- [nas-on-truenas-scale design](../../../.kiro/specs/nas-on-truenas-scale/design.md#iscsi-limited-to-the-four-nodes)
+- [architecture.md: Why it is like this](../../architecture.md#why-it-is-like-this)

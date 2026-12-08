@@ -25,7 +25,7 @@ only then enforced (its switch flipped to `true`). No namespace skips the
 audit, including the ones that get their first allow-list here.
 
 Issue [#709](https://github.com/ned-si/homelab/issues/709); it continues task 7
-of [wave3-network-logs](../wave3-network-logs/tasks.md). The decisions below
+of [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/tasks.md). The decisions below
 were delegated to the agent by the operator (2026-11-03: "go ahead with the
 whole Security implementation/hardening. Just make sure you never lock
 yourself out of the cluster and you always have a way to fix a change in case

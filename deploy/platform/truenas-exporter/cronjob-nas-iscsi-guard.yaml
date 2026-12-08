@@ -81,7 +81,7 @@ spec:
               type: RuntimeDefault
           volumes:
           - configMap:
-              name: nas-iscsi-guard-k84cbfg6f4
+              name: nas-iscsi-guard-tdtmk2bm9f
             name: script
           - name: driver-config
             secret:

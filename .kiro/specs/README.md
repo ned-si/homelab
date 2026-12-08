@@ -128,7 +128,6 @@ Change specs, done before the fold rule and waiting to be folded
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | 2026-12-01 |
 | [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
 | [keycloak-subgroups](keycloak-subgroups/) | 2026-12-03 | 2026-12-03 |
-| [nas-on-truenas-scale](nas-on-truenas-scale/) | 2026-11-16 | 2026-11-18, snapshot destroy in #1497 |
 | [own-code-vulnerability-scan](own-code-vulnerability-scan/) | 2026-12-07 | 2026-12-07 |
 | [paperless-documents](paperless-documents/) | 2026-11-03 | 2026-11-04 |
 | [paperless-personal-spaces](paperless-personal-spaces/) | 2026-12-03 | 2026-12-03 |
@@ -139,9 +138,6 @@ Change specs, done before the fold rule and waiting to be folded
 | [scorecard-hardening](scorecard-hardening/) | 2026-10-16 | 2026-10-26 |
 | [self-hosted-jamulus](self-hosted-jamulus/) | 2026-11-25 | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
-| [wave3-network-logs](wave3-network-logs/) | 2026-10-16 | 2026-11-02 |
-| [wave3-reliability](wave3-reliability/) | 2026-10-16 | 2026-10-16 |
-| [wave3-runtime-security](wave3-runtime-security/) | 2026-10-17 | 2026-10-27 |
 
 Change specs, closed: folded and deleted; the link opens the spec at the
 last commit that had it.
@@ -152,8 +148,12 @@ last commit that had it.
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
 | [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/) | #1832 | 2026-11-27 |
+| [nas-on-truenas-scale](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/) | - | 2026-11-18, snapshot destroy in #1497 |
+| [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
+| [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |
+| [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/) | - | 2026-10-27 |
 
-Area specs, living (the as-is retrofit of 2026-10-16, #506):
+Area specs, living (six from the as-is retrofit of 2026-10-16, #506):
 
 | Spec | Area |
 | --- | --- |
@@ -161,8 +161,6 @@ Area specs, living (the as-is retrofit of 2026-10-16, #506):
 | [backups-dr](backups-dr/) | restic, CNPG Barman, the PreSync freshness rule, restore tests, bucket immutability |
 | [gitops-delivery](gitops-delivery/) | Argo CD layers, render in PR, the CI gate, Renovate automerge, image pinning, auto-rollback |
 | [media-home](media-home/) | the theater stack, books, Home Assistant |
-| [observability-alerting](observability-alerting/) | SLOs and budgets, paging policy, quiet hours, dashboards |
-| [platform-talos](platform-talos/) | nodes, Talos config as code, tuppr upgrades, the CI rehearsal, drift check, eMMC monitoring |
-
-The `wave3-*` names predate the naming rule; they stay, because PRs and
-commits reference them.
+| [observability-alerting](observability-alerting/) | SLOs and budgets, paging policy, quiet hours, dashboards, runbooks, logs |
+| [platform-talos](platform-talos/) | nodes, Talos config as code, tuppr upgrades, the CI rehearsal, drift check, eMMC monitoring, volume labels, the NAS |
+| [security](security/) | admission policy, workload hardening, runtime detection, network policies, canaries, pentests, vulnerability scanning, supply chain |

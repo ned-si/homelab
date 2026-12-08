@@ -394,6 +394,16 @@ policy is the control.
 Pod Security: `baseline` enforced, `restricted` warned. The chart exposes no
 container security context for ClickHouse and its operator.
 
+Login: the organisation `homelab` is registered and self-registration is
+closed, so new users join only by invite. The free edition's only SSO method
+is Google on an authenticated domain, which sends `hd=<domain>` and rejects a
+token from any other domain; a personal `gmail.com` account has no `hd`, so
+the login stays the local admin password. With a Google Workspace domain the
+redirect URI is `https://signoz.lilalala.com/api/v1/complete/google`. The
+password login stays reachable as break-glass at
+`https://signoz.lilalala.com/login?password=Y`. Why:
+[decisions.md](decisions.md#signoz-login-keycloak-first-google-only-on-a-workspace-domain).
+
 ```sh
 kubectl -n signoz get pods
 kubectl -n signoz get chi
@@ -861,6 +871,22 @@ Two failure modes this cluster has had:
   Enterprise only), hence the 14-day trial with fixed thresholds. Fallback if
   it fails: Loki single binary on S3, with Vector's `loki` sink; Vector stays.
   Paging stays in Prometheus: one tested paging path.
+- Vector as a DaemonSet in its own `privileged` namespace `logging`:
+  it reads host paths and listens on the host network, which should not
+  share a namespace with Prometheus. Talos sends its logs over TCP to
+  `127.0.0.1` on the same node. Rejected: a LoadBalancer address (Talos sends
+  before Cilium is up, and the logs would cross the LAN) and UDP (silent
+  loss).
+- Vector buffers in memory only: a disk buffer would write to the eMMC. Pod
+  logs block when full, because the kubelet keeps the files; Talos logs drop
+  the newest, counted.
+- One parser for every app (JSON, then logfmt, else `parse_failed=true`).
+  Rejected: per-app parsers; an app with unstructured logs gets its format
+  fixed at the source.
+- ClickHouse data is disposable: its volume is on `iscsi` (reclaim
+  `Delete`) and not backed up; only SigNoz's metadata (users, dashboards,
+  saved views) is. Rejected: ClickHouse `BACKUP ... TO S3`, which backs up
+  the disposable part.
 - Hosted ntfy.sh plus an external heartbeat: one person, one phone, no account
   and open source. A self-hosted ntfy was rejected for now: it would go down
   with the cluster it reports on. Pushover was the earlier plan; it needs a

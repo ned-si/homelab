@@ -25,6 +25,17 @@ needs one ([README](../README.md)).
       tailnet names in `certSANs` and `/etc/hosts`, kubelet and etcd pinned to
       the LAN, the `tag:talos` grant; rolled out node by node (w-1, cp-3,
       cp-2, cp-1) without drain; context `homelab-ts`. [5] (#527)
+- [x] 21. SELinux labels on the iSCSI volumes: the node plugin keeps
+      `context=`, the StorageClasses carry it, existing PVs labelled one
+      application at a time, auditd records counted (change spec
+      [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/),
+      #576, #578, #579, #580, #581, #583-#587). [6]
+- [x] 22. The NAS on TrueNAS SCALE 25.10: baseline checks, the maintenance
+      script, the driver without fixed paths, the iSCSI guard, the exporter
+      without SMART results (change spec
+      [nas-on-truenas-scale](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/),
+      #1446, #1447, #1450, #1451, #1452, #1453, #1473, #1485, #1492,
+      #1497). [7]
 
 ## Moved to the backlog (2026-10-26)
 

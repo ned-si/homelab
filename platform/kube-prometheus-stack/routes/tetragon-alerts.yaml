@@ -1,5 +1,5 @@
-# Tetragon: page when a container tries to take the node (spec
-# wave3-runtime-security, requirements 4.6 and 5), and on every event of an
+# Tetragon: page when a container tries to take the node (area spec
+# security, requirement 4), and on every event of an
 # enforcing policy, RuntimeBlocked (spec tetragon-enforcement, requirement
 # 3). Source: tetragon_policy_events_total; host processes have no namespace
 # label. Other events stay on the Security dashboard.

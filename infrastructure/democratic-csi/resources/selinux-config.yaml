@@ -1,8 +1,8 @@
 # /etc/selinux/config for the iSCSI node plugin. Without it libselinux reports
 # SELinux disabled and libmount drops `context=` from every mount
-# (.kiro/specs/wave3-network-logs/design.md, "libmount in the CSI node
-# plugin"). Talos decides the real mode. The node plugin cannot start without
-# it: never pruned, synced before the DaemonSet.
+# (docs/decisions.md, "SELinux labels on CSI volumes"). Talos decides the
+# real mode. The node plugin cannot start without it: never pruned, synced
+# before the DaemonSet.
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -33,15 +33,17 @@ needs one ([README](../README.md)).
 
 ## Moved to the backlog (2026-10-26)
 
-Wave 3 syncs the Cilium policies unenforced, with Hubble to see drops:
-`.kiro/specs/wave3-*`.
+Wave 3 synced the Cilium policies unenforced, with Hubble to see drops
+([security](../security/requirements.md) Requirement 5).
 
 - 16. Moved to the backlog: #709 (Enforce the CiliumNetworkPolicies, one namespace at a time).
 - 17. Moved to the backlog: #711 (Kubernetes API authentication through Keycloak OIDC).
 - 18. Moved to the backlog: #712 (Headlamp with per-user OIDC tokens).
 - [x] 19. (#691) Keycloak hardening in code: brute-force protection and lockout
       settings, direct-access grants off and read back by the PostSync Job
-      (OTP for admins: task 26).
+      (OTP for admins: task 26; change spec
+      [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/)).
+      [1.3, 1.4]
 - 20. Moved to the backlog: #713 (OpenBao as the issuer of cluster-owned secrets, through ESO).
 - 21. Moved to the backlog: #716 (A reduced talosconfig for the phone).
 - 22. Moved to the backlog: #717 (Rotate the values once accepted as exposed).

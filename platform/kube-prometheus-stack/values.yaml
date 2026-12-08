@@ -115,7 +115,7 @@ prometheus-node-exporter:
 
 # The TSDB claim is pre-created in infrastructure/iscsi-volumes/; the template
 # below must keep its name and size.
-# Kyverno PolicyReport summaries as metrics (spec wave3-runtime-security, 2.3).
+# Kyverno PolicyReport summaries as metrics (area spec security, 2.1).
 # The report name keeps the series apart (Kyverno writes one report per
 # resource); Kyverno's own per-result counter overflows its cardinality limit.
 kube-state-metrics:

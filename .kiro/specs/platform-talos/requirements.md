@@ -8,11 +8,15 @@ created: 2026-10-16
 ## Introduction
 
 The nodes run Talos Linux on four Turing RK1 boards: three control planes with
-etcd and one worker, eMMC only. This spec records what the node layer does
-today: configuration from git, automated upgrades, drift detection and disk
-health. Stack and versions: [tech.md](../../steering/tech.md); operating
-detail: [docs/talos.md](../../../docs/talos.md) and
-[docs/talos-cheatsheet.md](../../../docs/talos-cheatsheet.md).
+etcd and one worker, eMMC only. Their volumes come from one NAS, TrueNAS
+SCALE at `192.168.1.228`, over iSCSI and NFS. This spec records what the node
+and storage layer does today: configuration from git, automated upgrades,
+drift detection, disk health, the volume labels and the NAS. Stack and
+versions: [tech.md](../../steering/tech.md); operating detail:
+[docs/talos.md](../../../docs/talos.md),
+[docs/talos-cheatsheet.md](../../../docs/talos-cheatsheet.md) and, for the
+NAS, [docs/observability.md](../../../docs/observability.md#nas-metrics) and
+[docs/architecture.md](../../../docs/architecture.md#why-it-is-like-this).
 
 Non-goals:
 - Kubernetes objects above the node (Argo CD owns them: `gitops-delivery`).
@@ -134,3 +138,68 @@ am away from home.
 5. THE tailnet policy SHALL admit only the owner and admins, on TCP 50000;
    nothing SHALL publish port 50000 of a node on the internet.
    (`bootstrap/tailscale/policy.hujson`; access-identity 4.5)
+
+### Requirement 6: iSCSI volumes carry the SELinux label Talos expects
+
+**User story:** As the operator, I want pod volumes labelled like Talos's own
+volumes, so that the audit log shows real denials and SELinux enforcing has
+one blocker fewer.
+
+#### Acceptance criteria
+
+1. BOTH iSCSI StorageClasses (`iscsi`, `iscsi-retain`) SHALL carry the mount
+   option `context=system_u:object_r:ephemeral_t:s0`. (repo-policy
+   `iscsi-selinux-label`)
+2. THE democratic-csi node plugin SHALL mount the ConfigMap
+   `iscsi-node-selinux-config` read-only at `/etc/selinux/config`
+   (`SELINUX=permissive`, `SELINUXTYPE=targeted`), so that libmount keeps the
+   `context=` option. (`infrastructure/democratic-csi/values-iscsi.yaml`,
+   `resources/selinux-config.yaml`)
+3. AN existing PersistentVolume SHALL get the option through git where its
+   manifest is in `infrastructure/iscsi-volumes/`, otherwise through
+   `scripts/pv-selinux-label.sh`, a dry run by default that refuses the
+   `immich-data` volume and git-managed ones.
+   (`tests/bash/test_pv_selinux_label.sh`;
+   [runbooks/pv-selinux-label.md](../../../docs/runbooks/pv-selinux-label.md))
+4. Vector SHALL keep every auditd record and count them as
+   `vector_audit_records_total{node, type}`; WHEN one node logs more than 10
+   AVC records a second for 30 minutes, `AuditAVCRateHigh` SHALL fire
+   (`action: auto`). (`routes/audit-records.yaml`,
+   `tests/prometheus/audit_test.yaml`)
+
+### Requirement 7: The NAS serves the nodes only and reports its health
+
+**User story:** As the operator, I want the NAS reachable for storage by the
+four nodes alone, checked from the cluster, and its health in Prometheus, so
+that a NAS problem pages and a new volume is never open to the LAN.
+
+#### Acceptance criteria
+
+1. EVERY iSCSI target SHALL accept only the four node addresses: the CronJob
+   `democratic-csi/nas-iscsi-guard` SHALL set `auth_networks` every 10
+   minutes on every target that differs from `ISCSI_AUTH_NETWORKS`, and SHALL
+   exit before any call when that list is not four `/32` addresses in
+   `192.168.1.0/24`. (`platform/truenas-exporter/iscsi_guard.py`,
+   `tests/test_iscsi_guard.py`)
+2. `truenas-exporter` SHALL export `truenas_up` and
+   `truenas_iscsi_targets_unrestricted`; WHEN a target stays open to more
+   than the four nodes for an hour, `NASiSCSITargetOpen` SHALL page.
+   (`tests/test_truenas_exporter.py`, `tests/prometheus/nas_test.yaml`)
+3. WHEN one of the NAS's ports 443, 2049 or 3260 stops answering for 10
+   minutes, `HomelabNASDown` SHALL page from the `nas-watch` Prometheus,
+   which has no NAS volume. (`routes/nas-watch.yaml`, `tests/prometheus/nas_watch_test.yaml`)
+4. democratic-csi SHALL use the driver `freenas-iscsi` with no fixed tool
+   paths, and verify the NAS certificate against the NAS CA
+   (`allowInsecure: false`, `extraCaCerts`); the exporter and the guard SHALL
+   verify the same CA. (`infrastructure/secrets/democratic-csi-iscsi.sops.yaml.example`,
+   `infrastructure/democratic-csi/values-iscsi.yaml`;
+   `tests/test_truenas_exporter.py` fails when the two CA copies differ)
+5. THE TrueNAS API key SHALL exist once, in the driver Secret
+   `democratic-csi/iscsi-democratic-csi-driver-config`, bound to a TrueNAS
+   user and rotated as an `api-token`. (`ci/secret-rotation.tsv`)
+6. `scripts/nas-check.py` SHALL check the NAS read-only against a recorded
+   baseline (version, pools, feature flags, services, shares, iSCSI limits,
+   TLS, HTTPS redirect), and `scripts/nas-maintenance.sh` SHALL stop every
+   workload with a NAS volume and restore it and Argo CD's automated sync
+   afterwards. (`tests/test_nas_check.py`,
+   `tests/bash/test_nas_maintenance.sh`)

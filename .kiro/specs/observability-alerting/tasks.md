@@ -40,12 +40,22 @@ needs one ([README](../README.md)).
       watched through CloudTrail, `CanaryDetectionBlind`; the kube-system
       decoy and its audit-log reader dropped. [3.1, 4.2, 7] (#2119, #2122,
       #2124, #2129, #2134, #2137, #2142, #2164)
+- [x] 24. A runbook and a promtool test for every alert, the runbook link in
+      every notification, latency and backup-freshness SLOs (change spec
+      [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/),
+      #509, #514, #520, #524, #531). [8, 9]
+- [x] 25. Logs: Vector to SigNoz over OTLP, SigNoz behind Keycloak and its
+      login, the metadata backup, the trial rules and the blind-pipeline
+      alerts (change spec
+      [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/),
+      #535, #540, #548, #549, #560, #561, #564, #566, #570, #571, #572,
+      #574). [10]
 
 ## Moved to the backlog (2026-10-26)
 
-Wave 3 is specced in `.kiro/specs/wave3-*`: a runbook for every alert,
-latency and backup-freshness SLOs, Hubble relay and UI, Tetragon in observe
-mode, and a log store trial. Not repeated here.
+Wave 3 (tasks 24 and 25, and the security spec) took a runbook for every
+alert, latency and backup-freshness SLOs, Hubble relay and UI, Tetragon in
+observe mode and a log store trial.
 
 - 19. Moved to the backlog: #733 (Chaos experiments tied to SLOs).
 - 20. Moved to the backlog: #734 (Wide-event observability trial).

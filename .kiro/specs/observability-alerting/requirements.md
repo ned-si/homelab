@@ -14,7 +14,11 @@ records that behaviour. Policy: [docs/sre.md](../../../docs/sre.md); how it
 is measured: [docs/observability.md](../../../docs/observability.md).
 
 Non-goals:
-- Logs and traces (no log store yet; wave 3 trials one).
+- Choosing the log and trace store for good: SigNoz runs today, and the
+  active change spec observability-stack-choice (#801) decides whether it
+  stays.
+- Paging from logs or from SigNoz's own alert rules: paging stays in
+  Prometheus and Alertmanager.
 - Deciding anything with AI: thresholds and triggers are fixed rules.
 
 ## Glossary
@@ -168,3 +172,106 @@ stolen something, and a drill to read as a drill.
    than 30 minutes or absent) or a canary has not been drilled in 100 days,
    THEN THE system SHALL raise `CanaryDetectionBlind` (`action: review`).
    (`canary_test.yaml`, `tests/test_canary_tokens.py`)
+
+### Requirement 8: A runbook and a test for every alert
+
+**User story:** As the operator, I want each notification to link the steps
+for that exact alert, and CI to refuse an alert without a runbook or a test,
+so that the guarantee does not rot.
+
+#### Acceptance criteria
+
+1. EVERY homelab rule with `action: human` or `action: review` SHALL carry
+   `runbook_url:
+   https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/<AlertName>.md`,
+   and that page SHALL exist and be linked from
+   `docs/runbooks/alerts/README.md`; a page naming no such alert SHALL fail.
+   (repo-policy `alert-runbooks`)
+2. EVERY chart rule that pages by name (an `ntfy` line of
+   `tests/alertmanager/routes.txt` with no homelab rule) SHALL have a row in
+   the index. (repo-policy `alert-runbooks`)
+3. WHEN a notification reaches ntfy for an alert with a `runbook_url`, ITS
+   last line SHALL be that URL. (`X-Message` of the `ntfy` receiver in
+   `platform/kube-prometheus-stack/values.yaml`)
+4. EVERY homelab alert name SHALL be the `alertname` of at least one
+   `alert_rule_test` in `tests/prometheus/*_test.yaml`. (repo-policy
+   `alert-tests`)
+5. EACH runbook page SHALL state what the alert means, the checks with
+   their expected output, the fix, how to verify it and what to do when it
+   does not work. ([runbooks/alerts/README.md](../../../docs/runbooks/alerts/README.md))
+
+### Requirement 9: Latency and backup freshness as objectives
+
+**User story:** As the operator, I want "up but slow" and "the backup
+silently stopped" measured against an objective, so that neither is found
+during a restore or by a user.
+
+#### Acceptance criteria
+
+1. THE system SHALL record per SLO app `slo:probe_fast` (the last public
+   probe succeeded within `slo:latency_threshold_seconds{app}`, else 0) and
+   `slo:latency_budget_remaining:ratio_rate30d` against 99% over 30 days.
+   (`routes/slo.yaml`, `tests/prometheus/slo_test.yaml`)
+2. EACH app's latency threshold SHALL be a static value, the smallest of
+   0.25, 0.5, 1, 2 and 5 s that is at least twice its p95 probe duration, as
+   `scripts/slo-latency-thresholds.sh` prints it.
+   ([sre.md](../../../docs/sre.md#latency))
+3. WHEN the latency budget burns at the slow-burn rates,
+   `SLOLatencyBudgetBurnSlow` SHALL fire (`action: auto`), and after a day
+   `SLOLatencyBudgetBurnSlowPersistent` SHALL page; WHILE an availability
+   burn of the same app is pending or firing, neither SHALL fire.
+   (`slo_test.yaml`)
+4. THE latency objective SHALL stay internal: the self-SLA and the
+   error-budget policy act on availability only.
+   ([sre.md](../../../docs/sre.md#error-budget-policy))
+5. THE system SHALL record per backup target (each restic backup CronJob of
+   `routes/backup-slo-targets.yaml` and each CNPG cluster) whether its last
+   successful backup is younger than 26 hours, and
+   `slo:backup_freshness:ratio_rate30d{kind, namespace, target}` against 99%
+   over 30 days; a target with no series counts as stale.
+   (`routes/backup-slo.yaml`, `tests/prometheus/backup_slo_test.yaml`)
+6. THE restic targets SHALL equal the `-backup` CronJobs of
+   `ci/active-cronjobs.txt`. (repo-policy `backup-slo-targets`)
+7. WHEN a restic target has been stale for 15 minutes, `BackupNotFresh`
+   SHALL page, except while a failed Job of the same CronJob exists
+   (`KubeJobFailed` pages for it) or kube-state-metrics reports no CronJob;
+   CNPG staleness SHALL stay `CNPGBaseBackupTooOld`. (`backup_slo_test.yaml`)
+8. THE Homelab / Overview dashboard SHALL show each app's latency SLI and
+   budget next to its availability (`slo:latency*`), and the Data Protection
+   dashboard the freshness and 30-day objective per backup target
+   (`slo:backup_fresh*`). (`homelab-overview.json`,
+   `homelab-data-protection.json`; `tests/test_dashboards.py`)
+
+### Requirement 10: Logs in one store, and a blind pipeline shows
+
+**User story:** As the operator, I want pod and node logs as structured,
+queryable events behind the same login as the other admin UIs, and to know
+when they stop arriving.
+
+#### Acceptance criteria
+
+1. A Vector pod SHALL run on every node (namespace `logging`) and collect
+   every container log in `/var/log/pods`, the Talos service logs
+   (`127.0.0.1:6050`) and the kernel logs (`127.0.0.1:6051`), with in-memory
+   buffers only. (`platform/vector/values.yaml`,
+   `talos/patches/logging.yaml`, `talos/patches/talosctl/kmsg-log.yaml`;
+   `kubectl -n logging get ds vector`: 4 ready)
+2. Vector SHALL parse JSON, then logfmt, keep any other line as a message
+   with `parse_failed=true`, and ship every event over OTLP/HTTP to
+   `signoz-otel-collector.signoz.svc:4318` and nowhere else.
+   (`platform/vector/values.yaml`, compiled by `scripts/ci/vector-validate.sh`)
+3. THE SigNoz UI SHALL be reachable only at `https://signoz.lilalala.com`,
+   behind the oauth2-proxy `signoz-sso` (Keycloak client `signoz`, group
+   `admins`), then SigNoz's own login; CiliumNetworkPolicies with
+   default-deny ingress SHALL admit only the nodes to the collector's OTLP
+   port and nothing outside the namespace to ClickHouse.
+   (`platform/signoz/resources/network-policy.yaml`;
+   `platform/keycloak/realm/access.conf`)
+4. THE SigNoz metadata SHALL be backed up nightly by the restic CronJob
+   `signoz/signoz-backup`, a backup-freshness target; ClickHouse data SHALL
+   NOT be backed up. (`ci/active-cronjobs.txt`,
+   `routes/backup-slo-targets.yaml`; [backups.md](../../../docs/backups.md))
+5. WHEN Vector discards events for an hour, or no SigNoz collector is up for
+   an hour, `LogPipelineDiscarding` or `SigNozCollectorAbsent` SHALL fire
+   (`action: review`). (`routes/signoz-trial.yaml`,
+   `tests/prometheus/signoz_test.yaml`)

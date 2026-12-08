@@ -32,6 +32,11 @@ merge, and the daily drift check pages until it is.
 | `platform/talos-drift/` | Daily drift CronJob, its script and `TalosConfigDrift` / `TalosDriftCheckStale` |
 | `platform/kube-prometheus-stack/values.yaml` | `emmc-wear` sidecar, etcd scrape, the ntfy route for the tuppr alerts |
 | `Taskfile.yml` `talos:*` | genconfig, apply, upgrade, upgrade-k8s, etcd-snapshot |
+| `infrastructure/democratic-csi/` | The iSCSI driver: StorageClasses with the SELinux mount option, the node plugin's `/etc/selinux/config` |
+| `scripts/pv-selinux-label.sh` | Labels one existing PV, dry run by default |
+| `platform/truenas-exporter/` | `truenas-exporter` and the CronJob `nas-iscsi-guard` |
+| `platform/kube-prometheus-stack/routes/nas-alerts.yaml`, `nas-watch.yaml` | NAS alerts; `HomelabNASDown` from the Prometheus without a NAS volume |
+| `scripts/nas-check.py`, `scripts/nas-maintenance.sh` | Read-only NAS checks against a baseline; stop and start of the workloads with a NAS volume |
 
 Runbooks: [node-replacement](../../../docs/runbooks/node-replacement.md),
 [node-power-cycle](../../../docs/runbooks/node-power-cycle.md),
@@ -51,6 +56,8 @@ Recorded in the docs; not repeated here.
 | Image GC from 70% to 60% | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | Workload isolation off (democratic-csi needs host `iscsid`) | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | Drift check holds an `os:admin` certificate, like tuppr | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
+| SELinux labels on CSI volumes, `immich-data` excepted | [decisions.md](../../../docs/decisions.md#selinux-labels-on-csi-volumes) |
+| TrueNAS SCALE by UI updates; `freenas-iscsi` kept; the iSCSI limit kept from the cluster; planned NAS work stops the stateful workloads | [architecture.md](../../../docs/architecture.md#why-it-is-like-this) |
 
 ## Error handling
 
@@ -63,5 +70,8 @@ Recorded in the docs; not repeated here.
 | A health check stays red | tuppr waits (`TupprUpgradeBlocked`, Grafana only); after 1 h `TalosUpgradeStuck` pages |
 | Kubernetes minor misbehaves | Fix forward; a minor cannot go back ([cheatsheet](../../../docs/talos-cheatsheet.md#talos-and-kubernetes-upgrades)) |
 | Merged config not applied | `TalosConfigDrift` pages until `task talos:apply` |
+| A volume mounts without its SELinux label | `AuditAVCRateHigh` on the dashboard; label it ([runbook](../../../docs/runbooks/pv-selinux-label.md)) |
+| `nas-iscsi-guard` fails | `KubeJobFailed`, then `NASiSCSITargetOpen` after an hour ([runbook](../../../docs/runbooks/alerts/NASiSCSITargetOpen.md)) |
+| The NAS is down | `HomelabNASDown` pages; the apps wait and recover ([cold-start](../../../docs/runbooks/cold-start.md)) |
 
 Auto-rollback never reverts the `tuppr` Application.

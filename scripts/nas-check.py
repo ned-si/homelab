@@ -17,7 +17,8 @@ Secret (kubectl, operator kubeconfig), the CA from values-iscsi.yaml; they
 stay in memory. TLS verifies the chain and the IP SAN against that CA.
 
 Exit: 0 all PASS, 1 a FAIL, 2 NAS, API, TLS, SSH or Secret unreachable, 64 usage.
-Standard library only. Spec: .kiro/specs/nas-on-truenas-scale (design.md).
+Standard library only. Requirement: .kiro/specs/platform-talos/requirements.md
+(Requirement 7).
 """
 from __future__ import annotations
 

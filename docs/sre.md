@@ -340,6 +340,24 @@ exists.
   normal jitter does not spend the budget. Rejected: a p95 alert (no budget,
   no burn rate) and a dynamic baseline (drifts with the regression it should
   catch).
+- One runbook page per alert, `docs/runbooks/alerts/<AlertName>.md`, linked
+  as `https://github.com/ned-si/homelab/blob/main/...` in `runbook_url` and
+  on the last line of the ntfy message (ntfy templates only the title,
+  message and priority, not the click URL). Rejected: one file with an anchor
+  per alert (anchors depend on GitHub's slugging, and a long page is hard to
+  read on a phone). The chart rules that page get a row in the index instead
+  of copied rules, which would fork the chart.
+- Backup freshness from a static list of targets
+  (`routes/backup-slo-targets.yaml`, kept equal to `ci/active-cronjobs.txt`
+  by repo-policy): a deleted or never-successful CronJob counts as stale.
+  Rejected: a regex over the live CronJobs, where a deleted one vanishes.
+  The objective is 99% (about 7 hours of staleness a month); 99.9% would be
+  spent by one late night of the NAS. Only restic targets page
+  (`BackupNotFresh`): `CNPGBaseBackupTooOld` already pages for the databases.
+- No Renovate hold on an app out of budget: a pause while the budget is
+  spent and the app still burns was designed and not built (#744). It would
+  reverse the rule above and add a required CI job, a scheduled workflow and
+  a parser of ntfy messages.
 - Triggers as thresholds, not judgement: they are checkable by a script and
   by an agent, and they cannot be argued with during an incident.
 - Page when a person has to act, not when something broke: sending every

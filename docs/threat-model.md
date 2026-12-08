@@ -340,3 +340,21 @@ workloads. The baseline policies report one workload,
   faster than it is read.
 - Residual risks are listed with their planned change, so this page doubles as
   the security backlog's reason for existing.
+- Every control traces to a published framework (CIS Kubernetes Benchmark,
+  NIST SP 800-190, the NSA/CISA hardening guide, MITRE ATT&CK, NIST CSF 2.0)
+  in mapping files a test checks, not in annotations on the policies, which
+  would edit the upstream files.
+- Tetragon runs the upstream library policies unchanged and pages on four
+  techniques only (T1611, T1068, T1547.006, T1014): a container trying to
+  take the node. Shell or package-manager exec, `/tmp` execution and library
+  loading stay on the dashboard, because `backup-verify` and the CNPG
+  instance manager exec into pods by design. Known-good actors are
+  allowlisted in the alert rules, each with a promtool case. Rejected:
+  paging on exec, which a weekly restore test would trigger; and editing the
+  upstream policies to allowlist.
+- Tetragon runs in its own namespace `tetragon` with PSA `privileged`, the
+  reason stated in `infrastructure/namespaces/namespaces.yaml` (eBPF, host
+  PID, `/sys/kernel`). Rejected: `kube-system`, which Talos exempts from
+  PSA, so the privilege would be hidden instead of stated.
+- Left out of the Tetragon library: `sshd.yaml` (no SSH on Talos or in the
+  images) and `egress.yaml` (Hubble already records every flow).

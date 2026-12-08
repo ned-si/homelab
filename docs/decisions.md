@@ -464,7 +464,7 @@ else first.
 Rejected: OIDC or SAML against Keycloak (Enterprise licence only), oauth2-proxy
 alone (SigNoz has no trusted-header login), and Google as a Keycloak identity
 provider for now (it changes the login of every UI, so it gets its own spec).
-Details: [wave 3 design, answer 11](../.kiro/specs/wave3-network-logs/design.md#answers).
+Details: [observability.md](observability.md#signoz).
 
 ## SELinux labels on CSI volumes
 
@@ -489,8 +489,10 @@ job with its app stopped).
 
 The democratic-csi node plugin carries an `/etc/selinux/config` for this:
 without one, libselinux reports SELinux disabled inside the container and
-libmount silently drops `context=` from the mount.
-Details: [wave 3 design](../.kiro/specs/wave3-network-logs/design.md#decisions).
+libmount silently drops `context=` from the mount. Rejected: kubelet's own
+SELinux mounts (`CSIDriver.spec.seLinuxMount`), whose `context=` goes
+through the same libmount, and a custom driver image, a fork to maintain.
+Checks: platform-talos [Requirement 6](../.kiro/specs/platform-talos/requirements.md#requirement-6-iscsi-volumes-carry-the-selinux-label-talos-expects).
 
 ## Seafile removed
 

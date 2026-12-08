@@ -14,7 +14,7 @@
 # asks for the identifier again, writes the image and verifies it.
 #
 # Exit: 0 done, 1 hash mismatch or a failed read/write, 3 refused, 64 usage.
-# Spec: .kiro/specs/nas-on-truenas-scale (design.md, "scripts/nas-boot-image.sh").
+# Spec: https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/design.md
 set -euo pipefail
 
 MIN_BYTES=100000000000

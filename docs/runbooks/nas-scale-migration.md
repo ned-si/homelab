@@ -6,7 +6,7 @@ Community Edition 25.10.8 in place, on the same hardware, boot SSD and pool
 25.04.2.6, 25.10.8. The same stop flashes the Turing Pi 2 BMC from 2.0.5 to
 v2.1.0. The way back to CORE is an image of the CORE boot SSD, taken in the
 window. Why it is done this way, and every rule below with its reason:
-[the spec](../../.kiro/specs/nas-on-truenas-scale/design.md).
+[the spec](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/design.md).
 
 - Time: about 3.5 hours, a weekday from 09:00 Zurich (08:00Z in winter);
   the scale-up (window step 14) must start by 14:00 Zurich.
