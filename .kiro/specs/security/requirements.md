@@ -42,10 +42,12 @@ Non-goals:
   nothing until the namespace's switch turns default-deny on.
 - **Would-be drop**: a flow to or from a pod selected by an allow-list that no
   rule of the allow-list covers.
-- **Restricted set**: the five vendored Kyverno policies under
-  `pod-security-vpol/restricted`; with the baseline policies and
-  `require-run-as-non-root-user` they check what Pod Security `restricted`
-  checks.
+- **Restricted set**: the six vendored Kyverno policies under
+  `pod-security-vpol/restricted`: `disallow-capabilities-strict`,
+  `disallow-privilege-escalation`, `require-run-as-nonroot`,
+  `restrict-seccomp-strict` and `restrict-volume-types` in Audit, and
+  `require-run-as-non-root-user` in Deny; with the baseline policies they
+  check what Pod Security `restricted` checks.
 - **Flip**: the pull request that sets one namespace's
   `pod-security.kubernetes.io/enforce` label to `restricted`.
 - **Non-root profile** and **root profile**: the two container security
@@ -92,6 +94,13 @@ Standards is known before it runs.
    `policies/kyverno/exceptions/` with a `homelab/reason` annotation, also
    passed to the CI run, so that a failing result is an unexpected one.
    (`scripts/ci/kyverno.sh`)
+6. EVERY ValidatingPolicy SHALL show `status.conditionStatus.ready: true`:
+   the reports controller SHALL be granted read on every resource a policy
+   matches that the chart does not grant (`pods/ephemeralcontainers` for the
+   Pod Security policies and `disallow-latest-tag`, the resources of
+   `check-deprecated-apis`), or the policy reports nothing.
+   (`reportsController.rbac.clusterRole.extraResources` in
+   `infrastructure/kyverno/values.yaml`; `kubectl get validatingpolicies`)
 
 ### Requirement 2: The posture on the Security dashboard
 
@@ -216,10 +225,10 @@ level never keeps an app down.
 
 1. EVERY Namespace in `infrastructure/namespaces/namespaces.yaml` SHALL set
    the `enforce`, `warn` and `audit` labels, `warn` and `audit` at the
-   enforce level or stricter, and the file's header SHALL give the reason of
-   every namespace below `restricted`. Which namespaces enforce `restricted`
-   is access-identity Requirement 6.3. (repo-policy `pod-security-labels`,
-   `tests/test_repo_policy.py`)
+   enforce level or stricter. Which namespaces enforce `restricted` is
+   access-identity Requirement 6.3. (repo-policy `pod-security-labels`,
+   `tests/test_repo_policy.py`) The file's header SHALL give the reason of
+   every namespace below `restricted`. (review)
 2. `scripts/psa-readiness.sh <namespace>` SHALL print `READY` and exit 0
    only WHEN a server dry-run of the `enforce=restricted` label warns about
    no Pod, the namespace's PolicyReports hold no `fail` of the Pod Security
@@ -323,7 +332,9 @@ fixed in minutes.
    [architecture.md](../../../docs/architecture.md#workload-hardening); a
    field a chart cannot set SHALL be a `PolicyException` in
    `policies/kyverno/exceptions/`, one file per Application, with its
-   reason. (`scripts/ci/kyverno.sh`)
+   reason. (`require-requests-limits`, reported by `scripts/ci/kyverno.sh`
+   and blocking once #1406 moves it to Deny; the live PolicyReports for the
+   Pods the Prometheus operator builds)
 3. A Kyverno policy SHALL move from Audit to Deny only WHEN
    `scripts/kyverno-deny-readiness.sh <policy>` prints `READY` (no `fail`
    of the policy outside the webhook-excluded namespaces, reports under

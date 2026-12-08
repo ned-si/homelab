@@ -559,7 +559,8 @@ any of the manifests (`task render`).
   the only enforcement (its webhooks fail open by design), and a second copy
   of the restricted policies scoped to restricted namespaces (double reports
   for a rejection CI already gives before merge).
-- The Kyverno restricted set stays in Audit cluster-wide until its reports are
+- The Kyverno restricted set, except `require-run-as-non-root-user` (Deny),
+  stays in Audit cluster-wide until its reports are
   clean (#1021); CI blocks it only in namespaces that enforce `restricted`.
   Without that CI rule, a change that fails `restricted` merges and its Pods
   cannot start, and a `Recreate` Deployment stays down until the revert.
