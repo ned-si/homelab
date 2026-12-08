@@ -191,6 +191,56 @@ tests:
                 Security dashboard's "Applicable" list is out of date. Check
                 kubectl -n monitoring get cronjob,jobs -l app.kubernetes.io/name=vuln-enrich
                 and the last Job's log.
+  # Waivers (waivers.yaml). calibre-web's waiver names its running image and
+  # expires at minute 20: waived before, counted again after. audiobookshelf's
+  # waiver names the image it ran before a bump, so the new image counts.
+  - interval: 1m
+    input_series:
+      - series: 'trivy_vulnerability_id{namespace="books", resource_kind="ReplicaSet", resource_name="calibre-web-5497dcdb57",
+                image_registry="index.docker.io", image_repository="crocodilestick/calibre-web-automated", image_tag="v4.0.8",
+                image_digest="sha256:aaaa", resource="brotli", installed_version="1.2.0", fixed_version="1.2.1",
+                vuln_id="CVE-2026-0201", severity="Critical"}'
+        values: '1x40'
+      - series: 'trivy_vulnerability_id{namespace="books", resource_kind="ReplicaSet", resource_name="audiobookshelf-564bd8f855",
+                image_registry="ghcr.io", image_repository="advplyr/audiobookshelf", image_tag="2.39.0",
+                image_digest="sha256:cccc", resource="axios", installed_version="0.27.2", fixed_version="0.32.0",
+                vuln_id="CVE-2026-0202", severity="High"}'
+        values: '1x40'
+      - series: 'vuln_kev{job="vuln-enrich", vuln_id="CVE-2026-0201"}'
+        values: '1x40'
+      - series: 'vuln_kev{job="vuln-enrich", vuln_id="CVE-2026-0202"}'
+        values: '1x40'
+      - series: 'vuln_workload_exposed{job="vuln-enrich", namespace="books", resource_kind="ReplicaSet", workload="calibre-web"}'
+        values: '1x40'
+      - series: 'vuln_workload_exposed{job="vuln-enrich", namespace="books", resource_kind="ReplicaSet", workload="audiobookshelf"}'
+        values: '1x40'
+      - series: 'vuln:waiver:expires_timestamp_seconds{namespace="books", workload="calibre-web",
+                image_repository="crocodilestick/calibre-web-automated", image_digest="sha256:aaaa", vuln_id="CVE-2026-0201",
+                waived_on="1970-01-01", reason="r"}'
+        values: '1200x40'
+      - series: 'vuln:waiver:expires_timestamp_seconds{namespace="books", workload="audiobookshelf",
+                image_repository="advplyr/audiobookshelf", image_digest="sha256:bbbb", vuln_id="CVE-2026-0202",
+                waived_on="1970-01-01", reason="r"}'
+        values: '1200x40'
+    promql_expr_test:
+      - expr: vuln:applicable:count
+        eval_time: 10m
+        exp_samples:
+          - labels: 'vuln:applicable:count{scan="images"}'
+            value: 1
+      - expr: vuln:act_now:epss
+        eval_time: 10m
+        exp_samples:
+          - labels: 'vuln:act_now:epss{namespace="books", resource_kind="ReplicaSet", workload="audiobookshelf", image_registry="ghcr.io",
+                    image_repository="advplyr/audiobookshelf", image_tag="2.39.0", resource="axios", installed_version="0.27.2",
+                    fixed_version="0.32.0", vuln_id="CVE-2026-0202", severity="High", kev="yes"}'
+            value: 0
+      - expr: vuln:applicable:count
+        eval_time: 30m
+        exp_samples:
+          - labels: 'vuln:applicable:count{scan="images"}'
+            value: 2
+
   # trivy-operator reports and nothing is applicable: 0, not absent.
   - interval: 1m
     input_series:

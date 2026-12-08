@@ -1,0 +1,42 @@
+# Waivers for running-image findings (docs/observability.md#applicable-findings).
+# One rule per CVE and workload; the value is the expiry (Unix seconds, at
+# most about 90 days out). vuln:act_now:epss drops a finding only while the
+# expiry is ahead and its namespace, workload, image_repository, image_digest
+# and vuln_id all match, so a new image (the Renovate bump) or the expiry
+# brings it back. Tests: tests/prometheus/vuln_enrich_test.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: vuln-waivers
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: vuln.waivers
+      rules:
+        - record: vuln:waiver:expires_timestamp_seconds
+          expr: vector(1804464000)  # 2027-03-08
+          labels:
+            namespace: books
+            workload: calibre-web
+            image_repository: crocodilestick/calibre-web-automated
+            image_digest: sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
+            vuln_id: CVE-2026-111497
+            waived_on: "2026-12-08"
+            reason: >-
+              Not reachable without a household login, nothing decodes untrusted
+              Brotli inbound and the Kobo proxies are off; only outbound responses
+              from fixed HTTPS peers reach the decoder. Upstream CWA #1656.
+        - record: vuln:waiver:expires_timestamp_seconds
+          expr: vector(1804464000)  # 2027-03-08
+          labels:
+            namespace: books
+            workload: audiobookshelf
+            image_repository: advplyr/audiobookshelf
+            image_digest: sha256:60064c23f32fd9099fd39e82c5132c51701d1221135bbca04cd099b589e1edc3
+            vuln_id: CVE-2026-44492
+            waived_on: "2026-12-08"
+            reason: >-
+              The proxy bypass needs a configured HTTP proxy; audiobookshelf sets no
+              HTTP_PROXY, HTTPS_PROXY or NO_PROXY.
