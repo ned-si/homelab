@@ -65,6 +65,7 @@ Change specs, active:
 | Spec | Created | Issue | Open |
 | --- | --- | --- | --- |
 | [alert-triage](alert-triage/) | 2026-10-27 | #762 | task 5: the cluster objects and the route |
+| [anime-manga-library](anime-manga-library/) | 2026-12-08 | #2312 | tasks 1-5: the anime profile, indexer, library, batch gate and manga ingest, then the confirmed series and volumes (tasks 6-7) |
 | [availability-counts-outages](availability-counts-outages/) | 2026-12-07 | #2251 | task 1: the fixtures; task 3.3: the 24-hour cadence gate, then the rules (task 4) and the dashboard (tasks 5-6) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
