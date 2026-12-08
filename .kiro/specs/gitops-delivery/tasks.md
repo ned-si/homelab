@@ -48,8 +48,8 @@ Wave 3 puts Kyverno in the cluster in Audit mode: `.kiro/specs/wave3-*`.
 - 19. Moved to #726, done in [per-app-hardening](../per-app-hardening/).
 - 20. Moved to the backlog: #723 (Disaster recovery: rebuild from git, rehearsed).
 - 21. Moved to the backlog: #749 (Adopt or delete the staged snapshot-controller and nfs-storage trees).
-- 22. Stale Helm ownership of the adopted Cilium release: owned by
-      `cilium-upgrades` task 2.
+- 22. Stale Helm ownership of the adopted Cilium release: done in
+      [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) task 2. [5.1]
 - 23. Moved to the backlog: #727 (A weekly agent pass over docs, repo and cluster).
 - [x] 24. (#543) Serialise local merges: `pr-merge.sh` takes a lock in the git
       common dir, rebases, waits for `ci` and merges inside it, retrying
@@ -57,3 +57,16 @@ Wave 3 puts Kyverno in the cluster in Audit mode: `.kiro/specs/wave3-*`.
       (`tests/bash/test_pr_merge_lock.sh`)
 - [x] 25. Keep an automatic revert on top of `main` until it merges: rebuilt
       as a signed commit whenever `main` moves. [4.5] (#1002)
+- [x] 26. Immich 3 on the VectorChord database image, pinned and outside
+      Renovate; the cap below Immich 3 lifted. [3.6] (change spec
+      [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/), #482, #485, #488)
+- [x] 27. Cilium changes rehearsed on traffic, smoke-tested after sync,
+      merged on weekdays after 3 days, paged through quiet hours, patch
+      updates reverted. [4.2, 5] (change spec
+      [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/), #659, #662, #663, #665,
+      #669, #670, #671, #672, #661)
+- [x] 28. Agent merges through GitHub auto-merge behind the local lock,
+      the freeze with its exemption, the train's in-flight hold and its
+      restart on every `ci` run. [2.6-2.9, 3.7, 3.8] (change spec
+      [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/), #1870,
+      #1871, #1882, #1884, #2097)

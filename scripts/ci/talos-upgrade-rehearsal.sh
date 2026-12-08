@@ -97,7 +97,7 @@ plan() {
     if [ -n "$changed" ]; then rehearse=true force=true; fi
     # A Cilium change (chart version, values, Gateway API CRDs, Talos
     # patches) rehearses at the same Talos version, for the Gateway smoke
-    # (spec cilium-upgrades, requirement 2.1).
+    # (gitops-delivery requirement 5.2).
     if [ -n "$(git diff --name-only FETCH_HEAD HEAD -- infrastructure/cilium/ infrastructure/gateway-api/ talos/patches/)" ] ||
       [ "$(git show FETCH_HEAD:ci/helm-releases.yaml | yq '.releases[] | select(.name == "cilium") | .version')" != \
         "$(yq '.releases[] | select(.name == "cilium") | .version' ci/helm-releases.yaml)" ]; then

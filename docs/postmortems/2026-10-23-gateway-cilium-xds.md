@@ -109,7 +109,7 @@ Contributing:
 
 ## Action items
 
-Tracked in spec `cilium-upgrades` (`.kiro/specs/cilium-upgrades/`).
+Tracked in spec [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/).
 
 | Action | Type | Status |
 | --- | --- | --- |

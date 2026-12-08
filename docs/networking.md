@@ -515,6 +515,28 @@ kubectl -n kube-system exec <cilium-pod-on-that-node> -c cilium-agent -- \
   live next to each app. The Gateway holds `.254`, the single address the
   router forwards 80 and 443 to. Rejected: another ingress controller, which
   keeps a second data plane beside Cilium.
+- Cilium updates prove the data path, because one automerged patch left the
+  Gateway without listeners for two hours
+  ([postmortem](postmortems/2026-10-23-gateway-cilium-xds.md)); the checks
+  are gitops-delivery
+  [Requirement 5](../.kiro/specs/gitops-delivery/requirements.md#requirement-5-cilium-changes-are-rehearsed-timed-and-undo-themselves):
+  - `envoy.xdsMode: ads` set in the values: a chart default change cannot
+    switch the mode silently. Rejected: `none`, the 1.20.4 default, which
+    is its own change.
+  - Argo CD is the only field manager of the Cilium objects; the bootstrap's
+    `helm` entries were deleted, because they kept the stale key. Rejected:
+    reinstalling Cilium through Argo CD, which is a CNI outage.
+  - The Gateway smoke runs in the Talos rehearsal, which already installs
+    Cilium with the repo's values on Talos. Rejected: a kind job (amd64, a
+    different CNI setup).
+  - A PostSync smoke on the `cilium` Application. Rejected: an Argo CD
+    health check, which is object-level and stayed green during the outage.
+  - A 3-day release age and a weekday window instead of no automerge:
+    Cilium stays current without a person, and a failure lands when
+    someone sees it.
+  - `GatewayDown` from the SLO probes, at half the targets, which is never
+    one app's fault. Rejected: Envoy listener metrics; the probes already
+    measure what users see.
 - The WAN IP in exactly one place: CI rule `wan-ip-single-source`. Two copies
   drift after the next ISP address change.
 - The `nedsi.io` apex as a hand-made CNAME to `www.nedsi.io`, not an

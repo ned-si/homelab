@@ -70,6 +70,31 @@ to deploy", so that merging needs no person.
 5. THE Kyverno policies `disallow-latest-tag` and `disallow-privileged` SHALL
    block CI; `require-resources` and `require-probes` SHALL report only.
    (`policies/kyverno/`, `policies/kyverno/tests/`)
+6. WHILE `scripts/pr-merge.sh` waits, rebases or requests a merge, IT SHALL
+   hold the merge lock and its FIFO ticket queue in the git common dir
+   (`pr-merge.lock`, `pr-merge.queue/`), shared by every run on the Mac;
+   WHEN the pull request is behind `main`, IT SHALL rebase it locally,
+   signed with the operator's key, push it with `--force-with-lease`, never
+   call the update-branch API, and give up after 3 retries when `main`
+   keeps moving. (`scripts/lib/merge_lock.sh`,
+   `tests/bash/test_pr_merge_lock.sh`, `tests/bash/test_pr_merge.sh`)
+7. THE wrapper SHALL request the merge with `gh pr merge --auto --squash
+   --match-head-commit <sha>`, read GitHub state only through `gh api` with
+   every value validated, leave auto-merge on after a refusal on a red
+   `ci` (a rerun counts as pending), and exit 1 when someone else turns
+   auto-merge off or moves the head. (`scripts/pr-merge.sh`,
+   `tests/bash/test_pr_merge.sh`)
+8. WHEN the repository variable `MERGE_FREEZE` is set or unreadable, THE
+   wrapper SHALL refuse and turn off its own auto-merge, unless the value
+   ends with `(allow #<n>)` for this pull request; WHILE an `auto-rollback`
+   pull request under 70 minutes old is open, IT SHALL neither rebase nor
+   enable auto-merge. (`tests/bash/test_pr_merge.sh`)
+9. THE repository SHALL allow only squash merges, with auto-merge on,
+   update-branch off, branches deleted on merge, squash title
+   `COMMIT_OR_PR_TITLE`, squash message `COMMIT_MESSAGES`, and no
+   rulesets. (`gh api repos/ned-si/homelab`, `gh api
+   repos/ned-si/homelab/rulesets`; restore:
+   [decisions.md](../../../docs/decisions.md#squash-merge))
 
 ### Requirement 3: Dependencies stay current on their own
 
@@ -90,6 +115,25 @@ green, so that nothing waits in a queue.
    (repo-policy `image-bulky-base`)
 5. Digest-only refreshes SHALL arrive as one grouped pull request.
    (Renovate rule "Group image digest refreshes into one pull request")
+6. THE `immich-db` Cluster SHALL run the pinned VectorChord image, by tag and
+   digest, which Renovate never updates; it changes only by hand, through
+   [docs/runbooks/immich-upgrade.md](../../../docs/runbooks/immich-upgrade.md).
+   The Immich chart and server image SHALL update together through
+   Renovate. (repo-policy `immich-db-image`; Renovate rules "Never update
+   the Immich database image" and "Immich chart and server image move
+   together")
+7. THE Renovate train SHALL rebase one Renovate pull request at a time, and
+   SHALL rebase nothing WHILE another pull request is in flight (not
+   Renovate's, not a draft, auto-merge on, up to date, a check run of the
+   `ci` workflow not completed), WHILE an `auto-rollback` pull request is
+   open, or WHILE `RENOVATE_TRAIN_PAUSED` is set by hand.
+   (`scripts/ci/renovate-next.sh`, `tests/bash/test_renovate_next.sh`)
+8. THE train SHALL run after every push to `main`, after every finished
+   run of `ci` and of renovate-render (pull request runs included), and
+   every 30 minutes; IT SHALL skip a head whose `ci` runs all completed
+   without the `ci` check while no renovate-render run of its branch is
+   queued or running. (`.github/workflows/renovate-next.yaml`,
+   `tests/test_renovate_config.py`, `tests/bash/test_renovate_next.sh`)
 
 ### Requirement 4: A bad deploy undoes itself
 
@@ -104,7 +148,7 @@ without me, but never during an outage it did not cause.
 2. WHEN Argo CD reports a failed sync or a Degraded app, THE workflow
    `auto-rollback` SHALL open `revert: <title> (auto)` with auto-merge, only
    if the commit is the newest on `main`, under an hour old, touched that
-   app or the `enforce-default-deny` switch of its namespace, is not `cilium` (except a chart patch update, spec cilium-upgrades),
+   app or the `enforce-default-deny` switch of its namespace, is not `cilium` (except a chart patch update, Requirement 5.6),
    `democratic-csi` or `tuppr`, and is not a second automatic revert. (`scripts/ci/auto-rollback-decide.sh`, `tests/bash/test_auto_rollback.sh`)
 3. IF 3 or more apps failed within 10 minutes, a node is NotReady or the NAS
    is unreachable, THEN THE workflow SHALL hold the revert back.
@@ -117,3 +161,49 @@ without me, but never during an outage it did not cause.
    signs, for up to an hour; IF the revert no longer applies, THEN the run
    SHALL fail. (`scripts/ci/auto-rollback-keep.sh`,
    `tests/bash/test_auto_rollback.sh`)
+
+### Requirement 5: Cilium changes are rehearsed, timed and undo themselves
+
+**User story:** As the operator, I want a Cilium update that breaks the
+shared Gateway to fail before it merges, or to page and undo itself after,
+so that one bad release cannot take every hostname down unnoticed.
+
+A Cilium change is a pull request that changes the `cilium` chart version,
+`infrastructure/cilium/`, `infrastructure/gateway-api/` or `talos/patches/`.
+
+#### Acceptance criteria
+
+1. THE Cilium values SHALL set `envoy.xdsMode` explicitly, and Argo CD SHALL
+   be the only field manager of the Cilium objects, with no Helm release
+   Secret left from the bootstrap. (repo-policy `cilium-explicit-xds`;
+   read-only: `kubectl -n kube-system get cm cilium-config
+   --show-managed-fields` lists only `argocd-controller`, `kubectl -n
+   kube-system get secret -l owner=helm,name=cilium` lists nothing)
+2. WHEN a pull request is a Cilium change, THE `talos-upgrade` job SHALL
+   rehearse it, and the rehearsal SHALL program a Gateway and an HTTPRoute
+   with the repo's Cilium values and fail unless a request through the
+   Gateway's Service answers. (`scripts/ci/talos-upgrade-rehearsal.sh`
+   `plan` and `smoke`, `ci/talos-rehearsal/gateway.yaml`)
+3. WHEN the `cilium` Application syncs, ITS PostSync hook SHALL request
+   `https://auth.lilalala.com/` and `https://media.lilalala.com/api/server/ping`
+   through the shared Gateway; a failure fails the sync.
+   (`infrastructure/cilium-smoke`, `components/postsync-smoke`,
+   `tests/bash/test_postsync_smoke.sh`)
+4. THE Renovate group "cluster networking" (the Cilium chart and the
+   Gateway API CRDs) SHALL wait 3 days after a release and automerge only
+   Monday to Friday, 09:00 to 16:59 Europe/Zurich, labelled
+   `automerge-weekdays`. (`.github/renovate.json5`, `task lint:renovate`)
+5. WHEN half or more of the `blackbox-public` targets fail their probe for
+   5 minutes, THE alert `GatewayDown` SHALL fire to `ntfy-urgent`, through
+   quiet hours, and SHALL inhibit the per-app SLO burn alerts.
+   (`platform/kube-prometheus-stack/routes/outage-alerts.yaml`,
+   `tests/prometheus/outage_test.yaml`, `tests/alertmanager/routes.txt`,
+   `tests/alertmanager/gateway-down.json`)
+6. WHEN the `cilium` sync fails AND the commit only moves the `cilium`
+   chart within one minor, THE workflow `auto-rollback` SHALL revert it;
+   every other Cilium change stays on the no-revert list.
+   (`cilium_patch_bump` in `scripts/ci/auto-rollback-decide.sh`,
+   `tests/bash/test_auto_rollback.sh`)
+7. THE runbook `docs/runbooks/alerts/GatewayDown.md` SHALL list the checks
+   from the Gateway object down to Envoy and the Cilium agent, each with
+   its command and expected output. (repo-policy `alert-runbooks`)

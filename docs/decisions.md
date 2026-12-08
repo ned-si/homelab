@@ -120,7 +120,48 @@ than `GITHUB_TOKEN`, or a GitHub App.
 The merge lock stays: strict protection lets one pull request merge per move
 of `main`, and without the lock N concurrent runs would start up to
 N + (N-1) + ... + 1 `ci` runs instead of N, against GitHub's limit of 20
-concurrent jobs.
+concurrent jobs. Rejected: ordering the runs through GitHub state (the
+oldest pull request with auto-merge on goes first), which has no heartbeat,
+so a run that dies leaves its pull request at the head of the order.
+
+The wrapper reads GitHub only through `gh api` and validates every value,
+because parsing gh's human output broke it twice (gh 2.105 and 2.106 hints on
+stderr, #1480, #1793). Rejected along with the organization move: a merge
+server, and a GitHub App or a wider `AUTO_ROLLBACK_TOKEN` to rebuild agent
+branches server-side, which would also replace the agents' signatures with
+GitHub's.
+
+A hold on every merge (the break-glass steps in
+[netpol-enforcement.md](runbooks/netpol-enforcement.md) and
+[pod-security.md](runbooks/pod-security.md)) sets the repository variable
+`MERGE_FREEZE` before it turns auto-merge off, so that a running wrapper
+does not turn it on again; a value ending with `(allow #<n>)` lets the
+revert through.
+
+Branch protection and the merge settings live in GitHub, not in a file
+(expected values:
+[gitops-delivery](../.kiro/specs/gitops-delivery/requirements.md)
+requirements 2.1 and 2.9). To restore
+them, with an admin token:
+
+```sh
+gh api -X PUT repos/ned-si/homelab/branches/main/protection --input - >/dev/null <<'EOF'
+{"required_status_checks":{"strict":true,"checks":[{"context":"ci","app_id":15368}]},
+ "enforce_admins":true,
+ "required_pull_request_reviews":{"dismiss_stale_reviews":true,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":0},
+ "restrictions":null,"required_linear_history":true,"allow_force_pushes":false,"allow_deletions":false,
+ "block_creations":false,"required_conversation_resolution":false,"lock_branch":false,"allow_fork_syncing":false}
+EOF
+gh api -X POST repos/ned-si/homelab/branches/main/protection/required_signatures >/dev/null
+gh api -X PATCH repos/ned-si/homelab -F allow_merge_commit=false -F allow_squash_merge=true \
+  -F allow_rebase_merge=false -F allow_auto_merge=true -F delete_branch_on_merge=true \
+  -F allow_update_branch=false -F web_commit_signoff_required=false \
+  -f squash_merge_commit_title=COMMIT_OR_PR_TITLE -f squash_merge_commit_message=COMMIT_MESSAGES \
+  -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=PR_TITLE >/dev/null
+```
+
+Expected: no output, exit 0. `15368` is the GitHub Actions app. Delete any
+ruleset that `gh api repos/ned-si/homelab/rulesets --jq '.[].id'` lists.
 
 Rejected for now: rebase-merge, which keeps atomic commits on `main` but makes
 every commit a deployment and every rollback a multi-commit revert.
@@ -218,6 +259,16 @@ code path. The PreSync backup makes fixing forward always possible.
 Rejected: automatic restore from the dump on rollback, and approval gates on
 database majors.
 
+The Immich database is the exception: `immich-db` runs a pinned VectorChord
+image that Renovate never updates (repo-policy `immich-db-image`), because a
+VectorChord update needs an extension update and a reindex, and both it and
+a Postgres major are one-way. It changes by hand, in place on the same
+cluster ([immich-upgrade.md](runbooks/immich-upgrade.md)), and the rollback
+is a restore of the fresh backup on the old image, since reverting the image
+pull request leaves data the old image may not read. Rejected: a new cluster
+with a dump and restore as the upgrade path (slower, more moving parts; it
+stays the rollback), and letting Renovate manage the image.
+
 ## Automatic rollback
 
 Argo CD Notifications sends a GitHub `repository_dispatch` (`argo-degraded`)
@@ -231,8 +282,8 @@ then opens a revert pull request titled `revert: <title> (auto)`, label
 `scripts/ci/auto-rollback-decide.sh` holds: the commit is on `main` and no
 later commit changed a file of that Application, it was merged under an hour
 ago, it changed a file of that Application or the `enforce-default-deny`
-switch of its destination namespace (a network-policy flip, #1012), the Application is not `cilium`
-or `democratic-csi`, it would not be a second automatic revert in a row, the
+switch of its destination namespace (a network-policy flip, #1012), the Application is not `cilium`,
+`democratic-csi` or `tuppr` (except a `cilium` chart patch update, below), it would not be a second automatic revert in a row, the
 revert applies on `main` without a conflict, and there is no outage.
 Otherwise it does nothing and writes the reason to the run summary.
 
@@ -306,7 +357,12 @@ and branch protection as any other; it is opened with the owner's token because
 GitHub Actions may not open pull requests here, and one opened by
 `GITHUB_TOKEN` would not start CI. Reverting the CNI or the CSI driver is
 itself a risky deploy, and a broken Argo CD cannot deploy any revert, so those
-stay with a person.
+stay with a person. One exception: a commit that only moves the `cilium`
+chart within one minor is reverted like any app (`cilium_patch_bump` in
+`auto-rollback-decide.sh`), because a patch downgrade within a minor is safe
+and is the fix ([postmortem](postmortems/2026-10-23-gateway-cilium-xds.md)).
+Rejected: reverting every Cilium update; a minor downgrade or a values change
+can break the CNI and stays a person's call.
 
 Rejected: Argo CD's own rollback to a previous sync (`selfHeal` from `main`
 undoes it within minutes), and reverting whatever merged last (several merges
