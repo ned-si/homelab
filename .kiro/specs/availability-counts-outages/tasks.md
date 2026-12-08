@@ -83,7 +83,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
         and after, recorded in the pull request. A group more than
         doubled: its 30d rule moves to its own 5m group in a follow-up
         pull request before task 5.
-- [ ] 5. The platform figure on the public dashboard, branch
+- [x] 5. The platform figure on the public dashboard, branch
       `feat/dashboard-platform-card`, title
       `feat(dashboard): show the platform availability`: the shared
       availability expression for the daily bars with its text test,
@@ -92,7 +92,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       `docs/homelab-dashboard.md` and the homelab-dashboard design line
       ([design, 12](design.md#12-collector-snapshot-version-14-and-the-page)).
       Rebase on main; #2217 also changes `dashboard/`, keep both sides.
-      Check: acceptance criteria 8 and 9. [1.6, 3.2, 3.3, 4.4, 5.1, 5.2]
+      Check: acceptance criteria 8 and 9. [1.6, 3.2, 3.3, 4.4, 5.1, 5.2] (#2375)
 - [ ] 6. Deploy the dashboard (**live** and visible): the digest of the
       image built from task 5's merge in both Deployments of
       `apps/homelab-dashboard/` and the PostSync smoke's `platform` check,
