@@ -404,7 +404,10 @@ New group after `homelab.slo.observability-long`:
             clamp_min(
               clamp_max(max by (outage) (outside_probe_outage_end_timestamp_seconds), time())
               - on (outage)
-              clamp_min(min by (outage) (outside_probe_outage_start_timestamp_seconds), time() - 30 * 86400),
+              clamp_min(
+                min by (outage) (outside_probe_outage_start_timestamp_seconds),
+                scalar(clamp_min(slo:platform_measured_since:timestamp_seconds, time() - 30 * 86400))
+              ),
               0
             )
           )
@@ -799,7 +802,7 @@ Each file changes in the pull request of the task that makes the change.
 | Input | Rule | On failure |
 | --- | --- | --- |
 | healthchecks.io check list | HTTP 200, a JSON object whose `checks` is a list with exactly one element; `unique_key` a lower-case hex string of 1 to 64 characters (it goes into a URL path); `status` one of `new`, `up`, `grace`, `down`, `paused`; `last_ping` null or an ISO 8601 time with offset, not after now + 5 minutes; `n_pings` an integer of 0 or more (`bool` refused) | the read fails: `outside_probe_source_up` 0, the last good result kept, an `error` log line; retried at the next interval |
-| healthchecks.io flips | HTTP 200, a JSON list of at most 30,000 objects (more than one flip per round over 92 days cannot happen); `timestamp` an ISO 8601 time with offset, not after now + 5 minutes; `up` the integer 0 or 1 | the same |
+| healthchecks.io flips | HTTP 200, an object whose `flips` is a JSON list of at most 30,000 objects (more than one flip per round over 92 days cannot happen); `timestamp` an ISO 8601 time with offset, not after now + 5 minutes; `up` the integer 0 or 1 | the same |
 | `HC_API_KEY` | required; empty or `PENDING` means not configured | the source is skipped, `outside_probe_source_configured` 0 |
 | The function's `PING_URL` | required; `var.ping_url` must start with `https://hc-ping.com/` | the plan fails (validation); at run time an empty value records no round, one `warning` log line |
 | The schedule's `scheduled` field | optional; an ISO 8601 time | missing or invalid: the lag is logged and sent as `?`, the round runs |

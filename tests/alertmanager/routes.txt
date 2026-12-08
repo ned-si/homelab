@@ -101,6 +101,7 @@ null alertname=EnergyReadingsMissing severity=warning reader=grid
 null alertname=VulnScanFindings severity=warning workflow=vuln-scan
 null alertname=VulnScanFailed severity=warning workflow=vuln-scan
 null alertname=VulnScanNotRun severity=warning workflow=vuln-scan
+null alertname=OutsideProbeBlind severity=warning
 #
 # INFO: automation handles it (`action: auto`), Grafana only. The node and
 # NAS alerts also reach the outage guard's topic.

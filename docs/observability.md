@@ -568,6 +568,71 @@ Turning it on (one signup, then one secret edit):
    `kubectl -n monitoring logs alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager --since=10m | grep -c 'Notify attempt failed'`
    prints `0`.
 
+### Outside probe
+
+The platform measured from the internet ([sre.md](sre.md#service-level)).
+Every 5 minutes (`cron(0/5 * * * ? *)`, UTC, no flexible window, no retry)
+EventBridge Scheduler invokes the Lambda function `homelab-outside-probe`
+in eu-central-1 (OpenTofu module `bootstrap/outside-probe`,
+[bootstrap.md](bootstrap.md)). The function GETs the 12 URLs of
+`bootstrap/outside-probe/lambda/targets.json` with the checks of the
+in-cluster `http_2xx` module: a 2xx status, valid TLS, no redirect, 10
+seconds. A round is down when 6 or more fail. It POSTs the body
+`<up|down> <failed>/<total> lag <seconds>s` to the ping URL of the
+healthchecks.io check `homelab-outside`, `/fail` appended when down.
+
+The check, in the project of the heartbeat: period 30 days, grace 30 days,
+no integration. Only a round's own ping changes its state, so a silent
+probe holds the last round's state. The check notifies nobody: Alertmanager
+is the only paging path ([decisions.md](decisions.md)).
+
+`outside-probe-exporter` (`platform/outside-probe/exporter.py`, Python
+standard library, JSON logs, port 9175, namespace `monitoring`) reads the
+check and its flips of the last 92 days every 5 minutes with a read-only
+API key (Secret `monitoring/outside-probe`, key `api-key`), and turns the
+flips into outages: a down flip opens one, an up flip closes it, one still
+open ends at the read time. A failed read keeps the last good result.
+
+| Series | Value |
+| --- | --- |
+| `outside_probe_source_configured` | 1 with a key, 0 while the Secret holds its `PENDING` sentinel |
+| `outside_probe_source_up` | 1 when the latest read succeeded |
+| `outside_probe_last_read_timestamp_seconds` | the time of the latest successful read |
+| `outside_probe_up` | 1 while the check is `up` or in `grace`, 0 while `down`; absent while `new` or `paused` |
+| `outside_probe_last_round_timestamp_seconds` | the check's last ping |
+| `outside_probe_outage_start_timestamp_seconds{outage}`, `outside_probe_outage_end_timestamp_seconds{outage}` | each outage of the last 32 days, its start clamped to the window; `outage` is the unclamped start |
+
+Reading it: `slo:availability:ratio_rate30d{app="platform"}` is the
+figure, and Homelab / Overview shows it with its budget and the age of the
+last round (panels 43 to 45). Silence of the outside probe beyond the
+freshness bound for an hour raises `OutsideProbeBlind`
+([runbook](runbooks/alerts/OutsideProbeBlind.md)); after an hour without a
+successful read the platform series are absent and the dashboards show "No
+data". A WAN outage longer than an hour therefore shows "No data" until the
+cluster reads the check again, and then the whole outage.
+
+The function's log is the CloudWatch Logs group
+`/aws/lambda/homelab-outside-probe` (14 days): one line per round with the
+state, the counts, the failed public hostnames and the lag.
+
+Turning it on:
+
+1. In the heartbeat's healthchecks.io project, create the check
+   `homelab-outside` (slug `homelab-outside`, simple schedule, period and
+   grace 30 days, every integration unticked) and a read-only API key
+   (Settings, API Access).
+2. Put `OUTSIDE_PROBE_PING_URL=<ping URL>` and
+   `HEALTHCHECKS_READONLY_KEY=<key>` in `secrets.local.env`. Set the
+   Actions secret from it, value on stdin:
+   `gh secret set OUTSIDE_PROBE_PING_URL --repo ned-si/homelab`. Seal the
+   key: `rm platform/secrets/outside-probe.sops.yaml &&
+   scripts/seal-secrets-from-env.sh`, then a pull request.
+3. The `tofu` workflow on `main` creates the function and its schedule. The
+   check turns `up` within 5 minutes; its ping log reads `up 0/12 lag 3s`.
+4. After Argo CD syncs `secrets-platform`, restart the exporter
+   (`kubectl -n monitoring rollout restart deploy/outside-probe-exporter`):
+   `outside_probe_source_up` is 1 within 5 minutes.
+
 ### Routing and inhibition
 
 Which alerts notify, how they are grouped and what they inhibit is the paging
@@ -761,15 +826,54 @@ Tests: `tests/prometheus/argocd_test.yaml`.
 ## SLOs
 
 Each user-facing app (auth cinema theater watch media archive cook
-syncthing nedsi blog homelab grafana signoz)
-has one availability SLO: 99.5% of its public blackbox probes succeed over 30
-days, an error budget of about 3.6 hours a month. Plain recording rules, no
-SLO generator: `slo:probe_error:ratio_rate<window>`,
+syncthing nedsi blog homelab techradar charts wishlist) has one
+availability SLO: 99.5% of its public blackbox probes succeed over 30 days,
+an error budget of about 3.6 hours a month. grafana, signoz and
+`observability` (the Grafana, SigNoz, Prometheus and Alertmanager probes)
+get the same rules without a target, for the dashboards. Plain recording
+rules in `platform/kube-prometheus-stack/routes/slo.yaml`, no SLO
+generator: `slo:probe_error:ratio_rate<window>`,
 `slo:availability:ratio_rate30d` and `slo:error_budget_remaining:ratio_rate30d`,
-all by `app`. `slo:sli_coverage:ratio_rate30d` is the share of the 30 days
-that has probe results (samples over the 2,880 a day of the 30s probes):
-until it reaches 100%, the 30-day figures cover a shorter window and one
-outage weighs more. The overview shows it next to availability and budget.
+all by `app`.
+
+Unmeasured time counts as down ([sre.md](sre.md#service-level)). Per probe
+target, a window's ratio is the successful probes over the probes, where
+the probes are the `probe_success` samples, the failed scrapes and the gaps:
+
+| Rule | What it records |
+| --- | --- |
+| `slo:sli_seen:timestamp_seconds` | every 30 s, the time of the latest `blackbox-public` scrape, `max(timestamp(up))` |
+| `slo:sli_gap_seconds` | once per gap, at the first scrape after it: the seconds since the previous scrape less one probe interval (30 s), when two consecutive scrapes are more than 2 minutes apart |
+| `slo:probe_scrape_failed{scrape="failed"}` | every 30 s, a 0 per probe target whose scrape returned nothing (`up` 0) |
+
+Each `slo:probe_error:ratio_rate<window>` sums `probe_success` and
+`slo:probe_scrape_failed` by target, and adds the window's gap seconds
+divided by 30 to every target's probe count. The gap is global: Prometheus
+measured nothing, so every target, also one added after the gap, carries
+it. Both recorded series started empty when the rules were deployed, so no
+earlier gap counts and the 30-day figures did not move on deploy. Repo-policy
+`outside-probe` keeps every `blackbox-public` Probe at `interval: 30s`, the
+30 the rules divide by. The cost is a second read of `probe_success` per
+window.
+
+`slo:sli_coverage:ratio_rate30d` is the share of the 30 days that has probe
+results (samples over the 2,880 a day of the 30s probes): until it reaches
+100%, the 30-day figures cover a shorter window and one outage weighs more.
+It does not count gaps; the overview shows it next to availability and
+budget.
+
+The platform figure (`app="platform"`) comes from the [outside
+probe](#outside-probe), group `homelab.slo.platform`:
+
+| Rule | What it records |
+| --- | --- |
+| `slo:platform_freshness_bound:seconds` | 840: the round period (300 s), the 95th percentile of the rounds' lag rounded up to a minute and at least 60 s (180 s, measured 2026-12-08), the exporter's read interval (300 s) and its scrape interval (60 s) |
+| `slo:platform_measured_since:timestamp_seconds` | the first round Prometheus saw, kept from its own past values |
+| `slo:probe_error:ratio_rate30d{app="platform"}` | the outages' seconds inside the time measured (an open one up to now) over that time, the 30 days or since the first round, whichever is shorter; absent without a successful read in the last hour |
+
+The generic rules then give `slo:availability:ratio_rate30d{app="platform"}`
+and `slo:error_budget_remaining:ratio_rate30d{app="platform"}`. The platform
+has no `slo:app:info`, so no burn alert.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -781,6 +885,7 @@ outage weighs more. The overview shows it next to availability and budget.
 | `SLOTargetProbeAbsent` | no `probe_success` for one SLO target for 15m (quiet while `SLOProbesAbsent` fires) | `warning` |
 | `SLOLatencyBudgetBurnSlow` | slow share above 3x the 1% budget over 1d and 2h, or 1x over 3d and 6h; quiet while an availability slow burn of the app is pending or firing and for a day after a fast one | `warning`, Grafana only |
 | `SLOLatencyBudgetBurnSlowPersistent` | `SLOLatencyBudgetBurnSlow` firing for 1d | `warning`, pages |
+| `OutsideProbeBlind` | for 1h, the exporter absent, its reads failing, no round ever recorded, or the latest round older than the freshness bound | `warning`, review |
 
 Latency is an internal objective next to availability: 99% of probes succeed
 within the app's threshold over 30 days ([sre.md](sre.md#latency)).

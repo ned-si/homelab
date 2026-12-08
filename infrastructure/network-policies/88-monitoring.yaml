@@ -354,6 +354,7 @@ spec:
         values:
           - github-exporter
           - aws-cost-exporter
+          - outside-probe-exporter
           - prometheus-yet-another-cloudwatch-exporter
           - grafana-backup
           - vuln-enrich
@@ -362,8 +363,9 @@ spec:
     egress: false
   egress:
     # github-exporter: api.github.com and ARGO_URL https://argo.lilalala.com;
-    # aws-cost-exporter and yace: the AWS APIs; grafana-backup: restic to S3;
-    # vuln-enrich: KEV_URL and EPSS_URL.
+    # aws-cost-exporter and yace: the AWS APIs; outside-probe-exporter:
+    # healthchecks.io; grafana-backup: restic to S3; vuln-enrich: KEV_URL and
+    # EPSS_URL.
     - toEntities:
         - world
       toPorts:

@@ -3,6 +3,15 @@
 rule_files:
   - homelab-slo.yaml
 
+# The rules that feed others first, so a test reads one evaluation's values
+# (promtool evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.slo.sli
+  - homelab.slo.observability
+  - homelab.slo.observability-long
+  - homelab.slo.platform
+  - homelab.slo.sli-long
+
 evaluation_interval: 30s
 
 tests:
@@ -519,3 +528,446 @@ tests:
         exp_samples:
           - labels: 'slo:latency:ratio_rate30d{app="auth"}'
             value: 1
+
+  # Unmeasured time counts as down. The 2026-12-06 mechanism: media has 60
+  # minutes of results, then 120 minutes with no scrape at all (Prometheus
+  # dead), then 60 minutes of results. 240 results and 240 missing probes:
+  # 0.5, where the old avg_over_time form gives 1. The fast burn fires once
+  # Prometheus is back; one gap cannot page.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="https://media.lilalala.com"}'
+        values: '1x119 _x240 1x119'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="https://media.lilalala.com"}'
+        values: '1x119 _x240 1x119'
+    promql_expr_test:
+      - expr: slo:sli_gap_seconds
+        eval_time: 180m
+        exp_samples:
+          - labels: 'slo:sli_gap_seconds'
+            value: 7200
+      - expr: slo:availability:ratio_rate30d
+        eval_time: 240m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="media"}'
+            value: 0.5
+      - expr: slo:error_budget_remaining:ratio_rate30d
+        eval_time: 240m
+        exp_samples:
+          - labels: 'slo:error_budget_remaining:ratio_rate30d{app="media"}'
+            value: -99
+      # The rules before this fix.
+      - expr: avg by (app) (avg_over_time(probe_success{job="blackbox-public"}[30d]))
+        eval_time: 240m
+        exp_samples:
+          - labels: '{app="media"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 184m
+        alertname: SLOErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              app: media
+              namespace: immich
+              severity: critical
+              action: auto
+            exp_annotations:
+              summary: media is burning its 30-day error budget fast
+              description: >-
+                At this rate the 99.5% availability budget of media is gone
+                within days. Check https://media.lilalala.com, then the Homelab
+                overview dashboard (probe status and duration).
+      - eval_time: 215m
+        alertname: SLOErrorBudgetBurnFastPersistent
+        exp_alerts: []
+      - eval_time: 240m
+        alertname: SLOErrorBudgetBurnFastPersistent
+        exp_alerts: []
+
+  # The gap is global: two apps and the observability figure (public and
+  # internal probes) all count it.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x240 1x119'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x240 1x119'
+      - series: 'up{job="blackbox-public", app="cook", instance="c"}'
+        values: '1x119 _x240 1x119'
+      - series: 'probe_success{job="blackbox-public", app="cook", instance="c"}'
+        values: '1x119 _x240 1x119'
+      - series: 'up{job="blackbox-public", app="grafana", instance="g"}'
+        values: '1x119 _x240 1x119'
+      - series: 'probe_success{job="blackbox-public", app="grafana", instance="g"}'
+        values: '1x119 _x240 1x119'
+      - series: 'up{job="blackbox-internal", app="prometheus", instance="p"}'
+        values: '1x119 _x240 1x119'
+      - series: 'probe_success{job="blackbox-internal", app="prometheus", instance="p"}'
+        values: '1x119 _x240 1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d{app=~"media|cook|observability"}
+        eval_time: 240m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="media"}'
+            value: 0.5
+          - labels: 'slo:availability:ratio_rate30d{app="cook"}'
+            value: 0.5
+          - labels: 'slo:availability:ratio_rate30d{app="observability"}'
+            value: 0.5
+
+  # Two scrapes 120 s apart (one missed scrape and its retry) are not a gap.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x3 1x119'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x3 1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d
+        eval_time: 120m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="media"}'
+            value: 1
+      - expr: count_over_time(slo:sli_gap_seconds[30d])
+        eval_time: 120m
+        exp_samples: []
+
+  # 150 s apart: 120 s count, 4 probes.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x4 1x119'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 _x4 1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d
+        eval_time: 121m30s
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="media"}'
+            value: 0.9836065573770492
+
+  # 60 minutes of scrape failures (up 0, no probe_success) after 60 minutes
+  # of results: each failed scrape is a failed probe.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119 0x120'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d
+        eval_time: 120m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="media"}'
+            value: 0.4979253112033195
+
+  # A window of nothing but scrape failures (the blackbox-exporter down)
+  # gives an error of 1, not a missing target.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '0x20'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate5m{app="media"}'
+            value: 1
+
+  # A target whose first result comes after 60 minutes, with no gap before
+  # it, is not charged for the time before its first result.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="charts", instance="c"}'
+        values: '_x120 1x119'
+      - series: 'probe_success{job="blackbox-public", app="charts", instance="c"}'
+        values: '_x120 1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d
+        eval_time: 119m30s
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="charts"}'
+            value: 1
+
+  # A gap is global, so a target added after it carries it: media's
+  # scrapes at 60 s and 240 s are 180 s apart (150 s counted, 5 probes);
+  # charts starts after the gap: 120 results over 125.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x2 _x5 1x130'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x2 _x5 1x130'
+      - series: 'up{job="blackbox-public", app="charts", instance="c"}'
+        values: '_x13 1x119'
+      - series: 'probe_success{job="blackbox-public", app="charts", instance="c"}'
+        values: '_x13 1x119'
+    promql_expr_test:
+      - expr: slo:availability:ratio_rate30d{app="charts"}
+        eval_time: 66m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="charts"}'
+            value: 0.96
+
+  # A Prometheus restart loop: a 3-minute gap every 4 minutes keeps the
+  # error at 0.75 (6 missing probes in 8), and the fast-burn page fires
+  # after 30 minutes, once per app (docs/sre.md).
+  - interval: 30s
+    input_series:
+      - series: 'up{job="blackbox-public", app="media", instance="m"}'
+        values: '1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6'
+      - series: 'probe_success{job="blackbox-public", app="media", instance="m"}'
+        values: '1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6 1x1 _x6'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate1h
+        eval_time: 64m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate1h{app="media"}'
+            value: 0.75
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: SLOErrorBudgetBurnFastPersistent
+        exp_alerts:
+          - exp_labels:
+              app: media
+              namespace: immich
+              severity: critical
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SLOErrorBudgetBurnFastPersistent.md
+              summary: media has been failing for 30 minutes
+              description: >-
+                The public probes of media have failed for half an hour and
+                nothing automatic has fixed it. Check
+                https://media.lilalala.com, the Homelab overview dashboard, and
+                the Homelab / Automation dashboard for a rollback that was
+                refused or failed.
+
+  # The platform from the internet. Rounds from 600 s, one outage from 1200
+  # to 1800 s, reads current: 600 s down in 2400 s measured. The
+  # measured-since rule keeps the first round after the round series moves on.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x10 600+60x60'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '0+60x70'
+      - series: 'outside_probe_source_up'
+        values: '1x70'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="1200"}'
+        values: '_x20 1200x50'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="1200"}'
+        values: '_x20 1200+60x10 1800x40'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0.25
+      - expr: slo:availability:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="platform"}'
+            value: 0.75
+      - expr: slo:error_budget_remaining:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:error_budget_remaining:ratio_rate30d{app="platform"}'
+            value: -49
+      - expr: slo:platform_measured_since:timestamp_seconds
+        eval_time: 60m
+        exp_samples:
+          - labels: 'slo:platform_measured_since:timestamp_seconds'
+            value: 600
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: OutsideProbeBlind
+        exp_alerts: []
+
+  # An outage still open counts up to now: 1800 s of 2400 s.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x10 600+60x60'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '0+60x70'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="1200"}'
+        values: '_x20 1200x50'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="1200"}'
+        values: '_x20 1200+60x50'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0.75
+
+  # Outages the exporter reports from before the first round Prometheus saw
+  # (1800 s) count only after it: one from 300 to 900 s counts nothing.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="300"}'
+        values: '_x30 300x40'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="300"}'
+        values: '_x30 900x40'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0
+      - expr: slo:availability:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:availability:ratio_rate30d{app="platform"}'
+            value: 1
+
+  # One from 1200 to 2400 s spans the first round seen (1800 s): its 600 s
+  # after it count, of 1200 s measured.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '_x30 1800+60x40'
+      - series: 'outside_probe_outage_start_timestamp_seconds{outage="1200"}'
+        values: '_x30 1200x40'
+      - series: 'outside_probe_outage_end_timestamp_seconds{outage="1200"}'
+        values: '_x30 1800+60x10 2400x30'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 50m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0.5
+
+  # Without a read in the last hour there is no platform figure.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '0+60x90'
+      - series: 'outside_probe_last_read_timestamp_seconds'
+        values: '0+60x10 600x80'
+    promql_expr_test:
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 69m
+        exp_samples:
+          - labels: 'slo:probe_error:ratio_rate30d{app="platform"}'
+            value: 0
+      - expr: slo:probe_error:ratio_rate30d{app="platform"}
+        eval_time: 71m
+        exp_samples: []
+      - expr: slo:availability:ratio_rate30d{app="platform"}
+        eval_time: 72m
+        exp_samples: []
+
+  # OutsideProbeBlind: an hour without the exporter.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubelet"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: OutsideProbeBlind
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: OutsideProbeBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OutsideProbeBlind.md
+              summary: "The outside probe is blind: the platform figure has stopped learning"
+              description: >-
+                For an hour, either no outside round newer than the freshness
+                bound reached healthchecks.io, no round was ever recorded, or
+                outside-probe-exporter could not read the check. The platform
+                figure holds its last state, and disappears after an hour
+                without a read.
+
+  # Reads failing for an hour, rounds fresh.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_source_up'
+        values: '0x90'
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '0+60x90'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: OutsideProbeBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OutsideProbeBlind.md
+              summary: "The outside probe is blind: the platform figure has stopped learning"
+              description: >-
+                For an hour, either no outside round newer than the freshness
+                bound reached healthchecks.io, no round was ever recorded, or
+                outside-probe-exporter could not read the check. The platform
+                figure holds its last state, and disappears after an hour
+                without a read.
+
+  # Reads succeed, the latest round is 15 minutes old: past the 840 s bound.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_source_up'
+        values: '1x90'
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '-900+60x90'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: OutsideProbeBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OutsideProbeBlind.md
+              summary: "The outside probe is blind: the platform figure has stopped learning"
+              description: >-
+                For an hour, either no outside round newer than the freshness
+                bound reached healthchecks.io, no round was ever recorded, or
+                outside-probe-exporter could not read the check. The platform
+                figure holds its last state, and disappears after an hour
+                without a read.
+
+  # Reads succeed, but no round was ever recorded (a wrong ping URL).
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_source_up'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: OutsideProbeBlind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OutsideProbeBlind.md
+              summary: "The outside probe is blind: the platform figure has stopped learning"
+              description: >-
+                For an hour, either no outside round newer than the freshness
+                bound reached healthchecks.io, no round was ever recorded, or
+                outside-probe-exporter could not read the check. The platform
+                figure holds its last state, and disappears after an hour
+                without a read.
+
+  # Rounds 13 minutes old are inside the bound: silent.
+  - interval: 1m
+    input_series:
+      - series: 'outside_probe_source_up'
+        values: '1x90'
+      - series: 'outside_probe_last_round_timestamp_seconds'
+        values: '-780+60x90'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: OutsideProbeBlind
+        exp_alerts: []
