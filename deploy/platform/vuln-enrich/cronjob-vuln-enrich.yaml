@@ -37,7 +37,7 @@ spec:
             - name: FORWARDED_PORTS
               value: 192.168.1.254:80/tcp 192.168.1.254:443/tcp 192.168.1.201:22000/tcp
                 192.168.1.201:22000/udp 192.168.1.200:50000/tcp 192.168.1.202:41124/udp
-            image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+            image: python:3.15.2-alpine3.25@sha256:eb37f58646a901dc7727cf448cae36daaefaba79de33b5058dab79aa4c04aefb
             name: enrich
             resources:
               limits:
