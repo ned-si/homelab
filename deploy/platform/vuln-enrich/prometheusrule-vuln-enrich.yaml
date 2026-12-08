@@ -35,8 +35,12 @@ spec:
     - expr: |
         max by (namespace, resource_kind, workload, image_registry, image_repository, image_tag,
                 resource, installed_version, fixed_version, vuln_id, severity) (
-          label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)-[a-z0-9]+")
-          or label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind!="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)")
+          (
+            label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)-[a-z0-9]+")
+            or label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind!="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)")
+          )
+          unless on (namespace, workload, image_repository, image_digest, vuln_id)
+            (vuln:waiver:expires_timestamp_seconds > time())
         )
         * on (vuln_id) group_left (kev) vuln:act_now_cve:epss
         and on (namespace, resource_kind, workload) (max by (namespace, resource_kind, workload) (vuln_workload_exposed) == 1)

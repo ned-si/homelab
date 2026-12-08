@@ -612,8 +612,8 @@ a pod some other way (a selectorless Service with hand-written endpoints) does
 not count; none exists today.
 
 `vuln:act_now:epss` (PrometheusRule `vuln-enrich`, `platform/vuln-enrich/rules.yaml`)
-is one series per finding that is fixable, in an exposed workload, and KEV or
-EPSS above 0.1, with the namespace, workload, image, package, installed and
+is one series per finding that is fixable, in an exposed workload, KEV or
+EPSS above 0.1, and not waived, with the namespace, workload, image, package, installed and
 fixed version, CVE and `kev` as labels and EPSS as the value: the Security
 dashboard's "Applicable" table.
 `vuln:applicable:count` and `vuln:findings:count` count the applicable and
@@ -673,7 +673,7 @@ applicable when:
 
 | Scan | Applicable |
 | --- | --- |
-| running images (trivy-operator) | fixable, in a workload that is exposed, and in CISA KEV or with an EPSS above 0.1: a series of `vuln:act_now:epss`. A CVE without an EPSS score counts as 0 |
+| running images (trivy-operator) | not waived, fixable, in a workload that is exposed, and in CISA KEV or with an EPSS above 0.1: a series of `vuln:act_now:epss`. A CVE without an EPSS score counts as 0 |
 | own code (`vuln-scan`) | not waived, and either malicious, or in a component not under `not_exposed` (it runs in the cluster or ships in an image) and either in CISA KEV or fixable and reachable. Reachable: govulncheck at symbol level for Go; the other ecosystems have no call graph and count as reachable |
 
 Every `page` finding is applicable. A `review` or `info` finding is
@@ -691,14 +691,28 @@ workload, image and package, so it can have more rows than the count. The
 "all findings" number (`vuln:findings:count{scan="images"}`) is per image:
 Critical, High and Medium findings summed over distinct images.
 
-There is no waiver for image findings: the waivers in `ci/vuln-scan.yaml`
-name own-code components only. A finding that cannot be exploited here stays
-in the count until the image moves. Today that is CVE-2026-44492 in
-Audiobookshelf 2.38.0 (`axios` 0.27.2): axios sends a request through the
-configured HTTP proxy even when `NO_PROXY` lists its IPv4 address, and
-`audiobookshelf` sets no `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`
-(`apps/books/audiobookshelf.yaml`). Upstream `master` still pins
-`axios ^0.27.2`; Renovate takes the release that bumps it.
+An image finding that cannot be exploited here gets a waiver in
+`platform/vuln-enrich/waivers.yaml` (PrometheusRule `vuln-waivers`): one
+recording rule `vuln:waiver:expires_timestamp_seconds` per CVE and
+workload, with `namespace`, `workload`, `image_repository`,
+`image_digest`, `vuln_id`, `waived_on` and `reason` as labels and the
+expiry (Unix seconds, about 90 days out) as the value. `vuln:act_now:epss`
+drops a finding while its waiver's expiry is ahead and all five keys
+match. The digest pins the waiver to the image that was assessed: the
+Renovate bump that brings the fix, or any other new image, makes the
+finding count again until someone re-assesses it. An expired waiver stops
+applying on its own; delete it or renew it with a new date and reason.
+Today two are waived until 2027-03-08 (assessed 2026-12-08):
+
+- CVE-2026-111497 (Brotli decoder, KEV) in Calibre-Web Automated v4.0.8:
+  nothing decodes Brotli in requests or ingested ebooks, the app needs a
+  household login and the Kobo proxies are off; only responses from the
+  fixed HTTPS peers Calibre-Web calls itself reach the decoder. Upstream
+  [CWA #1656](https://github.com/crocodilestick/Calibre-Web-Automated/issues/1656).
+- CVE-2026-44492 in Audiobookshelf 2.38.0 (`axios` 0.27.2): axios sends a
+  request through the configured HTTP proxy even when `NO_PROXY` lists its
+  IPv4 address, and `audiobookshelf` sets no `HTTP_PROXY`, `HTTPS_PROXY` or
+  `NO_PROXY` (`apps/books/audiobookshelf.yaml`).
 
 Severity words (Critical, High, Medium) are the advisory's own: trivy-operator's
 severity for images. No count is called critical unless every finding in it

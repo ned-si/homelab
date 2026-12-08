@@ -1,0 +1,44 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/vuln-enrich
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/vuln-enrich and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    release: kube-prometheus-stack
+  name: vuln-waivers
+  namespace: monitoring
+spec:
+  groups:
+  - name: vuln.waivers
+    rules:
+    - expr: vector(1804464000)
+      labels:
+        image_digest: sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
+        image_repository: crocodilestick/calibre-web-automated
+        namespace: books
+        reason: 'Not reachable without a household login, nothing decodes untrusted
+          Brotli inbound and the Kobo proxies are off; only outbound responses from
+          fixed HTTPS peers reach the decoder. Upstream CWA #1656.'
+        vuln_id: CVE-2026-111497
+        waived_on: "2026-12-08"
+        workload: calibre-web
+      record: vuln:waiver:expires_timestamp_seconds
+    - expr: vector(1804464000)
+      labels:
+        image_digest: sha256:60064c23f32fd9099fd39e82c5132c51701d1221135bbca04cd099b589e1edc3
+        image_repository: advplyr/audiobookshelf
+        namespace: books
+        reason: The proxy bypass needs a configured HTTP proxy; audiobookshelf sets
+          no HTTP_PROXY, HTTPS_PROXY or NO_PROXY.
+        vuln_id: CVE-2026-44492
+        waived_on: "2026-12-08"
+        workload: audiobookshelf
+      record: vuln:waiver:expires_timestamp_seconds
