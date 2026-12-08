@@ -92,5 +92,5 @@ spec:
       serviceAccountName: outside-probe-exporter
       volumes:
       - configMap:
-          name: outside-probe-exporter-m7f596cm48
+          name: outside-probe-exporter-8bf2k98hcg
         name: app

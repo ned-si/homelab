@@ -40,7 +40,7 @@ def checks(**over) -> dict:
     return doc
 
 
-def flips() -> list:
+def flips() -> dict:
     return json.loads((FIX / "flips.json").read_text())
 
 
@@ -67,7 +67,7 @@ def test_recorded_flips_make_one_outage(monkeypatch):
     src = mod.Source(mod.api_key())
     src.poll(NOW)
     m = metrics(src.text())
-    start, end = ts("2026-12-06T21:46:56+00:00"), ts("2026-12-06T22:31:23+00:00")
+    start, end = ts("2026-12-06T21:46:54+00:00"), ts("2026-12-06T22:31:22+00:00")
     k = f'{{outage="{int(start)}"}}'
     assert m["outside_probe_source_configured"] == 1
     assert m["outside_probe_source_up"] == 1
@@ -140,15 +140,16 @@ def test_not_exactly_one_check(monkeypatch, check_doc):
 
 
 @pytest.mark.parametrize("flips_doc", [
-    {"flips": []},
-    [{"timestamp": "2026-12-06T21:46:56+00:00", "up": 2}],
-    [{"timestamp": "2026-12-06T21:46:56+00:00", "up": True}],
-    [{"timestamp": "2026-12-06T21:46:56+00:00", "up": "0"}],
-    [{"timestamp": "2026-12-06T21:46:56", "up": 0}],
-    [{"timestamp": "2026-12-07T12:06:00+00:00", "up": 0}],
-    [{"up": 0}],
-    ["x"],
-    [{"timestamp": "2026-12-06T21:46:56+00:00", "up": 0}] * 30001,
+    [],
+    {"flips": None},
+    {"flips": [{"timestamp": "2026-12-06T21:46:56+00:00", "up": 2}]},
+    {"flips": [{"timestamp": "2026-12-06T21:46:56+00:00", "up": True}]},
+    {"flips": [{"timestamp": "2026-12-06T21:46:56+00:00", "up": "0"}]},
+    {"flips": [{"timestamp": "2026-12-06T21:46:56", "up": 0}]},
+    {"flips": [{"timestamp": "2026-12-07T12:06:00+00:00", "up": 0}]},
+    {"flips": [{"up": 0}]},
+    {"flips": ["x"]},
+    {"flips": [{"timestamp": "2026-12-06T21:46:56+00:00", "up": 0}] * 30001},
 ])
 def test_invalid_flips(monkeypatch, capsys, flips_doc):
     mod = load(monkeypatch)
@@ -177,7 +178,7 @@ def test_http_error_is_logged_without_secrets(monkeypatch, capsys):
 
 def test_unique_key_never_logged(monkeypatch, capsys):
     mod = load(monkeypatch)
-    serve(mod, checks(status="up"), [{"timestamp": "bad", "up": 0}])
+    serve(mod, checks(status="up"), {"flips": [{"timestamp": "bad", "up": 0}]})
     src = mod.Source(mod.api_key())
     src.poll(NOW)
     out = capsys.readouterr().out

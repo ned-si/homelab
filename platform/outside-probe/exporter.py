@@ -113,10 +113,11 @@ def validate_check(doc, now: float) -> dict:
 
 
 def validate_flips(doc, now: float) -> list[tuple[float, int]]:
-    if not isinstance(doc, list) or len(doc) > MAX_FLIPS:
+    flips = doc.get("flips") if isinstance(doc, dict) else None
+    if not isinstance(flips, list) or len(flips) > MAX_FLIPS:
         raise ValueError("flips is not a list of at most 30000")
     out = []
-    for f in doc:
+    for f in flips:
         if not isinstance(f, dict):
             raise ValueError("flip is not an object")
         up = f.get("up")
