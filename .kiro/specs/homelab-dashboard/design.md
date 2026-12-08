@@ -434,7 +434,7 @@ or `null`, the bounds). The rollout rule of version 3 applies.
 
 Version 14 is version 13 plus `availability.platform`, an app entry with
 the fixed id `platform` and name `Platform`, the homelab as seen from the
-internet (spec [availability-counts-outages](../availability-counts-outages/design.md#12-collector-snapshot-version-14-and-the-page)).
+internet (spec [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/design.md#12-collector-snapshot-version-14-and-the-page)).
 
 ## Collector
 

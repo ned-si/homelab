@@ -1042,6 +1042,32 @@ Two failure modes this cluster has had:
   no runbook starts from them. Dropping them in Vector was rejected: Tetragon
   and Vector would still handle every event, and `vector_log_events_total`
   would count events SigNoz never stores.
+- Gaps from the probe scrapes' own timestamps, one global series: a
+  promtool test can reproduce a gap with missing input samples, and one
+  31-day read every 30 seconds is cheap. The cost is that a target added
+  after a gap carries it while it is in the window. Rejected: a gap per
+  target, about 1.9 M samples read per evaluation for a rare error. Two
+  scrapes 120 seconds apart are not a gap: one missed scrape and its retry
+  would be noise.
+- Gaps and scrape failures count from the deploy of the rules because both
+  are recorded series that started empty then, so no cutoff timestamp has
+  to be kept or removed. Rejected: counting `up` 0 directly, which has
+  history and would have counted earlier failed scrapes retroactively.
+- The platform's freshness bound is derived from the measured cadence (the
+  round period, the 95th-percentile lag, the exporter's read and scrape
+  intervals), in one rule that the alert and the collector read, because
+  EventBridge Scheduler documents no bound in seconds for its invocations.
+- `outside-probe-exporter` reads healthchecks.io and Prometheus computes
+  the platform figure, so Grafana and the public dashboard show the same
+  number. Rejected: the dashboard collector reading healthchecks.io itself
+  (Grafana's figure would depend on the public dashboard), and a per-day
+  gauge from the exporter (a second implementation of the Zurich days the
+  collector already has).
+- The platform's measurement starts at the first round Prometheus saw,
+  kept from the rule's own past values. Rejected: the check's oldest flip
+  (it depends on how healthchecks.io records a new check's first ping) and
+  a timestamp written into the rules (the merge time is unknown when the
+  pull request is written).
 - Credentials as mounted files, not values: nothing about the destination
   devices is in git.
 - eMMC wear from sysfs through a node-exporter sidecar: Talos has no metric
