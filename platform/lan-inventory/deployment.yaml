@@ -32,7 +32,7 @@ spec:
       containers:
         - name: inventory
           # renovate: datasource=docker depName=python
-          image: docker.io/library/python:3.15.2-alpine3.25@sha256:eb37f58646a901dc7727cf448cae36daaefaba79de33b5058dab79aa4c04aefb
+          image: docker.io/library/python:3.15.2-alpine3.25@sha256:0adb5ca0d68229fc661b2fc72f3c2f78bdc6957addfb0e64df86b67de4c4d711
           command: ["python3", "-u", "/app/inventory.py"]
           env:
             - name: SCAN_INTERVAL
