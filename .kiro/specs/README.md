@@ -100,7 +100,6 @@ Change specs, active:
 | --- | --- | --- | --- |
 | [alert-triage](alert-triage/) | 2026-10-27 | #762 | task 5: the cluster objects and the route |
 | [anime-manga-library](anime-manga-library/) | 2026-12-08 | #2312 | tasks 1-5: the anime profile, indexer, library, batch gate and manga ingest, then the confirmed series and volumes (tasks 6-7) |
-| [availability-counts-outages](availability-counts-outages/) | 2026-12-07 | #2251 | every task ticked; the next pull request folds it into observability-alerting and closes it |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [friends-media-requests](friends-media-requests/) | 2026-11-30 | #1949 | tasks 1-2: the invite script and the hidden names, then the Keycloak client and the app (tasks 3-5) |
@@ -138,6 +137,7 @@ last commit that had it.
 
 | Spec | Issue | Closed |
 | --- | --- | --- |
+| [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/) | #2251 | 2026-12-08 |
 | [canary-tokens](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/canary-tokens/) | #1618 | 2026-12-04, task 2 dropped |
 | [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |

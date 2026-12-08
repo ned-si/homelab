@@ -404,7 +404,10 @@ exists.
   behind a permissions boundary: it measures from outside the house at no
   cost, and the cloud stays on one provider. Silence of the outside probe
   holds the last state: inside the house silence is evidence of an outage,
-  outside it is AWS's or healthchecks.io's problem. Half of the names, the
+  outside it is AWS's or healthchecks.io's problem; a short grace that
+  counted silence as down was rejected, as a three-hour AWS or
+  healthchecks.io incident would spend most of a month's platform budget
+  on someone else's outage. Half of the names, the
   threshold of `GatewayDown`: one app's outage is that app's budget, the
   platform's needs most of the house. Rejected: GitHub Actions schedules
   (most scheduled runs of this repository are dropped), a Cloudflare Worker

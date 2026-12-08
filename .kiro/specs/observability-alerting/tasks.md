@@ -51,10 +51,11 @@ needs one ([README](../README.md)).
       #535, #540, #548, #549, #560, #561, #564, #566, #570, #571, #572,
       #574). [10]
 
-- 24. Availability counts outages: unmeasured time counts as down, the
-      platform figure from the outside probe, `OutsideProbeBlind`; tracked
-      in spec [availability-counts-outages](../availability-counts-outages/).
-      [1.5, 1.6]
+- [x] 26. Availability counts outages: unmeasured time counts as down, the
+      platform figure from the outside probe, `OutsideProbeBlind`, the
+      platform on Grafana and the public dashboard (change spec
+      [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/),
+      #2262, #2270, #2281, #2282, #2359, #2375, #2376). [1.5-1.8]
 ## Moved to the backlog (2026-10-26)
 
 Wave 3 (tasks 24 and 25, and the security spec) took a runbook for every

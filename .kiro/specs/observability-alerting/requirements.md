@@ -54,15 +54,31 @@ number that says whether they are up enough.
 5. Unmeasured time SHALL count as down: a failed probe scrape and the
    probes missing between two public probe scrapes more than 2 minutes
    apart are failed probes, for every app and the observability figure,
-   from the deploy of the rules on (spec
-   [availability-counts-outages](../availability-counts-outages/)).
-   (`slo.yaml`, `tests/prometheus/slo_test.yaml`)
+   from the deploy of the rules on, and the 2026-12-06 outage and earlier
+   gaps are not counted (operator, 2026-12-07;
+   [sre.md](../../../docs/sre.md#service-level)). (`slo.yaml`,
+   `tests/prometheus/slo_test.yaml`: a public target with 120 minutes
+   without results is at 0.5 and its budget at -99)
 6. THE system SHALL publish a platform figure measured from the internet,
    `slo:availability:ratio_rate30d{app="platform"}` and its budget, from the
    outside probe, and raise `OutsideProbeBlind` (review) when it stops
    learning. (`slo.yaml`, `tests/prometheus/slo_test.yaml`,
    `tests/prometheus/slo_platform_window_test.yaml`,
    `tests/test_outside_probe_exporter.py`)
+7. THE outside probe SHALL run a round every 5 minutes from AWS against the
+   public names of the SLO apps the public dashboard names, down when half
+   or more fail; it SHALL probe no hidden app, log no hidden URL and no
+   secret, and its roles SHALL be bound by a permissions boundary that
+   allows only its own logs and invoking itself; its healthchecks.io check
+   notifies nobody. (`tests/test_outside_probe_lambda.py`, repo-policy
+   `outside-probe` in `tests/test_repo_policy.py`, the `tofu` plan of
+   `bootstrap/github-oidc`; the check's integrations: review)
+8. THE Grafana Homelab / Overview SHALL show the platform's 30-day
+   availability, its budget and the age of the last outside round (panels
+   43 to 45), and the public dashboard SHALL show a Platform card first in
+   its Availability section, its daily bars built with the rules'
+   expression. (`tests/test_dashboards.py`, `dashboard/internal/collector`
+   tests, the dashboard goldens)
 
 ### Requirement 2: Page only when a person has to act
 
