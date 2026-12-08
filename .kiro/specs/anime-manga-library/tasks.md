@@ -53,7 +53,7 @@ as AC.
       `docs/backups.md`;
       `task render`. Merged on a weekday in the daytime (Calibre-Web
       restarts). Check: AC 9. [7.6, 7.7]
-- [ ] 5. Manga ingest job, branch `feat/manga-ingest`, title
+- [x] 5. Manga ingest job (#2377), branch `feat/manga-ingest`, title
       `feat(books): ingest manga volumes into Calibre-Web`:
       `apps/theater/manga-ingest.yaml` and its kustomization line, the
       network policy rules, `ci/active-cronjobs.txt`, the `KubeJobFailed`
