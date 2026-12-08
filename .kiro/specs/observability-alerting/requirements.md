@@ -236,6 +236,11 @@ during a restore or by a user.
    SHALL page, except while a failed Job of the same CronJob exists
    (`KubeJobFailed` pages for it) or kube-state-metrics reports no CronJob;
    CNPG staleness SHALL stay `CNPGBaseBackupTooOld`. (`backup_slo_test.yaml`)
+8. THE Homelab / Overview dashboard SHALL show each app's latency SLI and
+   budget next to its availability (`slo:latency*`), and the Data Protection
+   dashboard the freshness and 30-day objective per backup target
+   (`slo:backup_fresh*`). (`homelab-overview.json`,
+   `homelab-data-protection.json`; `tests/test_dashboards.py`)
 
 ### Requirement 10: Logs in one store, and a blind pipeline shows
 

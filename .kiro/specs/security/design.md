@@ -28,7 +28,7 @@ runtime detection pages.
 
 | Path | Role |
 | --- | --- |
-| `infrastructure/kyverno/values.yaml`, `clusters/homelab/infrastructure/kyverno.yaml` | Kyverno: two controllers, fail-open webhooks, the excluded namespaces |
+| `infrastructure/kyverno/values.yaml`, `clusters/homelab/infrastructure/kyverno.yaml` | Kyverno: admission, reports and cleanup controllers, fail-open webhooks, the excluded namespaces |
 | `policies/kyverno/upstream/` (`SOURCE`, `controls.yaml`), `policies/kyverno/*.yaml` | Vendored upstream policies, their framework mapping, the homelab policies |
 | `policies/kyverno/exceptions/` | Expected findings, one `PolicyException` each with its reason |
 | `infrastructure/kyverno-policies/kustomization.yaml` | Renders the policies for the cluster: Audit, Deny for `BLOCKING`, `failurePolicy: Ignore`, 3 s timeout |

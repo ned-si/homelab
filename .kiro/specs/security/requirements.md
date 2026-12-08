@@ -54,8 +54,9 @@ Standards is known before it runs.
 
 1. THE cluster SHALL run Kyverno as the infrastructure Application
    `kyverno` (namespace `kyverno`, Pod Security `restricted`), with the
-   admission and reports controllers only.
-   (`infrastructure/kyverno/values.yaml`)
+   admission, reports and cleanup controllers (the cleanup controller runs
+   the `DeletingPolicy` `delete-shutdown-pods`) and the background
+   controller off. (`infrastructure/kyverno/values.yaml`)
 2. THE in-cluster policies SHALL be the files CI runs over `deploy/`:
    `policies/kyverno/upstream/` (the `kyverno/policies` sets
    `pod-security-vpol/baseline`, `pod-security-vpol/restricted` and a listed
@@ -176,8 +177,10 @@ data.
    `tests/prometheus/hubble_renewal_test.yaml`)
 4. EACH app namespace SHALL have its allow-lists in
    `infrastructure/network-policies/`, synced by the infrastructure
-   Application `network-policies`, with default-deny only from its switch in
-   `90-enforcement.yaml`. ([networking.md](../../../docs/networking.md#network-policy))
+   Application `network-policies`; the allow-lists SHALL deny nothing, and
+   default-deny SHALL come from the namespace's switch in
+   `90-enforcement.yaml` and the app-owned policies the networking doc
+   lists. ([networking.md](../../../docs/networking.md#network-policy))
 5. THE system SHALL record would-be drops per namespace and direction from
    Cilium's policy verdicts (`match="all"`) as `netpol:would_drop:*` and
    `netpol:ready_to_enforce`, show them on the Homelab / Network dashboard and

@@ -148,8 +148,10 @@ app calls the API. The containers still on the root profile, and the two SigNoz
 chart Pods that mount a token, are listed with their reason in
 `ci/pod-hardening-gaps.txt`; the media containers on the NFS share wait on #1407.
 
-- `infrastructure/kyverno`: the chart, admission and reports controllers only,
-  one replica each, namespace `kyverno` (PSA `restricted`).
+- `infrastructure/kyverno`: the chart, admission, reports and cleanup
+  controllers (the cleanup controller runs the `DeletingPolicy`
+  `delete-shutdown-pods`), background controller off, one replica each,
+  namespace `kyverno` (PSA `restricted`).
 - `infrastructure/kyverno-policies`: renders `policies/kyverno` with every
   policy patched to `validationActions: [Audit]` (the 17 above `[Deny]`),
   `failurePolicy: Ignore` and a 3 s webhook timeout. The vendored files stay byte for byte upstream.
@@ -462,6 +464,9 @@ any of the manifests (`task render`).
   and CI would read rendered chart output) and editing `validationActions` in
   the vendored files. A homelab policy exists only where upstream has none or
   misses findings (`require-probes`).
+- Kyverno is in the infrastructure layer, synced after `democratic-csi` and
+  before `network-policies`: its policies are cluster guardrails, like the
+  CNI. Rejected: the platform layer.
 - Kyverno never blocks a cold start: every webhook fails open with a 3 s
   timeout, and reports come from background scans. Rejected:
   `failurePolicy: Fail`, where a dead webhook stops every pod. Pod Security

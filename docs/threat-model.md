@@ -352,5 +352,9 @@ workloads. The baseline policies report one workload,
   allowlisted in the alert rules, each with a promtool case. Rejected:
   paging on exec, which a weekly restore test would trigger; and editing the
   upstream policies to allowlist.
+- Tetragon runs in its own namespace `tetragon` with PSA `privileged`, the
+  reason stated in `infrastructure/namespaces/namespaces.yaml` (eBPF, host
+  PID, `/sys/kernel`). Rejected: `kube-system`, which Talos exempts from
+  PSA, so the privilege would be hidden instead of stated.
 - Left out of the Tetragon library: `sshd.yaml` (no SSH on Talos or in the
   images) and `egress.yaml` (Hubble already records every flow).
