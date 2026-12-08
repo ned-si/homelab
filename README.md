@@ -258,9 +258,11 @@ From an idea to the cluster, every step leaves a record
    links the issue. The owner reviews it: Spec drafted.
 3. **Work**: one PR per task, `Spec: <name>#<task>` in its description, CI
    the gate. In progress.
-4. **Done**: each task ticked with its PR; the last tick sets the spec
-   `done` and closes the issue. The area spec (how the area works today) is
-   updated if the change altered it.
+4. **Done**: each task ticked with its PR; after the last tick the spec
+   closes: folded into the area spec (how the area works today) and the
+   decisions, deleted, a closed line in the index
+   ([closing](.kiro/specs/README.md#closing-a-change-spec)); the issue
+   closes.
 
 ## How changes reach the cluster
 
