@@ -54,7 +54,7 @@ needs one ([README](../README.md)).
       actions off, checked by a dry run on live data on 2026-12-08, then
       turned on; the review alert `QBittorrentImportReview`, change spec
       [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/).
-      [9] (#2352)
+      [9] (#2352, #2360)
 
 ## Moved to the backlog (2026-10-26)
 
