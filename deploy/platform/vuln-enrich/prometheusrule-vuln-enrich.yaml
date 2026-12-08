@@ -55,3 +55,20 @@ spec:
       labels:
         action: review
         severity: warning
+    - alert: OwnImageKnownExploited
+      annotations:
+        description: trivy-operator found {{ $labels.vuln_id }}, in the CISA KEV catalog
+          and fixable, in ghcr.io/{{ $labels.image_repository }} running in the exposed
+          namespace {{ $labels.namespace }}. Bump the image's base image or Go version
+          and publish it.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/OwnImageKnownExploited.md
+        summary: Known exploited {{ $labels.vuln_id }} in our image {{ $labels.image_repository
+          }}
+      expr: |
+        count by (namespace, image_repository, vuln_id) (
+          vuln:act_now:epss{kev="yes", image_registry="ghcr.io", image_repository=~"ned-si/.+"}
+        ) > 0
+      for: 1h
+      labels:
+        action: human
+        severity: warning
