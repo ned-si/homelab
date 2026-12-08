@@ -1,0 +1,5 @@
+[
+  {"hash": "a1", "state": "stalledUP", "progress": 1, "amount_left": 0, "category": "tv-shows"},
+  {"hash": "b2", "state": "downloading", "progress": 0.5, "amount_left": 1000000000, "category": "tv-shows"},
+  {"hash": "c3", "state": "queuedDL", "progress": 0, "amount_left": 2000000000, "category": "movies"}
+]

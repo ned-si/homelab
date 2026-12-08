@@ -1,0 +1,4 @@
+{"indexers": [
+  {"indexerId": 24, "indexerName": "Nyaa.si", "numberOfQueries": 36, "numberOfRssQueries": 62, "numberOfGrabs": 0},
+  {"indexerId": 22, "indexerName": "World-torrent", "numberOfQueries": 900, "numberOfRssQueries": 96, "numberOfGrabs": 4}
+], "userAgents": [], "hosts": []}

@@ -1,0 +1,8 @@
+[
+  {"source": "IndexerStatusCheck", "type": "warning",
+   "message": "Indexers unavailable due to failures: IPTorrents (Prowlarr)",
+   "wikiUrl": "https://wiki.servarr.com/sonarr/system#indexers-are-unavailable-due-to-failures"},
+  {"source": "DownloadClientCheck", "type": "warning",
+   "message": "Unable to communicate with qBittorrent - tv-shows.",
+   "wikiUrl": "https://wiki.servarr.com/sonarr/system#unable-to-communicate-with-download-client"}
+]

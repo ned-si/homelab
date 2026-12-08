@@ -698,6 +698,77 @@ for s in ET.parse(sys.stdin).getroot().iter("SharedServer"):
 
 Expected: every line that lists `TV Shows` also lists `Anime`.
 
+### Anime batches
+
+Anime series are added in batches of at most 250 episodes and 300 GB
+estimated (one series, or a run of seasons of one), shortest series first, and
+never searched on add. The unit of search is the season:
+
+1. Run the gate with the season's numbers:
+   `scripts/anime-batch-gate.sh <episodes> 1 <titles> <estimate-GB>`.
+   `<titles>` is the number of scene titles Sonarr searches with: 1 + the
+   length of `alternateTitles` in `GET /api/v3/series/<id>`.
+2. On `go` (exit 0), send `SeasonSearch` for the season and wait for the
+   command to complete. A season of more than 50 episodes is searched with
+   `EpisodeSearch` in runs of 50 episode ids, each run gated like a season.
+3. On `wait: <rule>, ...` (exit 1), run the gate again every 30 minutes; after
+   24 hours of `wait`, stop the batch and report the rules that held it.
+   Exit 2 is an argument out of range or an API it could not read: no verdict,
+   the season waits.
+
+The gate (`scripts/anime-batch-gate.sh`, rules in `scripts/anime_batch_gate.py`)
+is read-only: GET requests through `kubectl exec`, the API keys read inside
+the pods. It reads `df -kP /data` in the Sonarr pod, qBittorrent's torrents,
+Sonarr's queue, indexers and health, and Prowlarr's indexers, their status and
+the last 24 hours of statistics. Sonarr copies are matched to Prowlarr
+indexers by the Prowlarr id in their `baseUrl` (`/<id>/`), not by name.
+
+| Rule | Wait when |
+|---|---|
+| `disk` | used + what incomplete torrents still need + the estimate reaches 85 % of the share |
+| `anime-queue` | more than 25 Sonarr queue records of anime series |
+| `queued` | more than 20 qBittorrent torrents in `queuedDL` |
+| `indexers` | a Sonarr indexer with RSS or automatic search on is backed off: named by Sonarr's `IndexerStatusCheck` or `IndexerLongTermStatusCheck`, or `disabledTill` in the future in Prowlarr |
+| `nyaa` | `Nyaa.si` missing or disabled in Prowlarr |
+| `nyaa-limit` | Nyaa queries and RSS queries of the last 24 hours + seasons x titles + episodes x 2 x titles > 3000 |
+| `multi-languages` | the Sonarr copy of World-torrent or C411 without Multi Languages `[-2, 2]`, or the copy of `Nyaa.si` with any ([Multi Languages](#multi-languages)) |
+
+Sonarr 4 has no indexer status endpoint, so its own back-off comes from the
+two health checks; a check whose message names no known indexer counts for
+every indexer, so the gate waits rather than passes.
+
+An episode that still has no file 48 hours after its season search, with
+nothing in the queue for it, gets one Interactive Search, and the release is
+chosen by `pick_release` in `scripts/media_pick.py`:
+
+1. Eligible: at least 1 seeder; Sonarr's `rejections` are only the custom
+   format score (`Custom Formats ... below Series profile minimum ...`); no
+   format the `Anime` profile scores -10000 (`Anime Raws`, `Anime LQ Groups`,
+   `AV1`, `Dubs Only`, `Language: Not Original`), except
+   `Language: Not Original` on a title that lists its subtitle languages
+   (`[Multi-Sub]`, `[Multiple Subtitle]`, `Subs [ENG][SPA]`) and has no dub
+   word (`dub`, `dubbed`, `vf`, `vff`, `french`, `truefrench`).
+2. It shows French subtitles (`VOSTFR` or a French anime tier format) or
+   English ones (an `Anime BD Tier` or `Anime Web Tier` format, a subtitle
+   list, or `eng`/`english` in the title).
+3. Most seeders wins; on a tie, the size closest to the season's estimate per
+   episode.
+
+Save the release list, run the rule, grab the `guid` it prints through
+Sonarr's release API (`POST /api/v3/release` with `guid` and `indexerId`), or
+report the episode as not available when it prints `none`:
+
+```sh
+kubectl -n theater exec deploy/sonarr -c sonarr -- sh -c '
+  K=$(grep -o "<ApiKey>[^<]*" /config/config.xml | cut -d">" -f2)
+  curl -s -m 120 -H "X-Api-Key: $K" "http://127.0.0.1:8989/arr/sonarr/api/v3/release?episodeId=<id>"' \
+  > /tmp/releases.json
+python3 scripts/media_pick.py release /tmp/releases.json <estimate-MB-per-episode>
+```
+
+Expected: one `guid`, or `none`. The same script picks manga packs from a
+Prowlarr search (`media_pick.py pack <file> <en|fr> <series>`).
+
 ## Stale downloads
 
 The CronJob `qbittorrent-cleanup` (`apps/theater/qbittorrent-cleanup.yaml`,
@@ -1053,6 +1124,15 @@ review alert, lists it.
   seasons differ; and the household gets one place to browse anime. The
   Watchlist picks its folder by path because with two root folders their
   order would decide.
+- Anime is searched season by season behind a gate, not with the search on
+  add: qBittorrent runs 10 downloads and queues the rest, and a season search
+  grabs one torrent per episode within minutes, so a whole series at once
+  would put every household grab behind it. The disk is not the limit (the
+  candidate series are under 2 TB, the share has over 10 TB below 85 %); the
+  queue and Nyaa's daily query limit are.
+- Releases from Interactive Search and manga packs are chosen by tested rules
+  (`scripts/media_pick.py`), not by judgement, so the choice is the same on
+  every run and reviewable.
 - Bazarr's subtitle language follows the quality profile through a tag, so
   choosing `HD-Kids-FR` for a title is the only per-title decision. Its
   settings are applied through the API rather than kept in a file because

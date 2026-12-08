@@ -1,0 +1,22 @@
+[
+  {"guid": "en-72", "title": "Example Saga v01-72 (Digital) [English]", "seeders": 10, "size": 9000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "en-27", "title": "Example Saga Vol. 1-27 (English)", "seeders": 50, "size": 4000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "nyaa-en-72", "title": "[Scans] Example Saga v01-72", "seeders": 3, "size": 8000000000,
+   "indexer": "Nyaa.si", "categories": [{"id": 7000, "name": "Books"}, {"id": 100031, "name": "Literature - English-translated"}]},
+  {"guid": "fr-72", "title": "Example Saga T01-T72 FRENCH CBZ", "seeders": 5, "size": 9500000000,
+   "indexer": "World-torrent", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "fr-27", "title": "Example Saga - Tomes 1 à 27 - Français", "seeders": 30, "size": 4000000000,
+   "indexer": "World-torrent", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "raw-72", "title": "Example Saga v01-72 RAW", "seeders": 80, "size": 9000000000,
+   "indexer": "Nyaa.si", "categories": [{"id": 100031, "name": "Literature - English-translated"}]},
+  {"guid": "en-fr-99", "title": "Example Saga v01-99 [English] [French]", "seeders": 60, "size": 9000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "chapters", "title": "Example Saga Chapters 1-700 English", "seeders": 90, "size": 9000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "other", "title": "Example Sagas v01-99 English", "seeders": 90, "size": 9000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]},
+  {"guid": "dead", "title": "Example Saga v01-99 English", "seeders": 0, "size": 9000000000,
+   "indexer": "Knaben", "categories": [{"id": 7000, "name": "Books"}]}
+]
