@@ -73,6 +73,7 @@ Change specs, active:
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
+| [import-blocked-downloads](import-blocked-downloads/) | 2026-12-08 | #2337 | task 1: the import pass with actions off, then the live dry run (task 2) and actions on (task 3) |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | task 1: the open facts, then experiment A (tasks 2-10) and the operator's go on experiment B (task 11) |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
