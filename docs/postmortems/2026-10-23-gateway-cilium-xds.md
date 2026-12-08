@@ -114,11 +114,11 @@ Tracked in spec [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48
 | Action | Type | Status |
 | --- | --- | --- |
 | Revert Cilium to 1.20.3 | mitigate | #659 |
-| Set `envoy.xdsMode` explicitly; remove the `helm` field ownership and the stale Helm release Secrets of Cilium | prevent | open (cilium-upgrades task 2) |
-| Run the Talos rehearsal with a Gateway smoke test on every Cilium change | prevent | open (cilium-upgrades task 3) |
-| PostSync smoke on the `cilium` app: a request through the shared Gateway | detect | open (cilium-upgrades task 4) |
-| Renovate: Cilium only in a daytime window, after a release age | prevent | open (cilium-upgrades task 5) |
-| A Gateway-wide outage pages through quiet hours | detect | open (cilium-upgrades task 6) |
-| Auto-revert a failed Cilium patch update | mitigate | open (cilium-upgrades task 7) |
-| Runbook: shared Gateway down | mitigate | open (cilium-upgrades task 6) |
-| Re-apply Cilium 1.20.4 | — | open (cilium-upgrades task 8) |
+| Set `envoy.xdsMode` explicitly; remove the `helm` field ownership and the stale Helm release Secrets of Cilium | prevent | #663 |
+| Run the Talos rehearsal with a Gateway smoke test on every Cilium change | prevent | #672 |
+| PostSync smoke on the `cilium` app: a request through the shared Gateway | detect | #670 |
+| Renovate: Cilium only in a daytime window, after a release age | prevent | #665 |
+| A Gateway-wide outage pages through quiet hours | detect | #669 |
+| Auto-revert a failed Cilium patch update | mitigate | #671 |
+| Runbook: shared Gateway down | mitigate | #669 |
+| Re-apply Cilium 1.20.4 | — | #661 |

@@ -158,10 +158,13 @@ gh api -X PATCH repos/ned-si/homelab -F allow_merge_commit=false -F allow_squash
   -F allow_update_branch=false -F web_commit_signoff_required=false \
   -f squash_merge_commit_title=COMMIT_OR_PR_TITLE -f squash_merge_commit_message=COMMIT_MESSAGES \
   -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=PR_TITLE >/dev/null
+gh api repos/ned-si/homelab/rulesets --jq '.[].id' | while read -r id; do
+  gh api -X DELETE "repos/ned-si/homelab/rulesets/$id"
+done
 ```
 
-Expected: no output, exit 0. `15368` is the GitHub Actions app. Delete any
-ruleset that `gh api repos/ned-si/homelab/rulesets --jq '.[].id'` lists.
+Expected: no output, exit 0. `15368` is the GitHub Actions app. The last
+loop deletes every ruleset; the repository has none.
 
 Rejected for now: rebase-merge, which keeps atomic commits on `main` but makes
 every commit a deployment and every rollback a multi-commit revert.

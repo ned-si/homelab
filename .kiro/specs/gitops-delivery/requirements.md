@@ -70,13 +70,18 @@ to deploy", so that merging needs no person.
 5. THE Kyverno policies `disallow-latest-tag` and `disallow-privileged` SHALL
    block CI; `require-resources` and `require-probes` SHALL report only.
    (`policies/kyverno/`, `policies/kyverno/tests/`)
-6. WHILE `scripts/pr-merge.sh` waits, rebases or requests a merge, IT SHALL
-   hold the merge lock and its FIFO ticket queue in the git common dir
-   (`pr-merge.lock`, `pr-merge.queue/`), shared by every run on the Mac;
-   WHEN the pull request is behind `main`, IT SHALL rebase it locally,
-   signed with the operator's key, push it with `--force-with-lease`, never
-   call the update-branch API, and give up after 3 retries when `main`
-   keeps moving. (`scripts/lib/merge_lock.sh`,
+6. WHEN the pull request is up to date with `main` and its `ci` is pending,
+   `scripts/pr-merge.sh` SHALL wait for `ci` before it takes the merge
+   lock, so that a failing `ci` refuses without queueing; WHILE it rebases,
+   enables auto-merge or polls for the merge, IT SHALL hold the merge lock
+   and its FIFO ticket queue in the git common dir (`pr-merge.lock`,
+   `pr-merge.queue/`), shared by every run on the Mac; WHEN the pull
+   request is behind `main`, IT SHALL rebase it locally only when the
+   branch belongs to `ned-si/homelab` and its author is the `gh` user
+   (any other branch is refused as not ours to rebase), sign it with the
+   operator's key, push it with `--force-with-lease`, never call the
+   update-branch API, and give up after 3 retries when `main` keeps
+   moving. (`scripts/pr-merge.sh`, `scripts/lib/merge_lock.sh`,
    `tests/bash/test_pr_merge_lock.sh`, `tests/bash/test_pr_merge.sh`)
 7. THE wrapper SHALL request the merge with `gh pr merge --auto --squash
    --match-head-commit <sha>`, read GitHub state only through `gh api` with
