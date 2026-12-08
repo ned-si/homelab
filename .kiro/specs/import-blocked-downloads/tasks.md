@@ -16,12 +16,14 @@ pull requests give counts. Requirement numbers in brackets.
       `tests/test_qbittorrent_imports.py` and its fixtures, the `imports`
       rules cases in `tests/test_qbittorrent_cleanup.py`,
       `tests/prometheus/arr_test.yaml`, `tests/alertmanager/routes.txt`,
-      the runbook and its README line, `docs/sre.md`, `docs/theater.md`
+      the runbook and its README line, the `QBittorrentCleanupStale`
+      description and its runbook (import-pass errors and the
+      `ERROR <owner>: ... <downloadId>` line), `docs/sre.md`, `docs/theater.md`
       ("Blocked imports" and its "Why it is like this" entry),
       `docs/books.md` ([design, 1](design.md#1-the-import-pass-actions-off-task-1));
       `task render`. Check: acceptance criteria 1-3 and 6 in CI; after the
       merge, the series `qbittorrent_import_actions_enabled` is 0 and the
-      alert is loaded. [1-3, 4.1-4.5, 5, 6, 7.1, 7.2]
+      alert is loaded. [1-3, 4.1-4.6, 5, 6, 7.1, 7.2]
 - [ ] 2. Live dry run, no pull request: the CronJob's runs over at least
       an hour after task 1 is live. Record per run the `would` lines and
       the summary; check each decision against the decision table by hand
@@ -41,9 +43,9 @@ pull requests give counts. Requirement numbers in brackets.
       next runs act on the blocked downloads (the executable release:
       rejected, blocklisted, searched again; the multi-episode one:
       cleared, still seeding), the Automation timeline shows the run,
-      `qbittorrent_import_actions_enabled` is 1; the deliberate
-      `not-upgrade` case only if no blocked download is left within 72
-      hours. [2-4, 6.3, 7.3]
+      `qbittorrent_import_actions_enabled` is 1. No blocked download is
+      made on purpose; when none is left at the merge, the check is the
+      first one that appears. [2-4, 6.3, 7.3]
 
 The last task ticked sets `status: done` and `closed:`, moves the index
 row to done and closes #2337 with its board item set to Done.
