@@ -293,7 +293,8 @@ Labels are per library. Label a title in Movies or TV Shows, never in a French
 library: the CronJob `plex-label-sync` (`apps/theater/plex-label-sync.yaml`,
 every hour at :17) copies the label onto the item with the same GUID (Plex,
 TMDB, TVDB or IMDb) in the French library, or the same file for a film no
-agent matched, and removes it there when it is
+agent matched and for each edition of a film (editions share their GUIDs, so
+an edition labelled alone stays alone), and removes it there when it is
 gone from the source. A source library with no labelled item at all fails the
 run instead of removing the label everywhere. Run it now and read the result:
 
