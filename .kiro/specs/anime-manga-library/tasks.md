@@ -43,7 +43,7 @@ as AC.
       rule). Check: AC 5 and the `pick_release` cases of AC 2 in CI; a
       live run prints `go` or named `wait` rules, exit 0 or 1.
       [6.1, 6.2, 6.6]
-- [ ] 4. Calibre-Web keeps CBZ, backup skips it, branch
+- [x] 4. Calibre-Web keeps CBZ, backup skips it (#2371), branch
       `feat/calibre-web-cbz`, title `feat(books): keep CBZ in Calibre-Web,
       skip it in backups`: the `cwa.db` update in the `default-role` init
       container of `apps/books/calibre-web.yaml`
