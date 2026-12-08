@@ -664,7 +664,7 @@
 </div>
 <p class="meta">État au <time datetime="2026-11-20T17:00:00&#43;01:00">20 novembre 2026, 17:00</time>.</p>
 <h3>OpenSSF Scorecard</h3>
-<p class="meta"><a href="https://scorecard.dev/">OpenSSF Scorecard</a> note le dépôt selon une liste de bonnes pratiques de sécurité, chaque contrôle sur 10, à chaque <em>merge</em> dans main. Voici le score global et chaque contrôle par ordre alphabétique, avec la raison donnée par Scorecard (en anglais) ; un contrôle qui ne s’applique pas au dépôt le dit. Un contrôle est vert à partir de 7 sur 10, jaune à partir de 4 et rouge en dessous ; une note sous un contrôle explique pourquoi quand la raison de Scorecard ne suffit pas. Les détails sont dans le <a href="https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab">rapport complet</a>.</p>
+<p class="meta"><a href="https://scorecard.dev/">OpenSSF Scorecard</a> note le dépôt selon une liste de bonnes pratiques de sécurité, chaque contrôle sur 10, à chaque <em>merge</em> dans main. Voici le score global et chaque contrôle par ordre alphabétique, avec la raison donnée par Scorecard (en anglais) ; un contrôle qui ne s’applique pas au dépôt le dit. Un contrôle est vert à partir de 7 sur 10, jaune à partir de 4 et rouge en dessous ; une note sous un contrôle explique pourquoi quand la raison de Scorecard ne suffit pas. Vulnerabilities ne compte que les vulnérabilités qui s’appliquent à ce qui tourne, avec le score de Scorecard dans sa note. Les détails sont dans le <a href="https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab">rapport complet</a>.</p>
 <div class="tiles">
 <div class="tile">
 <p class="tile-label">Score</p>
@@ -801,8 +801,9 @@
 <div class="tile">
 <p class="tile-label">Vulnerabilities</p>
 <div class="tile-body">
-<p class="tile-value bad">0<span class="unit"> / 10</span> <span class="status bad">Critique</span></p>
+<p class="tile-value ok">0<span class="unit"> applicable</span> <span class="status ok">OK</span></p>
 <p class="tile-detail" lang="en-GB">29 existing vulnerabilities detected</p>
+<p class="tile-detail">Applicables : dans ce qui tourne dans le cluster ou est livré dans une image, et exploitées ou corrigeables et atteignables, d’après notre propre analyse. Le 0 / 10 de Scorecard et son décompte prennent toutes les vulnérabilités, y compris non applicables.</p>
 </div>
 </div>
 </div>

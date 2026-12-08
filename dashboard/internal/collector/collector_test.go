@@ -78,6 +78,9 @@ type fake struct {
 
 	// Version 12: the library figures by query, the same way.
 	libs map[string]float64
+	// Version 14: the applicable vulnerabilities of our own code; nil has
+	// no series.
+	applicable *float64
 }
 
 // fakeDatabases are the aggregates of 2026-11-25 at 19:30Z (design.md,
@@ -285,6 +288,12 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 	if _, ok := fakeDatabases()[query]; ok {
 		if v, ok := f.dbs[query]; ok {
 			return one(v), true
+		}
+		return none, true
+	}
+	if query == vulnsApplicable {
+		if f.applicable != nil {
+			return one(*f.applicable), true
 		}
 		return none, true
 	}

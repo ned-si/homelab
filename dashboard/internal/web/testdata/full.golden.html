@@ -664,7 +664,7 @@
 </div>
 <p class="meta">As of <time datetime="2026-11-20T17:00:00&#43;01:00">20 November 2026, 17:00</time>.</p>
 <h3>OpenSSF Scorecard</h3>
-<p class="meta"><a href="https://scorecard.dev/">OpenSSF Scorecard</a> grades the repository against a list of security practices, each check out of 10, every time something is merged into main. Here are the overall score and every check in alphabetical order, with Scorecard&#39;s own reason; a check that does not apply to the repository says so. A check is green from 7 out of 10, yellow from 4 and red below; a note under a check says why where Scorecard&#39;s reason is not enough. The details are in the <a href="https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab">full report</a>.</p>
+<p class="meta"><a href="https://scorecard.dev/">OpenSSF Scorecard</a> grades the repository against a list of security practices, each check out of 10, every time something is merged into main. Here are the overall score and every check in alphabetical order, with Scorecard&#39;s own reason; a check that does not apply to the repository says so. A check is green from 7 out of 10, yellow from 4 and red below; a note under a check says why where Scorecard&#39;s reason is not enough. Vulnerabilities counts only the findings that apply to what runs, with Scorecard&#39;s score in its note. The details are in the <a href="https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab">full report</a>.</p>
 <div class="tiles">
 <div class="tile">
 <p class="tile-label">Score</p>
@@ -801,8 +801,9 @@
 <div class="tile">
 <p class="tile-label">Vulnerabilities</p>
 <div class="tile-body">
-<p class="tile-value bad">0<span class="unit">/ 10</span> <span class="status bad">Critical</span></p>
+<p class="tile-value ok">0<span class="unit">applicable</span> <span class="status ok">OK</span></p>
 <p class="tile-detail">29 existing vulnerabilities detected</p>
+<p class="tile-detail">Applicable: in what runs in the cluster or ships in an image, and known exploited or fixable and reachable, from our own scan. Scorecard&#39;s 0 / 10 and its count take all findings, incl. not applicable.</p>
 </div>
 </div>
 </div>

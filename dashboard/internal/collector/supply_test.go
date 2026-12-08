@@ -64,3 +64,21 @@ func TestPodResultsQuery(t *testing.T) {
 		}
 	}
 }
+
+// The applicable count of our own code, rounded; no series is no count.
+func TestVulnerabilitiesApplicable(t *testing.T) {
+	v, three := 2.6, 3
+	for _, tc := range []struct {
+		name  string
+		value *float64
+		want  *int
+	}{{"counted", &v, &three}, {"no series", nil, nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, time.Date(2026, 12, 8, 11, 0, 0, 0, snapshot.Zurich), 204)
+			e.fake.applicable = tc.value
+			if diff := cmp.Diff(tc.want, e.push(t).SupplyChain.VulnerabilitiesApplicable); diff != "" {
+				t.Errorf("vulnerabilities_applicable (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

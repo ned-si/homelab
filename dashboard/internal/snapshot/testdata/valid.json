@@ -1,5 +1,5 @@
 {
-  "schema_version": 13,
+  "schema_version": 14,
   "generated_at": "2026-11-20T17:00:00+01:00",
   "availability": {
     "as_of": "2026-11-20T17:00:00+01:00",
@@ -81,6 +81,7 @@
   },
   "supply_chain": {
     "as_of": "2026-11-20T17:00:00+01:00",
+    "vulnerabilities_applicable": 0,
     "images": [
       {"name": "homelab-dashboard", "level": 2, "verified": true, "builder": "GitHub-hosted runner, dashboard-publish.yaml on main"},
       {"name": "homelab-site", "level": 2, "verified": true, "builder": "GitHub-hosted runner, site-publish.yaml on main"}
