@@ -76,10 +76,10 @@ def test_plan(sync):
 
 def test_plan_editions_match_by_file(sync):
     def edition(rk, path):
-        return dict(item(rk, "plex://hp", "tmdb://671"), Media=[{"Part": [{"file": path}]}])
+        return dict(item(rk, "plex://e", "tmdb://9"), Media=[{"Part": [{"file": path}]}])
 
-    source = [edition("1", "/m/hp/hp.mkv"), edition("2", "/m/hp {edition-VF}/vf.mkv")]
-    target = [edition("11", "/m/hp/hp.mkv"), edition("12", "/m/hp {edition-VF}/vf.mkv")]
+    source = [edition("1", "/m/film/film.mkv"), edition("2", "/m/film {edition-VF}/vf.mkv")]
+    target = [edition("11", "/m/film/film.mkv"), edition("12", "/m/film {edition-VF}/vf.mkv")]
     add, remove, missing = sync.plan(source, {"2"}, target, {"11"})
     assert (add, remove, missing) == (["12"], ["11"], [])
 
