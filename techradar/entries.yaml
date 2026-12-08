@@ -570,7 +570,7 @@ entries:
     ring: hold
     reason: "Grafana is the one view for policy reports."
     reason_fr: "Grafana est la seule vue pour les rapports de *policies*."
-    link: ".kiro/specs/wave3-runtime-security/"
+    link: "docs/architecture.md#why-it-is-like-this"
   - name: Dex in Argo CD
     quadrant: platform
     ring: hold
@@ -615,7 +615,7 @@ entries:
     ring: adopt
     reason: "The NAS: ZFS, iSCSI and NFS, driven by its API."
     reason_fr: "Le NAS : ZFS, iSCSI et NFS, piloté par son API."
-    link: ".kiro/specs/nas-on-truenas-scale/"
+    link: "docs/architecture.md#why-it-is-like-this"
   - name: democratic-csi
     quadrant: infrastructure
     ring: adopt

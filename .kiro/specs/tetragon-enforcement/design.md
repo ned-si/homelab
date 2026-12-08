@@ -42,7 +42,7 @@ flowchart LR
 
 From `tetragon_policy_events_total` over 30 days (2026-11-01 to
 2026-12-01) and the October history of spec
-[wave3-runtime-security](../wave3-runtime-security/tasks.md) (task 8,
+[wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/tasks.md) (task 8,
 #757, #787, #790, #956, #957). None of the vendored policies has a
 `podSelector`, so each one matches every process on every node, host
 processes and CloudNativePG pods included.

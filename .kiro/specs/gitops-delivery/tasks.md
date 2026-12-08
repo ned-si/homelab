@@ -33,7 +33,7 @@ needs one ([README](../README.md)).
 
 ## Moved to the backlog (2026-10-26)
 
-Wave 3 puts Kyverno in the cluster in Audit mode: `.kiro/specs/wave3-*`.
+Wave 3 put Kyverno in the cluster ([security](../security/requirements.md) Requirement 1).
 
 - [x] 17. (#687 for 17a; 17b moved to #724) Kyverno Deny in the cluster for the policies CI already denies,
       then the PSS-restricted set; prefer CEL policies Kyverno turns into

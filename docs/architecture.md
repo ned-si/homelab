@@ -455,5 +455,43 @@ any of the manifests (`task render`).
   list: it cannot reset users, credentials or other client settings. Rejected: a full
   realm import (keycloak-config-cli), which would make every client and
   mapper code first and is a larger change.
+- Admission policies vendored from `kyverno/policies` byte for byte, with
+  CI's `BLOCKING` list and the cluster's Deny patches choosing what blocks:
+  CI and the cluster read the same files, and an upstream update is a diff
+  of upstream's. Rejected: the `kyverno-policies` chart (Pod Security only,
+  and CI would read rendered chart output) and editing `validationActions` in
+  the vendored files. A homelab policy exists only where upstream has none or
+  misses findings (`require-probes`).
+- Kyverno never blocks a cold start: every webhook fails open with a 3 s
+  timeout, and reports come from background scans. Rejected:
+  `failurePolicy: Fail`, where a dead webhook stops every pod. Pod Security
+  admission, inside the API server, is the control that holds with Kyverno
+  down.
+- Expected findings are PolicyExceptions, one per workload with its reason,
+  so a failing result means something new. Rejected: namespace exclusions,
+  which also hide the next, unexpected finding there.
+- Grafana is the one view of the reports (kube-state-metrics over the
+  PolicyReports, Kyverno's own metrics). Rejected: Policy Reporter and its
+  UI, one more component for a count.
+- The NAS runs TrueNAS SCALE (Community Edition), reached by the cluster
+  only through its API, iSCSI and NFS. CORE, its FreeBSD predecessor, is in
+  sustaining engineering only. The NAS has no console (no integrated GPU, the
+  one PCIe slot holds the network card), so it moves between versions by the
+  UI's manual update files, never by an ISO install.
+- democratic-csi keeps the `freenas-iscsi` driver, which created every
+  existing volume, with no fixed tool paths, so one config serves any
+  TrueNAS version. Rejected: the API-only `freenas-api-iscsi` driver, which
+  is experimental upstream.
+- The iSCSI limit to the four nodes is kept from the cluster
+  (`nas-iscsi-guard` every 10 minutes, `NASiSCSITargetOpen` after an hour):
+  SCALE knows it only per target, and democratic-csi never sets it on the
+  targets it creates. Rejected: setting it by hand in the UI, which misses
+  every new volume.
+- Planned NAS work stops the workloads with a NAS volume first
+  (`scripts/nas-maintenance.sh down`, then `up`), and checks the NAS against
+  a recorded baseline (`scripts/nas-check.py`). Every reboot would otherwise
+  cut every iSCSI session (XFS shuts a filesystem down when its I/O fails)
+  and hang every `hard` NFS mount. Rejected: letting the apps wait, which
+  is what an unplanned outage does ([cold-start](runbooks/cold-start.md)).
 - Cross-cutting decisions (`main` is production, prune policy, what is
   hand-installed): [decisions.md](decisions.md).

@@ -1,8 +1,8 @@
 """nas-iscsi-guard: keeps every iSCSI target on TrueNAS SCALE limited to the
 four nodes. SCALE has no network limit on initiator groups and democratic-csi
 never sets a target's `auth_networks`, so this sets it on every target whose
-list differs. Design: .kiro/specs/nas-on-truenas-scale/design.md, "iSCSI
-limited to the four nodes".
+list differs. How: docs/observability.md, "NAS metrics"; why:
+docs/architecture.md, "Why it is like this".
 
 On CORE (`TrueNAS-13*`) initiator group 1 holds the limit: the guard logs
 `core, nothing to do` and exits before it reads a target. A target without an

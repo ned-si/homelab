@@ -9,7 +9,7 @@ issue: 2022
 ## Introduction
 
 Tetragon has run in observe mode since 2026-10-25 (spec
-[wave3-runtime-security](../wave3-runtime-security/)): the four vendored
+[wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/)): the four vendored
 upstream TracingPolicies in `platform/tetragon/policies/` record events,
 four alerts page on the critical techniques, and nothing is blocked. CI
 fails on any enforcement action (`test_tracing_policies_observe_only` in

@@ -35,6 +35,12 @@ on every sync, so that a console click cannot drift them silently.
    sync. (`kubectl -n keycloak logs job/keycloak-realm-settings`: `ok` lines,
    no `FAIL`; `tests/bash/test_keycloak_realm.sh`)
 2. THE app clients SHALL have exact redirect URIs. (`clients.conf`)
+3. THE `homelab` realm SHALL detect brute force (`bruteForceProtected`):
+   after 10 failures a wait of 60 s that grows to at most 15 minutes, failures
+   forgotten after 12 hours, and no permanent lockout. (`sessions.conf`,
+   read back by `keycloak-realm-settings`; `tests/bash/test_keycloak_realm.sh`)
+4. EVERY client SHALL have `directAccessGrantsEnabled=false`, set and read
+   back by the Job. (`apply.sh`; the `keycloak-realm-settings` log)
 
 ### Requirement 2: Per-app access by group
 

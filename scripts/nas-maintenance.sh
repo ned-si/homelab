@@ -7,7 +7,7 @@
 #
 # Stops and starts every workload that uses the NAS, and proves the storage
 # path end to end, for a NAS maintenance window
-# (.kiro/specs/nas-on-truenas-scale/design.md, scripts/nas-maintenance.sh).
+# (docs/architecture.md, "Why it is like this").
 #
 #   plan    read-only: the workloads with a NAS volume (iSCSI class, or NFS
 #           on the NAS) and the action `down` takes on each, plus the daily

@@ -513,11 +513,11 @@ launched as free-form runs straight from a gap analysis. That launch was
 wrote one spec per branch, and each branch committed its own spec in its
 first PR:
 
-- [`wave3-reliability`](../.kiro/specs/wave3-reliability/): a promtool test
+- [`wave3-reliability`](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/): a promtool test
   for every alert (#514), a runbook for every paging alert.
 - `wave3-runtime-security`: Kyverno and Tetragon in audit mode, lands with
   its branch.
-- [`wave3-network-logs`](../.kiro/specs/wave3-network-logs/): Hubble relay
+- [`wave3-network-logs`](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/): Hubble relay
   and UI (#515, #519), allow-lists from observed flows, the log trial.
 
 The branches ran in parallel, in separate worktrees, on separate files. The

@@ -30,7 +30,7 @@ needs one ([README](../README.md)).
 
 ## Moved to the backlog (2026-10-26)
 
-Wave 3 adds a backup-freshness SLO: `.kiro/specs/wave3-*`.
+Wave 3 added a backup-freshness SLO ([observability-alerting](../observability-alerting/requirements.md) Requirement 9).
 
 - 17. Moved to the backlog: #719 (NAS: remove or replace the failing L2ARC device nvd0).
 - 18. Moved to the backlog: #720 (NAS: apply the pending TrueNAS update).

@@ -44,7 +44,7 @@ Two kinds, the index and the rules in [.kiro/specs/README.md](../specs/README.md
   directory fails CI, except those in `ci/specs-to-fold.txt`.
 - Area specs, `living`: how an area works today and its history, no open
   tasks: `platform-talos`, `gitops-delivery`, `backups-dr`,
-  `observability-alerting`, `access-identity`, `media-home`.
+  `observability-alerting`, `access-identity`, `media-home`, `security`.
 
 New work starts as an issue (`area/*`, `type/*` labels) on the
 [board](https://github.com/users/ned-si/projects/1); no issue yet, open one

@@ -38,6 +38,11 @@ Prometheus, Alertmanager and Grafana come from kube-prometheus-stack in
 | `scripts/maintenance-silence.sh` | Bounded silences through `amtool` in the Alertmanager pod |
 | `scripts/ci/alertmanager-test.sh`, `tests/alertmanager/` | Class check and notification-count scenarios |
 | `scripts/ci/promtool-check.sh`, `tests/prometheus/` | Rule unit tests |
+| `docs/runbooks/alerts/` | One runbook page per alert a person acts on, the index with the chart rules that page |
+| `platform/kube-prometheus-stack/routes/backup-slo.yaml`, `backup-slo-targets.yaml` | Backup-freshness SLO, its static targets, `BackupNotFresh` |
+| `scripts/slo-latency-thresholds.sh` | Read-only: p95 and threshold per SLO app for `slo.yaml` |
+| `platform/vector/`, `talos/patches/logging.yaml` | Vector DaemonSet: pod and Talos logs to SigNoz over OTLP |
+| `platform/signoz/`, `routes/signoz-trial.yaml` | SigNoz behind `signoz-sso`, its metadata backup, the trial rules and the blind-pipeline alerts |
 | `scripts/status.sh` | One-screen read-only view without Grafana |
 | `docs/postmortems/` | Blameless postmortems from `template.md` |
 
@@ -52,6 +57,10 @@ Prometheus, Alertmanager and Grafana come from kube-prometheus-stack in
 | No service mesh; Hubble from Cilium | [decisions.md](../../../docs/decisions.md#no-service-mesh) |
 | A touched canary pages through quiet hours; drills carry `drill="true"` | [canary-tokens design](../canary-tokens/design.md#the-alert) |
 | Failures are alerts, not GitHub issues | [decisions.md](../../../docs/decisions.md#automatic-rollback) |
+| One runbook page per alert, its URL on the last line of the ntfy message | [sre.md](../../../docs/sre.md#why-it-is-like-this) |
+| Latency as an internal objective with static thresholds; backup freshness from static targets; no Renovate hold on an exhausted budget | [sre.md](../../../docs/sre.md#why-it-is-like-this) |
+| Vector on the host network with memory buffers; ClickHouse data disposable, SigNoz metadata backed up | [observability.md](../../../docs/observability.md#why-it-is-like-this) |
+| SigNoz login: Keycloak first, Google only on a Workspace domain | [decisions.md](../../../docs/decisions.md#signoz-login-keycloak-first-google-only-on-a-workspace-domain) |
 
 ## Error handling
 
@@ -60,6 +69,8 @@ Prometheus, Alertmanager and Grafana come from kube-prometheus-stack in
 | Alertmanager cannot deliver | `AlertmanagerNotificationsFailing` (and the heartbeat stops if it is down) |
 | The cluster or the WAN is down | healthchecks.io misses the ping and notifies ntfy itself |
 | An exporter or probe goes silent | the matching `...Absent` / `...Stale` alert pages ("monitoring went blind") |
+| A restic backup stops running | `BackupNotFresh` pages after 26 hours without a successful run, whatever the cause |
+| The log pipeline goes blind | `LogPipelineDiscarding` or `SigNozCollectorAbsent` on the Alerts dashboard |
 | A canary detection source goes blind, or a canary is not drilled in 100 days | `CanaryDetectionBlind` on the Alerts dashboard |
 | A planned change would page | `maintenance-silence.sh` before it starts; `Watchdog` and `CanaryTokenTouched` are never silenced |
 

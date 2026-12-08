@@ -351,7 +351,7 @@ internals are not.
 | Loki | hold | Indexes labels only; the fallback if the SigNoz trial fails | docs/observability.md#why-it-is-like-this |
 | Service mesh | hold | Cilium already gives the policies and the flows, without sidecars | docs/decisions.md#no-service-mesh |
 | Seafile | hold | Removed: Syncthing and Paperless-ngx cover its uses | docs/decisions.md#seafile-removed |
-| Policy Reporter UI | hold | Grafana is the one view for policy reports | .kiro/specs/wave3-runtime-security/ |
+| Policy Reporter UI | hold | Grafana is the one view for policy reports | docs/architecture.md#why-it-is-like-this |
 | Dex in Argo CD | hold | Unused: Argo CD signs in with Keycloak directly | #969 |
 
 ### Infrastructure
@@ -362,7 +362,7 @@ internals are not.
 | Talos Linux | adopt | Immutable, API-only nodes with the machine config in git | docs/talos.md |
 | Cilium | adopt | kube-proxy replacement, LB-IPAM, L2 announcements and the Gateway | docs/networking.md |
 | Gateway API | adopt | One shared Gateway for every public name | docs/networking.md#gateway |
-| TrueNAS SCALE | adopt | The NAS: ZFS, iSCSI and NFS, driven by its API | .kiro/specs/nas-on-truenas-scale/ |
+| TrueNAS SCALE | adopt | The NAS: ZFS, iSCSI and NFS, driven by its API | docs/architecture.md#why-it-is-like-this |
 | democratic-csi | adopt | iSCSI volumes from the NAS on demand, Retain for data | docs/architecture.md |
 | Tailscale | adopt | kubectl and talosctl only over the tailnet | docs/remote-access.md |
 | Cloudflare DNS | adopt | Free zones, DNS-01 for certificates, DNS only | docs/networking.md#dns |

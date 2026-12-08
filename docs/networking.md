@@ -537,6 +537,24 @@ kubectl -n kube-system exec <cilium-pod-on-that-node> -c cilium-agent -- \
   - `GatewayDown` from the SLO probes, at half the targets, which is never
     one app's fault. Rejected: Envoy listener metrics; the probes already
     measure what users see.
+- Hubble relay and UI from the Cilium chart, versioned with the agents. The
+  UI is public behind Keycloak like every admin UI. Rejected: a tailnet-only
+  Ingress (its first setup), no safer than SSO and group gating.
+- Hubble certificates from the chart's certgen as a CronJob and a PostSync
+  hook, reusing `cilium-ca`. Rejected: the chart's helm method, whose
+  `lookup` Argo CD does not run, so each render signed a new Secret with a
+  throw-away CA; and cert-manager, whose CRDs the bootstrap installs after
+  Cilium.
+- Would-be drops from Cilium's own policy verdicts: with only allow-lists
+  selecting a pod, Cilium adds a wildcard-allow rule, and a flow it allows is
+  match type `all`. Rejected: cluster-wide `policyAuditMode`, which stops
+  enforcing every policy and restarts every agent; and per-endpoint audit
+  mode, imperative and lost on a pod restart.
+- Allow-lists written by a person from `scripts/netpol-observe.sh`'s table,
+  one comment per rule. Rejected: generating the YAML, because Cilium's rule
+  grammar has choices (entities, CIDRs, labels) a script should not make.
+- Allow-lists in the one `network-policies` Application, not with each app:
+  reverting a policy does not revert the app.
 - The WAN IP in exactly one place: CI rule `wan-ip-single-source`. Two copies
   drift after the next ISP address change.
 - The `nedsi.io` apex as a hand-made CNAME to `www.nedsi.io`, not an
