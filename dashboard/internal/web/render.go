@@ -788,10 +788,16 @@ var checkNotes = map[string]string{
 	"Signed-Releases":   "check.note.signed-releases",
 }
 
+// vulnerabilitiesCheck is the Scorecard check whose value is the applicable
+// count when there is one: Scorecard counts every finding in the
+// repository, incl. not applicable (docs/observability.md#applicable-findings).
+const vulnerabilitiesCheck = "Vulnerabilities"
+
 // checkTiles are every Scorecard check in the snapshot's name order, each
 // with its score in its status colour, Scorecard's reason, which stays in
-// English, and its note.
-func checkTiles(l *locale, sc snapshot.Scorecard) []tile {
+// English, and its note. With applicable set, the Vulnerabilities check
+// shows that count instead, and its note gives Scorecard's score.
+func checkTiles(l *locale, sc snapshot.Scorecard, applicable *int) []tile {
 	out := make([]tile, 0, len(sc.Checks))
 	for _, c := range sc.Checks {
 		t := tile{Label: c.Name, Details: []string{c.Reason}}
@@ -804,6 +810,12 @@ func checkTiles(l *locale, sc snapshot.Scorecard) []tile {
 		t.Status, t.Word = checkStatus(l, c.Score)
 		if c.Score != nil {
 			t.Value = l.one(strconv.Itoa(*c.Score), "unit.out-of-10")
+		}
+		if c.Name == vulnerabilitiesCheck && applicable != nil && c.Score != nil {
+			n := *applicable
+			t.Value = l.one(strconv.Itoa(n), l.plural(n, "unit.applicable", "unit.applicables"))
+			t.Status, t.Word = applicableStatus(l, n)
+			t.Note = l.f("check.note.vulnerabilities", strconv.Itoa(*c.Score))
 		}
 		out = append(out, t)
 	}
@@ -849,7 +861,7 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		Signals:   signalTiles(l, s.Security),
 		Images:    imageTiles(l, s.SupplyChain),
 		Score:     scorecardTiles(l, s.SupplyChain.Scorecard),
-		Checks:    checkTiles(l, s.SupplyChain.Scorecard),
+		Checks:    checkTiles(l, s.SupplyChain.Scorecard, s.SupplyChain.VulnerabilitiesApplicable),
 	}
 	f.Plex, f.Books = libraryTiles(l, s.Libraries)
 	var bands []band

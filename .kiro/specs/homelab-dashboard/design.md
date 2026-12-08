@@ -1805,6 +1805,18 @@ is claimed only on that evidence: `level` is `2` when `verified` is
   sentence: "A check is green from 7 out of 10, yellow from 4 and red
   below; a note under a check says why where Scorecard's reason is not
   enough."
+- Vulnerabilities (version 14, #2318): Scorecard counts every advisory
+  in the repository's lock files, incl. not applicable. With
+  `supply_chain.vulnerabilities_applicable` (an integer 0 or more, or
+  `null`, from `vuln:applicable:count{scan="own-code"}`,
+  [observability.md](../../../docs/observability.md#applicable-findings))
+  the check's value is that count, unit "applicable", "OK" at 0 and
+  "Warning" above (never "Critical": the count carries no severity);
+  Scorecard's reason stays the detail line and the note gives its score:
+  "Applicable: in what runs in the cluster or ships in an image, and
+  known exploited or fixable and reachable, from our own scan.
+  Scorecard's <score> / 10 and its count take all findings, incl. not
+  applicable." With `null`, or a `-1`, the tile is Scorecard's as above.
 - Signed-Releases: Scorecard reads only GitHub release assets and gives
   `-1` when there is no release. The repository publishes none: it
   delivers from `main`, versioned by commit (Decided defaults,

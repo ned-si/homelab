@@ -346,6 +346,16 @@ func scoreStatus(l *locale, score *float64) (status, string) {
 	return st, levelWord(l, st)
 }
 
+// applicableStatus is ok without an applicable vulnerability and a warning
+// with any; never critical, which is a severity the count does not carry.
+func applicableStatus(l *locale, n int) (status, string) {
+	st := statusOK
+	if n > 0 {
+		st = statusWarn
+	}
+	return st, levelWord(l, st)
+}
+
 // checkStatus is the status of one Scorecard check, out of 10 with the
 // overall score's thresholds; nil is a check Scorecard could not apply.
 func checkStatus(l *locale, score *int) (status, string) {

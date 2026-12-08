@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 13
+const Version = 14
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
@@ -317,6 +317,10 @@ type SupplyChain struct {
 	AsOf      string    `json:"as_of"`
 	Images    []Image   `json:"images"`
 	Scorecard Scorecard `json:"scorecard"`
+	// VulnerabilitiesApplicable is the applicable findings of the newest
+	// classified vuln-scan run (docs/observability.md#applicable-findings),
+	// nil without a count.
+	VulnerabilitiesApplicable *int `json:"vulnerabilities_applicable"`
 }
 
 // Image is one first-party image: its SLSA Build level, set only when

@@ -12,6 +12,11 @@ import (
 // (infrastructure/kyverno-policies/verify-own-images.yaml).
 const ownImagesPolicy = "verify-own-images"
 
+// vulnsApplicable is the applicable findings of our own code, from the
+// vuln-scan counts github-exporter publishes (PrometheusRule
+// homelab-vuln-scan).
+const vulnsApplicable = `vuln:applicable:count{scan="own-code"}`
+
 // podResults counts the Pods running image that have a result of the
 // policy, of those whose result matches result: kube-state-metrics exports
 // one series per PolicyReport result, the Pod's name in `resource`. Pods
@@ -52,6 +57,11 @@ func supplyChain(ctx context.Context, q Querier, now time.Time) (snapshot.Supply
 		}
 		s.Images = append(s.Images, out)
 	}
+	applicable, err := optional(ctx, q, "supply_chain.vulnerabilities_applicable", vulnsApplicable, now)
+	if err != nil {
+		return s, err
+	}
+	s.VulnerabilitiesApplicable = count(applicable)
 	s.AsOf = snapshot.FormatTime(now)
 	return s, nil
 }

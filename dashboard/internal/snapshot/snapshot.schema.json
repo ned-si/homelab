@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "availability", "certificates", "cluster", "project", "security", "supply_chain",
     "libraries"],
   "properties": {
-    "schema_version": {"const": 13},
+    "schema_version": {"const": 14},
     "generated_at": {"$ref": "#/$defs/time"},
     "availability": {
       "type": "object",
@@ -250,9 +250,10 @@
     "supply_chain": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["as_of", "images", "scorecard"],
+      "required": ["as_of", "images", "scorecard", "vulnerabilities_applicable"],
       "properties": {
         "as_of": {"$ref": "#/$defs/time"},
+        "vulnerabilities_applicable": {"type": ["integer", "null"], "minimum": 0, "maximum": 100000},
         "scorecard": {
           "type": "object",
           "additionalProperties": false,

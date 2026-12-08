@@ -562,7 +562,7 @@ func TestScorecardTiles(t *testing.T) {
 	for _, c := range checks {
 		name := c.(map[string]any)["name"].(string)
 		i := strings.Index(body, `<p class="tile-label">`+name+`</p>`)
-		if score, ok := c.(map[string]any)["score"].(float64); ok && i >= 0 {
+		if score, ok := c.(map[string]any)["score"].(float64); ok && i >= 0 && name != vulnerabilitiesCheck {
 			class := "bad"
 			switch {
 			case score >= 7:
@@ -584,8 +584,42 @@ func TestScorecardTiles(t *testing.T) {
 	if diff := cmp.Diff([]tile{{Label: "Score", Status: statusNone, Word: noData}}, noScore); diff != "" {
 		t.Errorf("scorecardTiles(none) (-want +got):\n%s", diff)
 	}
-	if got := checkTiles(english, snapshot.Scorecard{}); len(got) != 0 {
+	if got := checkTiles(english, snapshot.Scorecard{}, nil); len(got) != 0 {
 		t.Errorf("checkTiles(none) = %v, want none", got)
+	}
+}
+
+// The Vulnerabilities check shows the applicable count, never "Critical",
+// and Scorecard's score in its note; without a count it stays Scorecard's.
+func TestVulnerabilitiesCheck(t *testing.T) {
+	n := func(x int) *int { return &x }
+	sc := snapshot.Scorecard{Checks: []snapshot.ScorecardCheck{
+		{Name: "Vulnerabilities", Score: n(0), Reason: "30 existing vulnerabilities detected"}}}
+	note := func(l *locale) string { return l.f("check.note.vulnerabilities", "0") }
+	for _, tc := range []struct {
+		name       string
+		l          *locale
+		applicable *int
+		want       tile
+	}{
+		{"none applicable", english, n(0), tile{Label: "Vulnerabilities", Value: english.one("0", "unit.applicables"),
+			Status: statusOK, Word: "OK", Details: []string{"30 existing vulnerabilities detected"}, Note: note(english)}},
+		{"two applicable", english, n(2), tile{Label: "Vulnerabilities", Value: english.one("2", "unit.applicables"),
+			Status: statusWarn, Word: "Warning", Details: []string{"30 existing vulnerabilities detected"}, Note: note(english)}},
+		{"French singular", french, n(0), tile{Label: "Vulnerabilities", Value: french.one("0", "unit.applicable"),
+			Status: statusOK, Word: french.t("status.ok"), Details: []string{"30 existing vulnerabilities detected"},
+			DetailLang: english.Tag, Note: note(french)}},
+		{"no count", english, nil, tile{Label: "Vulnerabilities", Value: english.one("0", "unit.out-of-10"),
+			Status: statusBad, Word: "Critical", Details: []string{"30 existing vulnerabilities detected"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if diff := cmp.Diff([]tile{tc.want}, checkTiles(tc.l, sc, tc.applicable)); diff != "" {
+				t.Errorf("checkTiles (-want +got):\n%s", diff)
+			}
+		})
+	}
+	if got := french.t("unit.applicables"); got != "applicables" {
+		t.Errorf("French plural = %q, want applicables", got)
 	}
 }
 
