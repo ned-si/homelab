@@ -656,9 +656,10 @@ jobs:
           CACHE: ${{ runner.temp }}/image-platforms/passed.txt
         run: |
           set -euo pipefail
-          before=$(cat "$CACHE" 2>/dev/null | wc -l)
+          lines() { if [ -f "$CACHE" ]; then wc -l < "$CACHE"; else echo 0; fi; }
+          before=$(lines)
           scripts/ci/image_platforms.py --base "$PR_BASE" --cache "$CACHE" | tee -a "$GITHUB_STEP_SUMMARY"
-          after=$(cat "$CACHE" 2>/dev/null | wc -l)
+          after=$(lines)
           echo "grew=$([ "$after" -gt "$before" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Save image platform cache
