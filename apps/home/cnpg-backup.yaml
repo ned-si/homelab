@@ -8,7 +8,7 @@ metadata:
   namespace: home
   annotations:
     # Before the Cluster: the plugin sizes its sidecar when the instance
-    # Pod is created (per-app-hardening design.md, Sizing).
+    # Pod is created (docs/architecture.md, Workload hardening).
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   retentionPolicy: "30d"

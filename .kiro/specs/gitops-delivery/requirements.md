@@ -67,9 +67,10 @@ to deploy", so that merging needs no person.
    dry-run all of `deploy/` server-side on a kind cluster and boot the
    stateless workloads. (repo-policy `k8s-version-match`,
    `scripts/ci/kyverno.sh`, `scripts/ci/kind-preprod.sh`)
-5. THE Kyverno policies `disallow-latest-tag` and `disallow-privileged` SHALL
-   block CI; `require-resources` and `require-probes` SHALL report only.
-   (`policies/kyverno/`, `policies/kyverno/tests/`)
+5. THE Kyverno policies in `BLOCKING` (among them `disallow-latest-tag`,
+   `disallow-privileged-containers` and `require-probes`) SHALL block CI;
+   `require-requests-limits` SHALL report only (#1406). (`scripts/ci/kyverno.sh`,
+   `policies/kyverno/tests/`; security Requirements 1.3 and 8.3)
 6. WHEN the pull request is up to date with `main` and its `ci` is pending,
    `scripts/pr-merge.sh` SHALL wait for `ci` before it takes the merge
    lock, so that a failing `ci` refuses without queueing; WHILE it rebases,

@@ -133,20 +133,9 @@ and the rendered Helm apps (`BLOCKING` in `scripts/ci/kyverno.sh`). The rest
 stay in Audit until their reports are clean. `require-requests-limits` waits
 on #1406 (after the HA work of #917).
 
-Every app container runs with one of two profiles (spec
-[per-app-hardening](../.kiro/specs/per-app-hardening/)), checked in CI by the
-repo-policy rule `pod-hardening`:
-
-- non-root: the image's own uid and gid (else `1000:1000`), `runAsNonRoot`,
-  seccomp `RuntimeDefault`, no privilege escalation, every capability dropped;
-- root, when the image cannot start non-root: the same, without `runAsNonRoot`,
-  and only `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (plus `KILL`, `SETGID`, `SETUID`
-  for images that switch user) added back.
-
-Both set readiness and liveness probes and no ServiceAccount token unless the
-app calls the API. The containers still on the root profile, and the two SigNoz
-chart Pods that mount a token, are listed with their reason in
-`ci/pod-hardening-gaps.txt`; the media containers on the NFS share wait on #1407.
+Every app container runs with one of two profiles
+([Workload hardening](#workload-hardening)), checked in CI by the repo-policy
+rule `pod-hardening`.
 
 - `infrastructure/kyverno`: the chart, admission, reports and cleanup
   controllers (the cleanup controller runs the `DeletingPolicy`
@@ -178,10 +167,100 @@ Pod Security admission enforces one level per namespace, from the `enforce`
 label in `infrastructure/namespaces/namespaces.yaml` (its header lists the
 levels and why each namespace below `restricted` is there). It runs inside
 the API server: no webhook, the same in a cold start and with Kyverno down.
-`scripts/ci/kyverno.sh` blocks a change PSA would reject in a `restricted`
-namespace. A namespace moves to `restricted` after `scripts/psa-readiness.sh`
-prints `READY`; the flip, the break-glass and its test are in
-[runbooks/pod-security.md](runbooks/pod-security.md).
+`warn` and `audit` carry the target level, so a namespace below `restricted`
+already reports what would fail. The labels set no version, so every level is
+`latest`. PSA judges a Pod when it is created: changing a label never touches
+a running Pod, only the next rollout, node drain, CronJob run or operator Job.
+
+- Gate: a namespace moves to `restricted` (the flip, one namespace per pull
+  request) after `scripts/psa-readiness.sh <namespace>` prints `READY`, with
+  three read-only checks:
+  - G1, a server dry-run of the `enforce=restricted` label: the API server
+    warns about every existing Pod that fails;
+  - G2, the namespace's PolicyReports: no `fail` of the Pod Security policies
+    or `require-run-as-non-root-user` on a Pod or a controller (old
+    ReplicaSets at 0 ignored), and `KyvernoReportsStale` silent;
+  - G3, a server dry-run create of a Pod from every controller's template,
+    which covers Deployments at 0, CronJobs between runs and StatefulSets
+    whose Pod is gone.
+
+  Pods that operators build (CloudNativePG instances and Jobs, tuppr's Jobs)
+  are not in git: the flip pull request lists them, checked against the
+  operator's source at the pinned version or with a server dry-run of an
+  equivalent Pod.
+- CI: `scripts/ci/kyverno.sh` makes the restricted set block for objects in
+  the namespaces `namespaces.yaml` marks `enforce: restricted`, read at run
+  time. It keeps for this check the Helm-rendered objects of the
+  webhook-excluded namespaces that enforce `restricted` (today `argo` and
+  `kyverno`), because PSA has no such exclusion.
+- Operator releases: a tuppr, CloudNativePG or Barman Cloud plugin release
+  can build Pods a level rejects, and CI cannot see them. Renovate merges
+  those updates on weekdays, 09:00 to 16:59 Zurich (label
+  `automerge-weekdays`), and
+  [PodSecurityEnforceDenied](runbooks/alerts/PodSecurityEnforceDenied.md)
+  pages when more than 5 Pods are rejected in enforce mode within
+  30 minutes. A retrying controller passes 5 within minutes; a single
+  rejected dry run does not. The metric has no namespace label: the
+  `FailedCreate` events name the namespace.
+- Way back: the break-glass, with the admin kubeconfig alone, is
+  `skip-reconcile` on the `namespaces` Application, the namespace relabelled
+  `baseline`, then the revert. Steps, the flip procedure and the Kyverno
+  break-glass: [runbooks/pod-security.md](runbooks/pod-security.md).
+
+## Workload hardening
+
+Every app container runs with one of two security contexts, checked in CI by
+the repo-policy rule `pod-hardening` in `APP_NAMESPACES`
+(`scripts/ci/repo_policy.py`):
+
+| Profile | Pod and container settings | For |
+| --- | --- | --- |
+| non-root | `runAsNonRoot`, the image's own uid and gid (else `1000:1000`, the `PUID`/`PGID` the apps use), seccomp `RuntimeDefault`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` | an image with its own non-root user, or whose upstream documents a uid |
+| root | the same without `runAsNonRoot` and without `runAsUser`, with only `CHOWN`, `DAC_OVERRIDE` and `FOWNER` added back, plus `KILL`, `SETGID` and `SETUID` for an image whose root supervisor switches to the app's uid (s6-overlay, `su-exec`, `gosu`) | an image that needs root at start, a container that sets `UMASK`, or a read-write NFS mount |
+
+The image's own user is the image config's `User`, or the user its
+entrypoint switches to, read from the image's `/etc/passwd` at the pinned
+digest. `runAsUser: 0` is refused by `require-run-as-non-root-user` (Deny).
+`KILL` lets an s6 supervisor stop the app it runs as another uid; without it
+every stop ends in `SIGKILL` after the grace period. A root-profile container
+has a `non-root` line with its reason in `ci/pod-hardening-gaps.txt`; the
+media containers on the NFS share wait on #1407.
+
+- Probes: readiness checks what serving needs. Liveness checks only the
+  process (its port, or a health path free of database calls; else
+  `tcpSocket`) and restarts the container only after at least 2 minutes of
+  failures (by default every 30 s, 5 failures allowed). A startup probe (5 minutes) is added when the app
+  took over 60 s to become Ready or runs migrations at start.
+- `fsGroup`: only where files on a mounted claim belong to another uid or gid
+  (`find <mount> \( ! -user <uid> -o ! -group <gid> \)` in the running
+  container), with `fsGroupChangePolicy: OnRootMismatch`. Never on
+  `immich-data`, on the Syncthing volume (Syncthing would sync the group
+  change to every peer) or on an NFS mount, where it has no effect.
+- Tokens: a Pod of the `default` ServiceAccount sets
+  `automountServiceAccountToken: false`, and no binding grants a `default`
+  account anything. A Pod that calls the API has its own ServiceAccount, named
+  by a binding. In `APP_NAMESPACES`, an own account no binding names gets no
+  token either (the Immich chart's accounts, through its pod options).
+- Sizing of the operator-built Pods (the CloudNativePG instances, the
+  `plugin-barman-cloud` sidecar, Prometheus, Alertmanager and the config
+  reloader), the Tetragon and node-exporter DaemonSets and the
+  infrastructure charts: from Prometheus over 14 days, a CPU request at the
+  p95 of usage (10m to 1000m, no CPU limit), a memory request at the p95 of
+  the working set (rounded up to 16Mi, at least 32Mi), and a memory limit at
+  the largest of twice the 14-day maximum and twice the request (rounded up
+  to 64Mi, at least 128Mi, at least 512Mi for `postgres`).
+- The sidecar's resources sit in `ObjectStore.spec.instanceSidecarConfiguration`,
+  and the plugin applies them only when it creates an instance Pod. Each
+  `ObjectStore` therefore syncs before its `Cluster` (sync wave `-1`), and a
+  change of the sidecar alone needs `kubectl cnpg restart` to reach a running
+  instance.
+- Moving a policy to Deny: `scripts/kyverno-deny-readiness.sh <policy>` prints
+  `READY` when the policy has no `fail` outside the webhook-excluded namespaces
+  and the reports are under 2 hours old. The pull request adds the policy to
+  the `[Deny]` patch of `infrastructure/kyverno-policies/kustomization.yaml`
+  and to `BLOCKING`, with a `PolicyException` for what a chart cannot set.
+  [KyvernoDenied](runbooks/alerts/KyvernoDenied.md) pages when one policy
+  rejects more than 5 requests within 30 minutes.
 
 ## deploy/: rendered manifests
 
@@ -475,6 +554,83 @@ any of the manifests (`task render`).
 - Expected findings are PolicyExceptions, one per workload with its reason,
   so a failing result means something new. Rejected: namespace exclusions,
   which also hide the next, unexpected finding there.
+- Pod Security admission enforces, per namespace; Kyverno audits. PSA has no
+  webhook to fail open and holds in a cold start. Rejected: Kyverno Deny as
+  the only enforcement (its webhooks fail open by design), and a second copy
+  of the restricted policies scoped to restricted namespaces (double reports
+  for a rejection CI already gives before merge).
+- The Kyverno restricted set, except `require-run-as-non-root-user` (Deny),
+  stays in Audit cluster-wide until its reports are
+  clean (#1021); CI blocks it only in namespaces that enforce `restricted`.
+  Without that CI rule, a change that fails `restricted` merges and its Pods
+  cannot start, and a `Recreate` Deployment stays down until the revert.
+  Rejected: Deny now with a PolicyException per failing workload (it turns the
+  findings into `skip`), and a second namespace list in `kyverno.sh` (it
+  drifts from `namespaces.yaml`).
+- The flip gate asks the API server for the PSA verdict itself (dry runs),
+  over every template, CronJobs included. Rejected: the metric
+  `pod_security_evaluations_total`, which has no namespace label, and a soak
+  of days before each flip, which measures nothing when PSA judges Pod specs,
+  not traffic.
+- Every namespace has an explicit `enforce` label, `baseline` included: the
+  level then holds on any cluster (the kind pre-production cluster, a
+  rebuild), and repo-policy can require it. `enforce-version` stays
+  `latest`, as `warn: latest` reports a tightened standard at the next apply.
+  Rejected: relying on the Talos default, and pinning the version (a label
+  bump in every namespace at each Kubernetes minor).
+- The break-glass is `skip-reconcile` on the `namespaces` Application, then a
+  relabel: it stops Argo CD restoring the label for that Application only.
+  Rejected: scaling the application controller to 0 (stops every app and the
+  auto-rollback's syncs), turning off self-heal (the layer above heals it
+  back), and the git revert alone (10 to 20 minutes of CI while Pods cannot
+  start). Flips merge Monday to Friday in the day; they touch no database,
+  volume or running Pod, so they need no backup.
+- Auto-rollback is only a backstop for a flip: a Deployment that cannot create
+  Pods degrades after `progressDeadlineSeconds`, but a rejected CronJob Pod
+  degrades nothing. Operator releases build Pods CI cannot see, so they page
+  on any enforce denial (`PodSecurityEnforceDenied`) and merge on weekdays.
+  Rejected: a post-sync CronJob that dry-runs a copy of the operator's Pod
+  (the new spec exists only in the new release), running CloudNativePG and
+  tuppr in the kind cluster (a database with storage on every `ci` run, and
+  tuppr needs Talos), and `no-automerge` (a human gate).
+- Non-root by evidence, not by trial: the image's own user or a uid upstream
+  documents. Rejected: trying non-root on every image and reverting on
+  failure (each failed try is an outage of a `Recreate` app), and a start test
+  in a scratch namespace with empty volumes (the first-run path differs).
+- A root profile rather than leaving root images alone: they still lose
+  `NET_RAW`, `MKNOD` and the rest of the runtime's default set, privilege
+  escalation and the unconfined seccomp profile, while `DAC_OVERRIDE` and
+  `FOWNER` keep file access as it was. Rejected: dropping `KILL` (every stop
+  of an s6 image ends in `SIGKILL`, which corrupts state such as
+  qBittorrent's `ipc-socket`), and no change for root images (among them
+  qBittorrent, open to the internet, and the media servers, off SSO).
+- `immich-server` stays on the root profile (operator decision): it writes the
+  photo library on `immich-data`, and non-root would need a recursive `chown`
+  of the library. So `immich` stays `baseline`.
+- Containers that run as root with a read-write NFS mount keep the root
+  profile while the export's Mapall user is not known (operator decision,
+  Jellyfin among them, #1407).
+- `fsGroup` only where the ownership check asks: the apps have run as
+  `PUID=1000` for years, so their files are already theirs. Rejected:
+  `fsGroup` everywhere, which rewrites data it does not need to and, on
+  Syncthing, syncs to every peer.
+- A ratchet file of gaps rather than a list of hardened workloads: it fails CI
+  on a regression and on a fixed gap still listed, so it only shrinks and
+  says what is left. Rejected: Kyverno `BLOCKING` for the restricted set in
+  the app namespaces (#1021's job), and review by eye.
+- Resources and probes through chart values; a `PolicyException` only where a
+  chart cannot set the field. Rejected: exceptions for every platform finding
+  (they hide what values can fix), and post-render patches of charts (Argo CD
+  renders them directly).
+- `KyvernoDenied` reads the API server's
+  `apiserver_admission_webhook_rejection_count`, already scraped, with the
+  policy in the webhook name. A Deny policy that rejects a database instance
+  Pod also takes away the CloudNativePG alerts' series. Rejected: scraping
+  `kyverno_policy_results_total` (thousands of series for one alert), and
+  `FailedCreate` events, which nothing alerts on.
+- `readOnlyRootFilesystem` is not required (`require-ro-rootfs` in Audit,
+  #1116): it needs a writable `emptyDir` for every path each image writes,
+  found per app, and `restricted` does not ask for it.
 - Grafana is the one view of the reports (kube-state-metrics over the
   PolicyReports, Kyverno's own metrics). Rejected: Policy Reporter and its
   UI, one more component for a count.

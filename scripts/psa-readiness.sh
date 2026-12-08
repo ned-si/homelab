@@ -2,7 +2,7 @@
 # psa-readiness.sh <namespace>
 #
 # Is the namespace ready for `pod-security.kubernetes.io/enforce=restricted`?
-# The gate of the pod-security-restricted spec (.kiro/specs/), read-only:
+# The gate of docs/architecture.md, Admission policy (Pod Security), read-only:
 # every kubectl call is a `get` or a `--dry-run=server`.
 #
 #   G1  `kubectl label --dry-run=server` of enforce=restricted: the API server

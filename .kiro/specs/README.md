@@ -132,10 +132,7 @@ Change specs, done before the fold rule and waiting to be folded
 | [paperless-documents](paperless-documents/) | 2026-11-03 | 2026-11-04 |
 | [paperless-personal-spaces](paperless-personal-spaces/) | 2026-12-03 | 2026-12-03 |
 | [pentest-programme](pentest-programme/) | 2026-11-03 | 2026-11-16, task 6 deferred |
-| [per-app-hardening](per-app-hardening/) | 2026-11-04 | 2026-11-13 |
-| [pod-security-restricted](pod-security-restricted/) | 2026-11-04 | 2026-11-06 |
 | [qbittorrent-config-and-cleanup](qbittorrent-config-and-cleanup/) | 2026-12-07 | 2026-12-07 |
-| [scorecard-hardening](scorecard-hardening/) | 2026-10-16 | 2026-10-26 |
 | [self-hosted-jamulus](self-hosted-jamulus/) | 2026-11-25 | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
 
@@ -149,6 +146,9 @@ last commit that had it.
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
 | [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/) | #1832 | 2026-11-27 |
 | [nas-on-truenas-scale](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/) | - | 2026-11-18, snapshot destroy in #1497 |
+| [per-app-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/per-app-hardening/) | #726 | 2026-11-13 |
+| [pod-security-restricted](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/pod-security-restricted/) | #724 | 2026-11-06 |
+| [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/) | - | 2026-10-26 |
 | [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
 | [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |
 | [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/) | - | 2026-10-27 |

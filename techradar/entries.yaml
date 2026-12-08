@@ -224,7 +224,7 @@ entries:
     ring: adopt
     reason: "A weekly score of the repository's supply-chain practice."
     reason_fr: "Une note hebdomadaire des pratiques *supply chain* du dépôt."
-    link: ".kiro/specs/scorecard-hardening/"
+    link: "docs/assurance-case.md"
   - name: talhelper
     quadrant: tools
     ring: adopt

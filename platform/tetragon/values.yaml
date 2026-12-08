@@ -11,7 +11,7 @@ tetragon:
     repository: quay.io/cilium/tetragon
     # renovate: datasource=docker depName=quay.io/cilium/tetragon
     tag: v1.8.0@sha256:5ed9088a1582131d71b06c98e0d549a37a71ae63ab13aabefc7a47553c822a9d
-  # Sized by per-app-hardening design.md "Sizing" (14-day p95).
+  # Sized by the rule of docs/architecture.md, Workload hardening (14-day p95).
   resources:
     requests:
       cpu: 30m

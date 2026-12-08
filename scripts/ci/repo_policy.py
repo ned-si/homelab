@@ -27,7 +27,7 @@ objects and rule ids only; values are never printed.
                         Strict-Transport-Security and X-Content-Type-Options
                         (docs/networking.md, Security headers)
   pod-hardening         every container of every rendered pod template meets the
-                        checks of spec per-app-hardening or has a line in
+                        checks of security spec requirement 7 or has a line in
                         ci/pod-hardening-gaps.txt (`<ns>/<kind>/<name>/<container>
                         <check> <reason>`, `*` as container for token). In
                         APP_NAMESPACES: probes (long-running containers),
@@ -405,8 +405,9 @@ BACKUP_SLO_TARGETS = "platform/kube-prometheus-stack/routes/backup-slo-targets.y
 RESTIC_CMD = re.compile(r"(?:^|\$\()restic\s+([a-z]+)\b")
 RESTIC_LOCKING = {"backup", "check", "forget", "prune", "ls"}
 RESTIC_EXCLUSIVE = {"check", "forget", "prune"}
-# pod-hardening (spec per-app-hardening): checks 1 to 5 run in these namespaces,
-# check 6 (token) in every namespace the Kyverno webhooks do not exclude.
+# pod-hardening (security spec, requirement 7): probes, seccomp,
+# privilege-escalation, capabilities and non-root run in these namespaces,
+# token in every namespace the Kyverno webhooks do not exclude.
 APP_NAMESPACES = ("books", "home", "homelab-dashboard", "immich", "jamulus", "keycloak", "mealie", "paperless", "portal", "seerr", "syncthing", "theater", "website")
 APPS_DIR = "clusters/homelab/apps"
 POD_GAPS = "ci/pod-hardening-gaps.txt"
@@ -668,7 +669,7 @@ class Policy:
 
     def rule_pod_security_labels(self) -> None:
         # Every namespace states its Pod Security level in git, so a rebuild
-        # elsewhere enforces the same (spec pod-security-restricted, req. 4).
+        # elsewhere enforces the same (security spec, requirement 6.1).
         rule = "pod-security-labels"
         path = self.root / NAMESPACES_FILE
         if not path.is_file():
@@ -690,7 +691,7 @@ class Policy:
                                     f"than enforce {got['enforce']}")
 
     def rule_pod_hardening(self) -> None:
-        # Spec per-app-hardening, requirement 1: every gap of a pod template is
+        # Security spec, requirement 7: every gap of a pod template is
         # listed in ci/pod-hardening-gaps.txt, and every line there is a gap.
         rule = "pod-hardening"
         gaps_path = self.root / POD_GAPS

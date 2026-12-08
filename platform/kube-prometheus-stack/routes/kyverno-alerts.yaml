@@ -1,8 +1,9 @@
 # Kyverno: stale PolicyReports make the Security dashboard's counts stale.
-# PodSecurityEnforceDenied (spec pod-security-restricted, D15): the API
-# server's counter has no namespace; a retrying controller passes 5 in
-# minutes, a single dry run does not. KyvernoDenied (spec per-app-hardening,
-# requirement 7): the same for a Kyverno policy in Deny; `name` is the
+# PodSecurityEnforceDenied (docs/architecture.md, Admission policy (Pod
+# Security)): the API server's counter has no namespace; a retrying
+# controller passes 5 in minutes, a single dry run does not. KyvernoDenied
+# (docs/architecture.md, Workload hardening): the same for a Kyverno policy
+# in Deny; `name` is the
 # webhook, vpol.validate.kyverno.svc-ignore-finegrained-<policy>, and no
 # namespace label, so a namespace silence does not mute it.
 # Tests: tests/prometheus/kyverno_test.yaml.

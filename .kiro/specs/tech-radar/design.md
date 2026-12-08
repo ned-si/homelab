@@ -291,7 +291,7 @@ internals are not.
 | GitHub Actions | adopt | CI and publishing, every action pinned to a SHA | docs/testing.md |
 | cosign | adopt | Keyless signatures with the workflow identity | .kiro/specs/image-provenance/ |
 | GitHub artifact attestations | adopt | SLSA v1 provenance for the own images, SLSA Build L2 | .kiro/specs/homelab-dashboard/design.md |
-| OpenSSF Scorecard | adopt | A weekly score of the repository's supply-chain practice | .kiro/specs/scorecard-hardening/ |
+| OpenSSF Scorecard | adopt | A weekly score of the repository's supply-chain practice | docs/assurance-case.md |
 | talhelper | adopt | The Talos machine configs rendered from one file | docs/talos.md |
 | Kustomize and Helm | adopt | Helm charts rendered through Kustomize into deploy/ | docs/architecture.md |
 | kubeconform and kube-linter | adopt | Schema and practice checks on every rendered manifest | docs/testing.md |

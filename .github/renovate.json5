@@ -402,8 +402,8 @@
       // tuppr and CloudNativePG build Pods in code, which CI cannot check
       // against Pod Security. A release whose Pods `restricted` rejects
       // stops upgrades or the home-assistant-postgresql instance: merge it
-      // when the operator is around. No release age. Spec
-      // pod-security-restricted, D15.
+      // when the operator is around. No release age. docs/architecture.md,
+      // Admission policy (Pod Security).
       description: 'Operators that build Pods merge on weekdays',
       matchPackageNames: [
         'ghcr.io/home-operations/charts/tuppr',

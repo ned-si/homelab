@@ -42,10 +42,10 @@ Wave 3 put Kyverno in the cluster ([security](../security/requirements.md) Requi
         the excluded namespaces (2026-10-24, after the PolicyExceptions);
         CI blocks on the same 16 over `deploy/` and the rendered Helm apps.
         (#687)
-      - 17b. PSA enforce: [pod-security-restricted](../pod-security-restricted/) (#724); the
+      - 17b. PSA enforce: [security](../security/tasks.md) task 3 (#724); the
         Kyverno restricted set in Deny is #1021.
 - 18. Moved to the backlog: #725 (Image provenance and a weekly SBOM).
-- 19. Moved to #726, done in [per-app-hardening](../per-app-hardening/).
+- 19. Moved to #726, done in [security](../security/tasks.md) task 4.
 - 20. Moved to the backlog: #723 (Disaster recovery: rebuild from git, rehearsed).
 - 21. Moved to the backlog: #749 (Adopt or delete the staged snapshot-controller and nfs-storage trees).
 - 22. Stale Helm ownership of the adopted Cilium release: done in
