@@ -79,12 +79,14 @@ if [ "$cmd" != key ]; then
   venv="${XDG_CACHE_HOME:-$HOME/.cache}/homelab-esphome/$lock_sum"
   if [ ! -x "$venv/bin/esphome" ]; then
     mkdir -p "$(dirname "$venv")"
+    # --no-deps: the lock lists every package, and the pins of
+    # esphome/overrides.txt contradict ESPHome's own.
     if command -v uv >/dev/null 2>&1; then
       uv venv --quiet --clear --python 3.13 "$venv"
-      uv pip install --quiet --python "$venv/bin/python" --require-hashes -r esphome/requirements.txt
+      uv pip install --quiet --python "$venv/bin/python" --require-hashes --no-deps -r esphome/requirements.txt
     else
       python3 -m venv --clear "$venv"
-      "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes -r esphome/requirements.txt
+      "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes --no-deps -r esphome/requirements.txt
     fi
   fi
   esphome=$venv/bin/esphome
