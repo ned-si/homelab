@@ -1,0 +1,421 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/theater
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/theater and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  ingest.py: |
+    import collections, datetime, http.cookiejar, io, json, os, re, shutil, sys, urllib.parse, urllib.request
+    import xml.etree.ElementTree as ET
+    import zipfile, zlib
+
+    LANG_TAGS = {"manga-en": "en", "manga-fr": "fr"}
+    DONE_TAG = "manga-ingested"
+    AUTHOR_TAG = "manga-author:"
+    CAP = 20  # files handled per run
+    MB = 1 << 20
+    # Release-name language words: lang-guard.py's (apps/theater/lazylibrarian.yaml),
+    # plus Japanese, so a raw pack never passes. A test keeps the copy equal.
+    TAGS = {
+        "en": {"eng", "english"},
+        "fr": {"fre", "fra", "french", "francais", "truefrench", "vf", "vff"},
+        "es": {"spa", "spanish", "espanol", "castellano"},
+        "de": {"ger", "deu", "german", "deutsch"},
+        "it": {"ita", "italian", "italiano"},
+        "nl": {"dut", "nld", "dutch", "nederlands"},
+        "pt": {"por", "portuguese", "portugues"},
+        "sv": {"swe", "swedish", "svensk", "svenska"},
+        "da": {"dan", "danish", "dansk"},
+        "no": {"nor", "norwegian", "norsk"},
+        "pl": {"pol", "polish", "polski"},
+        "ru": {"rus", "russian"},
+        "ja": {"jpn", "japanese", "raw"},
+    }
+    ISO = {"en": {"en", "eng"}, "fr": {"fr", "fre", "fra"}}
+    VOLUME_WORD = {"en": "Vol.", "fr": "Tome"}
+    IMAGES = (".jpg", ".jpeg", ".png", ".webp")
+    VOLUME = re.compile(r"(?i)(?<![a-z0-9])(?:volume[\s_]*|vol\.?[\s_]*|tome[\s_]*|v|t)0*(\d{1,3})(?!\d)")
+    BRACKETS = re.compile(r"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}")
+    HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+    UNSAFE = re.compile(r'[/\\:\x00-\x1f\x7f]')
+    DC = "http://purl.org/dc/elements/1.1/"
+
+
+    class BadArchive(Exception):
+        pass
+
+
+    ARCHIVE_ERRORS = (BadArchive, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError,
+                      RuntimeError, NotImplementedError, EOFError, zlib.error)
+
+
+    class Qbt:
+        def __init__(self, url):
+            self.url = url.rstrip("/")
+            self.opener = urllib.request.build_opener(
+                urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+        def call(self, method, path, form=None):
+            data = urllib.parse.urlencode(form).encode() if form is not None else None
+            req = urllib.request.Request(f"{self.url}/api/v2/{path}", data=data, method=method,
+                                         headers={"Referer": self.url})
+            with self.opener.open(req, timeout=30) as r:
+                return r.status, r.read().decode()
+
+        def get(self, path):
+            return json.loads(self.call("GET", path)[1])
+
+        def post(self, path, **form):
+            self.call("POST", path, form)
+
+        def login(self, user, password):
+            # qBittorrent 5.2 answers 204 with the session cookie; older ones 200 "Ok.".
+            status, body = self.call("POST", "auth/login", {"username": user, "password": password})
+            if not (status == 204 or (status == 200 and body.strip() == "Ok.")):
+                raise OSError(f"login HTTP {status}")
+
+
+    def words(text):
+        text = text.lower().replace("ç", "c").replace("ñ", "n")
+        return set(re.split(r"[^a-z0-9]+", text))
+
+
+    def name_langs(names, skip):
+        found = set()
+        for name in names:
+            for word in words(name) - skip:
+                found |= {code for code, tags in TAGS.items() if word in tags}
+        return found
+
+
+    def iso_ok(value, lang):
+        code = (value or "").strip().lower().replace("_", "-").split("-")[0]
+        return not code or code in ISO[lang]
+
+
+    def natural(text):
+        return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text)]
+
+
+    def volume_of(value):
+        try:
+            n = int(str(value).strip())
+        except ValueError:
+            return None
+        return n if 1 <= n <= 999 else None
+
+
+    def clean_series(text):
+        text = " ".join(BRACKETS.sub(" ", text or "").replace("_", " ").split())
+        return text.strip(" -_.,;~")
+
+
+    def from_name(stem):
+        m = VOLUME.search(stem)
+        if not m:
+            return "", None
+        return clean_series(stem[:m.start()]), volume_of(m.group(1))
+
+
+    def local(tag):
+        return tag.rsplit("}", 1)[-1]
+
+
+    def read_small(z, name):
+        info = z.getinfo(name)
+        if info.file_size > MB:
+            raise BadArchive(name)
+        data = z.read(info)
+        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+            raise BadArchive(name)
+        return data
+
+
+    def comic_info(z):
+        """The ComicInfo.xml fields, or {} when it is absent, too large or unreadable."""
+        name = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "comicinfo.xml"), None)
+        if not name:
+            return {}
+        try:
+            root = ET.fromstring(read_small(z, name))
+        except (BadArchive, ET.ParseError):
+            return {}
+        return {local(el.tag): (el.text or "").strip() for el in root}
+
+
+    def read_cbz(z):
+        if not any(n.lower().endswith(IMAGES) for n in z.namelist()):
+            raise BadArchive("no image")
+        return comic_info(z)
+
+
+    def read_epub(z):
+        """(OPF path, parsed OPF root, its namespaces {uri: prefix}, its metadata element)."""
+        container = ET.fromstring(read_small(z, "META-INF/container.xml"))
+        path = next((el.get("full-path") for el in container.iter() if local(el.tag) == "rootfile"), None)
+        if not path:
+            raise BadArchive("no rootfile")
+        data = read_small(z, path)
+        namespaces = {}
+        for _, (prefix, uri) in ET.iterparse(io.BytesIO(data), events=("start-ns",)):
+            # A non-empty prefix wins: attributes in a namespace need one.
+            if uri not in namespaces or (prefix and not namespaces[uri]):
+                namespaces[uri] = prefix
+        root = ET.fromstring(data)
+        metadata = next((el for el in root if local(el.tag) == "metadata"), None)
+        if metadata is None:
+            raise BadArchive("no metadata")
+        return path, root, namespaces, metadata
+
+
+    def rewrite_opf(root, namespaces, metadata, series, volume, lang):
+        for uri, prefix in namespaces.items():
+            if not re.fullmatch(r"ns\d+", prefix):
+                ET.register_namespace(prefix, uri)
+        if DC not in namespaces:
+            ET.register_namespace("dc", DC)
+        for el in list(metadata):
+            if el.tag == f"{{{DC}}}language" or (
+                    local(el.tag) == "meta" and el.get("name") in ("calibre:series", "calibre:series_index")):
+                metadata.remove(el)
+        meta = metadata.tag[:-len("metadata")] + "meta"
+        ET.SubElement(metadata, meta, {"name": "calibre:series", "content": series})
+        ET.SubElement(metadata, meta, {"name": "calibre:series_index", "content": str(volume)})
+        ET.SubElement(metadata, f"{{{DC}}}language").text = lang
+        return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+    def comment(series, volume, title, lang, author):
+        credits = [{"person": author, "role": "Writer", "primary": True}] if author else []
+        return json.dumps({
+            "appID": "manga-ingest",
+            "lastModified": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "ComicBookInfo/1.0": {"series": series, "volume": volume, "title": title,
+                                  "language": lang, "credits": credits},
+        }, ensure_ascii=False).encode("utf-8")
+
+
+    def copy_info(info):
+        new = zipfile.ZipInfo(info.filename, info.date_time)
+        new.compress_type = info.compress_type
+        new.external_attr = info.external_attr
+        return new
+
+
+    def write_epub(src, tmp, opf_path, opf):
+        with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w") as zout:
+            names = set(zin.namelist())
+            mimetype = zin.read("mimetype") if "mimetype" in names else b"application/epub+zip"
+            zout.writestr(zipfile.ZipInfo("mimetype"), mimetype, compress_type=zipfile.ZIP_STORED)
+            for info in zin.infolist():
+                if info.filename == "mimetype":
+                    continue
+                if info.filename == opf_path or info.is_dir():
+                    zout.writestr(copy_info(info), opf if info.filename == opf_path else b"")
+                    continue
+                with zin.open(info) as r, zout.open(copy_info(info), "w") as w:
+                    shutil.copyfileobj(r, w, MB)
+
+
+    def fit(stem, tail):
+        """`stem` cut so that stem + tail is at most 200 bytes."""
+        room = 200 - len(tail.encode())
+        return stem.encode()[:room].decode("utf-8", "ignore").rstrip()
+
+
+    def target(folder, stem, ext):
+        path, n = os.path.join(folder, fit(stem, ext) + ext), 2
+        while os.path.exists(path):
+            tail = f" ({n}){ext}"
+            path, n = os.path.join(folder, fit(stem, tail) + tail), n + 1
+        return path
+
+
+    def ingest(src, names, lang, author, tmp, ingest_dir):
+        """'done' or 'skipped:<reason>'. OSError: nothing in the ingest folder, tmp removed."""
+        ext = ".cbz" if src.lower().endswith(".cbz") else ".epub"
+        try:
+            with zipfile.ZipFile(src) as z:
+                info = read_cbz(z) if ext == ".cbz" else {}
+                epub = read_epub(z) if ext == ".epub" else None
+        except ARCHIVE_ERRORS:
+            return "skipped:bad-archive"
+        name_series, name_volume = from_name(os.path.splitext(os.path.basename(src))[0])
+        volume = volume_of(info.get("Volume", "")) or volume_of(info.get("Number", "")) or name_volume
+        series = clean_series(info.get("Series")) or name_series
+        author = info.get("Writer") or author
+        if not volume:
+            return "skipped:no-volume"
+        if not series or len(series) > 150:
+            return "skipped:no-series"
+        langs = [info.get("LanguageISO", "")]
+        if epub:
+            langs += [el.text for el in epub[3].iter(f"{{{DC}}}language")]
+        if not all(iso_ok(v, lang) for v in langs) or name_langs(names, words(series)) - {lang}:
+            return "skipped:language"
+        title = f"{series}, {VOLUME_WORD[lang]} {volume}"
+        stem = UNSAFE.sub("_", f"{title} - {author}" if author else title)
+        try:
+            if ext == ".cbz":
+                shutil.copyfile(src, tmp)
+                with zipfile.ZipFile(tmp, "a") as z:
+                    z.comment = comment(series, volume, title, lang, author)
+            else:
+                path, root, namespaces, metadata = epub
+                write_epub(src, tmp, path, rewrite_opf(root, namespaces, metadata, series, volume, lang))
+            with open(tmp, "r+b") as f:
+                os.fsync(f.fileno())
+            os.replace(tmp, target(ingest_dir, stem, ext))
+        except ARCHIVE_ERRORS:
+            remove(tmp)
+            return "skipped:bad-archive"
+        except BaseException:
+            remove(tmp)
+            raise
+        return "done"
+
+
+    def remove(path):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+    def volumes(content):
+        """Relative paths of the .cbz and .epub files, in natural order; None when missing."""
+        if os.path.isfile(content):
+            base, found = os.path.dirname(content), [os.path.basename(content)]
+        elif os.path.isdir(content):
+            base, found = content, []
+            for d, _, files in os.walk(content):
+                found += [os.path.relpath(os.path.join(d, f), content) for f in files]
+        else:
+            return None, None
+        found = [f for f in found if f.lower().endswith((".cbz", ".epub"))]
+        return base, sorted(found, key=natural)
+
+
+    def write_json(path, data):
+        with open(path + ".tmp", "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(path + ".tmp", path)
+
+
+    def valid(t):
+        return (isinstance(t, dict) and isinstance(t.get("hash"), str) and HASH.fullmatch(t["hash"])
+                and isinstance(t.get("progress"), (int, float)) and isinstance(t.get("tags"), str)
+                and isinstance(t.get("content_path"), str) and isinstance(t.get("name"), str)
+                and isinstance(t.get("completion_on"), int))
+
+
+    def author_of(tags):
+        for tag in tags:
+            name = tag[len(AUTHOR_TAG):] if tag.startswith(AUTHOR_TAG) else ""
+            if 1 <= len(name) <= 100 and "/" not in name:
+                return name
+        return None
+
+
+    def main():
+        user, password = os.environ.get("QBITTORRENT_USER"), os.environ.get("QBITTORRENT_PASS")
+        if not (user and password):
+            print("ERROR QBITTORRENT_USER and QBITTORRENT_PASS required")
+            return 2
+        ingest_dir = os.environ.get("INGEST_DIR", "/data/books/ingest")
+        work = os.environ.get("WORK_DIR", "/data/books/.manga-ingest")
+        qbt = Qbt(os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080"))
+        try:
+            qbt.login(user, password)
+            if "manga" not in qbt.get("torrents/categories"):
+                qbt.post("torrents/createCategory", category="manga", savePath="manga")
+            listed = [t for tag in LANG_TAGS for t in qbt.get(f"torrents/info?tag={tag}")]
+        except (OSError, ValueError, TypeError) as e:
+            print(f"ERROR qbittorrent {e}")
+            return 1
+        if not os.path.isdir(ingest_dir):
+            print("ERROR ingest folder")
+            return 1
+        state_dir, tmp_dir = os.path.join(work, "state"), os.path.join(work, "tmp")
+        os.makedirs(state_dir, exist_ok=True)
+        os.makedirs(tmp_dir, exist_ok=True)
+        for leftover in os.listdir(tmp_dir):  # from a run that hit its deadline
+            remove(os.path.join(tmp_dir, leftover))
+
+        ready, seen = [], set()
+        for t in listed:
+            if not valid(t):
+                print("WARNING invalid torrent entry")
+                continue
+            tags = [s.strip() for s in t["tags"].split(",") if s.strip()]
+            if t["hash"] in seen or t["progress"] < 1 or DONE_TAG in tags:
+                continue
+            seen.add(t["hash"])
+            langs = [LANG_TAGS[s] for s in tags if s in LANG_TAGS]
+            if len(langs) != 1:
+                print(f"WARNING {t['hash']} skipped: both language tags")
+                continue
+            ready.append((t["completion_on"], t, langs[0], author_of(tags)))
+        ready.sort(key=lambda r: r[0])
+
+        copied, pending, handled, failed = 0, 0, 0, False
+        reasons = collections.Counter()
+        for _, t, lang, author in ready:
+            h = t["hash"]
+            base, files = volumes(t["content_path"])
+            state_file = os.path.join(state_dir, f"{h}.json")
+            try:
+                with open(state_file) as f:
+                    state = json.load(f)
+            except FileNotFoundError:
+                state = {}
+            except (OSError, ValueError):
+                state = None
+            if files is None or not isinstance(state, dict):
+                print(f"ERROR {h} {'content missing' if files is None else 'state unreadable'}")
+                failed = True
+                continue
+            for index, rel in enumerate(files, 1):
+                if rel in state:
+                    continue
+                if handled >= CAP:
+                    pending += 1
+                    continue
+                tmp = os.path.join(tmp_dir, f"{h}-{index}")
+                try:
+                    result = ingest(os.path.join(base, rel), [t["name"], rel], lang, author, tmp, ingest_dir)
+                    state[rel] = result
+                    write_json(state_file, state)
+                except OSError as e:
+                    print(f"ERROR write {h} {index}: {e.strerror or type(e).__name__}")
+                    return 1
+                handled += 1
+                print(f"{h} {index} {'copied' if result == 'done' else result}")
+                if result == "done":
+                    copied += 1
+                else:
+                    reasons[result.split(":", 1)[1]] += 1
+            if all(rel in state for rel in files):
+                try:
+                    qbt.post("torrents/addTags", hashes=h, tags=DONE_TAG)
+                except OSError:
+                    print(f"WARNING tag {h}")
+        detail = ", ".join(f"{r} {n}" for r, n in sorted(reasons.items()))
+        print(f"torrents {len(ready)}, copied {copied}, skipped {sum(reasons.values())} ({detail}), pending {pending}")
+        return 1 if failed else 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+kind: ConfigMap
+metadata:
+  name: manga-ingest
+  namespace: theater

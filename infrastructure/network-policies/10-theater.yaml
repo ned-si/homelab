@@ -42,13 +42,14 @@ spec:
               protocol: TCP
 
     # The *arr apps poll the WebUI API (download client); the
-    # `qbittorrent-private-seed` CronJob force-starts private torrents and
-    # `qbittorrent-cleanup` removes stale downloads.
+    # `qbittorrent-private-seed` CronJob force-starts private torrents,
+    # `qbittorrent-cleanup` removes stale downloads and `manga-ingest` reads
+    # and tags the manga torrents.
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [sonarr, radarr, lidarr, qbittorrent-private-seed, qbittorrent-cleanup]
+              values: [sonarr, radarr, lidarr, qbittorrent-private-seed, qbittorrent-cleanup, manga-ingest]
       toPorts:
         - ports:
             - port: "8080"
@@ -528,6 +529,44 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: qbittorrent-private-seed
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: qbittorrent
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# manga-ingest (apps/theater/manga-ingest.yaml): egress to the qBittorrent
+# WebUI API only. The NFS mount is the kubelet's, outside this policy.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: manga-ingest
+  namespace: theater
+spec:
+  description: >-
+    manga-ingest job: egress to the qBittorrent WebUI API. No ingress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: manga-ingest
   enableDefaultDeny:
     ingress: false
     egress: false

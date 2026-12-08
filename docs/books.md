@@ -139,6 +139,7 @@ with qBittorrent and mounts the share root, like the *arr apps.
 |---|---|---|
 | Ebooks | `ebooks` | `books/ingest`, imported by Calibre-Web Automated |
 | Audiobooks | `audiobooks` | `books/audiobooks`, the Audiobookshelf library |
+| Manga (by hand, [below](#manga)) | `manga` | `books/ingest`, copied by `manga-ingest` |
 
 An init container writes the paths, the qBittorrent connection, the login and
 the API key into `config.ini` on every start, from the ConfigMap
@@ -190,6 +191,64 @@ key. Break-glass: `kubectl -n theater port-forward deploy/lazylibrarian 5299`
 over the tailnet. Its config is backed up nightly by
 `theater-config-backup-lazylibrarian` (05:30) to `theater/configs`.
 
+### Manga
+
+Manga volumes are CBZ (or EPUB) books in Calibre-Web, one book per volume
+and language. LazyLibrarian does not fetch them: a whole pack per series and
+language is found with Prowlarr Interactive Search and added to qBittorrent
+by hand. The pack is the one the tested rule `pick_pack` in
+`scripts/media_pick.py` returns: a volume range or volume and the language in
+the title, then the widest range, the most seeders, the smallest size:
+
+```sh
+python3 scripts/media_pick.py pack <prowlarr-search.json> <en|fr> '<series>'
+```
+
+It prints the `guid` of the pack to add, or `none`. The torrent gets:
+
+| Field | Value |
+|---|---|
+| Category | `manga` (saved under `torrents/manga`), `private` for C411 |
+| Tag | `manga-en` or `manga-fr`, exactly one |
+| Tag, optional | `manga-author:<name>`, the author when the files carry none |
+
+A tagged torrent is never removed by the stale-download cleanup (`tagged`).
+
+The CronJob `manga-ingest` (`apps/theater/manga-ingest.yaml`, namespace
+`theater`, at :07 and :37) takes the finished torrents with a language tag
+and without `manga-ingested`, oldest first, and handles at most 20 files a
+run. For each `.cbz` and `.epub` file it:
+
+1. reads the series, the volume and the author from `ComicInfo.xml`, else
+   from the file name (`v01`, `Vol. 1`, `Volume 1`, `T01`, `Tome 01`, the
+   series being the text before it);
+2. skips the file, with its reason, when there is no volume (`no-volume`,
+   which also covers chapter packs), no series (`no-series`), another
+   language than the tag in `ComicInfo.xml`, the EPUB's `dc:language` or a
+   language word of the release name (`language`; a raw Japanese pack is
+   always skipped), or no readable archive (`bad-archive`);
+3. copies it to `books/.manga-ingest/tmp/`, writes the metadata into the
+   copy (a CBZ gets a ComicBookInfo ZIP comment, an EPUB `calibre:series`,
+   `calibre:series_index` and `dc:language` in its OPF), then renames it
+   into `books/ingest` as `<series>, Vol. <n> - <author>.cbz`
+   (`Tome <n>` for French). Calibre-Web Automated imports it and keeps the
+   CBZ as it is.
+
+The seeding file is only read. The state per torrent,
+`books/.manga-ingest/state/<hash>.json`, records each file `done` or
+`skipped:<reason>`, so a volume is copied once; when every file is in it,
+the torrent gets the tag `manga-ingested`. A write error stops the run
+(`KubeJobFailed`, reviewed, never paged) and the next run retries the file.
+The log names hashes, file indexes and reasons, never titles. Check:
+
+```sh
+kubectl -n theater logs job/$(kubectl -n theater get jobs -o name \
+  | grep manga-ingest | sort | tail -1 | cut -d/ -f2) | tail -1
+```
+
+Expected: `torrents <n>, copied <n>, skipped <n> (<reason> <n>, ...), pending <n>`.
+A volume still `pending` is copied on the next runs.
+
 ## Backups
 
 CronJob `books-config-backup-audiobookshelf` (05:10) copies
@@ -214,12 +273,21 @@ in this order:
 1. Restore `books/ebooks` and `calibre-web-config` from `books/configs`.
 2. In Calibre-Web, books table view: filter on format CBZ, select all,
    delete.
-3. Import the CBZ volumes again from their torrents, which still seed.
+3. Delete `books/.manga-ingest/state/` and remove the tag `manga-ingested`
+   from the manga torrents, which still seed; `manga-ingest` copies the
+   volumes again.
 
 The audiobook and podcast files are not backed up, like the media library.
 
 ## Why it is like this
 
+- Manga through a small CronJob, not a comic manager: LazyLibrarian
+  comics, Kapowarr and Mylar3 need a ComicVine account and track single
+  issues, which fits volume packs and French editions badly, and each new
+  app brings its own database. The series are finished, so there is
+  nothing to monitor: one pack per series and language is the unit. The job
+  copies rather than hardlinks because it writes the metadata into the file
+  and the seeding file must stay as it is.
 - CBZ is not converted: Calibre-Web reads it in the browser, and a
   conversion costs minutes of CPU per volume within the 2 GiB limit.
   Import copies are off because manga would fill the 10 Gi config volume
