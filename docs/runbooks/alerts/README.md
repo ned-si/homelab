@@ -140,7 +140,7 @@ that application's failing conditions and resources.
 ## Security findings
 
 - [VulnScanKnownExploited](VulnScanKnownExploited.md): a known exploited dependency of our own code in an exposed component, or malicious code anywhere
-- [OwnImageKnownExploited](OwnImageKnownExploited.md): a known exploited, fixable CVE in one of our own images running in an exposed namespace
+- [OwnImageKnownExploited](OwnImageKnownExploited.md): a known exploited, fixable CVE in one of our own images running in an exposed workload
 
 ## Not urgent: the Alerts dashboard
 

@@ -501,7 +501,7 @@ data:
         {
           "type": "stat",
           "title": "Applicable vulnerabilities",
-          "description": "Findings that can hurt what runs: in running images, fixable, in an exposed namespace and in CISA KEV or with an EPSS above 0.1; in our own code, reachable and fixable or known exploited, in a component that runs (vuln:applicable:count). The second value counts every finding of both scans, incl. not applicable (vuln:findings:count). What to fix: Security dashboard, Applicable. Definitions: docs/observability.md#applicable-findings.",
+          "description": "Findings that can hurt what runs: in running images, distinct CVEs per exposed workload, fixable and in CISA KEV or with an EPSS above 0.1; in our own code, reachable and fixable or known exploited, in a component that runs (vuln:applicable:count). The second value counts every finding of both scans, incl. not applicable (vuln:findings:count). What to fix: Security dashboard, Applicable. Definitions: docs/observability.md#applicable-findings.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
