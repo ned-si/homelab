@@ -29,6 +29,17 @@ data:
         # Quality definitions: the size limits per resolution.
         quality_definition:
           type: series
+          # Anime encodes are smaller than live-action ones: TRaSH anime sizes.
+          # HDTV covers fansub releases with a resolution and no source.
+          qualities:
+            - name: Bluray-1080p
+              min: 5
+            - name: Bluray-720p
+              min: 5
+            - name: HDTV-1080p
+              min: 5
+            - name: HDTV-720p
+              min: 5
         # TRaSH guide profiles with their default custom-format groups and
         # scores (upstream templates web-1080p and
         # french-multi-vf-bluray-web-1080p); only the name is overridden.
@@ -39,6 +50,25 @@ data:
               enabled: true
           - trash_id: 58e8dc75731040612dd6f4ac0676bfd7  # [French MULTi.VF] HD Bluray + WEB (1080p)
             name: HD-Kids-FR
+            reset_unmatched_scores:
+              enabled: true
+          # One quality group, so the score decides: a MULTi release (Japanese
+          # and French audio) beats any single-audio one at any resolution.
+          # Upgrades stop at MULTi and need a better group tier (docs/theater.md).
+          - trash_id: 20e0fc959f1f1704bed501f23bdae76f  # [Anime] Remux-1080p
+            name: Anime
+            score_set: french-anime-multi
+            min_format_score: 100
+            min_upgrade_format_score: 100
+            upgrade:
+              allowed: true
+              until_quality: Anime
+              until_score: 2000
+            qualities:
+              - name: Anime
+                qualities: [Bluray-1080p, WEBDL-1080p, WEBRip-1080p, HDTV-1080p,
+                            Bluray-720p, WEBDL-720p, WEBRip-720p, HDTV-720p, Bluray-576p,
+                            Bluray-480p, WEBDL-480p, WEBRip-480p, DVD, SDTV]
             reset_unmatched_scores:
               enabled: true
         # Deviation from TRaSH (operator preference): TRaSH custom formats,
@@ -69,6 +99,45 @@ data:
                 score: 100
               - name: HD-Kids-FR
                 score: 100
+          # Anime: the French anime formats, scores from the score set.
+          - trash_ids:
+              - ae575f95ab639ba5d15f663bf019e3e8  # Language: Not Original
+              - 07a32f77690263bb9fda1842db7e273f  # VOSTFR
+              - db13a377f7afb29975ea39470434d2ef  # FR Anime Tier 01
+              - 4e6134a384dbc0ef166234cc0e45d26d  # FR Anime Tier 02
+              - db34d4357937fbfe89b63ba095f22155  # FR Anime Tier 03
+              - 44b6c964dad997577d793fd004a39224  # FR Anime FanSub
+              - 2f3422339d185eb227a324644a2fbfca  # FR Scene Groups
+              - d844321db5e126d2e7e46152f0706532  # FR HD Bluray Tier 01
+              - ddb8eaa9c85a549c50034d280539d54d  # FR WEB Tier 01
+              - a4c51febd4d8b2a0db10a3c974f21d92  # FR WEB Tier 02
+              - dbfc0a4b5cb4cbd693311c4482ae9683  # FR WEB Tier 03
+            assign_scores_to:
+              - name: Anime
+          # The guide has no score for MULTi: the language format below does
+          # the work.
+          - trash_ids:
+              - 7ba05c6e0e14e793538174c679126996  # MULTi
+            assign_scores_to:
+              - name: Anime
+                score: 0
+          # Above the highest group tier (1650): MULTi wins whatever the group.
+          - trash_ids:
+              - 10e77b96ae4770a7de645a91a53ce29a  # Language: Original + French
+            assign_scores_to:
+              - name: Anime
+                score: 2000
+          # Tie-breaks only; with streaming and version tags still below 100.
+          - trash_ids:
+              - 290078c8b266272a5cc8e251b5e2eb0b  # 1080p
+            assign_scores_to:
+              - name: Anime
+                score: 20
+          - trash_ids:
+              - c99279ee27a154c2f20d1d505cc99e25  # 720p
+            assign_scores_to:
+              - name: Anime
+                score: 10
 
     radarr:
       movies:

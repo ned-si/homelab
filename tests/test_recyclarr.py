@@ -47,3 +47,55 @@ def test_base_urls_carry_the_url_base():
         base = {e["name"]: e.get("value") for e in c["env"]}[f"{app.upper()}__SERVER__URLBASE"]
         urls = re.findall(rf"base_url: (http://{app}\.\S+)", config)
         assert urls and all(u.endswith(base) for u in urls), f"{app}: {urls} must end with {base}"
+
+
+# The Anime profile (docs/theater.md, Quality profiles). Guide values from the
+# TRaSH Sonarr JSON: the highest group tier in french-anime-multi (FR Anime
+# Tier 01), the largest streaming score (default streaming-services-general)
+# and version score (v4).
+ORIGINAL_FRENCH = "10e77b96ae4770a7de645a91a53ce29a"
+RESOLUTIONS = {"290078c8b266272a5cc8e251b5e2eb0b", "c99279ee27a154c2f20d1d505cc99e25"}
+TOP_TIER, STREAMING_MAX, VERSION_MAX = 1650, 75, 4
+
+
+def sonarr(tmp_path: Path) -> dict:
+    # Written out so yq reads the embedded YAML; `!env_var` parses as a string.
+    f = tmp_path / "recyclarr.yml"
+    f.write_text(doc(THEATER / "configmap-recyclarr-config.yaml")["data"]["recyclarr.yml"])
+    return doc(f)["sonarr"]["series"]
+
+
+def anime_scores(cfg: dict) -> dict[str, int]:
+    return {
+        tid: a["score"]
+        for block in cfg["custom_formats"]
+        for a in block["assign_scores_to"]
+        if a["name"] == "Anime" and "score" in a
+        for tid in block["trash_ids"]
+    }
+
+
+def test_anime_profile(tmp_path):
+    cfg = sonarr(tmp_path)
+    (p,) = [p for p in cfg["quality_profiles"] if p["name"] == "Anime"]
+    assert p["score_set"] == "french-anime-multi"
+    assert p["min_upgrade_format_score"] == 100
+    (group,) = p["qualities"]
+    assert p["upgrade"]["until_quality"] == group["name"]
+    assert not [q for q in group["qualities"] if "Remux" in q or "2160p" in q]
+    multi = anime_scores(cfg)[ORIGINAL_FRENCH]
+    assert p["upgrade"]["until_score"] == multi, "upgrades stop once a MULTi file is in"
+    assert multi > TOP_TIER, "a MULTi release must beat every group tier"
+
+
+def test_anime_minimum_needs_a_group_tier(tmp_path):
+    cfg = sonarr(tmp_path)
+    (p,) = [p for p in cfg["quality_profiles"] if p["name"] == "Anime"]
+    resolution = max(s for t, s in anime_scores(cfg).items() if t in RESOLUTIONS)
+    assert resolution + STREAMING_MAX + VERSION_MAX < p["min_format_score"]
+
+
+def test_quality_size_overrides(tmp_path):
+    qualities = sonarr(tmp_path)["quality_definition"]["qualities"]
+    assert {q["name"] for q in qualities} == {"Bluray-1080p", "Bluray-720p", "HDTV-1080p", "HDTV-720p"}
+    assert {q["min"] for q in qualities} == {5}

@@ -57,18 +57,35 @@ not skipped: it takes a session login, not a key.
 
 Recyclarr (`apps/theater/recyclarr.yaml`, CronJob `recyclarr-sync`, daily 06:00)
 syncs TRaSH Guides profiles, custom formats and scores into Sonarr and Radarr.
-Each app has two profiles, TRaSH guide profiles used as published and renamed:
+Each app has two profiles, TRaSH guide profiles used as published and renamed;
+Sonarr has a third for anime:
 
 | Profile | Sonarr (TRaSH) | Radarr (TRaSH) | Use |
 |---|---|---|---|
 | `HD-Original` | WEB-1080p | HD Bluray + WEB | Default: original audio |
 | `HD-Kids-FR` | [French MULTi.VF] HD Bluray + WEB (1080p) | [French MULTi.VF] HD Bluray + WEB | Animation and children's titles: French audio required, MULTi preferred |
+| `Anime` | [Anime] Remux-1080p, score set `french-anime-multi` | - | Anime series: Japanese audio required, Japanese + French (MULTi) preferred |
 
-Both are 1080p without remux, upgrade within 1080p, and penalise x265 (HD) and
-AV1 (TRaSH "Golden Rule HD" and "Unwanted Formats" groups). TRaSH defaults are
-synced, plus the deviations below. VFF/VFQ ranking inside French releases stays
-at the TRaSH default. The Sonarr English profile is WEB only; TRaSH has no
-English Bluray + WEB 1080p profile for Sonarr.
+`HD-Original` and `HD-Kids-FR` are 1080p without remux, upgrade within 1080p,
+and penalise x265 (HD) and AV1 (TRaSH "Golden Rule HD" and "Unwanted Formats"
+groups). TRaSH defaults are synced, plus the deviations below. VFF/VFQ ranking
+inside French releases stays at the TRaSH default. The Sonarr English profile
+is WEB only; TRaSH has no English Bluray + WEB 1080p profile for Sonarr.
+
+`Anime` takes the TRaSH anime release group tiers, `Anime Raws`,
+`Anime LQ Groups` and `Dubs Only` from its guide profile, and the French anime
+scoring from the score set: `VOSTFR` 0 instead of -10000, the French anime and
+French scene tiers (1100 to 1650), `Language: Not Original` -10000. A release
+qualifies at a score of 100, which only a group tier or a MULTi tag reaches:
+
+| Release | Score | Result |
+|---|---|---|
+| Japanese and French audio (`MULTi` on World-torrent or C411) | 2000 and up | Wins at any resolution; upgrades stop |
+| Japanese audio from a TRaSH or French anime group, English or French subtitles | 100 to 1650 | Fallback, replaced once a MULTi release appears |
+| Japanese audio from an unknown group | below 100 | Not grabbed; Interactive Search only |
+| English or French dub only | -10000 | Rejected |
+
+No Remux and no 2160p, as in the other profiles.
 
 ### Deviations from TRaSH
 
@@ -86,6 +103,37 @@ The bonuses are preferences, not blocks: a release without them still
 qualifies, and they stay below a release group tier step plus the streaming
 service bonus. They also act as upgrades: a 5.1 release of the same tier
 replaces a stereo file, from public indexers only (see Indexers).
+
+`Anime` keeps none of these three blocks (anime is mostly 10-bit HEVC and
+stereo) and deviates from TRaSH in its own settings:
+
+| Setting | TRaSH | Here |
+|---|---|---|
+| `Language: Original + French` | 500 | 2000, above the highest tier (1650) |
+| Qualities | Groups by source and resolution, Remux in `Bluray 1080p` | One group `Anime`, SDTV to 1080p, no Remux, no 2160p |
+| Upgrades | Until `Bluray 1080p`, score 10000, step 1 | Until `Anime`, score 2000, step 100 |
+| `1080p`, `720p` | Not in the profile | +20, +10 |
+| Sonarr quality sizes `Bluray-1080p`, `Bluray-720p`, `HDTV-1080p`, `HDTV-720p` | `series` minimums 50.4, 17.1, 15, 10 MB a minute | 5, the TRaSH `anime` value |
+
+The size minimums are one table for all Sonarr profiles. `HD-Kids-FR` may now
+take smaller Blu-ray encodes; neither other profile allows HDTV.
+
+Check `Anime` after a sync (read-only):
+
+```sh
+kubectl -n theater exec deploy/sonarr -c sonarr -- sh -c '
+  K=$(grep -o "<ApiKey>[^<]*" /config/config.xml | cut -d">" -f2)
+  curl -s -H "X-Api-Key: $K" http://127.0.0.1:8989/arr/sonarr/api/v3/qualityprofile' \
+  | jq -r '.[] | select(.name == "Anime")
+      | "min \(.minFormatScore) step \(.minUpgradeFormatScore) until \(.cutoffFormatScore)",
+        ([.items[] | select(.allowed) | .name] | join(",")),
+        (.formatItems[] | select(.score != 0 and (.name | test("^Language|^1080p$|^720p$")))
+          | "\(.name) \(.score)")'
+```
+
+Expected: `min 100 step 100 until 2000`, `Anime`, then
+`Language: Not Original -10000`, `Language: Original + French 2000`,
+`1080p 20` and `720p 10` (in Sonarr's order).
 
 Check the scores after a sync (read-only; prints one line per profile and
 custom format):
@@ -691,9 +739,26 @@ Expected: the series above and `push_time_seconds` under 600 seconds old.
 - The x264 and multichannel-audio preferences are score overrides on TRaSH
   custom formats, not custom formats of our own: TRaSH keeps maintaining the
   matching rules, and the deviation is a few lines in git.
-- Two profiles only: one per audio need. Per-title choice stays manual because
-  "animated" is not the same as "for children" and a bulk rule would get it
-  wrong.
+- Two profiles for films and live-action series: one per audio need.
+  Per-title choice stays manual because "animated" is not the same as "for
+  children" and a bulk rule would get it wrong.
+- Anime is a series type in the same Sonarr with its own profile, not a
+  second Sonarr: Bazarr connects to one Sonarr only, and a second instance
+  needs its own database, volume and Prowlarr application.
+- `Anime` is TRaSH's anime profile with TRaSH's French anime scores: it brings
+  the anime group tiers and rejects dubs. TRaSH `[French MULTi.VO]` has the
+  language rules but no anime tiers and ranks 1080p above MULTi; TRaSH anime
+  as published rejects `VOSTFR` and ignores French audio.
+- MULTi over resolution (one quality group, `Language: Original + French`
+  2000): Sonarr ranks quality before score, so only one group lets a MULTi DVD
+  rip beat a Japanese-only Blu-ray; older series exist only on DVD. Splitting
+  the group turns it the other way.
+- Upgrade step 100: a version, streaming or resolution difference alone (at
+  most 89 points) does not replace a file, a better group tier does. Every
+  upgrade leaves the old torrent seeding and costs its size again.
+- Lower Blu-ray and HDTV size minimums: a 24-minute anime encode is often under
+  1.2 GB, and Sonarr reads a fansub name with a resolution and no source as
+  HDTV, so the `series` minimums reject most anime releases.
 - Bazarr's subtitle language follows the quality profile through a tag, so
   choosing `HD-Kids-FR` for a title is the only per-title decision. Its
   settings are applied through the API rather than kept in a file because
