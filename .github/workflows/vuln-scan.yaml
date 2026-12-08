@@ -51,18 +51,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: scripts/ci/vuln_scan.py classify --dir "$RUNNER_TEMP/vuln-scan"
-      # The two failing class steps are skipped on pull requests, so that
-      # findings on main do not mark an unrelated pull request red.
+      # A class step runs, and succeeds, when its class has findings: the
+      # alerts read that, so a finding never fails the run. The page and
+      # review steps are skipped on pull requests, so that main's findings
+      # do not annotate an unrelated pull request.
       - name: Known exploited or malicious
         if: ${{ !cancelled() && steps.classify.outcome == 'success' && steps.classify.outputs.page != '0' && github.event_name != 'pull_request' }}
         env:
           N: ${{ steps.classify.outputs.page }}
-        run: echo "::error::$N known-exploited or malicious finding(s), see the summary"; exit 1
+        run: echo "::warning::$N known-exploited or malicious finding(s), see the summary"
       - name: Untracked findings
         if: ${{ !cancelled() && steps.classify.outcome == 'success' && steps.classify.outputs.review != '0' && github.event_name != 'pull_request' }}
         env:
           N: ${{ steps.classify.outputs.review }}
-        run: echo "::error::$N finding(s) without a Renovate fix, see the summary"; exit 1
+        run: echo "::warning::$N finding(s) without a Renovate fix, see the summary"
       - name: Tracked by Renovate
         if: ${{ !cancelled() && steps.classify.outcome == 'success' && steps.classify.outputs.info != '0' }}
         env:

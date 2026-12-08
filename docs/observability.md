@@ -622,7 +622,9 @@ times a day ([dependencies.md](dependencies.md#finding-vulnerable-dependencies))
 with the same rule: KEV plus exposure is what a person acts on now. Each
 finding gets one class, first match wins; each class is a step of the run,
 which github-exporter publishes and PrometheusRule `homelab-vuln-scan`
-(`platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml`) reads:
+(`platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml`) reads. A
+class step runs, and succeeds, only when its class has findings, so the run
+fails only when the scan itself does:
 
 | Class | Rule | Alert |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
-  # A page finding in the classified run. The latest run's page step failed
+  # A page finding in the classified run. The latest run's page step ran
   # too: a class step is a finding, never VulnScanFailed.
   - interval: 1m
     input_series:
@@ -14,7 +14,7 @@ tests:
         values: '1x60'
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Classify", conclusion="success"}'
         values: '1x60'
-      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Known exploited or malicious", conclusion="failure"}'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Known exploited or malicious", conclusion="success"}'
         values: '1x60'
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="skipped"}'
         values: '1x60'
@@ -22,7 +22,7 @@ tests:
         values: '1x60'
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Scan", conclusion="success"}'
         values: '1x60'
-      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Known exploited or malicious", conclusion="failure"}'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Known exploited or malicious", conclusion="success"}'
         values: '1x60'
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="latest", step="Untracked findings", conclusion="skipped"}'
         values: '1x60'
@@ -57,7 +57,7 @@ tests:
     input_series:
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Known exploited or malicious", conclusion="skipped"}'
         values: '1x60'
-      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="failure"}'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="success"}'
         values: '1x60'
       - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Tracked by Renovate", conclusion="success"}'
         values: '1x60'
@@ -126,7 +126,7 @@ tests:
   # clears an hour after the series ends.
   - interval: 1m
     input_series:
-      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="failure"}'
+      - series: 'github_workflow_run_step{workflow="vuln-scan", run="classified", step="Untracked findings", conclusion="success"}'
         values: '1x30 _x15 1x30'
     alert_rule_test:
       - eval_time: 20m

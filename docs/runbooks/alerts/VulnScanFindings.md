@@ -8,8 +8,9 @@ Shell: [Before you start](README.md#before-you-start).
 The newest `vuln-scan` run on `main` whose `Classify` step passed found, in
 a dependency of the repository's own code, a fixable vulnerability that no
 Renovate pull request covers, or a known exploited one in a component that
-is not exposed. Its step `Untracked findings` failed. Nothing is exploitable
-from the internet today; the finding still has to be fixed within 60 days.
+is not exposed. Its step `Untracked findings` ran, which it does only on
+such a finding; the run itself stays green. Nothing is exploitable from the
+internet today; the finding still has to be fixed within 60 days.
 
 ## Confirm
 

@@ -20,7 +20,7 @@ spec:
           expr: |
             max by (workflow) (
               github_workflow_run_step{workflow="vuln-scan", run="classified",
-                step="Known exploited or malicious", conclusion="failure"}
+                step="Known exploited or malicious", conclusion="success"}
             ) == 1
           for: 15m
           # Bridges an exporter restart or a missed scrape without a second
@@ -37,7 +37,7 @@ spec:
           expr: |
             max by (workflow) (
               github_workflow_run_step{workflow="vuln-scan", run="classified",
-                step="Untracked findings", conclusion="failure"}
+                step="Untracked findings", conclusion="success"}
             ) == 1
           for: 15m
           keep_firing_for: 1h
@@ -63,7 +63,7 @@ spec:
             summary: "A vulnerability in our own dependencies waits on a Renovate update"
             description: "Read the run from gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1, then its summary."
         - alert: VulnScanFailed
-          # Every step but the two class steps, whose failure is a finding.
+          # Every step but the two class steps, which report findings.
           expr: |
             max by (workflow) (
               github_workflow_run_step{workflow="vuln-scan", run="latest",
