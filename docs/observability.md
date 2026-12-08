@@ -1052,6 +1052,14 @@ Two failure modes this cluster has had:
   module's pinned govulncheck, the checkout and a read token. Rejected: a
   CronJob in the cluster, which needs a new first-party image to build and
   patch, itself more code to scan.
+- The scan's edges: the hook repositories of `.pre-commit-config.yaml` are
+  not scanned, since Renovate's pre-commit manager bumps them and OSV has no
+  ecosystem for hook repositories. Downloaded tools and providers get no
+  signature or release-key check: the lock-file hashes and the sha256 of
+  `scripts/ci/install-tool.sh` already pin the bytes. `GOTOOLCHAIN=auto` in
+  `vuln-scan.yaml`: a module whose `go` line is newer than the runner's Go
+  fetches that toolchain, verified against `sum.golang.org`, so drift
+  between modules cannot break the scan.
 - Four schedules a day and `VulnScanNotRun` after 36 hours, because GitHub
   drops or delays scheduled runs here: 36 hours tolerates one day of dropped
   slots without waking anyone. Every run is a full scan, since a skipped one

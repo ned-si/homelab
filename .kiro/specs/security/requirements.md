@@ -425,15 +425,21 @@ means someone is inside or has stolen something.
 2. WHEN a process in a pod labelled `homelab.lilalala.com/canary: plant`
    reads a file under the ServiceAccount token path, THE TracingPolicy
    `homelab-canary-files` SHALL record it; the policy SHALL select only those
-   pods and have no action. (`platform/tetragon/canary/canary-files.yaml`,
-   its `controls.yaml` entry; `tests/test_security_controls.py`)
+   pods and have no action. `CanaryTokenTouched` SHALL notify within 5
+   minutes of the read: no `for`, a 60 s scrape, `group_wait: 30s` on
+   `ntfy-urgent`. (`platform/tetragon/canary/canary-files.yaml`,
+   its `controls.yaml` entry; `tests/test_security_controls.py`;
+   `tests/prometheus/canary_test.yaml`: fires on the first sample)
 3. WHEN CloudTrail event history in any enabled AWS region holds an event by
    the decoy IAM user, `aws-cost-exporter` SHALL publish it as
    `aws_canary_key_events`, polling every 300 s. THE detection SHALL use no
    LLM, no third-party canary service and no AWS resource beyond the decoy
    user, its key and the metrics user's `cloudtrail:LookupEvents` and
-   `account:ListRegions`. (`platform/aws-exporter/`,
-   `tests/test_aws_exporter.py`) The page is observability-alerting
+   `account:ListRegions`. `CanaryTokenTouched` SHALL notify within 30
+   minutes of the use: the 300 s poll plus CloudTrail's delivery delay of
+   about 15 minutes. (`platform/aws-exporter/`,
+   `tests/test_aws_exporter.py`, `tests/prometheus/canary_test.yaml`;
+   CloudTrail delivery: review) The page is observability-alerting
    Requirement 7.
 4. `scripts/canary-drill.sh <canary>` SHALL refuse to run outside Monday to
    Friday 08:00-21:00Z, recreate the drill marker
@@ -487,8 +493,11 @@ only what I authorised and every weakness becomes tracked work.
    sections Authorisation (own infrastructure only, #718), Runner (an agent
    follows the runbooks), Passes, Scope, Guardrails (with the banned
    operator credentials and the setup credentials), Window (Monday to Friday,
-   09:00–16:59 Europe/Zurich), Schedule, Report flow and Tooling.
-   (repo-policy `pentest-roe`)
+   09:00–16:59 Europe/Zurich), Schedule, Report flow and Tooling. THE
+   Tooling table SHALL list each tool with its purpose, where it runs (the
+   Mac, in-cluster on arm64, or a GitHub runner) and whether it is already
+   in the repository or new. (repo-policy `pentest-roe` for the sections
+   and the tool names; review for the columns)
 2. `docs/pentest/scope.yaml` SHALL list the in-scope targets (every
    published hostname and no other, the router forwards and their mode, the
    LAN hosts and devices, the Talos and Kubernetes APIs, the NAS, the BMC,

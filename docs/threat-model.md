@@ -393,6 +393,13 @@ workloads. The baseline policies report one workload,
   backup user, while "explicit deny" in an error hints at a trap. The plant
   is mode 0644, the mode of a real token: a denied open never reaches the
   kernel hook Tetragon watches.
+- The names look like what an intruder wants: `s3-backup-admin` is a backup
+  admin key beside the real verifier key in `backup-verify`, `ops-admin` an
+  operator token in each app namespace. The IAM user is `<bucket>-admin`, so
+  it matches the `<bucket>-*` user ARN the `tofu` apply role may manage
+  (`bootstrap/github-oidc/main.tf`): the `tofu` workflow creates it with no
+  hand-applied change, and AWS errors show it as a backup user. A rename
+  outside that pattern fails the `tofu` apply.
 - The decoys' names and places are public, accepted: the canaries target the
   opportunistic intruder and the automated stealer, who do not read the
   repository first, and someone who has read it still cannot touch a decoy
