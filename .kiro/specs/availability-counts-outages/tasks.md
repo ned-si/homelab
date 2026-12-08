@@ -46,7 +46,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
         4 uses `660 + L` for the freshness bound
         ([design, Cadence](design.md#cadence-and-the-freshness-bound)).
         Acceptance criterion 7. [2.1] (2026-12-08: 296 rounds in 24 h 40 min, `L` 180 s, bound 840 s; #2359)
-- [ ] 4. Count unmeasured time and add the platform figure, branch
+- [x] 4. Count unmeasured time and add the platform figure (#2359), branch
       `fix/availability-counts-outages`, title
       `fix(observability): count unmeasured time as downtime`. Rebase on
       main before opening and before merging: #2190 and the
@@ -77,12 +77,12 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
         [3.1] (#2359)
   - [x] 4.6 Docs of task 4 in [design, 14](design.md#14-documentation).
         [6.1] (#2359)
-  - [ ] 4.7 Live checks after the merge, read-only: acceptance criterion
+  - [x] 4.7 Live checks after the merge, read-only: acceptance criterion
         10, with `prometheus_rule_group_last_duration_seconds` of
         `homelab.slo.sli-long` and `homelab.slo.observability-long` before
         and after, recorded in the pull request. A group more than
         doubled: its 30d rule moves to its own 5m group in a follow-up
-        pull request before task 5.
+        pull request before task 5. (2026-12-08 on #2359: sli-long 0.321 -> 0.444 s, observability-long 0.065 -> 0.125 s, neither doubled)
 - [x] 5. The platform figure on the public dashboard, branch
       `feat/dashboard-platform-card`, title
       `feat(dashboard): show the platform availability`: the shared
@@ -93,13 +93,13 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       ([design, 12](design.md#12-collector-snapshot-version-14-and-the-page)).
       Rebase on main; #2217 also changes `dashboard/`, keep both sides.
       Check: acceptance criteria 8 and 9. [1.6, 3.2, 3.3, 4.4, 5.1, 5.2] (#2375)
-- [ ] 6. Deploy the dashboard (**live** and visible): the digest of the
+- [x] 6. Deploy the dashboard (**live** and visible): the digest of the
       image built from task 5's merge in both Deployments of
       `apps/homelab-dashboard/` and the PostSync smoke's `platform` check,
       `task render`; branch `chore/dashboard-platform-deploy`. If
       Renovate's digest pull request merges first, the smoke change alone,
       ticked with both numbers ([design, 13](design.md#13-deploy-and-smoke-task-6)).
-      Check: acceptance criterion 11. [3.2, 4.4]
+      Check: acceptance criterion 11. [3.2, 4.4] (#2376)
 
 The last task ticked sets `status: done`, `closed:`, moves the index row
 to done and closes #2251.

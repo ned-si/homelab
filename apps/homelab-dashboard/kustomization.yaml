@@ -103,6 +103,9 @@ patches:
             # Snapshot version 13 (#2172): new databases not yet tested.
             grep -q '"restore_pending": *[0-9]' /tmp/body \
               || { echo "FAIL $base/snapshot.json: no restore_pending"; fail=1; }
+            # Snapshot version 14 (#2375): the platform availability.
+            grep -q '"platform": *{' /tmp/body \
+              || { echo "FAIL $base/snapshot.json: no platform"; fail=1; }
             exit "$fail"
           - postsync-smoke
       # curl writes the body here; the root file system is read-only.
