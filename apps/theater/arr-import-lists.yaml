@@ -182,7 +182,7 @@ spec:
       containers:
         - name: import-lists
           # renovate: datasource=docker depName=python
-          image: python:3.15.2-alpine3.25@sha256:0adb5ca0d68229fc661b2fc72f3c2f78bdc6957addfb0e64df86b67de4c4d711
+          image: python:3.15.2-alpine3.25@sha256:1142f8d998f17781f98d18136dfa8f0793e30694ef1d495f3b64490b0efc570c
           imagePullPolicy: IfNotPresent
           command: ["python3", "/scripts/import-lists.py"]
           env:
