@@ -1,5 +1,5 @@
 # Daily enrichment of trivy-operator findings (enrich.py): CISA KEV, FIRST
-# EPSS, and which namespaces an HTTPRoute or a router port forward exposes.
+# EPSS, and which workloads an HTTPRoute or a router port forward reaches.
 # Pushes to the backup-verify Pushgateway (a batch job cannot be scraped).
 # Writes nothing in the cluster.
 ---
@@ -22,7 +22,7 @@ rules:
     resources: ["httproutes"]
     verbs: ["list"]
   - apiGroups: [""]
-    resources: ["services"]
+    resources: ["services", "pods"]
     verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -65,7 +65,7 @@ spec:
             app.kubernetes.io/name: vuln-enrich
         spec:
           serviceAccountName: vuln-enrich
-          # The token lists HTTPRoutes and Services, nothing else (ClusterRole above).
+          # The token lists HTTPRoutes, Services and Pods, nothing else (ClusterRole above).
           automountServiceAccountToken: true
           restartPolicy: Never
           securityContext:
@@ -87,6 +87,23 @@ spec:
                     192.168.1.254:80/tcp 192.168.1.254:443/tcp
                     192.168.1.201:22000/tcp 192.168.1.201:22000/udp
                     192.168.1.200:50000/tcp 192.168.1.202:41124/udp
+                # Each oauth2-proxy Service and the Services it forwards to,
+                # equal to the uris of its alpha config in deploy/
+                # (tests/test_vuln_enrich.py checks).
+                - name: PROXY_UPSTREAMS
+                  value: >-
+                    headlamp/headlamp-sso=headlamp/headlamp
+                    hubble/hubble-sso=kube-system/hubble-ui
+                    portal/portal-sso=portal/portal
+                    signoz/signoz-sso=signoz/signoz
+                    syncthing/syncthing-sso=syncthing/syncthing-dashboard
+                    theater/theater-sso=theater/bazarr
+                    theater/theater-sso=theater/lazylibrarian
+                    theater/theater-sso=theater/lidarr
+                    theater/theater-sso=theater/prowlarr
+                    theater/theater-sso=theater/qbittorrent
+                    theater/theater-sso=theater/radarr
+                    theater/theater-sso=theater/sonarr
               resources:
                 requests:
                   cpu: 50m

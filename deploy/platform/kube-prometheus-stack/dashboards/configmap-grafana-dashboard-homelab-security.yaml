@@ -730,7 +730,7 @@ data:
         {
           "type": "stat",
           "title": "Applicable",
-          "description": "Findings that can hurt what runs, once per image, package and CVE. Running images: the CVE is in CISA KEV or has an EPSS above 0.1, a fixed version exists, and the image runs in a namespace that is exposed (vuln:act_now:epss, listed in the table below). Own code: the vuln-scan run's applicable count. Definitions: docs/observability.md#applicable-findings.",
+          "description": "Findings that can hurt what runs. Running images: distinct CVEs per workload, where the CVE is in CISA KEV or has an EPSS above 0.1, a fixed version exists, and the workload receives internet traffic (vuln:act_now:epss, listed in the table below). Own code: the vuln-scan run's applicable count. Definitions: docs/observability.md#applicable-findings.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -993,7 +993,7 @@ data:
         {
           "type": "table",
           "title": "Applicable: exposed, fixable, exploited or likely to be",
-          "description": "One row per finding: KEV = in the CISA Known Exploited list, EPSS = FIRST probability of exploitation in 30 days. Fix: move the image to a tag that ships the fixed version (Renovate usually has the PR), or record an accepted risk.",
+          "description": "One row per exposed workload, image, package and CVE: KEV = in the CISA Known Exploited list, EPSS = FIRST probability of exploitation in 30 days. Fix: move the image to a tag that ships the fixed version (Renovate usually has the PR), or record an accepted risk.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1045,19 +1045,21 @@ data:
                 "excludeByName": {
                   "Time": true,
                   "__name__": true,
-                  "image_registry": true
+                  "image_registry": true,
+                  "resource_kind": true
                 },
                 "indexByName": {
                   "namespace": 0,
-                  "image_repository": 1,
-                  "image_tag": 2,
-                  "resource": 3,
-                  "installed_version": 4,
-                  "fixed_version": 5,
-                  "vuln_id": 6,
-                  "severity": 7,
-                  "kev": 8,
-                  "Value": 9
+                  "workload": 1,
+                  "image_repository": 2,
+                  "image_tag": 3,
+                  "resource": 4,
+                  "installed_version": 5,
+                  "fixed_version": 6,
+                  "vuln_id": 7,
+                  "severity": 8,
+                  "kev": 9,
+                  "Value": 10
                 },
                 "renameByName": {
                   "image_repository": "image",

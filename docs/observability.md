@@ -25,7 +25,7 @@ chart's defaults apart from Prometheus storage and the Grafana login.
 | subtitle-exporter | Deployment `subtitle-exporter` in `theater` (`apps/theater/subtitle-exporter.yaml`, stdlib Python): every 15 minutes Bazarr's profiles, series, movies, wanted episodes and providers, with the API key from Secret `theater/bazarr` (key `API_KEY`); metrics `subtitles_required`, `subtitles_missing` (per `kind`, `language`, `forced`), `subtitles_provider_throttled`, `subtitles_source_up`; PodMonitor `theater/subtitle-exporter` every 5 minutes. Usage dashboard only, nothing pages |
 | trivy-operator | Application `trivy-operator` in `trivy-system` (`platform/trivy-operator/values.yaml`): a VulnerabilityReport per running workload, fixable MEDIUM and above, rescanned every 24 h; one scan Job at a time against the built-in Trivy server (DB in an emptyDir); metrics `trivy_image_vulnerabilities` (counts) and `trivy_vulnerability_id` (one series per finding with its fixed version; findings without a severity are dropped at the scrape). CVEs show in Grafana; only a known exploited one in our own `ghcr.io/ned-si/` images pages ([Vulnerability priority](#vulnerability-priority)). ExposedSecretReports are readable by cluster admins only: the MutatingAdmissionPolicy `exposed-secret-reports-admin-only` (`platform/trivy-operator/resources/`) strips the chart's aggregate-to-view, -edit and -cluster-reader labels from the role that grants them |
 | homelab-dashboard | both roles expose `homelab_dashboard_*` on port 9464, PodMonitor `homelab-dashboard/homelab-dashboard`: `build_info`, the collector's `collect_runs_total{block}` (`availability`, `certificates`, `cluster`, `project`, `security`), `collect_errors_total{source}`, `collect_duration_seconds`, `push_total{result}`, `github_ratelimit_remaining`, `github_token_valid`, the web role's `push_rejected_total{reason}`, `snapshot_age_seconds`, `block_age_seconds{block}`, `http_requests_total`, `http_request_duration_seconds` (no path label). `HomelabDashboardSnapshotStale` pages after 48 h without an accepted push ([runbook](runbooks/alerts/HomelabDashboardSnapshotStale.md), [homelab-dashboard.md](homelab-dashboard.md)) |
-| vuln-enrich | Application `vuln-enrich` in `monitoring` (`platform/vuln-enrich/`): a daily CronJob (06:20 UTC, `enrich.py`, stdlib Python) that looks up every CVE of `trivy_vulnerability_id` in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and the [FIRST EPSS](https://www.first.org/epss/) scores, lists the namespaces an HTTPRoute sends traffic to or a LoadBalancer Service on a router forward runs in (`FORWARDED_PORTS`, equal to `in_scope.forwarded_ports` of `docs/pentest/scope.yaml`), and pushes `vuln_kev`, `vuln_epss_score`, `vuln_epss_percentile`, `vuln_namespace_exposed` to the backup-verify Pushgateway; recording rules `vuln:*` ([Vulnerability priority](#vulnerability-priority)) |
+| vuln-enrich | Application `vuln-enrich` in `monitoring` (`platform/vuln-enrich/`): a daily CronJob (06:20 UTC, `enrich.py`, stdlib Python) that looks up every CVE of `trivy_vulnerability_id` in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and the [FIRST EPSS](https://www.first.org/epss/) scores, lists the workloads internet traffic reaches ([exposed](#vulnerability-priority); ClusterRole `vuln-enrich`, list HTTPRoutes, Services and Pods), and pushes `vuln_kev`, `vuln_epss_score`, `vuln_epss_percentile`, `vuln_workload_exposed` to the backup-verify Pushgateway; recording rules `vuln:*` ([Vulnerability priority](#vulnerability-priority)) |
 
 Manual checks: the smoke suite
 ([runbooks/cold-start.md](runbooks/cold-start.md#step-8-smoke-suite)), the
@@ -590,12 +590,32 @@ data, no judgement:
 | fixable | trivy-operator `ignoreUnfixed`; every finding has a `fixed_version` | an image tag can remove it |
 | KEV | CISA Known Exploited Vulnerabilities, `vuln_kev` | exploited in the wild |
 | EPSS | FIRST EPSS, `vuln_epss_score` | probability of exploitation activity in the next 30 days |
-| exposed | an HTTPRoute backend, or a LoadBalancer Service on a router forward (`FORWARDED_PORTS`, from `docs/pentest/scope.yaml`), in the namespace, `vuln_namespace_exposed` | reachable from the internet through the Gateway or a port forward |
+| exposed | the workload's pods receive internet traffic, `vuln_workload_exposed` (below) | reachable from the internet through the Gateway or a port forward |
+
+A workload is exposed when one of these Services selects its pods (other
+workloads in the same namespace are not):
+
+- the backend Service of an HTTPRoute;
+- a LoadBalancer Service on a router forward (`FORWARDED_PORTS`, equal to
+  `in_scope.forwarded_ports` of `docs/pentest/scope.yaml`);
+- an upstream of an oauth2-proxy that one of those Services fronts
+  (`PROXY_UPSTREAMS` in `platform/vuln-enrich/cronjob.yaml`, equal to the
+  `uri`s of each alpha config in `deploy/`; a test checks both lists). The
+  proxy forwards signed-in users, and the `theater` API routes skip sign-in.
+
+The Gateway's LoadBalancer Service has no selector: it exposes the
+`cilium-envoy` DaemonSet in `kube-system`, which terminates every Gateway
+request. The workload is the pod's controller as trivy-operator names it: a
+Deployment's ReplicaSet without its pod-template hash (so a rollout keeps the
+name), a StatefulSet, a DaemonSet, a Job, else the pod. A Service that reaches
+a pod some other way (a selectorless Service with hand-written endpoints) does
+not count; none exists today.
 
 `vuln:act_now:epss` (PrometheusRule `vuln-enrich`, `platform/vuln-enrich/rules.yaml`)
-is one series per finding that is fixable, exposed, and KEV or EPSS above 0.1,
-with the image, package, installed and fixed version, CVE and `kev` as labels
-and EPSS as the value: the Security dashboard's "Applicable" table.
+is one series per finding that is fixable, in an exposed workload, and KEV or
+EPSS above 0.1, with the namespace, workload, image, package, installed and
+fixed version, CVE and `kev` as labels and EPSS as the value: the Security
+dashboard's "Applicable" table.
 `vuln:applicable:count` and `vuln:findings:count` count the applicable and
 all findings per scan (`scan="images"` here, `scan="own-code"` in
 `homelab-vuln-scan`); the overview's "Applicable vulnerabilities" sums
@@ -653,7 +673,7 @@ applicable when:
 
 | Scan | Applicable |
 | --- | --- |
-| running images (trivy-operator) | fixable, in a namespace that is exposed, and in CISA KEV or with an EPSS above 0.1: one series of `vuln:act_now:epss`, counted once per image, package and CVE. A CVE without an EPSS score counts as 0 |
+| running images (trivy-operator) | fixable, in a workload that is exposed, and in CISA KEV or with an EPSS above 0.1: a series of `vuln:act_now:epss`. A CVE without an EPSS score counts as 0 |
 | own code (`vuln-scan`) | not waived, and either malicious, or in a component not under `not_exposed` (it runs in the cluster or ships in an image) and either in CISA KEV or fixable and reachable. Reachable: govulncheck at symbol level for Go; the other ecosystems have no call graph and count as reachable |
 
 Every `page` finding is applicable. A `review` or `info` finding is
@@ -662,6 +682,23 @@ build (`esphome`) or a CI tool still raises `VulnScanFindings`, but is not
 applicable. The run summary gives both counts and an Applicable column;
 `classify` writes them as the outputs `applicable` and `all` and as the
 notice `vuln-scan counts` (`applicable=<n> all=<n> page=<n> ...`).
+
+The running-images count (`vuln:applicable:count{scan="images"}`) is the
+number of distinct (workload, CVE) pairs among those series. A CVE in two
+packages, two containers or two images of one workload counts once; the same
+CVE in two workloads counts twice, once for each. The table lists one row per
+workload, image and package, so it can have more rows than the count. The
+"all findings" number (`vuln:findings:count{scan="images"}`) is per image:
+Critical, High and Medium findings summed over distinct images.
+
+There is no waiver for image findings: the waivers in `ci/vuln-scan.yaml`
+name own-code components only. A finding that cannot be exploited here stays
+in the count until the image moves. Today that is CVE-2026-44492 in
+Audiobookshelf 2.38.0 (`axios` 0.27.2): axios sends a request through the
+configured HTTP proxy even when `NO_PROXY` lists its IPv4 address, and
+`audiobookshelf` sets no `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`
+(`apps/books/audiobookshelf.yaml`). Upstream `master` still pins
+`axios ^0.27.2`; Renovate takes the release that bumps it.
 
 Severity words (Critical, High, Medium) are the advisory's own: trivy-operator's
 severity for images. No count is called critical unless every finding in it

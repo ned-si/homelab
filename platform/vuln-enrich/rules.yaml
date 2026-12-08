@@ -2,7 +2,7 @@
 # finding is fixable (ignoreUnfixed). vuln:act_now:epss is the applicable
 # findings (docs/observability.md#applicable-findings), the Security
 # dashboard's "Applicable" table: a KEV or EPSS > 0.1 CVE in an exposed
-# namespace. vuln:applicable:count and vuln:findings:count{scan="images"}
+# workload. vuln:applicable:count and vuln:findings:count{scan="images"}
 # are the counts the overview shows. VulnEnrichmentStale (`action: review`, Alerts dashboard)
 # fires after 3 days without a push. OwnImageKnownExploited pages on an
 # act-now KEV row in a first-party ghcr.io/ned-si/ image; upstream images
@@ -32,18 +32,24 @@ spec:
               (vuln:epss:score > 0.1) unless on (vuln_id) (max by (vuln_id) (vuln_kev) == 1),
               "kev", "no", "", ""
             )
+        # workload: trivy's resource_name, a ReplicaSet's without the
+        # pod-template hash (enrich.py REPLICASET), as vuln_workload_exposed.
         - record: vuln:act_now:epss
           expr: |
-            max by (namespace, image_registry, image_repository, image_tag, resource, installed_version, fixed_version, vuln_id, severity) (
-              trivy_vulnerability_id{fixed_version!=""}
+            max by (namespace, resource_kind, workload, image_registry, image_repository, image_tag,
+                    resource, installed_version, fixed_version, vuln_id, severity) (
+              label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)-[a-z0-9]+")
+              or label_replace(trivy_vulnerability_id{fixed_version!="", resource_kind!="ReplicaSet"}, "workload", "$1", "resource_name", "(.+)")
             )
             * on (vuln_id) group_left (kev) vuln:act_now_cve:epss
-            and on (namespace) (max by (namespace) (vuln_namespace_exposed) == 1)
-        # Once per image, package and CVE; 0 only when trivy-operator reports.
+            and on (namespace, resource_kind, workload) (max by (namespace, resource_kind, workload) (vuln_workload_exposed) == 1)
+        # Distinct CVEs per workload: a CVE in several packages, containers or
+        # images of one workload counts once, in two workloads twice. 0 only
+        # when trivy-operator reports.
         - record: vuln:applicable:count
           expr: |
             label_replace(
-              count(max by (image_registry, image_repository, image_tag, resource, installed_version, vuln_id) (vuln:act_now:epss))
+              count(max by (namespace, resource_kind, workload, vuln_id) (vuln:act_now:epss))
               or count(trivy_image_vulnerabilities) * 0,
               "scan", "images", "", ""
             )
@@ -88,5 +94,5 @@ spec:
             description: >-
               trivy-operator found {{ $labels.vuln_id }}, in the CISA KEV catalog
               and fixable, in ghcr.io/{{ $labels.image_repository }} running in
-              the exposed namespace {{ $labels.namespace }}. Bump the image's
+              an exposed workload in {{ $labels.namespace }}. Bump the image's
               base image or Go version and publish it.
