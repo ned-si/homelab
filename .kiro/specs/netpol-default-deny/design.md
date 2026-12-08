@@ -279,7 +279,7 @@ Written out with commands and expected output in
 | The allow-lists of a namespace | a wrong allow-list rule (an `ingressDeny` or `egressDeny` added by mistake drops traffic even without default-deny) | `kubectl -n <ns> delete ciliumnetworkpolicy --all` | same |
 | Git | any of the above, permanently | `git revert <sha>` on a branch from `origin/main`, pull request, `bash scripts/pr-merge.sh <n>` | permanent |
 | Merges to `main` | another merge would re-create the deleted policy | the hold of D6: `gh workflow disable renovate-next.yaml`; `MERGE_FREEZE` set and 60 s waited; `gh pr merge <n> --disable-auto` on every open pull request with auto-merge; the revert allowed with `(allow #<n>)`; after any merge that lands first, check the switch and delete it again; after the revert, `MERGE_FREEZE` deleted, `gh workflow enable renovate-next.yaml` and auto-merge back on where it was | the revert |
-| Cilium | not changed by this spec; a Cilium fault is handled by [cilium-upgrades](../cilium-upgrades/) and `kubectl -n kube-system rollout undo ds/cilium` | | |
+| Cilium | not changed by this spec; a Cilium fault is handled by [cilium-upgrades](../gitops-delivery/requirements.md#requirement-5-cilium-changes-are-rehearsed-timed-and-undo-themselves) and `kubectl -n kube-system rollout undo ds/cilium` | | |
 | Talos and the API server | not reachable by a pod policy; a fault there is `talos-ops` (re-apply the previous config from the etcd snapshot's era) | | |
 
 Tested once (task 2) on a scratch namespace that is not in git: a client and

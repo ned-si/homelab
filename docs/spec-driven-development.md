@@ -120,7 +120,7 @@ Three files each:
 
 EARS (Easy Approach to Requirements Syntax) gives each criterion one of a few
 fixed shapes, which keeps it testable. Examples from the
-[Immich 3 spec](../.kiro/specs/immich-v3-migration/requirements.md):
+[Immich 3 spec](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/requirements.md):
 
 | Pattern | Shape | Example |
 | --- | --- | --- |
@@ -408,7 +408,7 @@ The whole chain, with the real numbers:
    changed a chart default and took every public hostname down
    ([postmortem](postmortems/2026-10-23-gateway-cilium-xds.md)). The revert
    was the fix (#659); the postmortem's action items were the idea.
-2. **The spec.** [`cilium-upgrades`](../.kiro/specs/cilium-upgrades/)
+2. **The spec.** [`cilium-upgrades`](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/)
    (#662): requirements (an explicit xDS mode, a rehearsal and a smoke test
    on every Cilium change, a release window, a page when the Gateway is
    down), the design with what was rejected, and eight tasks. Its issue,
@@ -430,7 +430,7 @@ own issue (#710), not a ninth task.
 ### (a) The Immich 3 migration
 
 Immich 3 needs the VectorChord extension; the database still ran pgvecto.rs,
-and the change is one-way. [The spec](../.kiro/specs/immich-v3-migration/)
+and the change is one-way. [The spec](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/)
 was the first one in the repo. It made "no data loss" testable and put the
 way back in writing before anything changed:
 
@@ -448,7 +448,7 @@ way back in writing before anything changed:
 
 The design's open questions (which image, whether an intermediate 2.x is
 required, what breaks in 3.x) were answered in
-[`design.md`](../.kiro/specs/immich-v3-migration/design.md) by reading the
+[`design.md`](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/design.md) by reading the
 upstream docs at the start of the run. One answer changed the plan: the
 chosen image has no pgvecto.rs, so the documented manual path applies. The
 tasks ended up ticked like this:

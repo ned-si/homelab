@@ -24,7 +24,7 @@
 #      minor; it is fixed forward), so a person decides. One exception: a
 #      commit that only moves the `cilium` chart within one minor (a patch
 #      update) is reverted like any app, since a patch downgrade is safe and
-#      is the fix (postmortem 2026-10-23, spec cilium-upgrades 6.1);
+#      is the fix (postmortem 2026-10-23, gitops-delivery 5.6);
 #   4. no two automatic reverts in a row: the commit is not itself a revert,
 #      and the commit before it is not an automatic revert (subject ending in
 #      `(auto)`) from the last LOOP_WINDOW seconds (default 24 h);

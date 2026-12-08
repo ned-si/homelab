@@ -16,7 +16,7 @@ promises (RPO, RTO): [docs/sre.md](../../../docs/sre.md#rpo).
 
 Non-goals:
 - The media library (re-acquirable, about 9.5 TB, not backed up).
-- The Immich migration itself (`.kiro/specs/immich-v3-migration/`).
+- Immich database upgrades ([immich-upgrade.md](../../../docs/runbooks/immich-upgrade.md)).
 
 ## Glossary
 

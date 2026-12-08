@@ -120,7 +120,6 @@ Change specs, done before the fold rule and waiting to be folded
 | Spec | Created | Closed |
 | --- | --- | --- |
 | [canary-tokens](canary-tokens/) | 2026-12-03 | 2026-12-04, task 2 dropped |
-| [cilium-upgrades](cilium-upgrades/) | 2026-10-24 | 2026-11-02 |
 | [dashboard-database-engines](dashboard-database-engines/) | 2026-11-26 | 2026-11-26 |
 | [drum-charts-per-song-releases](drum-charts-per-song-releases/) | 2026-11-27 | 2026-11-30 |
 | [drum-charts-site](drum-charts-site/) | 2026-11-26 | 2026-11-27 |
@@ -129,9 +128,7 @@ Change specs, done before the fold rule and waiting to be folded
 | [ha-solar-energy](ha-solar-energy/) | 2026-12-01 | 2026-12-03, hardware in #2005 and #2006 |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | 2026-12-01 |
 | [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
-| [immich-v3-migration](immich-v3-migration/) | 2026-10-16 | 2026-10-16 |
 | [keycloak-subgroups](keycloak-subgroups/) | 2026-12-03 | 2026-12-03 |
-| [merge-through-github-queue](merge-through-github-queue/) | 2026-11-27 | 2026-11-27 |
 | [nas-on-truenas-scale](nas-on-truenas-scale/) | 2026-11-16 | 2026-11-18, snapshot destroy in #1497 |
 | [own-code-vulnerability-scan](own-code-vulnerability-scan/) | 2026-12-07 | 2026-12-07 |
 | [paperless-documents](paperless-documents/) | 2026-11-03 | 2026-11-04 |
@@ -152,6 +149,9 @@ last commit that had it.
 
 | Spec | Issue | Closed |
 | --- | --- | --- |
+| [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
+| [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
+| [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/) | #1832 | 2026-11-27 |
 
 Area specs, living (the as-is retrofit of 2026-10-16, #506):
 
