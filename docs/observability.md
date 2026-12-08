@@ -867,7 +867,7 @@ probe](#outside-probe), group `homelab.slo.platform`:
 
 | Rule | What it records |
 | --- | --- |
-| `slo:platform_freshness_bound:seconds` | 720: the round period (300 s), the 95th percentile of the rounds' lag rounded up to a minute and at least 60 s, the exporter's read interval (300 s) and its scrape interval (60 s) |
+| `slo:platform_freshness_bound:seconds` | 840: the round period (300 s), the 95th percentile of the rounds' lag rounded up to a minute and at least 60 s (180 s, measured 2026-12-08), the exporter's read interval (300 s) and its scrape interval (60 s) |
 | `slo:platform_measured_since:timestamp_seconds` | the first round Prometheus saw, kept from its own past values |
 | `slo:probe_error:ratio_rate30d{app="platform"}` | the outages' seconds inside the time measured (an open one up to now) over that time, the 30 days or since the first round, whichever is shorter; absent without a successful read in the last hour |
 

@@ -795,7 +795,7 @@
     {
       "type": "stat",
       "title": "Outside probe, last round",
-      "description": "Age of the latest round the outside probe recorded. Amber past the freshness bound (slo:platform_freshness_bound:seconds, 720 s), red an hour later, when OutsideProbeBlind fires.",
+      "description": "Age of the latest round the outside probe recorded. Amber past the freshness bound (slo:platform_freshness_bound:seconds, 840 s), red an hour later, when OutsideProbeBlind fires.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -825,11 +825,11 @@
               },
               {
                 "color": "orange",
-                "value": 720
+                "value": 840
               },
               {
                 "color": "red",
-                "value": 4320
+                "value": 4440
               }
             ]
           },

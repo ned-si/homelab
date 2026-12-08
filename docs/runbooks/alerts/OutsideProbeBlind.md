@@ -13,7 +13,7 @@ learning. For an hour, one of these was true:
 | no `outside_probe_source_up` | `outside-probe-exporter` is down or not scraped |
 | `outside_probe_source_up` 0 | the exporter cannot read the healthchecks.io check: the key is `PENDING`, revoked or wrong, or healthchecks.io is unreachable from the cluster |
 | no `outside_probe_last_round_timestamp_seconds` | the reads work but the check `homelab-outside` was never pinged: the function's ping URL is wrong or missing |
-| `time() - outside_probe_last_round_timestamp_seconds` over `slo:platform_freshness_bound:seconds` (720) | the rounds stopped: the schedule or the function in AWS, or every ping failing |
+| `time() - outside_probe_last_round_timestamp_seconds` over `slo:platform_freshness_bound:seconds` (840) | the rounds stopped: the schedule or the function in AWS, or every ping failing |
 
 Nothing a user sees is broken. The platform figure holds the state of the
 last round, and after an hour without a successful read it disappears from

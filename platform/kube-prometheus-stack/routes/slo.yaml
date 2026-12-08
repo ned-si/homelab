@@ -439,7 +439,7 @@ spec:
         # Round period + p95 lag + exporter interval + scrape interval
         # (docs/observability.md, Outside probe).
         - record: slo:platform_freshness_bound:seconds
-          expr: vector(720)
+          expr: vector(840)
         - record: slo:platform_measured_since:timestamp_seconds
           expr: |
             min_over_time(slo:platform_measured_since:timestamp_seconds[32d] offset 1s)

@@ -413,7 +413,7 @@ spec:
   - interval: 2m
     name: homelab.slo.platform
     rules:
-    - expr: vector(720)
+    - expr: vector(840)
       record: slo:platform_freshness_bound:seconds
     - expr: |
         min_over_time(slo:platform_measured_since:timestamp_seconds[32d] offset 1s)

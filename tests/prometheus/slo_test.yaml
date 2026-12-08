@@ -914,13 +914,13 @@ tests:
                 figure holds its last state, and disappears after an hour
                 without a read.
 
-  # Reads succeed, the latest round is 13 minutes old: past the 720 s bound.
+  # Reads succeed, the latest round is 15 minutes old: past the 840 s bound.
   - interval: 1m
     input_series:
       - series: 'outside_probe_source_up'
         values: '1x90'
       - series: 'outside_probe_last_round_timestamp_seconds'
-        values: '-780+60x90'
+        values: '-900+60x90'
     alert_rule_test:
       - eval_time: 61m
         alertname: OutsideProbeBlind
@@ -960,13 +960,13 @@ tests:
                 figure holds its last state, and disappears after an hour
                 without a read.
 
-  # Rounds 10 minutes old are inside the bound: silent.
+  # Rounds 13 minutes old are inside the bound: silent.
   - interval: 1m
     input_series:
       - series: 'outside_probe_source_up'
         values: '1x90'
       - series: 'outside_probe_last_round_timestamp_seconds'
-        values: '-600+60x90'
+        values: '-780+60x90'
     alert_rule_test:
       - eval_time: 61m
         alertname: OutsideProbeBlind
