@@ -639,6 +639,29 @@ failed scan and `VulnScanNotRun` a scan missing for 36 hours (both review).
 Why and how: [the design](../.kiro/specs/own-code-vulnerability-scan/design.md#the-priority-rules).
 Tests: `tests/test_vuln_scan.py`, `tests/prometheus/vuln_scan_test.yaml`.
 
+### Applicable findings
+
+Both scans see everything; the number shown first is the applicable
+findings, the ones that can hurt something that runs. The raw total comes
+second, labelled "all findings, incl. not applicable". A finding is
+applicable when:
+
+| Scan | Applicable |
+| --- | --- |
+| running images (trivy-operator) | fixable, in a namespace that is exposed, and in CISA KEV or with an EPSS above 0.1: one series of `vuln:act_now:epss`, counted once per image, package and CVE. A CVE without an EPSS score counts as 0 |
+| own code (`vuln-scan`) | not waived, and either malicious, or in a component not under `not_exposed` (it runs in the cluster or ships in an image) and either in CISA KEV or fixable and reachable. Reachable: govulncheck at symbol level for Go; the other ecosystems have no call graph and count as reachable |
+
+Every `page` finding is applicable. A `review` or `info` finding is
+applicable only in a component that runs: a fixable advisory in the firmware
+build (`esphome`) or a CI tool still raises `VulnScanFindings`, but is not
+applicable. The run summary gives both counts and an Applicable column;
+`classify` writes them as the outputs `applicable` and `all` and as the
+notice `vuln-scan counts` (`applicable=<n> all=<n> page=<n> ...`).
+
+Severity words (Critical, High, Medium) are the advisory's own: trivy-operator's
+severity for images. No count is called critical unless every finding in it
+has that severity.
+
 ## Argo CD alerts
 
 Failed deploys are alerts, not GitHub issues. PrometheusRule `homelab-argocd`
