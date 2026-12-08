@@ -477,6 +477,43 @@ spec:
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------
+# plex-label-sync (apps/theater/plex-label-sync.yaml). No ingress.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: plex-label-sync
+  namespace: theater
+spec:
+  description: >-
+    plex-label-sync CronJob: egress to the Plex API only. No ingress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: plex-label-sync
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: plex
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
 # qbittorrent-private-seed: egress to the qBittorrent WebUI API only.
 # ---------------------------------------------------------------------------
 apiVersion: cilium.io/v2
@@ -789,7 +826,7 @@ metadata:
 spec:
   description: >-
     Plex and Jellyfin: HTTP from the Gateway, Plex API calls from Sonarr,
-    Radarr and arr-import-lists, metadata lookup on the internet, and
+    Radarr, arr-import-lists and plex-label-sync, metadata lookup on the internet, and
     deliberately no in-cluster egress at all.
   endpointSelector:
     matchExpressions:
@@ -812,12 +849,13 @@ spec:
             - port: "8096"
               protocol: TCP   # jellyfin
     # Library updates from Sonarr and Radarr, preferences from the
-    # arr-import-lists Job (apps/theater/arr-import-lists.yaml).
+    # arr-import-lists Job (apps/theater/arr-import-lists.yaml), labels from
+    # plex-label-sync (apps/theater/plex-label-sync.yaml).
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [sonarr, radarr, arr-import-lists]
+              values: [sonarr, radarr, arr-import-lists, plex-label-sync]
       toPorts:
         - ports:
             - port: "32400"
