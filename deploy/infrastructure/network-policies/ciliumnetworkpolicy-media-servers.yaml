@@ -15,8 +15,8 @@ metadata:
   namespace: theater
 spec:
   description: 'Plex and Jellyfin: HTTP from the Gateway, Plex API calls from Sonarr,
-    Radarr and arr-import-lists, metadata lookup on the internet, and deliberately
-    no in-cluster egress at all.'
+    Radarr, arr-import-lists and plex-label-sync, metadata lookup on the internet,
+    and deliberately no in-cluster egress at all.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -65,6 +65,7 @@ spec:
         - sonarr
         - radarr
         - arr-import-lists
+        - plex-label-sync
     toPorts:
     - ports:
       - port: "32400"

@@ -271,6 +271,41 @@ Metadata (posters, descriptions) is matched during the scan and refreshed by
 Plex's nightly task "Refresh metadata periodically" (02:00 to 05:00, on by
 default). A title matched wrongly still needs Fix Match in Plex.
 
+## French libraries
+
+Plex fetches titles and summaries in one language per library, whatever the
+language of the user's interface
+([Plex forum](https://forums.plex.tv/t/different-language-for-my-users/892800)).
+For an account that wants French metadata, `Films (FR)` and `Séries (FR)` are
+second libraries on the same folders as Movies and TV Shows (`/media/movies`,
+`/media/tv-shows`), with the same agents and settings and the language French.
+They hold no extra media, only their own Plex database rows and metadata.
+Fix Match in a French library applies to that library only.
+
+Only the account that wants French metadata has them in its share, in place
+of Movies and TV Shows; its filter `label=lila` applies to them as to every
+library it sees. No other share lists them. A share set to "All libraries"
+would get them, and every new library, automatically, so no share uses it:
+every library added later is added to each share that should have it, by hand
+(Settings, Manage Library Access).
+
+Labels are per library. Label a title in Movies or TV Shows, never in a French
+library: the CronJob `plex-label-sync` (`apps/theater/plex-label-sync.yaml`,
+every hour at :17) copies the label onto the item with the same GUID (Plex,
+TMDB, TVDB or IMDb) in the French library, or the same file for a film no
+agent matched, and removes it there when it is
+gone from the source. A source library with no labelled item at all fails the
+run instead of removing the label everywhere. Run it now and read the result:
+
+```sh
+kubectl -n theater create job --from=cronjob/plex-label-sync plex-label-sync-manual
+kubectl -n theater logs -f job/plex-label-sync-manual
+kubectl -n theater delete job plex-label-sync-manual
+```
+
+`WARNING ... no match ... yet` names a labelled title the French library has
+not scanned or matched yet; the next run after its scan copies the label.
+
 ## Plex remote streams
 
 Plex transcodes in software here (the RK3588 has no hardware transcoding
