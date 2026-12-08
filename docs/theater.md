@@ -455,6 +455,7 @@ Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
 |---|---|---|
 | BT.etree, Internet Archive, Knaben, LimeTorrents, The Pirate Bay, World-torrent | public | enabled, profile `Standard`, tag `books` |
 | EBookBay, Torrent9, TorrentDownload | public | disabled (see below) |
+| Nyaa.si | public | enabled, profile `Standard`, no tag ([Anime](#anime)) |
 | C411 | private | enabled, profile `Manual only` |
 | IPTorrents | private | disabled (see below) |
 
@@ -475,7 +476,9 @@ freeleech releases, because other automatic grabs break its ratio rules.
   Search.
 - Public indexers use the profile `Standard` (everything on). They also carry
   the tag `books`, which is what Prowlarr's `LazyLibrarian` application syncs;
-  a non-public indexer must never get it.
+  a non-public indexer must never get it. Nyaa.si has no `books` tag:
+  LazyLibrarian would search it for every wanted ebook, and manga from it
+  goes through Interactive Search.
 - IPTorrents is disabled: the tracker has locked the account, and any use,
   freeleech included, stays off until it restores access. Then enable it with
   `freeLeechOnly` on and the profile `Standard`, and remove it from
@@ -561,6 +564,138 @@ kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-private-seed --tai
 Expected: `category private ok; <n> private torrent(s), <m> newly force-started`,
 after a line `preferences ok (<n> managed, <m> changed)` (`--tail=2`). A failed
 run names the preferences it could not set: `preferences not applied: <keys>`.
+
+## Anime
+
+Anime series are in the same Sonarr as series type `anime`, with the profile
+`Anime` ([Quality profiles](#quality-profiles)) and their own root folder,
+`/data/media/anime`. Plex shows them in the library `Anime`.
+
+### Anime indexer
+
+`Nyaa.si` is the anime indexer, public, set in Prowlarr:
+
+| Setting | Value |
+|---|---|
+| App profile | `Standard` |
+| Tags | none |
+| Filter (`filter-id`) | 1, No remakes |
+| Category (`cat-id`) | `0_0`, all |
+| `sonarr_compatibility`, `strip_s01` | off |
+| Query limit, grab limit | 3000 and 500 a day |
+
+The definition waits 2 seconds between requests and sends the configured
+category on every request; Prowlarr then filters the results by the
+request's categories, so `0_0` keeps Literature reachable for manga searches.
+Prowlarr syncs it to Sonarr and Radarr like the other indexers, as
+`Nyaa.si (Prowlarr)`; Sonarr's copy has categories 5000 and anime categories
+5070. `scripts/check-indexers.sh` expects it: `ok   Nyaa.si ... public ...
+profile=Standard (auto)`, without `books`.
+
+### Multi Languages
+
+French trackers tag a release with the original audio and French `MULTi`.
+Sonarr counts it as both only when the indexer's Multi Languages say so. They
+are Original and French on `World-torrent (Prowlarr)` and `C411 (Prowlarr)`,
+and empty on every other indexer. `Nyaa.si (Prowlarr)` stays empty: English
+groups there tag `[Multi-Sub]` or `[Multi Audio]`, which Sonarr's multi
+pattern matches, so a Japanese-only release would count as Japanese and French.
+
+The field is Sonarr's (Settings, Indexers, edit, Multi Languages), set through
+its API. Prowlarr keeps it on its syncs, but an indexer deleted and re-added in
+Prowlarr comes back without it: set it again. Check (read-only):
+
+```sh
+kubectl -n theater exec deploy/sonarr -c sonarr -- sh -c '
+  K=$(grep -o "<ApiKey>[^<]*" /config/config.xml | cut -d">" -f2)
+  curl -s -H "X-Api-Key: $K" http://127.0.0.1:8989/arr/sonarr/api/v3/indexer' \
+  | jq -r '.[] | "\(.name) \([.fields[] | select(.name == "multiLanguages") | .value][0] | tojson)"'
+```
+
+Expected: `C411 (Prowlarr) [-2,2]` and `World-torrent (Prowlarr) [-2,2]`
+(-2 is Original, 2 French), every other line `[]`.
+
+### Layout and naming
+
+The root folder `/data/media/anime` (Plex: `/media/anime`) sits next to
+`tv-shows` on the share, with the owner and mode of `media/tv-shows`
+(`1000:0`). It is created once on the NAS as root: Sonarr registers only a
+folder that exists, and no pod may switch to uid 1000 in an exec. Series
+folders and file names are Sonarr's. Its anime episode format (Settings, Media
+Management) gives the season, the episode and the absolute number on three
+digits: `<Series> (<Year>) - S01E01 - 001 - <Episode> [...]`.
+
+An anime series is added with series type `anime`, the profile `Anime`, the
+root folder `/data/media/anime`, season folders on, every season monitored
+except specials, and no search on add.
+
+The `arr-import-lists` Job picks the Plex Watchlist's root folder by path,
+`/data/media/tv-shows` for Sonarr and `/data/media/movies` for Radarr, so a
+watchlisted series never lands in the anime folder. It fails naming the path
+when that folder is missing. After a sync of `theater` (read-only):
+
+```sh
+kubectl -n theater logs job/arr-import-lists | grep 'import list'
+```
+
+Expected: `sonarr: import list 'Plex Watchlist' -> HD-Original, /data/media/tv-shows`
+and `radarr: import list 'Plex Watchlist' -> HD-Original, /data/media/movies`.
+
+Sonarr's root folders (read-only):
+
+```sh
+kubectl -n theater exec deploy/sonarr -c sonarr -- sh -c '
+  K=$(grep -o "<ApiKey>[^<]*" /config/config.xml | cut -d">" -f2)
+  curl -s -H "X-Api-Key: $K" http://127.0.0.1:8989/arr/sonarr/api/v3/rootfolder' \
+  | jq -r '.[] | "\(.path) \(.accessible)"'
+```
+
+Expected: `/data/media/tv-shows true` and `/data/media/anime true`.
+
+### Plex `Anime` library
+
+`Anime` is a show library on `/media/anime`: agent Plex Series
+(`tv.plex.agents.series`), scanner Plex TV Series, language en-US, episode
+ordering TheTVDB (`showOrdering` `aired`). `TV Shows` keeps TMDB ordering
+(`tmdbAiring`). The library and its ordering are Plex app state, set through
+Plex's API (`POST /library/sections`, then
+`PUT /library/sections/<key>/prefs?showOrdering=aired`). Sonarr's `Plex`
+connection scans each imported folder ([Plex library updates](#plex-library-updates)).
+
+Check (read-only):
+
+```sh
+kubectl -n theater exec deploy/plex -- sh -c '
+  T=$(sed -n "s:.*PlexOnlineToken=\"\([^\"]*\)\".*:\1:p" "/config/Library/Application Support/Plex Media Server/Preferences.xml")
+  curl -s -H "Accept: application/json" -H "X-Plex-Token: $T" http://127.0.0.1:32400/library/sections' \
+  | jq -r '.MediaContainer.Directory[] | select(.title == "Anime")
+      | "\(.key) \(.agent) \(.language) \([.Location[].path] | join(","))"'
+```
+
+Expected: `<key> tv.plex.agents.series en-US /media/anime`. Then, with that
+key, `.../library/sections/<key>/prefs` and
+`jq -r '.MediaContainer.Setting[] | select(.id == "showOrdering") | .value'`
+prints `aired`.
+
+`Anime` is in every share that has `TV Shows`, added on plex.tv like any new
+library (no share uses "All libraries", see [French libraries](#french-libraries)).
+The account with French metadata has `Séries (FR)` in place of `TV Shows`, so
+it does not get `Anime`. Label filters apply to every show library a share
+sees. Check the shares (read-only; prints share ids and shared libraries, no
+account names):
+
+```sh
+kubectl -n theater exec deploy/plex -- sh -c '
+  T=$(sed -n "s:.*PlexOnlineToken=\"\([^\"]*\)\".*:\1:p" "/config/Library/Application Support/Plex Media Server/Preferences.xml")
+  M=$(curl -s -m 10 http://127.0.0.1:32400/identity | sed -n "s:.*machineIdentifier=\"\([^\"]*\)\".*:\1:p")
+  curl -s -m 20 -H "X-Plex-Token: $T" "https://plex.tv/api/servers/$M/shared_servers"' \
+  | python3 -c '
+import sys, xml.etree.ElementTree as ET
+for s in ET.parse(sys.stdin).getroot().iter("SharedServer"):
+    print(s.get("id"), ",".join(x.get("title") for x in s.iter("Section") if x.get("shared") == "1"))'
+```
+
+Expected: every line that lists `TV Shows` also lists `Anime`.
 
 ## Stale downloads
 
@@ -759,6 +894,24 @@ Expected: the series above and `push_time_seconds` under 600 seconds old.
 - Lower Blu-ray and HDTV size minimums: a 24-minute anime encode is often under
   1.2 GB, and Sonarr reads a fansub name with a resolution and no source as
   HDTV, so the `series` minimums reject most anime releases.
+- Nyaa.si is the one anime indexer: French fansub groups and English groups
+  both publish there. Anime Tosho mostly mirrors Nyaa, AniDex and Tokyo
+  Toshokan and would double every query; Tokyo Toshokan, AniDex, nekoBT, Shana
+  Project and SubsPlease carry fewer French releases. Prowlarr defines no
+  public French anime tracker; World-torrent, already there, has French MULTi
+  anime, and C411 stays Interactive Search only. The 3000-query limit covers a
+  250-episode season run (about 1000 queries) on top of RSS.
+- Multi Languages on the two French trackers only: on Nyaa, English
+  `[Multi-Sub]` tags would make a Japanese-only release score 2000 as MULTi
+  and stop upgrades on a file with no French audio. A French `MULTi` release
+  on Nyaa ranks by its French group tier instead and is replaced when a
+  recognised MULTi release appears.
+- A separate root folder and Plex library for anime, not anime inside
+  `TV Shows`: long anime need TheTVDB ordering to match the season and
+  episode numbers Sonarr writes, while `TV Shows` uses TMDB ordering, whose
+  seasons differ; and the household gets one place to browse anime. The
+  Watchlist picks its folder by path because with two root folders their
+  order would decide.
 - Bazarr's subtitle language follows the quality profile through a tag, so
   choosing `HD-Kids-FR` for a title is the only per-title decision. Its
   settings are applied through the API rather than kept in a file because
