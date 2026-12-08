@@ -1,0 +1,5 @@
+{"page": 1, "pageSize": 5000, "totalRecords": 3, "records": [
+  {"id": 1, "seriesId": 10, "series": {"id": 10, "seriesType": "anime"}},
+  {"id": 2, "seriesId": 11, "series": {"id": 11, "seriesType": "standard"}},
+  {"id": 3, "seriesId": 12}
+]}

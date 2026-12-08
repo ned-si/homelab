@@ -34,7 +34,7 @@ as AC.
       Sonarr root folder; Plex `Anime`, its prefs and the shares. Check:
       AC 3, AC 4, then the Interactive Search of AC 2 on one candidate
       episode (no grab). [2, 3, 4.1, 4.2, 4.4]
-- [ ] 3. Batch gate, branch `feat/anime-batch-gate`, title
+- [x] 3. Batch gate (#2369), branch `feat/anime-batch-gate`, title
       `feat(theater): gate script for anime batches`:
       `scripts/anime-batch-gate.sh`, `scripts/anime_batch_gate.py`,
       `scripts/media_pick.py`, `tests/test_anime_batch_gate.py`,

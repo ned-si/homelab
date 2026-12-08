@@ -1,0 +1,7 @@
+[
+  {"id": 22, "name": "World-torrent", "enable": true, "privacy": "public"},
+  {"id": 16, "name": "C411", "enable": true, "privacy": "private"},
+  {"id": 24, "name": "Nyaa.si", "enable": true, "privacy": "public"},
+  {"id": 7, "name": "LimeTorrents", "enable": true, "privacy": "public"},
+  {"id": 3, "name": "IPTorrents", "enable": false, "privacy": "private"}
+]

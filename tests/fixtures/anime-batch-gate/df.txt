@@ -1,0 +1,2 @@
+Filesystem                         1024-blocks        Used   Available Capacity Mounted on
+192.168.1.228:/mnt/homelab/k8s/nfs 27026590720 13178650624 13847940096      49% /data

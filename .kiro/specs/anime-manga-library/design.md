@@ -438,8 +438,10 @@ is the gate. `titles` is the number of scene titles Sonarr searches with:
 reads, through `kubectl exec` with the API keys read inside the pods (as
 `check-indexers.sh`): `df -k /data` from the Sonarr pod; qBittorrent's
 `torrents/info` (`amount_left` of every incomplete torrent, the `queuedDL`
-count); Sonarr's queue with series, `indexer` and `indexerstatus`;
-Prowlarr's `indexer`, `indexerstatus` and `indexerstats` for the last 24
+count); Sonarr's queue with series, `indexer` and `health` (Sonarr 4 has
+no `indexerstatus` endpoint; its back-off shows as the health checks
+`IndexerStatusCheck` and `IndexerLongTermStatusCheck`, whose message ends
+with the indexer names); Prowlarr's `indexer`, `indexerstatus` and `indexerstats` for the last 24
 hours. Sonarr indexers are matched to Prowlarr's by the Prowlarr id in
 `baseUrl` (`/<id>/`), not by name, since Sonarr's copies are named
 `<Name> (Prowlarr)`. A Python module, `scripts/anime_batch_gate.py`, takes
@@ -447,10 +449,10 @@ those JSON files and returns the verdict, so the rules are unit-tested:
 
 | Rule | Wait when |
 | --- | --- |
-| `disk` | used + `amount_left` of all incomplete torrents + estimate > 85 % of the share's size |
+| `disk` | used + `amount_left` of all incomplete torrents + estimate reaches 85 % of the share's size |
 | `anime-queue` | more than 25 Sonarr queue records of anime series |
 | `queued` | more than 20 qBittorrent torrents in `queuedDL` |
-| `indexers` | a Sonarr indexer with RSS or automatic search on has `disabledTill` in the future (Sonarr's or Prowlarr's status) |
+| `indexers` | a Sonarr indexer with RSS or automatic search on is named by Sonarr's back-off health checks (all of them when a check names none) or has `disabledTill` in the future in Prowlarr's status |
 | `nyaa` | `Nyaa.si` missing in Prowlarr, or disabled there |
 | `nyaa-limit` | Nyaa queries in the last 24 hours + `seasons` x `titles` + `episodes` x 2 x `titles` > 3000 |
 | `multi-languages` | the Sonarr copy of World-torrent or C411 without Multi Languages `[-2, 2]`, or the Sonarr copy of `Nyaa.si` with any |

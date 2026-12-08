@@ -1,0 +1,17 @@
+[
+  {"id": 22, "name": "World-torrent (Prowlarr)", "enableRss": true, "enableAutomaticSearch": true,
+   "fields": [{"name": "baseUrl", "value": "http://prowlarr.theater.svc.cluster.local:9696/22/"},
+              {"name": "multiLanguages", "value": [-2, 2]}]},
+  {"id": 17, "name": "C411 (Prowlarr)", "enableRss": false, "enableAutomaticSearch": false,
+   "fields": [{"name": "baseUrl", "value": "http://prowlarr.theater.svc.cluster.local:9696/16/"},
+              {"name": "multiLanguages", "value": [2, -2]}]},
+  {"id": 25, "name": "Nyaa.si (Prowlarr)", "enableRss": true, "enableAutomaticSearch": true,
+   "fields": [{"name": "baseUrl", "value": "http://prowlarr.theater.svc.cluster.local:9696/24/"},
+              {"name": "multiLanguages", "value": []}]},
+  {"id": 7, "name": "LimeTorrents (Prowlarr)", "enableRss": true, "enableAutomaticSearch": true,
+   "fields": [{"name": "baseUrl", "value": "http://prowlarr.theater.svc.cluster.local:9696/7/"},
+              {"name": "multiLanguages", "value": []}]},
+  {"id": 2, "name": "IPTorrents (Prowlarr)", "enableRss": false, "enableAutomaticSearch": false,
+   "fields": [{"name": "baseUrl", "value": "http://prowlarr.theater.svc.cluster.local:9696/3/"},
+              {"name": "multiLanguages", "value": []}]}
+]
