@@ -185,6 +185,16 @@ repos:
         always_run: true
         stages: [pre-push, manual]
 
+      # The CI security job's image platform check, on the digests new
+      # against origin/main only. Needs docker buildx and the network.
+      - id: image-platforms
+        name: pinned digests have linux/arm64 (CI security job)
+        entry: scripts/ci/image_platforms.py --base origin/main
+        language: script
+        pass_filenames: false
+        files: (^deploy/|Dockerfile$)
+        stages: [pre-push, manual]
+
       - id: leak-check
         name: no unencrypted secrets
         entry: ./scripts/leak-check.sh
