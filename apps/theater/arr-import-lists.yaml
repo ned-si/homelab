@@ -47,112 +47,125 @@ data:
                 errs = None
             raise SystemExit(f"{method} {url}: HTTP {e.code} {errs}")
 
-    for app, (base, env, settings) in APPS.items():
-        key = os.environ[env]
-        api = f"{base}/api/v3"
-        schema = next(s for s in call("GET", f"{api}/importlist/schema", key)
-                      if s["implementation"] == "PlexImport")
-        profile = next(p["id"] for p in call("GET", f"{api}/qualityprofile", key) if p["name"] == PROFILE)
-        root = call("GET", f"{api}/rootfolder", key)[0]["path"]
-        for f in schema["fields"]:
-            if f["name"] == "accessToken":
-                f["value"] = os.environ["PLEX_TOKEN"]
-        item = dict(schema, name=NAME, qualityProfileId=profile, rootFolderPath=root, **settings)
-        for k in ("presets", "message", "infoLink"):
-            item.pop(k, None)
-        old = next((i for i in call("GET", f"{api}/importlist", key) if i["name"] == NAME), None)
-        # forceSave: Radarr refuses to save a list that returns nothing, which
-        # an empty watchlist does.
-        if old is None:
-            call("POST", f"{api}/importlist?forceSave=true", key, item)
-        else:
-            item["id"] = old["id"]
-            call("PUT", f"{api}/importlist/{old['id']}?forceSave=true", key, item)
-        print(f"{app}: import list '{NAME}' -> {PROFILE}, {root}")
+    # The Watchlist adds to the live-action folder; anime has its own root
+    # folder, so the first one listed is not always it.
+    ROOTS = {"sonarr": "/data/media/tv-shows", "radarr": "/data/media/movies"}
 
-    # Library updates. Plex mounts only the share's media/ at /media, so its
-    # file watcher misses what the *arr pods write over NFS: each import asks
-    # Plex to scan the item's folder, mapped from /data/media/.
-    CONN = "Plex"
-    PLEX_HOST, PLEX_PORT = "plex.theater.svc.cluster.local", 32400
-    EVENTS = ["onDownload", "onUpgrade", "onImportComplete", "onRename",
-              "onSeriesDelete", "onEpisodeFileDelete", "onEpisodeFileDeleteForUpgrade",
-              "onMovieDelete", "onMovieFileDelete", "onMovieFileDeleteForUpgrade"]
-    PLEX_FIELDS = {"host": PLEX_HOST, "port": PLEX_PORT, "useSsl": False,
-                   "authToken": os.environ["PLEX_TOKEN"], "updateLibrary": True,
-                   "mapFrom": "/data/media/", "mapTo": "/media/"}
-    for app, (base, env, _) in APPS.items():
-        key = os.environ[env]
-        api = f"{base}/api/v3"
-        schema = next(s for s in call("GET", f"{api}/notification/schema", key)
-                      if s["implementation"] == "PlexServer")
-        names = {f["name"] for f in schema["fields"]}
-        missing = set(PLEX_FIELDS) - names
-        if missing:
-            raise SystemExit(f"{app}: PlexServer schema lacks {sorted(missing)}")
-        for f in schema["fields"]:
-            if f["name"] in PLEX_FIELDS:
-                f["value"] = PLEX_FIELDS[f["name"]]
-        item = dict(schema, name=CONN)
-        on = [e for e in EVENTS if item.get("supports" + e[0].upper() + e[1:])]
-        item.update({e: True for e in on})
-        for k in ("presets", "message", "infoLink"):
-            item.pop(k, None)
-        old = next((i for i in call("GET", f"{api}/notification", key) if i["name"] == CONN), None)
-        # forceSave: the save tests Plex, which a sync can run before the
-        # network policy allowing it has applied. The hourly scan covers that.
-        if old is None:
-            call("POST", f"{api}/notification?forceSave=true", key, item)
-        else:
-            item["id"] = old["id"]
-            call("PUT", f"{api}/notification/{old['id']}?forceSave=true", key, item)
-        print(f"{app}: connection '{CONN}' -> {PLEX_HOST}:{PLEX_PORT}, {len(on)} events")
+    def pick_root(folders, path):
+        if any(f["path"] == path for f in folders):
+            return path
+        raise SystemExit(f"no root folder {path}")
 
-    # Periodic scan: every hour, catches what no import announced (files
-    # added by hand). Metadata refresh is Plex's own nightly task, on by
-    # default (ButlerTaskRefreshPeriodicMetadata).
-    PREFS = {"ScheduledLibraryUpdatesEnabled": "1", "ScheduledLibraryUpdateInterval": "3600"}
-    req = urllib.request.Request(
-        f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs?" + urllib.parse.urlencode(PREFS),
-        method="PUT", headers={"X-Plex-Token": os.environ["PLEX_TOKEN"]})
-    try:
-        with urllib.request.urlopen(req, timeout=60):
-            pass
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"PUT plex /:/prefs: HTTP {e.code}")
-    print("plex: " + ", ".join(f"{k}={v}" for k, v in PREFS.items()))
+    def main():
+        for app, (base, env, settings) in APPS.items():
+            key = os.environ[env]
+            api = f"{base}/api/v3"
+            schema = next(s for s in call("GET", f"{api}/importlist/schema", key)
+                          if s["implementation"] == "PlexImport")
+            profile = next(p["id"] for p in call("GET", f"{api}/qualityprofile", key) if p["name"] == PROFILE)
+            root = pick_root(call("GET", f"{api}/rootfolder", key), ROOTS[app])
+            for f in schema["fields"]:
+                if f["name"] == "accessToken":
+                    f["value"] = os.environ["PLEX_TOKEN"]
+            item = dict(schema, name=NAME, qualityProfileId=profile, rootFolderPath=root, **settings)
+            for k in ("presets", "message", "infoLink"):
+                item.pop(k, None)
+            old = next((i for i in call("GET", f"{api}/importlist", key) if i["name"] == NAME), None)
+            # forceSave: Radarr refuses to save a list that returns nothing, which
+            # an empty watchlist does.
+            if old is None:
+                call("POST", f"{api}/importlist?forceSave=true", key, item)
+            else:
+                item["id"] = old["id"]
+                call("PUT", f"{api}/importlist/{old['id']}?forceSave=true", key, item)
+            print(f"{app}: import list '{NAME}' -> {PROFILE}, {root}")
 
-    # Remote streams per user: Plex transcodes in software on the RK3588, so
-    # one friend cannot take the CPU (spec friends-media-requests). LAN
-    # path: LAN clients are local and get the plex-lan address (plex.yaml);
-    # the Gateway's Envoy addresses stay WAN (docs/theater.md, "Plex on the
-    # LAN"). Read first: a renamed preference must fail here, not be written
-    # blindly.
-    # The /32s are the nodes' CiliumInternalIPs (cp-1, cp-2, cp-3, w-1): a
-    # LAN client reaches Plex SNATed to one when the plex-lan announcer is
-    # not the Plex node. They change on a node reset: read them from
-    # `kubectl get ciliumnodes` again. Envoy's addresses are not among them.
-    CHECKED = {"WanPerUserStreamCount": "2",
-               "LanNetworksBandwidth": "192.168.1.0/24,10.244.3.150/32,10.244.2.169/32,"
-                                       "10.244.0.228/32,10.244.1.48/32",
-               "customConnections": "http://192.168.1.203:32400,https://theater.lilalala.com"}
-    def plex_prefs(method, query=""):
-        req = urllib.request.Request(f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs{query}", method=method,
-                                     headers={"X-Plex-Token": os.environ["PLEX_TOKEN"],
-                                              "Accept": "application/json"})
+        # Library updates. Plex mounts only the share's media/ at /media, so its
+        # file watcher misses what the *arr pods write over NFS: each import asks
+        # Plex to scan the item's folder, mapped from /data/media/.
+        CONN = "Plex"
+        PLEX_HOST, PLEX_PORT = "plex.theater.svc.cluster.local", 32400
+        EVENTS = ["onDownload", "onUpgrade", "onImportComplete", "onRename",
+                  "onSeriesDelete", "onEpisodeFileDelete", "onEpisodeFileDeleteForUpgrade",
+                  "onMovieDelete", "onMovieFileDelete", "onMovieFileDeleteForUpgrade"]
+        PLEX_FIELDS = {"host": PLEX_HOST, "port": PLEX_PORT, "useSsl": False,
+                       "authToken": os.environ["PLEX_TOKEN"], "updateLibrary": True,
+                       "mapFrom": "/data/media/", "mapTo": "/media/"}
+        for app, (base, env, _) in APPS.items():
+            key = os.environ[env]
+            api = f"{base}/api/v3"
+            schema = next(s for s in call("GET", f"{api}/notification/schema", key)
+                          if s["implementation"] == "PlexServer")
+            names = {f["name"] for f in schema["fields"]}
+            missing = set(PLEX_FIELDS) - names
+            if missing:
+                raise SystemExit(f"{app}: PlexServer schema lacks {sorted(missing)}")
+            for f in schema["fields"]:
+                if f["name"] in PLEX_FIELDS:
+                    f["value"] = PLEX_FIELDS[f["name"]]
+            item = dict(schema, name=CONN)
+            on = [e for e in EVENTS if item.get("supports" + e[0].upper() + e[1:])]
+            item.update({e: True for e in on})
+            for k in ("presets", "message", "infoLink"):
+                item.pop(k, None)
+            old = next((i for i in call("GET", f"{api}/notification", key) if i["name"] == CONN), None)
+            # forceSave: the save tests Plex, which a sync can run before the
+            # network policy allowing it has applied. The hourly scan covers that.
+            if old is None:
+                call("POST", f"{api}/notification?forceSave=true", key, item)
+            else:
+                item["id"] = old["id"]
+                call("PUT", f"{api}/notification/{old['id']}?forceSave=true", key, item)
+            print(f"{app}: connection '{CONN}' -> {PLEX_HOST}:{PLEX_PORT}, {len(on)} events")
+
+        # Periodic scan: every hour, catches what no import announced (files
+        # added by hand). Metadata refresh is Plex's own nightly task, on by
+        # default (ButlerTaskRefreshPeriodicMetadata).
+        PREFS = {"ScheduledLibraryUpdatesEnabled": "1", "ScheduledLibraryUpdateInterval": "3600"}
+        req = urllib.request.Request(
+            f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs?" + urllib.parse.urlencode(PREFS),
+            method="PUT", headers={"X-Plex-Token": os.environ["PLEX_TOKEN"]})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                raw = r.read()
-                return json.loads(raw) if raw else None
+            with urllib.request.urlopen(req, timeout=60):
+                pass
         except urllib.error.HTTPError as e:
-            raise SystemExit(f"{method} plex /:/prefs: HTTP {e.code}")
-    current = {s["id"]: str(s.get("value")) for s in plex_prefs("GET")["MediaContainer"]["Setting"]}
-    for k, v in CHECKED.items():
-        if k not in current:
-            raise SystemExit(f"plex: no preference {k}")
-        if current[k] != v:
-            plex_prefs("PUT", "?" + urllib.parse.urlencode({k: v}))
-        print(f"plex: {k}={v}")
+            raise SystemExit(f"PUT plex /:/prefs: HTTP {e.code}")
+        print("plex: " + ", ".join(f"{k}={v}" for k, v in PREFS.items()))
+
+        # Remote streams per user: Plex transcodes in software on the RK3588, so
+        # one friend cannot take the CPU (spec friends-media-requests). LAN
+        # path: LAN clients are local and get the plex-lan address (plex.yaml);
+        # the Gateway's Envoy addresses stay WAN (docs/theater.md, "Plex on the
+        # LAN"). Read first: a renamed preference must fail here, not be written
+        # blindly.
+        # The /32s are the nodes' CiliumInternalIPs (cp-1, cp-2, cp-3, w-1): a
+        # LAN client reaches Plex SNATed to one when the plex-lan announcer is
+        # not the Plex node. They change on a node reset: read them from
+        # `kubectl get ciliumnodes` again. Envoy's addresses are not among them.
+        CHECKED = {"WanPerUserStreamCount": "2",
+                   "LanNetworksBandwidth": "192.168.1.0/24,10.244.3.150/32,10.244.2.169/32,"
+                                           "10.244.0.228/32,10.244.1.48/32",
+                   "customConnections": "http://192.168.1.203:32400,https://theater.lilalala.com"}
+        def plex_prefs(method, query=""):
+            req = urllib.request.Request(f"http://{PLEX_HOST}:{PLEX_PORT}/:/prefs{query}", method=method,
+                                         headers={"X-Plex-Token": os.environ["PLEX_TOKEN"],
+                                                  "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    raw = r.read()
+                    return json.loads(raw) if raw else None
+            except urllib.error.HTTPError as e:
+                raise SystemExit(f"{method} plex /:/prefs: HTTP {e.code}")
+        current = {s["id"]: str(s.get("value")) for s in plex_prefs("GET")["MediaContainer"]["Setting"]}
+        for k, v in CHECKED.items():
+            if k not in current:
+                raise SystemExit(f"plex: no preference {k}")
+            if current[k] != v:
+                plex_prefs("PUT", "?" + urllib.parse.urlencode({k: v}))
+            print(f"plex: {k}={v}")
+
+    if __name__ == "__main__":
+        main()
 ---
 # Applies all of it after every sync. Re-run by hand: sync `theater` in Argo CD.
 apiVersion: batch/v1
