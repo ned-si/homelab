@@ -19,7 +19,7 @@ as AC.
       API. Check: AC 1 in CI; after the 06:00 sync (or a manual
       `recyclarr-sync` Job when the brief allows cluster writes), AC 2
       without the Interactive Search part, which follows task 2. [1]
-- [ ] 2. Anime indexer, folder and Plex library, branch
+- [x] 2. Anime indexer, folder and Plex library (#2335), branch
       `feat/anime-library`, title `feat(theater): anime indexer, folder
       and Plex library`: `nyaa.si` in `EXPECTED` of
       `scripts/check-indexers.sh`, the root folders chosen by path in
