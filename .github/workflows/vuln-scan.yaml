@@ -64,7 +64,8 @@ jobs:
         if: ${{ !cancelled() && steps.classify.outcome == 'success' && steps.classify.outputs.review != '0' && github.event_name != 'pull_request' }}
         env:
           N: ${{ steps.classify.outputs.review }}
-        run: echo "::warning::$N finding(s) without a Renovate fix, see the summary"
+          A: ${{ steps.classify.outputs.applicable }}
+        run: echo "::warning::$N finding(s) without a Renovate fix, $A of them applicable, see the summary"
       - name: Tracked by Renovate
         if: ${{ !cancelled() && steps.classify.outcome == 'success' && steps.classify.outputs.info != '0' }}
         env:

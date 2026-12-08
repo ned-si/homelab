@@ -48,6 +48,9 @@ CLASS_STEPS = {
     "info": "Tracked by Renovate",
 }
 CLASSES = ("page", "review", "info", "listed", "waived")
+# The title of the notice that carries the counts; github-exporter parses it
+# (docs/observability.md#vulnerability-priority).
+COUNTS_TITLE = "vuln-scan counts"
 BATCH = 1000
 KEV_MIN = 1000
 WAIVER_DAYS = 183
@@ -789,7 +792,10 @@ def classify(finding: dict, kev: dict, not_exposed: dict | set, updates: list[di
         cls = "info"
     else:
         cls = "listed"
+    applicable = cls != "waived" and (
+        malicious or (exposed and (bool(kev_hits) or (fixable and finding["reachable"]))))
     return {"kev": bool(kev_hits), "malicious": malicious, "exposed": exposed, "tracked_by": tracked_by,
+            "applicable": applicable,
             "waiver": waiver and {"id": waiver["id"], "reason": waiver["reason"],
                                   "expires": waiver["expires"].isoformat()},
             "class": cls}
@@ -817,18 +823,24 @@ def cell(v: object) -> str:
 def table(rows: list[dict]) -> list[str]:
     if not rows:
         return ["None.", ""]
-    out = ["| Component | Package | Version | Advisory | CVE | Fixed | Why |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    out = ["| Component | Package | Version | Advisory | CVE | Fixed | Why | Applicable |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for f in rows:
         cves = ", ".join(a for a in f["aliases"] if a.startswith("CVE-"))
         adv = f"[{f['advisory']}](https://osv.dev/vulnerability/{f['advisory']})"
         out.append("| " + " | ".join(cell(x) for x in (f["component"], f["package"], f["version"], adv, cves,
-                                                         f["fixed"], why(f))) + " |")
+                                                         f["fixed"], why(f), "yes" if f["applicable"] else "no")) + " |")
     return out + [""]
 
 
 def summary(doc: dict, counts: dict, expired: list[dict], warnings: list[str]) -> str:
-    lines = ["# Vulnerability scan", "",
-             f"Commit `{doc.get('commit') or '-'}`: " + ", ".join(f"{c} {counts[c]}" for c in CLASSES) + ".", ""]
+    lines = ["# Vulnerability scan", "", f"Commit `{doc.get('commit') or '-'}`.", "",
+             f"**Applicable: {counts['applicable']}.** All findings, incl. not applicable: {counts['all']} ("
+             + ", ".join(f"{c} {counts[c]}" for c in CLASSES) + ").", "",
+             "Applicable: not waived, and malicious, or in a component that runs in the cluster or ships in an "
+             "image and either known exploited or fixable and reachable "
+             "([definitions](https://github.com/ned-si/homelab/blob/main/docs/observability.md#vulnerability-priority)).",
+             ""]
     lines += [f"Warning: {w}" for w in warnings] + ([""] if warnings else [])
     titles = {**CLASS_STEPS, "listed": "Listed (no action)", "waived": "Waived"}
     for c in CLASSES:
@@ -875,6 +887,7 @@ def cmd_classify(d: Path) -> None:
         c = classify(f, kev, set(), [], [], today)
         f.update(kev=c["kev"], malicious=c["malicious"])
     counts = {c: sum(f["class"] == c for f in doc["findings"]) for c in CLASSES}
+    counts.update(applicable=sum(f["applicable"] for f in doc["findings"]), all=len(doc["findings"]))
     expired = [w for w in cfg["waivers"] if w["expires"] < today]
 
     (d / "classified.json").write_text(json.dumps(doc, indent=1) + "\n")
@@ -885,8 +898,10 @@ def cmd_classify(d: Path) -> None:
             fh.write(text)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-            fh.write("".join(f"{c}={counts[c]}\n" for c in CLASSES))
-    log(", ".join(f"{c} {counts[c]}" for c in CLASSES))
+            fh.write("".join(f"{c}={n}\n" for c, n in counts.items()))
+    log(", ".join(f"{c} {n}" for c, n in counts.items()))
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(f"::notice title={COUNTS_TITLE}::" + " ".join(f"{c}={n}" for c, n in counts.items()), file=sys.stderr)
 
     etext, expected = canary_expected()
     for e in expected:
