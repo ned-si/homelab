@@ -219,3 +219,53 @@ Built by the change spec
    minutes; both for review, no page. A run that removed downloads SHALL
    show on the Homelab / Automation timeline.
    (`tests/prometheus/arr_test.yaml`, `tests/alertmanager/routes.txt`)
+
+### Requirement 9: Blocked imports handled
+
+**User story:** As the operator, I want a download that Sonarr or Radarr
+could not import imported when that is safe, otherwise replaced or handed
+to me, so that no item waits in a queue for a person to notice it.
+Built by the change spec
+[import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/).
+
+#### Acceptance criteria
+
+1. EVERY 10 minutes, after its stale pass, THE CronJob `qbittorrent-cleanup`
+   SHALL take one decision per complete `tv-shows` or `movies` torrent
+   without a tag other than its strike tags, whose queue records are
+   `completed` and `importPending`, `importBlocked` or `importFailed` 60
+   minutes after `completion_on`: the first rule of the table in
+   [theater.md](../../../docs/theater.md#blocked-imports) that applies.
+   (`tests/test_qbittorrent_imports.py`)
+2. THE pass SHALL scan a download only by the queue's `downloadId`, exactly
+   as returned, never with a series or film id, and SHALL import only files
+   without rejections, inside the torrent's `content_path`, with a video
+   extension, mapped by ids to the grab's items that have no file
+   (re-read before the command), with French audio on an `HD-Kids-FR`
+   target; one `ManualImport` command with `importMode` `copy`, counted
+   only for the items that have a file afterwards.
+   (`tests/test_qbittorrent_imports.py`)
+3. A reject SHALL remove the download through its owner's queue API with
+   the blocklist and, unless every grabbed item has a file, a new search;
+   a clear SHALL remove it from the queue only, the torrent still in
+   qBittorrent afterwards; a keep-seeding torrent (private, forced,
+   category `private`, a private indexer) SHALL never be rejected. THE pass
+   SHALL never call `episodefile`, `moviefile`, renames, series or film
+   edits or deletes, quality profiles or root folders.
+   (`tests/test_qbittorrent_imports.py`)
+4. THE pass SHALL act only with `imports.actions` true in `rules.json`, only
+   for an owner whose completed-download handling, redownload settings,
+   hardlinks and kids and edition-pin profiles are in place, at most 3
+   imports and 5 removals per run; with `DRY_RUN=1` it SHALL only read.
+   (`tests/test_qbittorrent_imports.py`, `tests/test_qbittorrent_cleanup.py`)
+5. FOR LazyLibrarian, a complete `ebooks` or `audiobooks` torrent still
+   `Snatched` an hour after completion SHALL be counted as left
+   (`ll-unprocessed`) and nothing sent but `getHistory`.
+   (`tests/test_qbittorrent_imports.py`)
+6. EVERY run SHALL push `qbittorrent_import_blocked`,
+   `qbittorrent_import_handled`, `qbittorrent_import_left_age_seconds` and
+   `qbittorrent_import_actions_enabled`; a run that acted SHALL show on the
+   Homelab / Automation timeline without titles; WHEN a download has been
+   left for a person for 24 hours, `QBittorrentImportReview` SHALL fire for
+   review, no page. (`tests/prometheus/arr_test.yaml`,
+   `tests/alertmanager/routes.txt`)

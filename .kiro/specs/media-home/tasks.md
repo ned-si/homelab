@@ -50,6 +50,11 @@ needs one ([README](../README.md)).
       change spec
       [qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
       [8] (#2269, #2276, #2286)
+- [x] 27. Blocked imports: the cleanup's import pass, shipped with its
+      actions off, checked by a dry run on live data on 2026-12-08, then
+      turned on; the review alert `QBittorrentImportReview`, change spec
+      [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/).
+      [9] (#2352, #2360)
 
 ## Moved to the backlog (2026-10-26)
 
