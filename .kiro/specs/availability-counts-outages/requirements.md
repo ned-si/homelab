@@ -166,8 +166,9 @@ want the platform figure next to the per-app figures.
 
 1. EVERY new or changed string of the dashboard SHALL be in the English and
    the French catalogue.
-2. THE French SHALL be proposed by the coder, corrected by the operator,
-   and merged only as corrected (operator, 2026-11-26).
+2. THE French SHALL be written by the coder in the operator's French
+   style and merged with the change; the operator reviews it live
+   afterwards (operator, 2026-12-07).
 
 ## Requirement 6: Documentation
 
@@ -252,8 +253,8 @@ want the platform figure next to the per-app figures.
    another id or name. [1.6, 2.4, 3.2, 4.4]
 9. The golden pages (English, French, empty) show the Platform card first,
    the new intro, and "No data" for the platform without facts;
-   `TestCatalogue` passes and the French matches the operator's
-   correction. [3.2, 3.3, 5.1, 5.2]
+   `TestCatalogue` passes and the French follows the operator's
+   style. [3.2, 3.3, 5.1, 5.2]
 10. Live after the rules change: Grafana's Prometheus returns
     `slo:availability:ratio_rate30d{app="platform"}`; the overview shows the
     three platform panels and `platform` in panels 12 and 13; the exporter

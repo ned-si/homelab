@@ -153,7 +153,8 @@ the days summer time starts and ends), the last one from midnight to now
 
 | Card | Shows | Source |
 | --- | --- | --- |
-| Availability, one per shown app | State ("Up", "Down", "No data"), the rolling 30 days, the error budget left, 30 daily bars, the last one today so far | `probe_success` of the app's probes, averaged over each day for the bars; `slo:availability:ratio_rate30d`, `slo:error_budget_remaining:ratio_rate30d` ([sre.md](sre.md)) |
+| Availability, Platform (first) | The homelab as seen from the internet: state (the last outside round, "No data" when it is older than the freshness bound), the rolling 30 days, the error budget left, 30 daily bars; one line says it is up when more than half of the sites answer from the internet. Every figure is "No data" without a read of the outside probe in the last hour | `slo:availability:ratio_rate30d{app="platform"}`, `slo:error_budget_remaining:ratio_rate30d{app="platform"}`, `slo:platform_measured_since:timestamp_seconds`, and for the bars the outages of `outside-probe-exporter` over each day from the first round ([observability.md](observability.md#outside-probe)) |
+| Availability, one per shown app | State ("Up", "Down", "No data"), the rolling 30 days, the error budget left, 30 daily bars, the last one today so far | for the bars, the expression of the `slo:probe_error` rules over each day: probe results and failed scrapes, with gaps between scrapes as failed probes; `slo:availability:ratio_rate30d`, `slo:error_budget_remaining:ratio_rate30d` ([sre.md](sre.md#service-level)) |
 | Libraries, Plex and Books | Plex: the streams playing, paused or buffering now (every user and device alike, "Now, read every 5 minutes"), the films, the series with their episodes, personal media ("Other videos" libraries) left out. Books: the ebooks in Calibre-Web with their authors, the audiobooks in Audiobookshelf's book libraries with their whole hours, podcasts left out. Counts only, no status colour | `usage-exporter`'s gauges `plex_streams`, `plex_library_items{type}`, `calibre_web_books`, `calibre_web_authors`, `audiobookshelf_items`, `audiobookshelf_duration_seconds`, read as `max(last_over_time(...))` over 10 minutes for the streams and an hour for the counts ([observability.md](observability.md)) |
 | Cluster | Per node and for the NAS: utilisation, saturation, errors (USE); at the Gateway: requests per second, `5xx` share and p95 over a rolling 5 min (RED); Argo CD Synced and Healthy, restarts over a rolling 24 h, volumes, versions | node-exporter, kube-state-metrics, `truenas_*`, Envoy, `argocd_app_info`, kubelet volume stats, all summed in PromQL |
 | Cluster, Databases and backups | Over every CloudNativePG database, no name: the databases seen in the rolling 24 h, how many are up and the data they hold; WAL archiving (archiving, files archived in the rolling 24 h); base backups in the rolling 26 h and the oldest; the shortest point-in-time recovery window; the weekly restore tests passed in the rolling 8 days, the rows compared and the median time to a restored copy; the lowest backup freshness over the rolling 30 days | The label-free `cluster:cnpg_*` aggregates of PrometheusRule `homelab-databases` ([backups.md](backups.md#reading-the-results)) and `min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})` |
@@ -179,8 +180,12 @@ so.
 
 The shown apps are Immich, Mealie, Paperless-ngx, Plex, Syncthing,
 Keycloak, Observability (Grafana, SigNoz, Prometheus and Alertmanager), the
-landing page, the blog and this dashboard. An app with fewer than 30 days of
-probes shows "since <date>" in grey, with no status word and no budget.
+landing page, the blog and this dashboard, after the Platform card. The
+section's intro says how they are measured: each app every 30 seconds
+through its public name, time without a measurement counted as down, the
+platform from the internet every 5 minutes. An app or the platform with
+fewer than 30 days of data shows "since <date>" in grey, with no status
+word and no budget.
 Adding an app is a change to `dashboard/internal/snapshot/shown.go` and a
 release.
 
@@ -285,6 +290,9 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
   plays. The exporter's library gauges have no label but Plex's fixed
   `type`, its log lines name the error class only, and `libraries` in
   `snapshot.json` holds numbers only. The download apps never appear.
+- The platform entry of `snapshot.json` (schema version 14) carries
+  numbers, its state and the fixed id `platform` and name `Platform`
+  only; the outside probe never names a hidden app.
 - The security card shows only cluster-wide counts by category: no
   address, path, route, user, rule or alert name. It shows no brute-force
   lockout count: Keycloak locks existing accounts only, so the count would

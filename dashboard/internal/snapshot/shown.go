@@ -140,6 +140,13 @@ func (a ShownApp) Probes() []string {
 	return slices.Clone(a.ProbeApps)
 }
 
+// The platform's entry in the availability block: the homelab as seen from
+// the internet, measured by the outside probe.
+const (
+	PlatformID   = "platform"
+	PlatformName = "Platform"
+)
+
 // shown is compiled in, not configuration: adding an app is a reviewed,
 // signed release, and the web role refuses a snapshot naming any other app.
 var shown = []ShownApp{

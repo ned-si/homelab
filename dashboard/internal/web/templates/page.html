@@ -50,6 +50,9 @@
 {{- range .Apps}}
 <div class="card">
 <h3>{{.Name}} <span class="state {{.State}}">{{.StateWord}}</span></h3>
+{{- with .Meta}}
+<p class="meta">{{.}}</p>
+{{- end}}
 {{- if .NoData}}
 <p class="stat"><span class="status none">{{index $.T "status.nodata"}}</span></p>
 {{- else if .Since}}

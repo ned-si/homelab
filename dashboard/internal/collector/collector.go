@@ -180,7 +180,17 @@ func (c *Collector) readAvailability(ctx context.Context, now time.Time) (snapsh
 		}
 		c.finished = f
 	}
-	return availability(ctx, c.Prometheus, now, c.finished)
+	a, err := availability(ctx, c.Prometheus, now, c.finished)
+	if err != nil {
+		return a, err
+	}
+	p, dropped, err := platform(ctx, c.Prometheus, now)
+	if dropped > 0 {
+		c.Metrics.Errors.WithLabelValues("prometheus").Add(float64(dropped))
+		c.Logger.WarnContext(ctx, "platform outages dropped", "count", dropped)
+	}
+	a.Platform = p
+	return a, err
 }
 
 func (c *Collector) refreshCertificates(ctx context.Context, now time.Time) {

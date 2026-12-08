@@ -124,11 +124,21 @@ func percent(values map[string]float64, app string) *float64 {
 	return &p
 }
 
+// probeRatio is the per-target availability of the slo:probe_error rules
+// (platform/kube-prometheus-stack/routes/slo.yaml) over window for the
+// probes of sel: probe results and failed scrapes, with the window's gaps
+// as failed probes, so unmeasured time counts as down.
+func probeRatio(sel, window string) string {
+	m := `{__name__=~"probe_success|slo:probe_scrape_failed", ` + sel + `}[` + window + `]`
+	return "sum by (job, instance, app) (sum_over_time(" + m + ")) / (sum by (job, instance, app) (count_over_time(" + m +
+		")) + scalar(sum_over_time(slo:sli_gap_seconds[" + window + "]) or vector(0)) / 30)"
+}
+
 // todayValues returns today's availability so far by SLOApp: the mean of
 // the public probes since midnight, or for an app of several probes the
 // mean of all of them, as its recording rules compute it.
 func todayValues(ctx context.Context, q Querier, shown []snapshot.ShownApp, now, today time.Time) (map[string]float64, error) {
-	window := fmt.Sprintf("[%ds]", int(max(minToday, now.Sub(today)).Seconds()))
+	window := fmt.Sprintf("%ds", int(max(minToday, now.Sub(today)).Seconds()))
 	out := map[string]float64{}
 	var single []snapshot.ShownApp
 	for _, s := range shown {
@@ -137,7 +147,7 @@ func todayValues(ctx context.Context, q Querier, shown []snapshot.ShownApp, now,
 			continue
 		}
 		x, err := optional(ctx, q, "availability_daily",
-			"avg(avg_over_time(probe_success{"+probeJobs+", "+probeSelector([]snapshot.ShownApp{s})+"}"+window+"))", now)
+			"avg("+probeRatio(probeJobs+", "+probeSelector([]snapshot.ShownApp{s}), window)+")", now)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +159,7 @@ func todayValues(ctx context.Context, q Querier, shown []snapshot.ShownApp, now,
 		return out, nil
 	}
 	v, err := query(ctx, q, "availability_daily",
-		`avg by (app) (avg_over_time(probe_success{job="blackbox-public", `+probeSelector(single)+"}"+window+"))", now)
+		"avg by (app) ("+probeRatio(`job="blackbox-public", `+probeSelector(single), window)+")", now)
 	if err != nil {
 		return nil, err
 	}

@@ -116,11 +116,14 @@ type BookLibraries struct {
 
 // Availability is the live availability block: each shown app's state, its
 // rolling 30 days ending at AsOf and 30 daily values, the last one today.
+// Platform is the homelab as seen from the internet, with the fixed ID and
+// Name of PlatformID and PlatformName.
 type Availability struct {
 	AsOf string `json:"as_of"`
 	// Days are the 30 Zurich dates of the daily values, oldest first.
-	Days []string  `json:"days"`
-	Apps []LiveApp `json:"apps"`
+	Days     []string  `json:"days"`
+	Platform LiveApp   `json:"platform"`
+	Apps     []LiveApp `json:"apps"`
 }
 
 // LiveApp is one shown app in the availability block. A nil figure has no
@@ -429,6 +432,10 @@ func Validate(body []byte) (*Snapshot, error) {
 
 func (s *Snapshot) check() error {
 	var errs []error
+	if p := s.Availability.Platform; p.ID != PlatformID || p.Name != PlatformName {
+		errs = append(errs, fmt.Errorf("%w: availability.platform is %q (%q), want %q (%q)",
+			ErrNotShown, p.ID, p.Name, PlatformID, PlatformName))
+	}
 	want := Shown()
 	errs = append(errs, checkShown("availability.apps", len(s.Availability.Apps), len(want), func(i int) (string, string) {
 		return s.Availability.Apps[i].ID, s.Availability.Apps[i].Name

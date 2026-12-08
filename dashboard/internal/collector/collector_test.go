@@ -47,6 +47,10 @@ type fake struct {
 	blogSince   time.Time
 	noProbe     map[string]bool
 
+	// Version 14: the answers to the platform's queries by query; a query
+	// without one has no series.
+	platform map[string][]sample
+
 	// Version 2.
 	down      map[string]bool
 	certDays  map[string]float64
@@ -273,6 +277,13 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 		}
 		return out
 	}
+	switch query {
+	case platformAvailability, platformBudget, platformSince, platformReadAge, platformState, platformStarts, platformEnds:
+		if v, ok := f.platform[query]; ok {
+			return v, true
+		}
+		return none, true
+	}
 	if v, ok := f.securityValue(query, "[24h]", "[7d]"); ok {
 		if v == nil {
 			return none, true
@@ -325,7 +336,7 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 			out = append(out, vec(at, map[string]string{"app": a}, v))
 		}
 		return out, true
-	case strings.HasPrefix(query, `avg by (app) (avg_over_time(probe_success{job="blackbox-public"`):
+	case strings.HasPrefix(query, `avg by (app) (sum by (job, instance, app) (sum_over_time({__name__=~"probe_success|slo:probe_scrape_failed", job="blackbox-public"`):
 		// A whole day, 23 to 25 hours, is a finished day: the app's
 		// availability; anything shorter is today so far.
 		finished := wholeDayRE.MatchString(query)
@@ -344,7 +355,7 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 			out = append(out, vec(at, map[string]string{"app": a}, v))
 		}
 		return out, true
-	case strings.HasPrefix(query, "avg(avg_over_time(probe_success{"):
+	case strings.HasPrefix(query, `avg(sum by (job, instance, app) (sum_over_time({__name__=~"probe_success|slo:probe_scrape_failed", `):
 		return one(0.75), true
 	case strings.HasPrefix(query, "floor((min(probe_ssl_earliest_cert_expiry"):
 		for _, k := range []string{"homelab", "lilalala", "nedsi"} {

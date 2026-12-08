@@ -12,27 +12,19 @@
     "availability": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["as_of", "days", "apps"],
+      "required": ["as_of", "days", "platform", "apps"],
       "properties": {
         "as_of": {"$ref": "#/$defs/time"},
         "days": {"type": "array", "minItems": 30, "maxItems": 30, "items": {"$ref": "#/$defs/date"}},
+        "platform": {
+          "allOf": [{"$ref": "#/$defs/liveApp"}],
+          "properties": {"id": {"const": "platform"}, "name": {"const": "Platform"}}
+        },
         "apps": {
           "type": "array",
           "minItems": 1,
           "maxItems": 30,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["id", "name", "state", "availability_30d", "error_budget_remaining_30d", "availability_daily"],
-            "properties": {
-              "id": {"$ref": "#/$defs/id"},
-              "name": {"$ref": "#/$defs/name"},
-              "state": {"enum": ["up", "down", "none"]},
-              "availability_30d": {"anyOf": [{"$ref": "#/$defs/percent"}, {"type": "null"}]},
-              "error_budget_remaining_30d": {"anyOf": [{"$ref": "#/$defs/budget"}, {"type": "null"}]},
-              "availability_daily": {"$ref": "#/$defs/daily"}
-            }
-          }
+          "items": {"$ref": "#/$defs/liveApp"}
         }
       }
     },
@@ -339,6 +331,19 @@
     "name": {"type": "string", "pattern": "^[A-Za-z0-9 .-]{1,40}$"},
     "percent": {"type": "number", "minimum": 0, "maximum": 100},
     "budget": {"type": "number", "minimum": -100, "maximum": 100},
+    "liveApp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "state", "availability_30d", "error_budget_remaining_30d", "availability_daily"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/name"},
+        "state": {"enum": ["up", "down", "none"]},
+        "availability_30d": {"anyOf": [{"$ref": "#/$defs/percent"}, {"type": "null"}]},
+        "error_budget_remaining_30d": {"anyOf": [{"$ref": "#/$defs/budget"}, {"type": "null"}]},
+        "availability_daily": {"$ref": "#/$defs/daily"}
+      }
+    },
     "daily": {
       "type": "array",
       "minItems": 30,

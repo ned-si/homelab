@@ -432,6 +432,10 @@ can travel in it.
 schema gives every other rule (`additionalProperties: false`, integer
 or `null`, the bounds). The rollout rule of version 3 applies.
 
+Version 14 is version 13 plus `availability.platform`, an app entry with
+the fixed id `platform` and name `Platform`, the homelab as seen from the
+internet (spec [availability-counts-outages](../availability-counts-outages/design.md#12-collector-snapshot-version-14-and-the-page)).
+
 ## Collector
 
 ### Cadence
