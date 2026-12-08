@@ -1,22 +1,22 @@
-"""Canary tokens: the repository agrees with decoys.yaml (spec canary-tokens).
+"""Canary tokens: the repository agrees with decoys.yaml (security spec, Requirement 10).
 
 platform/canary-tokens/decoys.yaml lists the canaries, their decoys and
 plants and the only files that may name a decoy. CI checks, over git:
 
-- the schema of decoys.yaml (design, Input validation);
+- the schema of decoys.yaml;
 - every plant: a rendered workload (Immich: its chart values) whose pod has
   the canary label, the decoy token volume (mode 0644) mounted read-only at
   the token path in the planted container, and no automounted token;
 - no manifest under deploy/ and no script under scripts/ names a decoy
-  outside `allowed_refs` (Requirement 6.2);
+  outside `allowed_refs` (10.6);
 - no RoleBinding or ClusterRoleBinding under deploy/ names a decoy
   ServiceAccount, no pod template runs as one, and each decoy
-  ServiceAccount sets automountServiceAccountToken: false (7.1, 7.2);
+  ServiceAccount sets automountServiceAccountToken: false (10.7);
 - CanaryDetectionBlind has one drill-stale `absent` term per canary,
-  labelled with it (4.8), and, while a canary has an IAM user, an `aws`
+  labelled with it (10.8), and, while a canary has an IAM user, an `aws`
   reason with `absent(aws_canary_configured)`;
 - bootstrap/aws-backup gives the decoy IAM user one access key and no
-  policy, group, login or other credential (7.3).
+  policy, group, login or other credential (10.7).
 
 Each check is a function, tested on fixtures here so it can fail, then run
 on the repository.
@@ -248,7 +248,7 @@ def rbac_errors(docs: list[dict], sas: set[tuple[str, str]]) -> list[str]:
 AWS_BACKUP = REPO / "bootstrap" / "aws-backup"
 CANARY_IAM_USER = "ned-si-homelab-backups-admin"
 # Everything that would give the decoy IAM user a permission, a group, a
-# login or another credential (7.3).
+# login or another credential (10.7).
 IAM_ATTACH_TYPES = ("aws_iam_user_policy", "aws_iam_user_policy_attachment", "aws_iam_policy_attachment",
                     "aws_iam_user_group_membership", "aws_iam_group_membership", "aws_iam_user_login_profile",
                     "aws_iam_user_ssh_key", "aws_iam_service_specific_credential", "aws_iam_signing_certificate")

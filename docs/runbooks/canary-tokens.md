@@ -4,8 +4,8 @@ Decoy credentials that nothing legitimate reads or uses: a touch pages
 `CanaryTokenTouched` through `ntfy-urgent`, day and night
 ([alerts/CanaryTokenTouched.md](alerts/CanaryTokenTouched.md)). This
 runbook drills a canary, responds to a touch, rotates or adds a decoy, and
-lists what never to touch. Spec:
-[canary-tokens](../../.kiro/specs/canary-tokens/design.md).
+lists what never to touch. Requirements:
+[security](../../.kiro/specs/security/requirements.md), Requirement 10.
 
 ## Preconditions
 

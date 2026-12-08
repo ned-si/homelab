@@ -358,3 +358,49 @@ workloads. The baseline policies report one workload,
   PSA, so the privilege would be hidden instead of stated.
 - Left out of the Tetragon library: `sshd.yaml` (no SSH on Talos or in the
   images) and `egress.yaml` (Hubble already records every flow).
+- Canary tokens are the detection step after Tetragon: it sees what a process
+  does, not an intruder who reads a credential and uses it elsewhere. Two
+  decoys sit on the likely paths: the token file every escape tool reads
+  first, in the nine internet-facing app pods that run their own code, and an
+  AWS key beside the backup credentials, which automated stealers test first.
+  Rejected: a public honeypot (scanner noise and more exposure),
+  canarytokens.org (a third party learns of the tokens and alerts outside
+  Alertmanager, with no drill label), and EventBridge with SNS for the key
+  (bypasses Alertmanager and needs a rule in every region).
+- No reader of the Kubernetes audit log, so no `kube-token` decoy in
+  `kube-system` and no signal for a named read of a decoy Secret or a use of
+  the planted token (built, then reverted, #2124 and #2129). On Talos the
+  log is readable only through a control-plane kubelet mount and a pod that
+  reads every API request: a bigger target than the decoy protects. It can
+  come back if Talos exposes audit events without a node change or a
+  privileged reader. Until then a bulk dump of Secrets returns the decoys
+  unseen, and the intruder is caught at use.
+- Decoys rejected: a Keycloak user (the login form is public, so a guessable
+  name pages on scanners and a random one adds no path); a fake kubeconfig
+  (the same token, at a path read less often); an SSH key (no SSH on Talos,
+  and the NAS would need verbose sshd logs shipped); a file on the NAS (no NFS
+  audit, and the family's SMB previewers would page); an AWS key in the app
+  pods (AWS SDKs read the default locations on their own); a rule on every
+  list or watch of Secrets (its allowlist would be every controller and the
+  operator's Headlamp).
+- A touched canary pages through quiet hours and no maintenance silence
+  covers it: a touch fires for minutes and a muted night touch would be lost,
+  a canary stops nothing, and nothing legitimate reads a decoy. Drills are
+  marked `drill="true"` by a marker ConfigMap and run only on weekdays in the
+  day, so a `DRILL` page with no drill running is real.
+- The decoy IAM user has no policy rather than an explicit deny: every call
+  but `GetCallerIdentity` fails with an implicit deny that reads like a plain
+  backup user, while "explicit deny" in an error hints at a trap. The plant
+  is mode 0644, the mode of a real token: a denied open never reaches the
+  kernel hook Tetragon watches.
+- The names look like what an intruder wants: `s3-backup-admin` is a backup
+  admin key beside the real verifier key in `backup-verify`, `ops-admin` an
+  operator token in each app namespace. The IAM user is `<bucket>-admin`, so
+  it matches the `<bucket>-*` user ARN the `tofu` apply role may manage
+  (`bootstrap/github-oidc/main.tf`): the `tofu` workflow creates it with no
+  hand-applied change, and AWS errors show it as a backup user. A rename
+  outside that pattern fails the `tofu` apply.
+- The decoys' names and places are public, accepted: the canaries target the
+  opportunistic intruder and the automated stealer, who do not read the
+  repository first, and someone who has read it still cannot touch a decoy
+  without the access it guards.

@@ -5,7 +5,7 @@ Scans the repository's own dependencies: each Go module with its pinned
 govulncheck, the Python requirements, GitHub Actions, OpenTofu providers
 and CI tool pins against OSV. Then classes each finding with CISA KEV, the
 exposure list of ci/vuln-scan.yaml and Renovate's open updates
-(.kiro/specs/own-code-vulnerability-scan/design.md). Run from the
+(docs/observability.md#vulnerability-priority). Run from the
 repository root. Exit 0 done (findings or not), 2 fatal.
 """
 from __future__ import annotations
@@ -154,7 +154,7 @@ def as_date(v: object) -> dt.date | None:
 
 
 def load_config(today: dt.date, path: str = CONFIG) -> dict:
-    """ci/vuln-scan.yaml, validated (design: Validation of external input)."""
+    """ci/vuln-scan.yaml, validated."""
     try:
         text = Path(path).read_text()
         cfg = yaml.safe_load(text)
@@ -711,7 +711,7 @@ def body_updates(body: str) -> list[tuple[str, str]]:
 
 
 def renovate_updates(pulls: list[dict], dashboard: dict | None, now: dt.datetime) -> list[dict]:
-    """Updates Renovate is carrying: {name, version, by} (design: Tracked by Renovate)."""
+    """Updates Renovate is carrying: {name, version, by} (docs/observability.md#vulnerability-priority)."""
     updates = []
     for pr in pulls:
         if not isinstance(pr, dict) or (pr.get("user") or {}).get("login") != RENOVATE:
@@ -762,7 +762,7 @@ def target(version: str) -> tuple[int, ...] | None:
 
 def classify(finding: dict, kev: dict, not_exposed: dict | set, updates: list[dict], waivers: list[dict],
              today: dt.date) -> dict:
-    """The class of one finding, first match wins (design: The priority rules)."""
+    """The class of one finding, first match wins (docs/observability.md#vulnerability-priority)."""
     ids = {finding["advisory"], *finding["aliases"]}
     kev_hits = sorted(i for i in ids if i in kev)
     malicious = (any(i.startswith("MAL-") for i in ids) or "CWE-506" in finding.get("cwes", [])

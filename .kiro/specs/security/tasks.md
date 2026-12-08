@@ -36,3 +36,22 @@ needs one ([README](../README.md)).
       the accepted gaps written down (change spec
       [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/),
       #511, #512, #517). [9]
+- [x] 6. Canary tokens: decoy tokens in the exposed app pods watched by
+      Tetragon, an AWS decoy key watched through CloudTrail, drills under a
+      marker, the decoys powerless and out of git; the kube-system decoy and
+      its audit-log reader dropped (change spec
+      [canary-tokens](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/canary-tokens/),
+      #2119, #2122, #2124, #2129, #2134, #2137, #2142, #2164, #2180). [10]
+- [x] 7. The pentest programme: rules of engagement, the scope file, the
+      setup credentials, the external, internal and stolen-session runbooks,
+      the report flow and the schedule; the first full run deferred to
+      #2373 (change spec
+      [pentest-programme](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/pentest-programme/),
+      #964, #1174, #1178, #1228, #1231, #1234, #1236, #1237, #1238, #1241,
+      #1243). [11]
+- [x] 8. Own code and its pinned dependencies scanned four times a day,
+      classed by KEV, exposure and Renovate tracking, the step conclusions in
+      github-exporter, the alerts, forwarded ports as exposure and the page
+      for a first-party image (change spec
+      [own-code-vulnerability-scan](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/own-code-vulnerability-scan/),
+      #2284, #2289, #2292, #2294, #2296). [12]

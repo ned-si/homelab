@@ -430,7 +430,7 @@ metadata:
     pod-security.kubernetes.io/audit: baseline
 ---
 # pentest: the permanent home of the agent-driven pentest programme
-# (.kiro/specs/pentest-programme, docs/pentest/). It holds the `pentest-setup`
+# (.kiro/specs/security Requirement 11, docs/pentest/). It holds the `pentest-setup`
 # ServiceAccount and its least-privilege Role (platform/pentest). The only
 # other objects are the run-scoped test pod and the `pentest-pod`
 # ServiceAccount the setup task creates and deletes within a run; the

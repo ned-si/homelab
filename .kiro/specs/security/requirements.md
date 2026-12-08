@@ -16,7 +16,10 @@ requirements of the parts still on a change spec arrive when it closes.
 Detail: [docs/architecture.md](../../../docs/architecture.md#admission-policy-kyverno)
 (admission policy sections), [docs/threat-model.md](../../../docs/threat-model.md),
 [docs/networking.md](../../../docs/networking.md#network-policy),
-[docs/observability.md](../../../docs/observability.md#runtime-tetragon),
+[docs/observability.md](../../../docs/observability.md#runtime-tetragon)
+(also Vulnerability priority),
+[docs/runbooks/canary-tokens.md](../../../docs/runbooks/canary-tokens.md),
+[docs/pentest/README.md](../../../docs/pentest/README.md),
 [docs/assurance-case.md](../../../docs/assurance-case.md).
 
 Non-goals:
@@ -58,6 +61,21 @@ Non-goals:
 - **Operator-built Pod**: a Pod an operator creates from a custom resource or
   from code, not from a pod template in git (CloudNativePG instances and
   Jobs, the Barman Cloud sidecar, Prometheus and Alertmanager, tuppr's Jobs).
+- **Canary**: a decoy credential that nothing legitimate reads or uses, and
+  its detection; **plant**: a decoy token mounted in an app container;
+  **touch**: a read or a use of a decoy.
+- **Drill marker**: the ConfigMap `monitoring/canary-drill-<canary>`; a
+  touch within 90 minutes of its creation is labelled `drill="true"`.
+- **Pass**: one category of pentest with its own runbook, mapped to one
+  trust boundary; **run**: one or more passes in a window, with one full
+  and one redacted report.
+- **Component** (vulnerability scan): the top-level directory that declares
+  a dependency, or `tools` for the CI tool pins.
+- **Reachable** (vulnerability scan): a Go finding at symbol level, or any
+  Python, Actions or provider finding (no finer data exists); Go package-
+  and module-level findings and every `tools` finding are not.
+- **Malicious**: an OSV `MAL-` ID, or CWE-506 in the OSV record or the KEV
+  entry.
 
 ## Requirements
 
@@ -386,3 +404,237 @@ explained, so that the posture is checkable rather than asserted.
    first two, the compensating controls.
    ([decisions.md](../../../docs/decisions.md#no-human-gates),
    [assurance-case.md](../../../docs/assurance-case.md#why-it-is-like-this))
+
+### Requirement 10: Canary tokens catch a stolen credential
+
+**User story:** As the operator, I want decoy credentials where an intruder
+looks first, powerless and out of git, so that the first read or use of one
+means someone is inside or has stolen something.
+
+#### Acceptance criteria
+
+1. THE cluster SHALL run exactly the canaries of
+   `platform/canary-tokens/decoys.yaml`: `pod-token`, the ServiceAccount
+   `ops-admin` and its token Secret `ops-admin-token` in `immich`, `mealie`,
+   `paperless`, `books`, `home`, `theater` and `seerr`, mounted read-only
+   with mode 0644 at `/var/run/secrets/kubernetes.io/serviceaccount` in the
+   nine app containers of its `plants`; and `aws-key`, the IAM user
+   `ned-si-homelab-backups-admin` with one access key, held in the Secret
+   `backup-verify/s3-backup-admin`. (`components/canary-plant/`,
+   `bootstrap/aws-backup/`; `tests/test_canary_tokens.py`: schema, plants)
+2. WHEN a process in a pod labelled `homelab.lilalala.com/canary: plant`
+   reads a file under the ServiceAccount token path, THE TracingPolicy
+   `homelab-canary-files` SHALL record it; the policy SHALL select only those
+   pods and have no action. `CanaryTokenTouched` SHALL notify within 5
+   minutes of the read: no `for`, a 60 s scrape, `group_wait: 30s` on
+   `ntfy-urgent`. (`platform/tetragon/canary/canary-files.yaml`,
+   its `controls.yaml` entry; `tests/test_security_controls.py`;
+   `tests/prometheus/canary_test.yaml`: fires on the first sample)
+3. WHEN CloudTrail event history in any enabled AWS region holds an event by
+   the decoy IAM user, `aws-cost-exporter` SHALL publish it as
+   `aws_canary_key_events`, polling every 300 s. THE detection SHALL use no
+   LLM, no third-party canary service and no AWS resource beyond the decoy
+   user, its key and the metrics user's `cloudtrail:LookupEvents` and
+   `account:ListRegions`. `CanaryTokenTouched` SHALL notify within 30
+   minutes of the use: the 300 s poll plus CloudTrail's delivery delay of
+   about 15 minutes. (`platform/aws-exporter/`,
+   `tests/test_aws_exporter.py`, `tests/prometheus/canary_test.yaml`;
+   CloudTrail delivery: review) The page is observability-alerting
+   Requirement 7.
+4. `scripts/canary-drill.sh <canary>` SHALL refuse to run outside Monday to
+   Friday 08:00-21:00Z, recreate the drill marker
+   `monitoring/canary-drill-<canary>` and wait for it before any touch, make
+   the canary's real touches, and exit 0 only WHEN `CanaryTokenTouched`
+   fired with `drill="true"` for every kind of the canary, no
+   `drill="false"` alert of that canary fired, and `ntfy-urgent` sent a
+   notification and failed none. IT SHALL never print a decoy value;
+   `--marker-only` and `--dry-run` SHALL touch nothing.
+   (`tests/bash/test_canary_drill.sh`)
+5. NO decoy value SHALL reach git: the token Secrets SHALL be committed
+   without data, and the AWS key SHALL reach git only as SOPS ciphertext
+   written by `scripts/canary-aws-seal.sh`, which writes no plaintext file
+   and prints only the path. The `.example` SHALL hold placeholders,
+   `ci/secret-rotation.tsv` SHALL list the sealed file as `static`, and no
+   gitleaks allowlist, `.gitleaksignore` fingerprint or Trivy ignore SHALL
+   name a decoy. (`tests/bash/test_canary_aws_seal.sh`; review)
+6. OUR own tools SHALL never touch a decoy: IF a file under `deploy/` or
+   `scripts/` names one outside `allowed_refs` of `decoys.yaml`, THEN CI
+   SHALL fail; `scripts/maintenance-silence.sh` SHALL never silence
+   `CanaryTokenTouched`; the internal pentest run SHALL start under a
+   `pod-token` drill marker; and `CanaryTokenTouched` SHALL route to
+   `ntfy-urgent` only, so that a route to alert-triage cannot take it. A
+   false positive SHALL be fixed by a pull request to `decoys.yaml`, never by
+   a lasting silence. (`tests/test_canary_tokens.py`,
+   `tests/bash/test_maintenance_silence.sh`,
+   [pentest/runbooks/internal.md](../../../docs/pentest/runbooks/internal.md),
+   `tests/alertmanager/routes.txt`)
+7. A decoy SHALL grant nothing: IF a RoleBinding or ClusterRoleBinding under
+   `deploy/` names a decoy ServiceAccount, a pod runs as one, or one does not
+   set `automountServiceAccountToken: false`, THEN CI SHALL fail; IF
+   `bootstrap/aws-backup` gives the decoy IAM user a policy, a group, a
+   login, another credential or a second key, THEN CI SHALL fail. THE drills
+   SHALL show the decoy refused (`GET secrets` 403, `s3 ls` `AccessDenied`).
+   (`tests/test_canary_tokens.py`: RBAC, tofu guard)
+8. `CanaryDetectionBlind` (observability-alerting Requirement 7.4) SHALL
+   have one `drill-stale` `absent` term per canary of `decoys.yaml` and,
+   while a canary has an IAM user, `absent(aws_canary_configured)` in its
+   `aws` reason, so that a missing source fires it; Tetragon's own blindness
+   stays `TetragonAgentMissing` (4.6). (`tests/test_canary_tokens.py`)
+
+### Requirement 11: A pentest inside written rules
+
+**User story:** As the operator, I want penetration tests of my own
+infrastructure scoped, guarded and reported in git, so that a pass touches
+only what I authorised and every weakness becomes tracked work.
+
+#### Acceptance criteria
+
+1. `docs/pentest/README.md` SHALL hold the rules of engagement in the
+   sections Authorisation (own infrastructure only, #718), Runner (an agent
+   follows the runbooks), Passes, Scope, Guardrails (with the banned
+   operator credentials and the setup credentials), Window (Monday to Friday,
+   09:00–16:59 Europe/Zurich), Schedule, Report flow and Tooling. THE
+   Tooling table SHALL list each tool with its purpose, where it runs (the
+   Mac, in-cluster on arm64, or a GitHub runner) and whether it is already
+   in the repository or new. (repo-policy `pentest-roe` for the sections
+   and the tool names; review for the columns)
+2. `docs/pentest/scope.yaml` SHALL list the in-scope targets (every
+   published hostname and no other, the router forwards and their mode, the
+   LAN hosts and devices, the Talos and Kubernetes APIs, the NAS, the BMC,
+   Keycloak, the tailnet) and an out-of-scope list naming `immich-data`,
+   phishing and social engineering. IT SHALL NOT hold the WAN address, which
+   a pass reads from `--default-targets` of
+   `infrastructure/external-dns/values.yaml`.
+   (`scripts/pentest-scope-check.sh` in CI, repo-policy
+   `wan-ip-single-source`)
+3. EACH pass SHALL map to a trust boundary of
+   [threat-model.md](../../../docs/threat-model.md#trust-boundaries) and have
+   a runbook that names it: external, internal from the LAN and from a pod,
+   stolen session. (repo-policy `pentest-runbooks`)
+4. `pentest-external.yaml` SHALL have only a `workflow_dispatch` trigger,
+   fail outside the window at its start, keep raw tool output under
+   `$RUNNER_TEMP` and upload no plaintext artifact, findings leaving as
+   SARIF to code scanning; `pentest-schedule.yaml` SHALL have no scanning
+   step, so that no workflow sends attack traffic on a timer. (repo-policy
+   `pentest-runbooks`)
+5. EVERY pass SHALL read the scope file first, rate-limit active traffic,
+   run nothing destructive, never touch `immich-data`, never write to the
+   backup bucket, keep to the window, check only versions on the
+   qBittorrent and Syncthing ports, test Keycloak logins on the run's test
+   user only, silence a disruptive pass with
+   `scripts/maintenance-silence.sh`, and use no operator credential in a
+   test, a setup or a teardown. (repo-policy `pentest-roe`; recorded in the
+   run report)
+6. Setup and teardown SHALL use dedicated credentials defined in git, none
+   cluster-admin: the ServiceAccount `pentest-setup` in the permanent
+   namespace `pentest`, with a Role there on pods and ServiceAccounts and a
+   pod-only Role in `theater`, no cluster-scoped right, no namespace, Job,
+   CronJob, PolicyException or RBAC write and no `pods/exec`; the Keycloak
+   client `pentest-setup`, which manages only the test user
+   `pentest-family` (in `household` only, disabled between runs); a
+   Tailscale OAuth client scoped to `tag:pentest`; and a GitHub App for the
+   advisory and the finding issues. Teardown SHALL run before every setup and
+   after the run. (`platform/pentest/`, `infrastructure/namespaces/`;
+   README "Setup credentials"; review)
+7. EACH run SHALL leave a full report as a draft repository security
+   advisory, never published, and a redacted report
+   `docs/pentest/<date>-<pass>.md` from `docs/pentest/template.md` with the
+   sections Scope, Tools, Findings, Not reached, Alerts and Teardown, the
+   advisory link, a severity per finding and an issue for every withheld
+   row; no secret, payload or personal data. EVERY finding SHALL be an
+   `area/security` issue on the board, written through the GitHub App.
+   (repo-policy `pentest-reports`, gitleaks)
+8. THE schedule SHALL be one run per quarter, `pentest-schedule.yaml`
+   reopening the standing run issue with `GITHUB_TOKEN`, and an out-of-cycle
+   run after a merge to `main` that touches a big-change path
+   (`PENTEST_BIG_CHANGE_PATHS` in `scripts/ci/repo_policy.py`, the same list
+   in the README and the workflow). (repo-policy `pentest-roe`) Today the
+   programme is paused, the workflow disabled and the run issue #1242
+   closed; the first full run is #2373.
+   ([pentest/README.md](../../../docs/pentest/README.md#status))
+
+### Requirement 12: Own code is scanned for vulnerabilities without a push
+
+**User story:** As the operator, I want our code and pinned dependencies
+checked against the advisory databases every day, and only what needs me
+now to page, so that a new advisory in something we use is found within a
+day.
+
+#### Acceptance criteria
+
+1. THE workflow `vuln-scan` SHALL run on `main` at 01:23, 07:23, 13:23 and
+   19:23 UTC, on `workflow_dispatch` and on pull requests that change its
+   files, within a 30-minute job timeout, with `permissions: {}` at the top,
+   read permissions on the job and no secret.
+   (`.github/workflows/vuln-scan.yaml`, `scripts/ci/check-pins.sh`)
+2. EACH scan SHALL cover every tracked Go module with its own pinned
+   `govulncheck` (its `tool` directive), and against OSV every tracked
+   `requirements*.txt`, every remote `uses:` of `.github/`, every provider of
+   every tracked `.terraform.lock.hcl` (the exact `required_providers` pins
+   where a directory has no lock file) and every `<NAME>_VERSION` of the
+   top-level `env` of `.github/workflows/ci.yaml`, mapped by `tools` in
+   `ci/vuln-scan.yaml`. Test fixtures SHALL NOT be scanned as components. A
+   dependency the scan cannot read SHALL fail `Scan`, naming the file and
+   line. (`scripts/ci/vuln_scan.py`, `tests/test_vuln_scan.py`)
+3. EACH finding SHALL get one class, the first that applies: `waived` (an
+   unexpired waiver names its advisory and component); `listed` when not
+   reachable (Go below symbol level, every CI tool pin) and neither in CISA
+   KEV nor malicious; `page` (KEV in an exposed component, or malicious
+   anywhere); `review` (KEV in a component that is not exposed, or fixable
+   and not tracked by Renovate); `info` (fixable and tracked); otherwise
+   `listed`. KEV SHALL be the catalog fetched in the same run (at least
+   1,000 entries); EPSS SHALL change no class; a component SHALL be exposed
+   unless `not_exposed` lists it with a reason. (`classify()`,
+   `tests/test_vuln_scan.py`)
+4. A finding SHALL be tracked by Renovate only WHEN an update by
+   `renovate[bot]` names its package with a target at or above the fixed
+   version: an open pull request under 7 days old without `no-automerge`
+   (its title or a row of its package table), or a Dependency Dashboard
+   line under `Awaiting Schedule`, `Rate-Limited` or `Pending Status
+   Checks`. (`tests/test_vuln_scan.py`)
+5. A waiver SHALL name an advisory, a component, a reason of at most 200
+   characters and an expiry at most 183 days ahead; an expired waiver SHALL
+   stop applying and be listed in the run summary. (`load_config()`,
+   `tests/test_vuln_scan.py`)
+6. EACH alerting class SHALL be a step of the job that runs, and succeeds,
+   only WHEN its class has findings (`Known exploited or malicious`,
+   `Untracked findings`, `Tracked by Renovate`); the first two SHALL be
+   skipped on pull requests. A finding SHALL NOT fail the run: the run fails
+   only when the scan does. (`tests/test_vuln_scan.py`: step names equal in
+   the workflow and the alert rules)
+7. `github-exporter` SHALL publish the step conclusions of the newest
+   completed run on `main` (`run="latest"`) and of the newest whose
+   `Classify` succeeded (`run="classified"`), the start of the newest
+   completed run, and the counts of the classified run's `vuln-scan counts`
+   notice, ignoring `skipped` and pull request runs and reading at most 2
+   runs' jobs per cycle. (`platform/github-exporter/exporter.py`,
+   `tests/test_github_exporter.py`)
+8. THE alerts SHALL be `VulnScanKnownExploited` (page step, `action:
+   human`), `VulnScanFindings` (review step, `action: review`),
+   `VulnScanTrackedByRenovate` (info step, `action: auto`), `VulnScanFailed`
+   (any other step of the latest run not `success` or `skipped`, review) and
+   `VulnScanNotRun` (no completed run on `main` started in 36 hours,
+   review), all `severity: warning` except the INFO one, with no run ID in
+   their labels, so that a finding still present notifies once; the page
+   follows quiet hours. (`routes/vuln-scan-alerts.yaml`,
+   `tests/prometheus/vuln_scan_test.yaml`, `tests/alertmanager/routes.txt`)
+9. EVERY scan SHALL scan the canary of `tests/fixtures/vuln-scan/canary/`
+   (`.fixture` files: a Python requirement, a Go module calling a vulnerable
+   symbol, a compromised action) and fail `Scan` WHEN an advisory of its
+   `expected.yaml` is missing, `Classify` WHEN the compromised action is not
+   KEV and malicious; canary findings SHALL reach no class.
+   (`tests/test_vuln_scan.py`)
+10. THE run summary SHALL lead with the applicable count (not waived, and
+    malicious, or exposed and either KEV or fixable and reachable), then all
+    findings, published as `vuln:applicable:count{scan="own-code"}`; the
+    Overview's "CI on main" SHALL leave `vuln-scan` out.
+    ([observability.md](../../../docs/observability.md#applicable-findings);
+    `tests/test_vuln_scan.py`)
+11. WHEN a running first-party image (`ghcr.io`, `ned-si/...`) in an exposed
+    workload has a fixable KEV CVE, `OwnImageKnownExploited` SHALL page
+    (`action: human`, after 1 hour). A workload SHALL be exposed WHEN an
+    HTTPRoute backend Service, a LoadBalancer Service on a router forward
+    (`FORWARDED_PORTS`, equal to `forwarded_ports` of
+    `docs/pentest/scope.yaml`) or an oauth2-proxy upstream behind one of them
+    selects its pods. (`platform/vuln-enrich/`, `tests/test_vuln_enrich.py`,
+    `tests/prometheus/vuln_enrich_test.yaml`)

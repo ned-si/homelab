@@ -2,7 +2,7 @@
 # conclusions github-exporter publishes. The step names are the contract with
 # .github/workflows/vuln-scan.yaml (tests/test_vuln_scan.py holds them equal);
 # no run ID in the labels, so a finding still present keeps one alert
-# (.kiro/specs/own-code-vulnerability-scan/design.md). The counts of the
+# (docs/observability.md#vulnerability-priority). The counts of the
 # newest classified run feed the overview with scan="own-code"
 # (docs/observability.md#applicable-findings).
 # Tests: tests/prometheus/vuln_scan_test.yaml.

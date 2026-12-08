@@ -1,6 +1,6 @@
 # What scripts/ci/vuln_scan.py treats as reachable from the internet, how
 # CI tool pins map to OSV packages, and the waivers
-# (.kiro/specs/own-code-vulnerability-scan/design.md).
+# (docs/observability.md#vulnerability-priority).
 not_exposed:
   - component: techradar
     reason: generator run in CI; the site serves its static output
