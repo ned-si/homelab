@@ -319,12 +319,12 @@ HIDDEN_APPS = ("theater", "wishlist", "seerr")
 # What the backup bucket policy must deny to everyone (docs/backups.md#immutable-versions).
 LOCK_ACTIONS = {"s3:DeleteObjectVersion", "s3:PutBucketVersioning", "s3:DeleteBucket"}
 CI_WORKFLOW = ".github/workflows/ci.yaml"
-# Pentest rules of engagement (spec pentest-programme, Requirements 1, 4, 5, 7).
+# Pentest rules of engagement (security spec, Requirement 11).
 PENTEST_DIR = "docs/pentest/"
 PENTEST_README = "docs/pentest/README.md"
 PENTEST_SCOPE = "docs/pentest/scope.yaml"
 PENTEST_SCOPE_CHECK = "scripts/pentest-scope-check.sh"
-# Paths whose change calls for an out-of-cycle run (Requirement 7.1).
+# Paths whose change calls for an out-of-cycle run (Requirement 11.8).
 PENTEST_BIG_CHANGE_PATHS = ("deploy/**/httproute-*.yaml", "deploy/**/gateway-*.yaml", "platform/keycloak/**",
                             "bootstrap/tailscale/**", "infrastructure/network-policies/**", "talos/**")
 PENTEST_ROE_SECTIONS = {
@@ -343,16 +343,15 @@ PENTEST_ROE_SECTIONS = {
 }
 PENTEST_TOOLS = ("scripts/tls-check.sh", "scripts/dast-zap.sh", "nmap", "testssl.sh", "nuclei", "kube-bench",
                  "trivy", "gitleaks", "kubectl auth can-i")
-# Pentest reports (spec pentest-programme, Requirement 6).
+# Pentest reports (security spec, Requirement 11.7).
 PENTEST_TEMPLATE = "docs/pentest/template.md"
 PENTEST_REPORT = re.compile(r"docs/pentest/\d{4}-\d{2}-\d{2}-(external|internal-lan|internal-pod|stolen-session)\.md")
 PENTEST_REPORT_SECTIONS = ("Scope", "Tools", "Findings", "Not reached", "Alerts", "Teardown")
 PENTEST_SEVERITIES = ("critical", "high", "medium", "low", "info")
 PENTEST_ADVISORY = re.compile(r"https://github\.com/ned-si/homelab/security/advisories/GHSA(-[0-9a-z]{4}){3}")
 PENTEST_ISSUE = re.compile(r"#\d+|/issues/\d+")
-# Pentest runbooks and the external workflow (spec pentest-programme,
-# Requirements 2 and 3). Each runbook names its boundary and the terms its
-# requirement asks for; tasks 3 and 4 add theirs.
+# Pentest runbooks and the external workflow (security spec, Requirements
+# 11.3 and 11.4). Each runbook names its boundary and the terms its pass needs.
 PENTEST_RUNBOOKS = {
     "docs/pentest/runbooks/external.md": (
         "Boundary:", "Internet to the Gateway", "80 and 443", "22000", "50000", "41124", "`scripts/tls-check.sh`",

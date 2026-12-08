@@ -45,6 +45,14 @@ runtime detection pages.
 | `infrastructure/network-policies/` | Allow-lists per namespace, the switches in `90-enforcement.yaml` |
 | `routes/netpol.yaml`, `scripts/netpol-observe.sh` | Would-be drops and readiness; observed flows per namespace |
 | `platform/kube-prometheus-stack/dashboards/homelab-security.json`, `homelab-network.json` | The rows "Admission policy", "Runtime" and "Network policy" |
+| `platform/canary-tokens/decoys.yaml`, `components/canary-plant/`, `platform/tetragon/canary/` | The canaries, their decoys and plants, the read policy on the planted token |
+| `platform/aws-exporter/` (CloudTrail loop), `bootstrap/aws-backup/` (decoy user), `platform/secrets/s3-backup-admin.sops.yaml` | The `aws-key` canary: its use seen in CloudTrail event history, the powerless user, the sealed key |
+| `scripts/canary-drill.sh`, `scripts/canary-aws-seal.sh`, `tests/test_canary_tokens.py` | Drills under a marker; sealing without plaintext; the repository checked against `decoys.yaml` ([runbooks/canary-tokens.md](../../../docs/runbooks/canary-tokens.md)) |
+| `docs/pentest/` (`README.md`, `scope.yaml`, `runbooks/`, `template.md`, reports), `scripts/pentest-scope-check.sh` | Rules of engagement, scope, one runbook per pass, the report template and the redacted reports |
+| `platform/pentest/`, `.github/workflows/pentest-external.yaml`, `pentest-schedule.yaml` | The setup credential; the external pass from a GitHub runner; the quarterly and big-change reminders |
+| `scripts/ci/repo_policy.py` (`pentest-roe`, `pentest-runbooks`, `pentest-reports`) | The pentest documents and workflows checked in CI |
+| `.github/workflows/vuln-scan.yaml`, `scripts/ci/vuln_scan.py`, `ci/vuln-scan.yaml`, `tests/fixtures/vuln-scan/` | The own-code scan, its classes, the exposure list, tool map and waivers, the canary ([observability.md](../../../docs/observability.md#vulnerability-priority)) |
+| `platform/github-exporter/` (step views), `routes/vuln-scan-alerts.yaml`, `platform/vuln-enrich/` (`OwnImageKnownExploited`, workload exposure) | Scan results as metrics and alerts; the page for a first-party image |
 
 ## Decisions
 
@@ -60,6 +68,9 @@ runtime detection pages.
 | Two profiles chosen by evidence; `fsGroup` only where needed; Immich server and NFS containers on the root profile; a ratchet file of gaps; chart values before PolicyExceptions; `KyvernoDenied` from the API server metric | [architecture.md](../../../docs/architecture.md#why-it-is-like-this) |
 | Scorecard with a read token, Atheris outside `ci`, no GitHub releases; Code-Review and Contributors accepted | [assurance-case.md](../../../docs/assurance-case.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#no-human-gates) |
 | UIs public behind SSO, cluster APIs on the tailnet | [decisions.md](../../../docs/decisions.md#uis-public-behind-sso-cluster-apis-on-the-tailnet) |
+| Two canaries on the likely paths, no audit-log reader, no honeypot; the rejected decoys; a powerless IAM user without an explicit deny | [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this) |
+| Agent-run assessment inside deterministic guardrails; full report in a draft advisory, redacted report in git; one pass per boundary; dedicated test identities; no scan on a timer | [pentest/README.md](../../../docs/pentest/README.md#why-it-is-like-this) |
+| Own code scanned on GitHub Actions four times a day with a 36-hour guard; classes as step conclusions; page on KEV in an exposed component or malicious code; EPSS changes no class; OSV and govulncheck, no Trivy dependency scan | [observability.md](../../../docs/observability.md#why-it-is-like-this), [dependencies.md](../../../docs/dependencies.md#why-it-is-like-this) |
 
 ## Error handling
 
@@ -74,3 +85,8 @@ runtime detection pages.
 | The Tetragon agent is missing on a node | `TetragonAgentMissing` on the Alerts dashboard |
 | Relay certificates expire or are signed by the wrong CA | `HubbleRelayPeersNotReady`; re-issue with the certgen CronJob ([networking.md](../../../docs/networking.md#hubble-certificates)) |
 | Keycloak down | the Hubble UI is unavailable; `hubble observe` through a port-forward still works |
+| A canary touched | `CanaryTokenTouched` pages through quiet hours ([alerts/CanaryTokenTouched.md](../../../docs/runbooks/alerts/CanaryTokenTouched.md)); a false positive is fixed in `decoys.yaml`, never silenced |
+| The CloudTrail poll fails or a canary goes 100 days without a drill | `CanaryDetectionBlind` on the Alerts dashboard; run `scripts/canary-drill.sh <canary>` |
+| A pass would disrupt an app, or finds something near `immich-data` | the agent silences first with `scripts/maintenance-silence.sh`; near `immich-data` the pass stops and the finding is filed, never exploited |
+| The scan cannot read a dependency, a feed is down or the canary goes blind | `Scan` or `Classify` fails, `VulnScanFailed`; the class alerts stay on the last classified run |
+| No scan completes for 36 hours (dropped schedules, exporter down) | `VulnScanNotRun`; dispatch with `gh workflow run vuln-scan.yaml --repo ned-si/homelab` |

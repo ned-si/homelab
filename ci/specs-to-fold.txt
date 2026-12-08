@@ -3,7 +3,6 @@
 # and their lines here; the last one deletes this file. A line whose spec is gone
 # or not done fails CI.
 
-canary-tokens
 dashboard-database-engines
 drum-charts-per-song-releases
 drum-charts-site
@@ -13,10 +12,8 @@ ha-solar-energy
 homelab-dashboard
 household-portal
 keycloak-subgroups
-own-code-vulnerability-scan
 paperless-documents
 paperless-personal-spaces
-pentest-programme
 qbittorrent-config-and-cleanup
 self-hosted-jamulus
 site-theme-language

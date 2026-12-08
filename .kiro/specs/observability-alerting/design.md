@@ -56,7 +56,7 @@ Prometheus, Alertmanager and Grafana come from kube-prometheus-stack in
 | Triggers as thresholds, AI drafts text only | [sre.md](../../../docs/sre.md#who-writes-what), [decisions.md](../../../docs/decisions.md#deterministic-first) |
 | Hosted ntfy.sh plus an external heartbeat | [observability.md](../../../docs/observability.md#why-it-is-like-this) |
 | No service mesh; Hubble from Cilium | [decisions.md](../../../docs/decisions.md#no-service-mesh) |
-| A touched canary pages through quiet hours; drills carry `drill="true"` | [canary-tokens design](../canary-tokens/design.md#the-alert) |
+| A touched canary pages through quiet hours; drills carry `drill="true"` | [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this); the canaries: [security](../security/requirements.md) Requirement 10 |
 | Failures are alerts, not GitHub issues | [decisions.md](../../../docs/decisions.md#automatic-rollback) |
 | One runbook page per alert, its URL on the last line of the ntfy message | [sre.md](../../../docs/sre.md#why-it-is-like-this) |
 | Latency as an internal objective with static thresholds; backup freshness from static targets; no Renovate hold on an exhausted budget | [sre.md](../../../docs/sre.md#why-it-is-like-this) |

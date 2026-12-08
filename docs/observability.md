@@ -732,11 +732,47 @@ fails only when the scan itself does:
 | info | fixable and tracked by Renovate | `VulnScanTrackedByRenovate`, INFO |
 | listed | neither fixable nor KEV, or not reachable and neither KEV nor malicious | none, run summary |
 
+After the waiver check, a finding that is not reachable and neither KEV nor
+malicious is `listed` without going through the other rows. Reachable: a Go
+finding at symbol level (govulncheck sees a call), and every Python,
+Actions and provider finding, for which OSV has nothing finer. Go package-
+and module-level findings and every CI tool pin are not reachable: OSV
+matches a tool on its whole Go module (the `KUBECTL` pin returns kubelet
+advisories). Malicious: an OSV `MAL-` ID, or CWE-506 in the OSV record or
+the KEV entry. A KEV that Renovate tracks still pages: merge now instead of
+waiting.
+
 Every component counts as exposed unless `ci/vuln-scan.yaml` lists it under
-`not_exposed`. The class alerts read the newest run whose `Classify` step
+`not_exposed` with a reason, so a new component pages by default. Exposed
+today: `dashboard` and `portal`. The others run in CI or on the operator's
+Mac (`techradar`, `drumcharts`, `ci`, `esphome`, `bootstrap`, `.github`,
+`tools`).
+
+Tracked by Renovate: an update by `renovate[bot]` names the package with a
+target at or above the fixed version, either an open pull request under 7
+days old without the label `no-automerge` (its title or a row of its package
+table), or a line of the Dependency Dashboard (issue #4) under `Awaiting
+Schedule`, `Rate-Limited` or `Pending Status Checks`. Every other Dashboard
+section, `Open` and `Other Branches` included, does not track. A version that
+does not parse leaves the finding untracked, the noisier side.
+
+A waiver in `ci/vuln-scan.yaml` `waivers` names an advisory ID or alias, a
+component, a reason of at most 200 characters and an expiry at most 183 days
+ahead. It can cover a page when the vulnerable path is proven unused. An
+expired waiver stops applying and is listed in the run summary, so the
+finding comes back by itself.
+
+Every run also scans the canary in `tests/fixtures/vuln-scan/canary/`
+(`requests` 2.19.1, `golang.org/x/text` v0.3.7 called at symbol level,
+`tj-actions/changed-files` 45.0.7; `.fixture` files that no manifest reader
+picks up): `Scan` fails when an advisory of its `expected.yaml` is missing,
+`Classify` when the tj-actions one is not KEV and malicious. Canary findings
+reach no class.
+
+The class alerts read the newest run whose `Classify` step
 passed, so a failed scan does not clear them; `VulnScanFailed` reports the
 failed scan and `VulnScanNotRun` a scan missing for 36 hours (both review).
-Why and how: [the design](../.kiro/specs/own-code-vulnerability-scan/design.md#the-priority-rules).
+Why: [below](#why-it-is-like-this).
 Tests: `tests/test_vuln_scan.py`, `tests/prometheus/vuln_scan_test.yaml`.
 
 ### Applicable findings
@@ -1012,3 +1048,36 @@ Two failure modes this cluster has had:
   for it, and reading the file through the Talos API needs the `os:admin`
   role, which no pod should hold. The sidecar reuses node-exporter's
   read-only host mount, so it adds no privilege.
+- The own-code scan runs on GitHub Actions, which already has Go, each
+  module's pinned govulncheck, the checkout and a read token. Rejected: a
+  CronJob in the cluster, which needs a new first-party image to build and
+  patch, itself more code to scan.
+- Four schedules a day and `VulnScanNotRun` after 36 hours, because GitHub
+  drops or delays scheduled runs here: 36 hours tolerates one day of dropped
+  slots without waking anyone. Every run is a full scan, since a skipped one
+  would clear the class alerts. Rejected: a trigger from outside GitHub,
+  which needs a token with `actions: write` for a read-only job, and chaining
+  to `renovate-next`, which couples the merge train to a scanner.
+- Classes reach Prometheus as step conclusions that `github-exporter` reads
+  from the public API, without a token. A finding never fails the run, so a
+  red run means a broken scan. Rejected: a run that fails on any finding (one
+  bit: a KEV, a stuck patch and a blind scanner look the same), an artifact
+  or a results branch (downloads need authentication, a branch needs
+  `contents: write`), and SARIF to code scanning (reading it back needs a
+  `security_events` token).
+- A page is KEV in an exposed component, the same rule as for images, or
+  malicious code anywhere: a compromised action or tool runs in CI with the
+  workflow's tokens without waiting to be reached. EPSS changes no class:
+  own-code findings are a handful, and Go advisories have no CVE to score
+  until one is assigned. A finding without a fix and without KEV is only
+  listed, as `ignoreUnfixed` does for images.
+- Findings that are not reachable stay listed unless KEV or malicious:
+  otherwise the CI tool pins would raise review alerts for code we never run,
+  each needing a waiver renewed every 183 days.
+- Renovate tracking stops after 7 days or on `no-automerge`: a green update
+  merges within hours, so an older one is failing CI or waiting on a person.
+  The three tracking Dashboard sections clear by themselves (a schedule, a
+  rate limit, a CI run); `Open` would bypass the age and label rules.
+- The scan pages at `warning`, held during quiet hours and repeated daily:
+  the fix is a pull request merged in the day, so a night page would enable
+  nothing sooner. No `category: security`, which means a runtime detection.

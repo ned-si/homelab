@@ -1,6 +1,6 @@
 ---
 # Scans the repository's own dependencies four times a day, without a push
-# (.kiro/specs/own-code-vulnerability-scan/design.md). Each class of finding
+# (docs/observability.md#vulnerability-priority). Each class of finding
 # is the conclusion of a step of its own; github-exporter reads them.
 name: vuln-scan
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # canary-drill.sh <canary> [--marker-only] [--dry-run]
 #
-# Prove that a canary token pages (spec canary-tokens, Requirement 4): make
+# Prove that a canary token pages (security spec, Requirement 10.4): make
 # the canary's real touches under its drill marker, so CanaryTokenTouched
 # fires with drill="true", and check that Alertmanager sent it to
 # ntfy-urgent. The canaries, their decoys and plants come from
