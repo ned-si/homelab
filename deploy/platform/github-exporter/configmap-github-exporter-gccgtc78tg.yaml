@@ -24,7 +24,8 @@ data:
     once. For vuln-scan it reads the jobs of its completed main runs, at most
     STEP_JOBS_PER_CYCLE per cycle, and publishes the step conclusions of the
     newest one (run="latest") and of the newest whose Classify step succeeded
-    (run="classified").
+    (run="classified"), and the finding counts of that classified run from its
+    `vuln-scan counts` notice (one annotations read per run).
 
     For the Homelab / Automation dashboard it also writes one series per event of
     the last EVENT_DAYS days, automation_event_timestamp_seconds{source, kind,
@@ -67,6 +68,9 @@ data:
     CLASSIFY_STEP = "Classify"
     STEP_JOBS_PER_CYCLE = 2
     STEP_EVENTS = ("schedule", "workflow_dispatch")
+    # The notice scripts/ci/vuln_scan.py writes the counts into.
+    COUNTS_TITLE = "vuln-scan counts"
+    COUNT = re.compile(r"^([a-z]+)=(\d+)$")
     ALERTMANAGER_URL = os.environ.get("ALERTMANAGER_URL", "")
     ARGO_NAMESPACE = os.environ.get("ARGO_NAMESPACE", "argo")
     ARGO_URL = os.environ.get("ARGO_URL", "https://argo.lilalala.com")
@@ -82,6 +86,8 @@ data:
     _step_jobs_budget = STEP_JOBS_PER_CYCLE
     # (workflow, view) -> the run shown in that view, kept until a newer one is read.
     _views: dict[tuple[str, str], dict] = {}
+    # job id -> the counts of its notice, {} without one.
+    _counts: dict[int, dict[str, int]] = {}
     _metrics = "# no data yet\n"
     _lock = threading.Lock()
 
@@ -204,6 +210,24 @@ data:
         return _jobs[run_id]
 
 
+    def job_counts(job_id: int) -> dict[str, int] | None:
+        """The counts of the job's `vuln-scan counts` notice, read once; {} when
+        it has none (a run before the notice), None after a failed read."""
+        if job_id not in _counts:
+            try:
+                body, _ = get(f"/repos/{REPO}/check-runs/{job_id}/annotations?per_page=50")
+            except urllib.error.HTTPError as e:
+                log("error", "annotations read failed", job=job_id, error=f"HTTP {e.code}")
+                return None
+            counts: dict[str, int] = {}
+            for a in body if isinstance(body, list) else []:
+                pairs = [COUNT.match(p) for p in str(a.get("message") or "").split()]
+                if a.get("title") == COUNTS_TITLE and pairs and all(pairs):
+                    counts = {m[1]: int(m[2]) for m in pairs}
+            _counts[job_id] = counts
+        return _counts[job_id]
+
+
     def step_views(o: Out, wf: str, runs: list) -> None:
         """The step conclusions of the newest completed main run (latest) and of
         the newest whose Classify step succeeded (classified). Every conclusion
@@ -238,6 +262,14 @@ data:
                     "1 per step of the newest completed main run (run=latest) and of the newest whose "
                     "Classify step succeeded (run=classified), with the step's conclusion.",
                     1, workflow=wf, run=view, job=job, step=step, conclusion=concl)
+        r = _views.get((wf, "classified"))
+        jobs = _jobs.get(r["id"]) or [] if r else []
+        for j in jobs:
+            if j.get("id") and any(s.get("name") == CLASSIFY_STEP for s in j.get("steps") or []):
+                for k, n in sorted((job_counts(j["id"]) or {}).items()):
+                    o.g("github_vuln_scan_findings",
+                        "Findings of the newest classified vuln-scan run on main, by count: applicable, all, "
+                        "or a class (docs/observability.md#applicable-findings).", n, workflow=wf, count=k)
 
 
     def run_result(workflow: str, r: dict) -> tuple[str, str, str]:
@@ -519,5 +551,5 @@ data:
         ThreadingHTTPServer(("", PORT), Handler).serve_forever()
 kind: ConfigMap
 metadata:
-  name: github-exporter-gf444kctgm
+  name: github-exporter-gccgtc78tg
   namespace: monitoring

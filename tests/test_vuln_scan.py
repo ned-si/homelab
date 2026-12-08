@@ -530,7 +530,7 @@ def test_class_steps_match_the_workflow():
 
 def test_class_steps_match_the_alert_rules():
     doc = yaml.safe_load((REPO / "platform/kube-prometheus-stack/routes/vuln-scan-alerts.yaml").read_text())
-    exprs = {r["alert"]: r["expr"] for g in doc["spec"]["groups"] for r in g["rules"]}
+    exprs = {r["alert"]: r["expr"] for g in doc["spec"]["groups"] for r in g["rules"] if "alert" in r}
     for c, alert in (("page", "VulnScanKnownExploited"), ("review", "VulnScanFindings"),
                      ("info", "VulnScanTrackedByRenovate")):
         assert re.findall(r'\bstep="([^"]*)"', exprs[alert]) == [vs.CLASS_STEPS[c]]

@@ -97,3 +97,11 @@ spec:
       labels:
         action: review
         severity: warning
+  - name: homelab.vuln-scan.counts
+    rules:
+    - expr: label_replace(max(github_vuln_scan_findings{workflow="vuln-scan", count="applicable"}),
+        "scan", "own-code", "", "")
+      record: vuln:applicable:count
+    - expr: label_replace(max(github_vuln_scan_findings{workflow="vuln-scan", count="all"}),
+        "scan", "own-code", "", "")
+      record: vuln:findings:count

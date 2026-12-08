@@ -227,13 +227,20 @@ def scan_jobs(scan="success", classify="success", tracked="skipped"):
         {"name": None, "conclusion": "success"}]}]}
 
 
-def scan_get(runs, jobs, calls):
+def scan_get(runs, jobs, calls, annotations=None):
     answers = {"/workflows?": {"workflows": [
                    {"id": 5, "name": "vuln-scan", "state": "active", "path": ".github/workflows/vuln-scan.yaml"}]},
                "/workflows/5/runs": {"workflow_runs": runs},
                "/issues": [], "state=open": [], "state=closed": []}
 
     def get(path):
+        m = re.search(r"/check-runs/(\d+)/annotations", path)
+        if m:
+            calls.append(f"annotations {m.group(1)}")
+            answer = (annotations or {})[int(m.group(1))]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer, {}
         m = re.search(r"/runs/(\d+)/jobs", path)
         if m:
             calls.append(int(m.group(1)))
@@ -349,3 +356,33 @@ def test_step_reads_have_their_own_restart_budget():
     text = scan_collect(mod, runs, jobs, calls)
     assert calls == [103, 102, 101]
     assert (JOB, "Classify", "success") in steps(text, "classified")
+
+
+def test_counts_of_the_classified_run():
+    mod = load()
+    calls = []
+    jobs = {102: scan_jobs(classify="failure"), 101: scan_jobs()}
+    jobs[102]["jobs"][0]["id"], jobs[101]["jobs"][0]["id"] = 902, 901
+    notice = {"title": "vuln-scan counts", "message": "page=0 review=30 info=0 listed=10 waived=0 applicable=0 all=40"}
+    annotations = {901: [{"title": "other", "message": "applicable=9"}, notice],
+                   902: urllib.error.HTTPError("u", 502, "bad gateway", {}, None)}
+    runs = [scan_run(102, 60, "failure"), scan_run(101, 3600)]
+    mod.get = scan_get(runs, jobs, calls, annotations)
+    m = metrics(mod.collect())
+    assert m['github_vuln_scan_findings{count="applicable",workflow="vuln-scan"}'] == 0
+    assert m['github_vuln_scan_findings{count="all",workflow="vuln-scan"}'] == 40
+    assert m['github_vuln_scan_findings{count="review",workflow="vuln-scan"}'] == 30
+    assert calls.count("annotations 901") == 1 and "annotations 902" not in calls
+    mod.collect()
+    assert calls.count("annotations 901") == 1
+    # A run before the notice, or a malformed one: no series.
+    for bad in ([], [{"title": "vuln-scan counts", "message": "applicable=x"}]):
+        mod = load()
+        annotations[901] = bad
+        mod.get = scan_get(runs, jobs, [], annotations)
+        assert "github_vuln_scan_findings" not in mod.collect()
+
+
+def test_counts_title_matches_vuln_scan():
+    text = (REPO / "scripts" / "ci" / "vuln_scan.py").read_text()
+    assert f'COUNTS_TITLE = "{load().COUNTS_TITLE}"' in text

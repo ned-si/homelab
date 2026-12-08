@@ -83,5 +83,5 @@ spec:
       serviceAccountName: github-exporter
       volumes:
       - configMap:
-          name: github-exporter-gf444kctgm
+          name: github-exporter-gccgtc78tg
         name: app
