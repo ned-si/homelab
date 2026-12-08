@@ -37,8 +37,11 @@ Layout and reasons: [docs/architecture.md](../../docs/architecture.md).
 Two kinds, the index and the rules in [.kiro/specs/README.md](../specs/README.md)
 (repo-policy `spec-lifecycle` checks them):
 
-- Change specs: one bounded change, `active` with an issue on the board,
-  then `done` with its closed date. Named by outcome.
+- Change specs: one bounded change, `active` with an issue on the board.
+  Named by outcome. Temporary: closing one folds its requirements into the
+  area spec and its decisions into `docs/decisions.md` (or the area's doc),
+  deletes the directory and leaves a closed line in the index. A `done`
+  directory fails CI, except those in `ci/specs-to-fold.txt`.
 - Area specs, `living`: how an area works today and its history, no open
   tasks: `platform-talos`, `gitops-delivery`, `backups-dr`,
   `observability-alerting`, `access-identity`, `media-home`.
@@ -47,8 +50,8 @@ New work starts as an issue (`area/*`, `type/*` labels) on the
 [board](https://github.com/users/ned-si/projects/1); no issue yet, open one
 first. Picking an issue up moves it to In progress. A `type/spec` issue gets
 a change spec before its first PR; a `type/task` issue is one PR whose body
-says `Closes #<n>`. Tasks are ticked with their PR numbers; the last tick
-sets the spec `done` and closes its issue. Something found on the way that
+says `Closes #<n>`. Tasks are ticked with their PR numbers; after the last
+tick the spec closes and so does its issue. Something found on the way that
 is not the task at hand is a new issue, not scope creep. Deferred or blocked
 work is an issue with that label, never an unticked task. How specs, steering, skills, hooks and
 MCP servers fit together:

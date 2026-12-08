@@ -96,11 +96,15 @@ flowchart TB
 
 One directory per spec under [`.kiro/specs/`](../.kiro/specs), indexed in its
 [README](../.kiro/specs/README.md). Two kinds, named in a header at the top of
-`requirements.md` (`kind`, `status`, `created`, `closed`, `issue`), which
+`requirements.md` (`kind`, `status`, `created`, `issue`), which
 repo-policy `spec-lifecycle` checks:
 
-- A change spec is one bounded change. It is `active`, with an issue on the
-  board, until every task is ticked; then `done`, with its closed date.
+- A change spec is one bounded change, and temporary. It is `active`, with
+  an issue on the board, until every task is ticked. Then it closes: its
+  requirements go into the area spec, its decisions into
+  [decisions](decisions.md) or the area's doc, the directory is deleted, and
+  the index keeps one line with a link to the spec at its last commit
+  ([closing](../.kiro/specs/README.md#closing-a-change-spec)).
 - An area spec is `living`: how one area works today, each criterion naming
   its check, and the area's history as ticked tasks. It holds no open tasks.
 
@@ -305,11 +309,12 @@ flowchart LR
   I --> J[Tick the task with the PR number]
   J --> K{All ticked?}
   K -- no --> G
-  K -- yes --> L[Spec done, issue closed, area spec updated]
+  K -- yes --> L[Fold into the area spec and decisions, delete the spec, close the issue]
 ```
 
 Area specs (living) describe the result; issues hold everything not started;
-change specs hold everything in flight. Nothing waits as an unticked task.
+change specs hold everything in flight, and only that. Nothing waits as an
+unticked task.
 
 ### Brownfield retrofit
 
@@ -349,8 +354,11 @@ the "what next". See [Lessons learned](#area-specs-that-never-close).
 4. Runs execute the tasks. CI is the gate; [`scripts/pr-merge.sh`](../scripts/pr-merge.sh)
    merges only on a green `ci`, signed commits and an up-to-date branch.
 5. Each merged task is ticked with its PR number, in the same PR or the next.
-   The last tick sets `status: done` and `closed:`, closes the issue, and
-   updates the area spec if the change altered how the area works.
+   After the last tick the spec closes: what is true now goes into the area
+   spec, the decisions and their rejected options into
+   [decisions](decisions.md) or the area's doc, the ticked tasks nowhere
+   (the PRs are the record). The directory is deleted, the index keeps a
+   closed line, and the issue closes.
 6. When reality disagrees with the spec, the spec changes first, in the
    open, and the decision row keeps the rejected option.
 
@@ -364,7 +372,7 @@ the "what next". See [Lessons learned](#area-specs-that-never-close).
 | Design decision with rejected alternatives | The decisions table, or [docs/decisions.md](decisions.md) for cross-cutting ones |
 | "Done" | Merged to `main`, synced by Argo CD, and the check named in the criterion passes |
 | Rollback path in the spec | A revert PR, or the restore runbook for one-way changes |
-| Spec history | `git log .kiro/specs/<feature>/` |
+| Spec history | `git log -- .kiro/specs/<feature>/`, and for a closed spec its line in the index |
 
 ## Best practices
 
@@ -382,6 +390,9 @@ the "what next". See [Lessons learned](#area-specs-that-never-close).
   from file to tool (`gh secret set` from stdin).
 - Keep steering short: it is paid for on every turn.
 - Specs evolve, never rot: a spec nobody ticks becomes fiction.
+- Close specs by folding them: a finished change spec is design text about a
+  past state; what still holds moves into the area spec and the decisions,
+  the rest stays in git history.
 - Humans decide on one-way doors: a data format migration or flashing the
   last old node is the owner's call; everything reversible is CI's.
 - Record decisions with rejected alternatives: the next agent will propose
@@ -548,6 +559,18 @@ ordered on a board. Work in flight is a change spec with a header
 `spec-lifecycle` fails CI on a done or living spec with an unticked task.
 Lesson: a spec is for a change, a document is for a system, and a backlog is
 neither.
+
+### Finished specs that never leave
+
+Six weeks later (2026-12-08) `.kiro/specs/` held 47 specs and about 44,000
+lines: 14 active, 6 living, and 27 `done`. Every search of the tree still
+returned the done ones, design text written for a state that the change
+itself had ended. A done spec starts to age the day it closes.
+
+The fix: closing a change spec folds what is still true into the area spec
+and the decisions, deletes the directory, and leaves one line in the index
+with a link to the spec at its last commit. Repo-policy fails on a `done`
+directory and on a link to a spec that is gone.
 
 ### Phantom runs
 
@@ -724,7 +747,8 @@ Rollback path: <the steps, and the criterion that triggers them>. [2.2]
 ```
 
 When a task merges: `- [x] 2. PR ... [1.1, 1.3] (#123)`. When the last one
-does: `status: done` and `closed: <date>` in the requirements header.
+does, the spec closes
+([closing a change spec](../.kiro/specs/README.md#closing-a-change-spec)).
 
 ### Template: a steering file
 
@@ -830,6 +854,10 @@ instead if a blocked call is cheaper for you than a missed one.
   loses the plan).
 - One spec per area plus one per cross-cutting feature. Rejected: one spec
   per PR, which turns specs into PR descriptions nobody rereads.
+- A closed change spec is folded and deleted; git history and the index
+  line keep it findable. Rejected: keeping done specs in place, and an
+  archive directory, which both leave past designs in every search of the
+  tree.
 - CI is the only gate, for agents and humans alike
   ([decisions](decisions.md#no-human-gates)). Rejected: an approval step,
   which in a one-person repo is the same person clicking twice.

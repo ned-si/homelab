@@ -302,22 +302,28 @@ def test_appproject_kinds_blacklist_and_unknown_project(tmp_path):
 SPEC_INDEX = "# Specs\n\n- [a](a/)\n"
 
 
-def spec_files(header, tasks, index=SPEC_INDEX):
+SPEC_ACTIVE = "---\nkind: change\nstatus: active\ncreated: 2026-10-24\nissue: 750\n---\n"
+SPEC_DONE = "---\nkind: change\nstatus: done\ncreated: 2026-10-24\nclosed: 2026-10-30\n---\n"
+SPEC_CLOSED = ("| [b](https://github.com/ned-si/homelab/tree/" + "0" * 40
+               + "/.kiro/specs/b/) | #12 | 2026-11-02 |\n")
+TO_FOLD_A = {"ci/specs-to-fold.txt": "# legacy\na\n"}
+
+
+def spec_files(header, tasks, index=SPEC_INDEX, extra=None):
     return {".kiro/specs/README.md": index,
             ".kiro/specs/a/requirements.md": header + "# Requirements: a\n",
-            ".kiro/specs/a/tasks.md": tasks}
+            ".kiro/specs/a/tasks.md": tasks, **(extra or {})}
 
 
-def spec_fails(tmp_path, *args):
-    return [f for f in fails(policy(tmp_path, files=spec_files(*args))) if "spec-lifecycle" in f]
+def spec_fails(tmp_path, *args, **kwargs):
+    return [f for f in fails(policy(tmp_path, files=spec_files(*args, **kwargs))) if "spec-lifecycle" in f]
 
 
 def test_spec_lifecycle(tmp_path):
-    active = "---\nkind: change\nstatus: active\ncreated: 2026-10-24\nissue: 750\n---\n"
+    active, done = SPEC_ACTIVE, SPEC_DONE
     assert spec_fails(tmp_path / "1", active, "- [ ] 1. x\n") == []
-    done = "---\nkind: change\nstatus: done\ncreated: 2026-10-24\nclosed: 2026-10-30\n---\n"
-    assert spec_fails(tmp_path / "2", done, "- [x] 1. (#1) x\n") == []
-    assert spec_fails(tmp_path / "3", done, "- [x] 1. x\n- [ ] 2. y\n") == [
+    assert spec_fails(tmp_path / "2", done, "- [x] 1. (#1) x\n", extra=TO_FOLD_A) == []
+    assert spec_fails(tmp_path / "3", done, "- [x] 1. x\n- [ ] 2. y\n", extra=TO_FOLD_A) == [
         "FAIL spec-lifecycle: .kiro/specs/a: status done with unticked tasks 2. "
         "(tick them, or move them to an issue)"]
     living = "---\nkind: area\nstatus: living\ncreated: 2026-10-16\n---\n"
@@ -332,6 +338,47 @@ def test_spec_lifecycle(tmp_path):
         "FAIL spec-lifecycle: .kiro/specs/a: an active spec names its issue (issue: <number>)"]
     assert [f for f in fails(policy(tmp_path / "8", files=spec_files(active, "", "# Specs\n")))
             if "spec-lifecycle" in f] == ["FAIL spec-lifecycle: .kiro/specs/README.md does not link a/"]
+
+
+def test_spec_done_is_folded_and_removed(tmp_path):
+    # A done spec outside ci/specs-to-fold.txt fails: closing deletes the directory.
+    assert spec_fails(tmp_path / "1", SPEC_DONE, "- [x] 1. (#1) x\n") == [
+        "FAIL spec-lifecycle: .kiro/specs/a: status done stays out of the tree: fold it into its area spec "
+        "and docs/decisions.md, delete the directory, and give it a closed line in .kiro/specs/README.md"]
+    # The list shrinks: a line whose spec is gone or not done is stale.
+    stale = {"ci/specs-to-fold.txt": "a\nb\n"}
+    assert spec_fails(tmp_path / "2", SPEC_ACTIVE, "", extra=stale) == [
+        "FAIL spec-lifecycle: ci/specs-to-fold.txt: a is not a done spec in the tree; drop the line",
+        "FAIL spec-lifecycle: ci/specs-to-fold.txt: b is not a done spec in the tree; drop the line"]
+
+
+def test_spec_closed_index_lines(tmp_path):
+    index = SPEC_INDEX + "\n| Spec | Issue | Closed |\n| --- | --- | --- |\n" + SPEC_CLOSED
+    assert spec_fails(tmp_path / "1", SPEC_ACTIVE, "", index) == []
+    noted = SPEC_CLOSED.replace("2026-11-02 |", "2026-11-02, task 2 dropped |").replace("#12", "-")
+    assert spec_fails(tmp_path / "2", SPEC_ACTIVE, "", SPEC_INDEX + noted) == []
+    fmt = ("FAIL spec-lifecycle: .kiro/specs/README.md:{}: a closed spec line is | [<name>]"
+           "(https://github.com/ned-si/homelab/tree/<commit>/.kiro/specs/<name>/) | #<issue> or - "
+           "| <closed YYYY-MM-DD> |")
+    for i, bad in enumerate((SPEC_CLOSED.replace("0" * 40, "0" * 12), SPEC_CLOSED.replace("| #12 |", "|"),
+                             SPEC_CLOSED.replace("specs/b/", "specs/c/"))):
+        assert spec_fails(tmp_path / f"3{i}", SPEC_ACTIVE, "", SPEC_INDEX + bad) == [fmt.format(4)]
+    assert spec_fails(tmp_path / "4", SPEC_ACTIVE, "", SPEC_INDEX + SPEC_CLOSED * 2) == [
+        "FAIL spec-lifecycle: .kiro/specs/README.md:5: b has two closed lines"]
+    # A closed line for a spec still in the tree, and a plain link to a deleted one.
+    assert spec_fails(tmp_path / "5", SPEC_ACTIVE, "", SPEC_INDEX + SPEC_CLOSED.replace("[b]", "[a]").replace("specs/b/", "specs/a/")) == [
+        "FAIL spec-lifecycle: .kiro/specs/README.md:4: a has a closed line but is still in the tree"]
+    assert spec_fails(tmp_path / "6", SPEC_ACTIVE, "", SPEC_INDEX + "- [b](b/)\n") == [
+        "FAIL spec-lifecycle: .kiro/specs/README.md links b/, which is not in the tree "
+        "(closed: give it a closed line)"]
+
+
+def test_spec_references_resolve(tmp_path):
+    refs = {"scripts/x.sh": "# (.kiro/specs/a/design.md) (.kiro/specs/b/design.md#c) .kiro/specs/wave3-*\n",
+            "docs/x.md": "[b](https://github.com/ned-si/homelab/tree/" + "1" * 40 + "/.kiro/specs/b/)\n"}
+    assert spec_fails(tmp_path, SPEC_ACTIVE, "", extra=refs) == [
+        "FAIL spec-lifecycle: scripts/x.sh:1: names .kiro/specs/b, which is not in the tree "
+        "(point it at the area spec or doc its content moved to)"]
 
 
 def test_https_route_needs_security_headers(tmp_path):
