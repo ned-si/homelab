@@ -114,7 +114,9 @@ resource "aws_scheduler_schedule" "probe" {
   target {
     arn      = aws_lambda_function.probe.arn
     role_arn = aws_iam_role.scheduler.arn
-    input    = jsonencode({ scheduled = "<aws.scheduler.scheduled-time>" })
+    # Not jsonencode: it escapes < and >, and Scheduler then leaves the
+    # keyword unreplaced.
+    input = "{\"scheduled\":\"<aws.scheduler.scheduled-time>\"}"
 
     # A late round is a wrong round.
     retry_policy {
