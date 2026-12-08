@@ -145,6 +145,16 @@ taken again, `blacklist_failed` 1) and sets the book or audiobook back to
 LazyLibrarian's own aborts stay as they are: a download above 0 % that is idle
 for 2 hours (`task_age`) is failed by LazyLibrarian first.
 
+Finished downloads that do not match (wrong format, no match, a rejected name)
+need nothing from the cleanup: the postprocessor marks their rows `Failed`,
+blacklists the URL and sets the book back to `Wanted`. The cleanup's import
+pass ([theater.md](theater.md#blocked-imports)) only counts a complete
+`ebooks` or `audiobooks` torrent whose `getHistory` row is still `Snatched`
+an hour after completion, as `ll-unprocessed`: the postprocessor is not
+running. It sends LazyLibrarian nothing but `getHistory`; after 24 hours
+[QBittorrentImportReview](runbooks/alerts/QBittorrentImportReview.md) lists
+it.
+
 Indexers come from Prowlarr's application `LazyLibrarian`, which syncs only
 indexers tagged `books`. Only public indexers carry that tag
 ([theater.md](theater.md#indexers)). Check:

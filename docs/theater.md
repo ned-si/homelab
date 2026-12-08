@@ -821,6 +821,120 @@ q '{job="qbittorrent-cleanup"}'
 
 Expected: the series above and `push_time_seconds` under 600 seconds old.
 
+## Blocked imports
+
+Sonarr and Radarr import a finished download when its files match the grab.
+When they cannot, the queue item stays `importBlocked` or `importPending`,
+the episode or film stays missing, and the app searches nothing else while
+the item is queued. The same CronJob `qbittorrent-cleanup` runs an import
+pass after the stale pass (`imports.py` in the ConfigMap, settings under
+`imports` in `rules.json`), also in runs that give no strike.
+
+The pass is **dry**: `imports.actions` is `false`, so it reads, logs each
+decision with `would` and pushes its counts, and changes nothing.
+`DRY_RUN=1` keeps the whole run read-only whatever the switch.
+
+A download counts when:
+
+- its torrent is complete, in `tv-shows` (Sonarr) or `movies` (Radarr), and
+  has no tag other than `cleanup-strike-<n>`;
+- its queue records are `completed` and `importPending`, `importBlocked` or
+  `importFailed`, with a series and episode id or a film id;
+- qBittorrent's `completion_on` is over 60 minutes old (`grace_minutes`). The
+  apps retry their import every minute; `-1` (incomplete) or a time in the
+  future is never past the grace.
+
+For each one the pass scans the download
+(`GET /manualimport?downloadId=<downloadId>&filterExistingFiles=true`, the
+queue's upper-case id, never a series or film id: with a series id Sonarr
+scans the library folder instead), reads the grabbed episodes or film, and
+takes the first decision that applies. Targets are the grabbed items
+without a file; messages are cut before `grabbed release:` and the first
+`/data/`, so a release name or a path never matches.
+
+| # | When | Reason | Decision |
+|---|---|---|---|
+| 1 | a message `Caution: Found executable` / `potentially dangerous file`, or a file with an extension in `dangerous_extensions` | `dangerous` | reject |
+| 2 | a message about the share (path not found or not accessible, free space, permission, a lock, unpacking), or a `temporary` rejection | `environment` | leave |
+| 3 | no targets, and the app's history shows `downloadFolderImported` for the download | `already-imported` | clear |
+| 3 | no targets, nothing imported from it | `not-upgrade` | reject, no search |
+| 4 | a Radarr film in `HD-Original Extended` or `HD-Original Theatrical` | `edition-pin` | leave |
+| 5 | an episode with two importable files, or two for a film | `ambiguous` | leave |
+| 5 | otherwise at least one importable file | `importable` | import |
+| 6 | a file importable but for French audio on an `HD-Kids-FR` target | `kids-fr-language` | leave |
+| 7 | a message `Found archive file` or `No files found`, or a scan with no video file or only samples | `no-media` | reject |
+| 7 | no file maps to a target, every file to grabbed items that have files | `incomplete` | reject |
+| 7 | no file maps to a target, one maps outside the grab or to nothing | `mismatch` (anime: `anime-mismatch`) | reject (anime: leave) |
+| 8 | anything else, an empty scan included | `unknown` | leave |
+| - | a reject on a keep-seeding torrent | `keep-seeding` | leave |
+| - | LazyLibrarian: a complete `ebooks` or `audiobooks` torrent still `Snatched` ([books.md](books.md#acquisition)) | `ll-unprocessed` | leave |
+
+A file is importable when the scan gives it no rejection, its path is inside
+the torrent's `content_path`, its extension is in `video_extensions`, its
+series or film is the grab's, its episodes are targets, and on an
+`HD-Kids-FR` target its languages include French. Archives are rejected,
+never extracted.
+
+The decisions act through the app that grabbed the download:
+
+| Decision | Request | Keep-seeding torrent |
+|---|---|---|
+| import | one `ManualImport` command, `importMode` `copy` (a hardlink), the scan's ids, quality, languages and release group | same |
+| reject | queue API: remove from the client, blocklist, search again | left for a person |
+| reject, no search | same without the search | left for a person |
+| clear | queue API: remove from the queue only, no blocklist, no search; the torrent keeps seeding | same |
+| leave | nothing; counted for a person | |
+
+A keep-seeding torrent is private, force-started, in category `private`, or
+grabbed from C411 or IPTorrents. A blocklisted torrent left in the client
+comes back as a `failed` queue item, so the pass never rejects one: a person
+removes and blocklists it once the tracker's seeding rule is met.
+
+Safety rules, each tested in CI:
+
+- An import lands only on items without a file, re-read right before the
+  command: an import onto an item with a file is an upgrade, which deletes
+  the old file for good (the recycle bin is empty). It counts only for the
+  items that have a file after the command.
+- The pass never calls `episodefile`, `moviefile`, rename, series or film
+  edits or deletes, quality profiles or root folders. Profiles, the anime
+  root folder and the edition pins are only read.
+- After a clear the torrent must still be in qBittorrent; after a reject the
+  pass deletes what the app left only under `save_root` (`/data/torrents/`).
+- Before acting for an owner it checks `enableCompletedDownloadHandling`,
+  `autoRedownloadFailed` and `autoRedownloadFailedFromInteractiveSearch`
+  (any off: no action), `copyUsingHardlinks` and the `HD-Kids-FR` and pin
+  profiles (any off or missing: no import). Each fails the run naming it.
+- At most 3 imports and 5 removals per run (`max_imports`, `max_removals`),
+  the oldest completions first, and no further download after 200 seconds;
+  the rest come next run.
+
+To keep a download out of the pass, give its torrent any tag.
+
+Read a run (read-only):
+
+```sh
+kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-cleanup --tail=40 | grep -E 'import|leave|clear|reject|keep-seeding|empty scan'
+```
+
+Expected: one line per blocked download,
+`[would ]<decision> <downloadId> <owner> <category>: <reason>`, a
+`WARNING keep-seeding <downloadId> <owner>: would reject (<reason>)` before a
+keep-seeding one, and the summary
+`imports (actions off): blocked <n> (<decision> <n>, ...), imported <n>, rejected <n>, cleared <n>`.
+The log names download ids, owners and reasons, never titles or file names.
+
+Each run adds to the push of group `qbittorrent-cleanup`:
+`qbittorrent_import_blocked{owner,reason,decision}`,
+`qbittorrent_import_handled{owner,action}` (`imported` counts episodes or
+films, `rejected` and `cleared` downloads), `qbittorrent_import_actions_enabled`
+and `qbittorrent_import_left_age_seconds`, the age of the oldest download
+left for a person (not pushed when an owner was unreadable). A run that
+acted is an event on the Homelab / Automation timeline,
+`<n> blocked imports handled`. After 24 hours left,
+[`QBittorrentImportReview`](runbooks/alerts/QBittorrentImportReview.md), a
+review alert, lists it.
+
 ## Why it is like this
 
 - One oauth2-proxy routing by path, not one per app or Gateway external
@@ -867,6 +981,18 @@ Expected: the series above and `push_time_seconds` under 600 seconds old.
   cleanup has had a full round, so the cause is one it does not handle, and
   nothing a user sees breaks within days. Not INFO, which is for what
   automation handles.
+- Blocked imports are a second pass of the cleanup, not a sibling job: the
+  cleanup already logs in to qBittorrent, reads every queue, holds the keys
+  and has the network rules; a second job would read the same queues and
+  write the same items. It imports only by ids from the app's own scan of
+  the download, onto items without a file, so a wrong name can never replace
+  a library file. Ambiguous and anime mappings, kids-profile language gaps,
+  edition pins and private seeds are left for a person rather than guessed:
+  the review alert after a day costs less than a wrong import. Archives are
+  rejected, not extracted: extracting needs a non-free tool in the job and a
+  full second copy on the share, and archived video from public trackers is
+  often fake. The 60-minute grace is 60 of the apps' own retries. The actions
+  ship off, so the first deployment is a dry run on live data.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,

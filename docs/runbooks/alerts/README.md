@@ -198,6 +198,7 @@ a link to their page.
 - [PaperlessIngestSlow](PaperlessIngestSlow.md): two canary uploads in a row over 5 minutes to findable
 - [ArrIndexersFailing](ArrIndexersFailing.md): Prowlarr indexers failing for 6 hours
 - [QBittorrentQueueStuck](QBittorrentQueueStuck.md): qBittorrent has downloaded nothing for 12 hours with downloads queued
+- [QBittorrentImportReview](QBittorrentImportReview.md): a complete download left for a person for over a day
 - [LANNewDeviceSeen](LANNewDeviceSeen.md): new hardware on the LAN
 - [VulnScanFindings](VulnScanFindings.md): a vulnerability in our own dependencies to fix within 60 days (fixable without a Renovate update, or known exploited in a component that is not exposed)
 

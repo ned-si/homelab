@@ -7,7 +7,7 @@ with `scripts/pr-merge.sh` after green CI on a weekday between 08:00 and
 2's check. Titles, file names and hashes stay in local evidence files;
 pull requests give counts. Requirement numbers in brackets.
 
-- [ ] 1. The import pass with actions off, branch
+- [x] 1. The import pass with actions off (#2352), branch
       `feat/import-blocked-handling`, title
       `feat(theater): classify blocked imports, actions off`:
       `imports.py` and the `imports` block (`"actions": false`) in

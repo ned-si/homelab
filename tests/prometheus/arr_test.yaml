@@ -194,7 +194,8 @@ tests:
                 The CronJob theater/qbittorrent-cleanup has not completed a run
                 for over an hour: it is suspended or not scheduled, its runs fail
                 (qBittorrent unreachable, an owner app unreadable or with a
-                setting off), or its push to the Pushgateway is refused. Stale
+                setting off, a blocked download whose scan, import or removal
+                keeps failing), or its push to the Pushgateway is refused. Stale
                 downloads are not removed and QBittorrentQueueStuck cannot be
                 trusted meanwhile.
 
@@ -239,3 +240,48 @@ tests:
               action: review
               namespace: theater
             exp_annotations: *cleanup-stale
+
+  # QBittorrentImportReview: the oldest download left for a person grows
+  # with time; past 24 hours (minute 1440) it fires after 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_import_left_age_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x1500'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x1500'
+    alert_rule_test:
+      - eval_time: 1380m
+        alertname: QBittorrentImportReview
+        exp_alerts: []
+      - eval_time: 1460m
+        alertname: QBittorrentImportReview
+        exp_alerts: []
+      - eval_time: 1480m
+        alertname: QBittorrentImportReview
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentImportReview.md
+              summary: "A completed download has waited over a day for a person"
+              description: >-
+                The qbittorrent-cleanup import pass has left a complete download
+                that Sonarr, Radarr or LazyLibrarian did not import for over 24
+                hours: an ambiguous or anime mapping, a kids-profile language
+                gap, an edition pin, a problem of the share, a private torrent
+                it may not reject, or an unknown rejection. The job's log names
+                it with its download id, owner and reason.
+
+  # The pushes stopped: the last age is not current, no review item.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_import_left_age_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '90000x1500'
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0x1500'
+    alert_rule_test:
+      - eval_time: 1480m
+        alertname: QBittorrentImportReview
+        exp_alerts: []

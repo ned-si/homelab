@@ -35,8 +35,16 @@ means no run reaches the push.
      or its WebUI login changed ([arr-qbittorrent runbook](../arr-qbittorrent.md)).
    - `ERROR <owner>: ...`: Sonarr, Radarr or LazyLibrarian did not answer;
      check that app.
-   - `ERROR <owner>: <setting> is off: nothing removed for it`: turn the
-     setting back on ([theater.md: Stale downloads](../../theater.md#stale-downloads)).
+   - `ERROR <owner>: <setting> is off: nothing removed for it`, or
+     `... no blocked-import action for it` or `... no import for it`: turn
+     the setting back on or restore the profile
+     ([theater.md: Stale downloads](../../theater.md#stale-downloads),
+     [Blocked imports](../../theater.md#blocked-imports)).
+   - `ERROR <owner>: ... <downloadId>`, or `import ... <downloadId> <owner>`,
+     the same download in every run: the import pass fails on it (a scan,
+     an import or a removal). Tag its torrent in qBittorrent (any tag) to
+     take it out of the pass, then handle it as in
+     [QBittorrentImportReview](QBittorrentImportReview.md).
    - `WARNING push qbittorrent-cleanup: ...`: the Pushgateway refused or
      did not answer. `kubectl -n backup-verify get pods -l app.kubernetes.io/name=pushgateway`
      shows it Running; a timeout points at the network rules
@@ -53,8 +61,8 @@ means no run reaches the push.
    kubectl -n theater logs job/qbittorrent-cleanup-manual
    ```
 
-   Expected: the summary line `stale <n>, struck <n>, removed <n> (...)`
-   and no `ERROR`. Then `kubectl -n theater delete job qbittorrent-cleanup-manual`.
+   Expected: the summary lines `stale <n>, struck <n>, removed <n> (...)`
+   and `imports...: blocked <n>, ...`, and no `ERROR`. Then `kubectl -n theater delete job qbittorrent-cleanup-manual`.
 
 ## Resolved when
 
