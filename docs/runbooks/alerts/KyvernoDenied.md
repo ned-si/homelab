@@ -12,8 +12,7 @@ within minutes, while one rejected dry run does not. Running Pods are not
 affected; the rejected ones never start. Usual causes: a policy moved to
 Deny that missed a workload, or a chart or operator release (CloudNativePG,
 tuppr, Barman Cloud plugin) that builds different Pods
-([spec per-app-hardening](../../../.kiro/specs/per-app-hardening/design.md),
-requirement 7).
+([architecture.md](../../architecture.md#workload-hardening)).
 The label `name` is the webhook, `vpol.validate.kyverno.svc-ignore-finegrained-<policy>`:
 the part after `finegrained-` is the policy. The metric has no namespace
 label, so a namespace silence does not mute this page: the events name it.

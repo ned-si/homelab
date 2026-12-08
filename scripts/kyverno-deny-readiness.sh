@@ -2,8 +2,8 @@
 # kyverno-deny-readiness.sh <policy>
 #
 # Can the Kyverno ValidatingPolicy <policy> move from Audit to Deny? The gate
-# of the per-app-hardening spec (.kiro/specs/, tasks 37 and 38), read-only:
-# every kubectl call is a `get`.
+# of docs/architecture.md, Workload hardening, read-only: every kubectl call
+# is a `get`.
 #
 #   K1  The PolicyReports of every namespace not in EXCLUDED_NAMESPACES
 #       (parsed from scripts/ci/kyverno.sh): no `fail` of <policy> on a Pod,

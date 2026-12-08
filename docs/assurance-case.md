@@ -128,7 +128,8 @@ CI/CD risks (OWASP Top 10 CI/CD):
   first, then the body against `snapshot.schema.json`
   (`dashboard/internal/snapshot/`); `FuzzValidate` fuzzes the validator.
 - Tech radar: `techradar check` rejects an invalid entry before rendering.
-- `repo-policy` parsers: fuzzed with Atheris (workflow `fuzz`).
+- `repo-policy` parsers: fuzzed with Atheris (workflow `fuzz`, targets in
+  `tests/fuzz/targets.py`, the corpus replayed by `tests/test_fuzz_corpus.py`).
 
 ## Known exceptions
 
@@ -151,3 +152,20 @@ CI/CD risks (OWASP Top 10 CI/CD):
   standalone assurance document, which would go stale at the first change.
 - The requirements state what is not protected as plainly as what is, so a
   reader can decide what to reuse.
+- OpenSSF Scorecard and the Best Practices badge measure the practice from
+  outside. A check rises only because the control exists; nothing is added
+  only to raise one. Code-Review and Contributors stay low on purpose
+  ([decisions.md](decisions.md#no-human-gates)).
+- Scorecard reads branch protection with a fine-grained, read-only token
+  (`SCORECARD_TOKEN`); the published result is still signed with the job's
+  OIDC token. Rejected: moving `main` to repository rulesets, which the
+  default token can read, while `scripts/pr-merge.sh`, the runbooks and the
+  auto-rollback rely on the classic protection.
+- The `repo-policy` parsers are fuzzed with Atheris in a plain GitHub Actions
+  job, outside `ci`: a finding is a bug to fix forward, not a gate for
+  unrelated changes. Rejected: ClusterFuzzLite, which builds an image from
+  the OSS-Fuzz base images (tracked by moving tags) on every run, and
+  Hypothesis, which is not coverage-guided.
+- Signed-Releases stays unscored: the images are signed with cosign and
+  carry SLSA provenance, and there are no GitHub releases, because these are
+  personal apps, not meant for others to download.

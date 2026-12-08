@@ -3,8 +3,8 @@
 Pod Security admission (PSA) enforces one level per namespace, set by the
 `pod-security.kubernetes.io/enforce` label in
 [`infrastructure/namespaces/namespaces.yaml`](../../infrastructure/namespaces/namespaces.yaml)
-(synced by the Argo CD Application `namespaces`). The rollout order and gates
-are in the spec [pod-security-restricted](../../.kiro/specs/pod-security-restricted/).
+(synced by the Argo CD Application `namespaces`). The gate and the CI check
+are in [architecture.md](../architecture.md#admission-policy-pod-security).
 
 PSA judges a Pod when it is created. A flip does not touch running Pods; it
 rejects Pods created later (a rollout, a node drain, a CronJob run, an
@@ -110,7 +110,7 @@ again between the two steps.
    git -C ../revert-psa-<ns> push -u origin revert/psa-<ns>
    gh pr create -R ned-si/homelab --head revert/psa-<ns> \
      --title "revert(namespaces): <ns> back to Pod Security baseline" \
-     --body "$(printf '## Summary\nReverts #<flip-pr>: <what was rejected>.\n\n## Tested\nBreak-glass applied at <time>.\n\n## Blocked\nNothing.\n\nSpec: pod-security-restricted#<task>\n')"
+     --body "$(printf '## Summary\nReverts #<flip-pr>: <what was rejected>.\n\n## Tested\nBreak-glass applied at <time>.\n\n## Blocked\nNothing.\n')"
    gh variable set MERGE_FREEZE -R ned-si/homelab --body "<reason> (allow #<pr>)"
    bash scripts/pr-merge.sh <pr>
    ```

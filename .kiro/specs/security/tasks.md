@@ -16,3 +16,23 @@ needs one ([README](../README.md)).
       netpol-observe script (change spec
       [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/),
       #515, #519, #521, #525, #530, #533, #539, #544, #551, #772). [5]
+- [x] 3. Pod Security levels explicit for every namespace, the readiness gate,
+      CI blocking what `restricted` would reject, a page on enforce denials,
+      operator releases on weekdays, the tested break-glass, `home` and
+      `system-upgrade` moved to `restricted` (change spec
+      [pod-security-restricted](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/pod-security-restricted/),
+      #1032, #1058, #1082, #1084, #1085, #1086, #1087, #1096, #1098, #1190). [6]
+- [x] 4. Every app container on the non-root or the root profile with probes
+      and no unused token, the `pod-hardening` ratchet, requests and limits
+      on operator-built Pods and the platform charts, `require-probes` in
+      Deny, `KyvernoDenied` (change spec
+      [per-app-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/per-app-hardening/),
+      #1131, #1136, #1141, #1156, #1161, #1166, #1170, #1183, #1186, #1189,
+      #1216, #1217, #1219, #1220, #1222, #1224, #1225, #1254, #1255, #1256,
+      #1257, #1258, #1259, #1260, #1261, #1262, #1263, #1264, #1265, #1266,
+      #1267, #1268, #1269, #1270, #1272, #1273, #1274, #1275, #1404, #1408).
+      [7, 8]
+- [x] 5. Scorecard reads branch protection, the repo-policy parsers fuzzed,
+      the accepted gaps written down (change spec
+      [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/),
+      #511, #512, #517). [9]

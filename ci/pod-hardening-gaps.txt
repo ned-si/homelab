@@ -1,4 +1,4 @@
-# Gaps of the repo-policy rule pod-hardening (spec per-app-hardening, #726).
+# Gaps of the repo-policy rule pod-hardening (docs/architecture.md, Workload hardening).
 # One line per container and check: <namespace>/<kind>/<name>/<container> <check> <reason>,
 # with * as container for token. The reason stays; one that can be fixed later names its issue.
 # CI fails on a gap with no line and on a line with no gap.

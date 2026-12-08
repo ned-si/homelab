@@ -249,7 +249,7 @@ data:
     <li value="35" id="entry-kiro"><a href="https://github.com/ned-si/homelab/blob/main/docs/spec-driven-development.md">Kiro</a>&nbsp;: Les agents qui écrivent la plupart des <em>pull requests</em>, tenus par les <em>specs</em>.</li>
     <li value="36" id="entry-kubeconform-and-kube-linter"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">kubeconform and kube-linter</a>&nbsp;: Contrôles de schéma et de bonnes pratiques sur chaque manifeste rendu.</li>
     <li value="37" id="entry-kustomize-and-helm"><a href="https://github.com/ned-si/homelab/blob/main/docs/architecture.md">Kustomize and Helm</a>&nbsp;: Les <em>charts</em> Helm rendus via Kustomize dans deploy/.</li>
-    <li value="38" id="entry-openssf-scorecard"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/scorecard-hardening">OpenSSF Scorecard</a>&nbsp;: Une note hebdomadaire des pratiques <em>supply chain</em> du dépôt.</li>
+    <li value="38" id="entry-openssf-scorecard"><a href="https://github.com/ned-si/homelab/blob/main/docs/assurance-case.md">OpenSSF Scorecard</a>&nbsp;: Une note hebdomadaire des pratiques <em>supply chain</em> du dépôt.</li>
     <li value="39" id="entry-opentofu"><a href="https://github.com/ned-si/homelab/blob/main/docs/bootstrap.md">OpenTofu</a>&nbsp;: Les ressources cloud, appliquées par un <em>workflow</em> via GitHub OIDC.</li>
     <li value="40" id="entry-owasp-zap"><a href="https://github.com/ned-si/homelab/blob/main/docs/pentest/README.md">OWASP ZAP</a>&nbsp;: Le <em>scan</em> DAST des noms publics.</li>
     <li value="41" id="entry-pre-commit"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">pre-commit</a>&nbsp;: Les mêmes contrôles en local au <em>commit</em> et au <em>push</em>.</li>
@@ -611,7 +611,7 @@ data:
     <li value="35" id="entry-kiro"><a href="https://github.com/ned-si/homelab/blob/main/docs/spec-driven-development.md">Kiro</a>: The agents that write most pull requests, held to the specs.</li>
     <li value="36" id="entry-kubeconform-and-kube-linter"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">kubeconform and kube-linter</a>: Schema and practice checks on every rendered manifest.</li>
     <li value="37" id="entry-kustomize-and-helm"><a href="https://github.com/ned-si/homelab/blob/main/docs/architecture.md">Kustomize and Helm</a>: Helm charts rendered through Kustomize into deploy/.</li>
-    <li value="38" id="entry-openssf-scorecard"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/scorecard-hardening">OpenSSF Scorecard</a>: A weekly score of the repository&#39;s supply-chain practice.</li>
+    <li value="38" id="entry-openssf-scorecard"><a href="https://github.com/ned-si/homelab/blob/main/docs/assurance-case.md">OpenSSF Scorecard</a>: A weekly score of the repository&#39;s supply-chain practice.</li>
     <li value="39" id="entry-opentofu"><a href="https://github.com/ned-si/homelab/blob/main/docs/bootstrap.md">OpenTofu</a>: The cloud resources, applied by a workflow through GitHub OIDC.</li>
     <li value="40" id="entry-owasp-zap"><a href="https://github.com/ned-si/homelab/blob/main/docs/pentest/README.md">OWASP ZAP</a>: The DAST scan of the public names.</li>
     <li value="41" id="entry-pre-commit"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">pre-commit</a>: The same checks locally on commit and push.</li>
@@ -989,5 +989,5 @@ data:
     .prefs .to-light { display: none; }
 kind: ConfigMap
 metadata:
-  name: website-techradar-bmch5m2hfc
+  name: website-techradar-84kgtg889b
   namespace: website

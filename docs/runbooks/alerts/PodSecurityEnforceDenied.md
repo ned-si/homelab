@@ -11,7 +11,8 @@ its namespace's `pod-security.kubernetes.io/enforce` level does not admit.
 Running Pods are not affected; the rejected ones never start. Usual causes:
 a flip to `restricted` that missed a Pod, or a tuppr, CloudNativePG or
 Barman Cloud plugin release that builds different Pods
-([spec pod-security-restricted](../../../.kiro/specs/pod-security-restricted/design.md), D15).
+([architecture.md](../../architecture.md#admission-policy-pod-security),
+operator releases).
 The metric has no namespace label: the events name it.
 
 ## Confirm

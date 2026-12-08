@@ -56,8 +56,8 @@ their script runs, and the script fails when one is missing.
     `policies/kyverno/upstream/` over every file in `deploy/`
   - `scripts/ci/repo-policy.sh`: pins, repository invariants, `deploy/`
     matches its sources, kube-linter
-  - the repository invariant `pod-hardening` (spec
-    [per-app-hardening](../.kiro/specs/per-app-hardening/)): every container
+  - the repository invariant `pod-hardening`
+    ([architecture.md](architecture.md#workload-hardening)): every container
     of a rendered pod template in `APP_NAMESPACES` of
     `scripts/ci/repo_policy.py` has readiness and liveness probes (when it is
     long-running), seccomp `RuntimeDefault`, `allowPrivilegeEscalation:

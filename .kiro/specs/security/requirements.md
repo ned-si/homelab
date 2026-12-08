@@ -16,7 +16,8 @@ requirements of the parts still on a change spec arrive when it closes.
 Detail: [docs/architecture.md](../../../docs/architecture.md#admission-policy-kyverno)
 (admission policy sections), [docs/threat-model.md](../../../docs/threat-model.md),
 [docs/networking.md](../../../docs/networking.md#network-policy),
-[docs/observability.md](../../../docs/observability.md#runtime-tetragon).
+[docs/observability.md](../../../docs/observability.md#runtime-tetragon),
+[docs/assurance-case.md](../../../docs/assurance-case.md).
 
 Non-goals:
 - Identity, sessions, OTP and secrets: [access-identity](../access-identity/requirements.md).
@@ -41,6 +42,20 @@ Non-goals:
   nothing until the namespace's switch turns default-deny on.
 - **Would-be drop**: a flow to or from a pod selected by an allow-list that no
   rule of the allow-list covers.
+- **Restricted set**: the five vendored Kyverno policies under
+  `pod-security-vpol/restricted`; with the baseline policies and
+  `require-run-as-non-root-user` they check what Pod Security `restricted`
+  checks.
+- **Flip**: the pull request that sets one namespace's
+  `pod-security.kubernetes.io/enforce` label to `restricted`.
+- **Non-root profile** and **root profile**: the two container security
+  contexts of [architecture.md](../../../docs/architecture.md#workload-hardening);
+  the root profile is for an image that cannot start non-root.
+- **Gap**: a `pod-hardening` check that a container does not meet, listed in
+  `ci/pod-hardening-gaps.txt` with its reason.
+- **Operator-built Pod**: a Pod an operator creates from a custom resource or
+  from code, not from a pod template in git (CloudNativePG instances and
+  Jobs, the Barman Cloud sidecar, Prometheus and Alertmanager, tuppr's Jobs).
 
 ## Requirements
 
@@ -189,3 +204,174 @@ data.
    observed flows grouped by direction, peer, port and match type, live
    through the relay or from 7 days of metrics.
    (`tests/bash/test_netpol_observe.sh`)
+
+### Requirement 6: Pod Security enforced per namespace, from git
+
+**User story:** As the operator, I want each namespace to enforce the
+strictest Pod Security level its workloads allow, written in git, with a
+way back that needs no CI, so that a rebuild enforces the same and a wrong
+level never keeps an app down.
+
+#### Acceptance criteria
+
+1. EVERY Namespace in `infrastructure/namespaces/namespaces.yaml` SHALL set
+   the `enforce`, `warn` and `audit` labels, `warn` and `audit` at the
+   enforce level or stricter, and the file's header SHALL give the reason of
+   every namespace below `restricted`. Which namespaces enforce `restricted`
+   is access-identity Requirement 6.3. (repo-policy `pod-security-labels`,
+   `tests/test_repo_policy.py`)
+2. `scripts/psa-readiness.sh <namespace>` SHALL print `READY` and exit 0
+   only WHEN a server dry-run of the `enforce=restricted` label warns about
+   no Pod, the namespace's PolicyReports hold no `fail` of the Pod Security
+   policies or `require-run-as-non-root-user` on a Pod or a controller (a
+   ReplicaSet at 0 replicas ignored) and are fresh, and a server dry-run
+   create of a Pod from every controller's template (CronJobs and
+   controllers at 0 included) returns no PodSecurity warning; otherwise it
+   SHALL print each failing item and exit 1. IT SHALL only read.
+   (`tests/bash/test_psa_readiness.sh`)
+3. WHEN a change puts an object that fails the restricted set into a
+   namespace whose `enforce` label is `restricted`, `scripts/ci/kyverno.sh`
+   SHALL fail CI, reading those namespaces from `namespaces.yaml` at run
+   time and keeping, for this check, the Helm-rendered objects of the
+   webhook-excluded namespaces that enforce `restricted` (today `argo` and
+   `kyverno`). (`tests/bash/test_kyverno_restricted.sh`)
+4. WHEN Pod Security admission rejects more than 5 Pods in enforce mode
+   within 30 minutes, cluster-wide, `PodSecurityEnforceDenied` SHALL fire
+   (`severity: critical`, `action: human`), and its runbook SHALL lead to
+   the break-glass. (`routes/kyverno-alerts.yaml`,
+   `tests/prometheus/kyverno_test.yaml`: a retrying controller fires, one
+   rejected dry run does not)
+5. THE break-glass SHALL undo a flip with the admin kubeconfig alone, before
+   the revert lands: `skip-reconcile` on the `namespaces` Application, the
+   namespace relabelled `baseline`, the revert, the annotation removed; the
+   same runbook SHALL hold the flip procedure and the Kyverno break-glass.
+   ([runbooks/pod-security.md](../../../docs/runbooks/pod-security.md))
+6. THE Renovate updates of tuppr, CloudNativePG and the Barman Cloud plugin,
+   whose Pods CI cannot check, SHALL automerge only Monday to Friday, 09:00
+   to 16:59 Europe/Zurich, labelled `automerge-weekdays`.
+   (`.github/renovate.json5`, rule "Operators that build Pods merge on
+   weekdays")
+
+### Requirement 7: Workload hardening is checked in CI
+
+**User story:** As the operator, I want every app container to run with the
+least privilege its image allows, with probes, and CI to fail a change that
+undoes it, so that the hardening cannot slide back.
+
+#### Acceptance criteria
+
+1. THE repo-policy rule `pod-hardening` SHALL check every container of every
+   rendered pod template (Helm charts included) and fail on one that misses
+   a check and has no line in `ci/pod-hardening-gaps.txt`. In
+   `APP_NAMESPACES` of `scripts/ci/repo_policy.py`: `probes` (readiness and
+   liveness on a long-running container), `seccomp` (`RuntimeDefault` or
+   `Localhost`), `privilege-escalation` (`false`), `capabilities` (drop
+   `ALL`; add only `NET_BIND_SERVICE`, or, with a `non-root` gap, a subset
+   of `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `KILL`, `SETGID`, `SETUID`) and
+   `non-root` (`runAsNonRoot: true`). In every namespace the Kyverno
+   webhooks do not exclude: `token` (a Pod of the `default` ServiceAccount
+   sets `automountServiceAccountToken: false` and no binding grants that
+   account anything; in `APP_NAMESPACES`, the same for an own ServiceAccount
+   no binding names). (`tests/test_repo_policy.py`)
+2. THE rule SHALL fail on a line of `ci/pod-hardening-gaps.txt` that is no
+   longer a gap, names no rendered container, is malformed or is a
+   duplicate. EACH line SHALL be `<namespace>/<kind>/<name>/<container>
+   <check> <reason>` (`*` as container for `token`), with a reason that
+   stays and, when it can be fixed later, its issue.
+   (`tests/test_repo_policy.py`)
+3. WHEN an Application under `clusters/homelab/apps/` has a destination
+   namespace missing from `APP_NAMESPACES`, THE rule SHALL fail, so that a
+   new app is checked from its first pull request.
+   (`tests/test_repo_policy.py`)
+4. AN app container SHALL run the non-root profile WHEN its image has its
+   own non-root user or upstream documents a uid, and sets no `UMASK` and
+   has no read-write NFS mount; otherwise the root profile, with a
+   `non-root` gap line naming the reason. NO container SHALL set
+   `runAsUser: 0`. (rule `pod-hardening`; `require-run-as-non-root-user`
+   in Deny; the profiles in
+   [architecture.md](../../../docs/architecture.md#workload-hardening))
+5. A liveness probe SHALL check only the process itself (its port or its own
+   health endpoint, never a database) and restart the container only after
+   at least 2 minutes of failures; a container that can take over a minute
+   to start, or runs migrations at start, SHALL also have a startup probe.
+   (review against [architecture.md](../../../docs/architecture.md#workload-hardening))
+6. `fsGroup` SHALL be set only where files on a mounted claim do not belong
+   to the container's uid and gid, and never on `immich-data`, the
+   Syncthing volume or an NFS mount. (review against
+   [architecture.md](../../../docs/architecture.md#workload-hardening))
+
+### Requirement 8: Requests, limits and probes reach Deny
+
+**User story:** As the operator, I want a Pod without requests, or a
+Deployment without probes, refused once nothing legitimate is, and a page
+when a policy in Deny keeps refusing, so that a rejected database Pod is
+fixed in minutes.
+
+#### Acceptance criteria
+
+1. EVERY CloudNativePG `Cluster` SHALL set `spec.resources` (CPU and memory
+   requests, a memory limit), and every Barman Cloud `ObjectStore` the
+   resources of its `plugin-barman-cloud` sidecar, at sync wave `-1` so
+   that it syncs before its `Cluster`. (`apps/*/database.yaml`,
+   `apps/*/cnpg-backup.yaml`, `platform/keycloak/`,
+   `platform/backup-verify/object-store.yaml`; the PolicyReports of the
+   instance Pods)
+2. THE infrastructure charts (cert-manager, external-dns, democratic-csi),
+   the SigNoz ClickHouse operator, Tetragon, node-exporter, Prometheus,
+   Alertmanager and the config reloader SHALL set requests and a memory
+   limit on every container through their chart values, sized as in
+   [architecture.md](../../../docs/architecture.md#workload-hardening); a
+   field a chart cannot set SHALL be a `PolicyException` in
+   `policies/kyverno/exceptions/`, one file per Application, with its
+   reason. (`scripts/ci/kyverno.sh`)
+3. A Kyverno policy SHALL move from Audit to Deny only WHEN
+   `scripts/kyverno-deny-readiness.sh <policy>` prints `READY` (no `fail`
+   of the policy outside the webhook-excluded namespaces, reports under
+   2 hours old, `KyvernoReportsStale` silent), in one pull request that adds
+   it to the `[Deny]` patch of `infrastructure/kyverno-policies/kustomization.yaml`
+   and to `BLOCKING`. Today `require-probes` is in Deny and
+   `require-requests-limits` in Audit (#1406).
+   (`tests/bash/test_kyverno_deny_readiness.sh`)
+4. WHEN one Kyverno validating webhook rejects more than 5 requests within
+   30 minutes, `KyvernoDenied` SHALL fire (`severity: critical`,
+   `action: human`, the policy in `name`), and its runbook SHALL lead to the
+   Kyverno break-glass. (`routes/kyverno-alerts.yaml`,
+   `tests/prometheus/kyverno_test.yaml`)
+
+### Requirement 9: Supply-chain practice is scored and visible
+
+**User story:** As a reader of the public repository, I want its
+supply-chain practice scored by a third party, with the low scores
+explained, so that the posture is checkable rather than asserted.
+
+#### Acceptance criteria
+
+1. THE `scorecard` workflow SHALL run OpenSSF Scorecard on every push to
+   `main` and weekly and publish the result, keeping the publishing
+   restrictions (`permissions: {}` at the workflow level, `id-token: write`
+   on the job), and SHALL pass the read-only token `SCORECARD_TOKEN` as
+   `repo_token` so that Branch-Protection is scored; the token SHALL be an
+   `api-token` row in `ci/secret-rotation.tsv`.
+   (`.github/workflows/scorecard.yaml`, `scripts/ci/secret_rotation.py`)
+2. THE parsers of `scripts/ci/repo_policy.py` that gate merges (image
+   references, the Kubernetes version, HCL) SHALL have Atheris fuzz
+   targets; the `fuzz` workflow SHALL run each for 60 s on a pull request
+   that touches them and 10 minutes nightly, fail and print the input on a
+   crash, a hang or a broken property, and install Atheris pinned by hash,
+   building no image. A fixed crash's input SHALL join the corpus, which the
+   unit tests replay. (`tests/fuzz/`, `.github/workflows/fuzz.yaml`,
+   `ci/requirements-fuzz.txt`, `tests/test_fuzz_corpus.py`)
+3. THE dashboard's snapshot validator SHALL have a Go fuzz test.
+   (`FuzzValidate` in `dashboard/internal/snapshot/snapshot_test.go`)
+4. THE README SHALL show the Scorecard badge and the OpenSSF Best Practices
+   badge of project 15546, at the silver level.
+   ([README.md](../../../README.md))
+5. EVERY image built here SHALL be signed keyless with cosign by its own
+   workflow and carry an SLSA provenance attestation; the repository SHALL
+   publish no GitHub release.
+   ([architecture.md](../../../docs/architecture.md#first-party-code))
+6. THE checks that stay low on purpose (Code-Review, Contributors,
+   Signed-Releases) SHALL be written down with the reason and, for the
+   first two, the compensating controls.
+   ([decisions.md](../../../docs/decisions.md#no-human-gates),
+   [assurance-case.md](../../../docs/assurance-case.md#why-it-is-like-this))

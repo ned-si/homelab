@@ -17,9 +17,6 @@ own-code-vulnerability-scan
 paperless-documents
 paperless-personal-spaces
 pentest-programme
-per-app-hardening
-pod-security-restricted
 qbittorrent-config-and-cleanup
-scorecard-hardening
 self-hosted-jamulus
 site-theme-language
