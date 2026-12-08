@@ -37,13 +37,14 @@ with its reason. Owner decisions are listed in [Decisions](#decisions).
   `/data/media/anime`, with the quality profile `Anime`.
 - **MULTi release**: a release with Japanese and French audio. Sonarr
   recognises it through the custom format `Language: Original + French`
-  (title tag `MULTi`, languages Original and French).
+  (title tag `MULTi`, languages Original and French), on the French
+  trackers whose Multi Languages say so (2.2).
 - **Fallback release**: a release with Japanese audio only and embedded
   subtitles: French (`VOSTFR`) or English (fansub or streaming groups).
-- **Batch**: the series or seasons added and searched together, at most 250
-  episodes and 300 GB estimated.
+- **Batch**: the series or seasons added together, at most 250 episodes
+  and 300 GB estimated, searched one season at a time.
 - **Batch gate**: the read-only script `scripts/anime-batch-gate.sh`, which
-  says whether the next batch may start.
+  says whether the next season search may start.
 - **Manga pack**: one torrent with volumes of one series in one language.
 - **Ingest job**: the new CronJob `manga-ingest` in `theater`, which
   copies finished manga volumes into Calibre-Web's ingest folder.
@@ -60,8 +61,8 @@ language without me choosing releases by hand.
    Sonarr profile `Anime` from the TRaSH profile `[Anime] Remux-1080p`
    with the TRaSH score set `french-anime-multi`, the TRaSH French anime
    custom formats, one quality group from SDTV to 1080p without Remux and
-   2160p, a minimum custom format score of 100 and upgrades until a score
-   of 2000.
+   2160p, a minimum custom format score of 100, a minimum upgrade step of
+   100 and upgrades until a score of 2000.
 2. A MULTi release SHALL outrank every release without French audio,
    whatever its resolution or release group: `Language: Original + French`
    scores 2000, above the highest release group tier (1650), and all
@@ -71,10 +72,13 @@ language without me choosing releases by hand.
    -10000).
 4. A fallback release SHALL qualify when it scores at least 100 (a TRaSH
    release group tier or French anime group). Below that it is left to
-   Interactive Search (Requirement 6.6).
-5. Sonarr's quality sizes SHALL admit anime Blu-ray encodes: `Bluray-1080p`
-   and `Bluray-720p` at a minimum of 5 MB per minute (the TRaSH anime
-   value); every other size stays the TRaSH `series` value.
+   Interactive Search (Requirement 6.6). No combination of resolution,
+   streaming and version scores alone SHALL reach 100: resolution scores
+   only break ties within a tier (`1080p` 20, `720p` 10).
+5. Sonarr's quality sizes SHALL admit anime encodes: `Bluray-1080p`,
+   `Bluray-720p`, `HDTV-1080p` and `HDTV-720p` (the quality of a release
+   with a resolution and no source) at a minimum of 5 MB per minute (the
+   TRaSH anime value); every other size stays the TRaSH `series` value.
 6. THE scores of `HD-Original` and `HD-Kids-FR` SHALL not change; custom
    formats new to Sonarr score 0 in them.
 
@@ -84,11 +88,13 @@ language without me choosing releases by hand.
 carry it, without breaking any tracker's rules.
 
 1. Prowlarr SHALL have the public indexer `Nyaa.si`: app profile
-   `Standard`, no `books` tag, filter "No remakes", at most 1000 queries
+   `Standard`, no `books` tag, filter "No remakes", at most 3000 queries
    and 500 grabs a day. `scripts/check-indexers.sh` SHALL expect it.
-2. THE Sonarr copies of `Nyaa.si`, `World-torrent` and `C411` SHALL have
-   Multi Languages set to Original and French, so a `MULTi` release counts
-   as Japanese and French audio.
+2. THE Sonarr copies of the French trackers `World-torrent` and `C411`
+   SHALL have Multi Languages set to Original and French, so a `MULTi`
+   release there counts as Japanese and French audio. The Sonarr copy of
+   `Nyaa.si` SHALL keep Multi Languages empty, because English tags such
+   as `[Multi-Sub]` match Sonarr's multi pattern.
 3. C411 SHALL stay on `Manual only`; no private or semi-private indexer is
    added. `scripts/check-indexers.sh` SHALL exit 0.
 
@@ -112,9 +118,12 @@ carry it, without breaking any tracker's rules.
    no share loses a library and no label filter changes. An anime title is
    visible to the French account only when it carries that account's
    filter label.
-3. Once #2316 is merged, Plex SHALL have `Anime (FR)` (language fr-FR,
+3. On #2316's pattern (done), Plex SHALL have `Anime (FR)` (language fr-FR,
    otherwise as `Anime`) shared with the French account only, and the
-   label mirror of #2316 SHALL include the pair `Anime` -> `Anime (FR)`.
+   label mirror of #2316 SHALL include the pair `Anime` -> `Anime (FR)`,
+   once at least one `Anime` title carries the filter label (the mirror
+   fails a pair whose source has none). With no labelled title, there is
+   no `Anime (FR)`.
 4. A new anime episode SHALL appear in Plex within a minute of its import,
    through Sonarr's existing `Plex` connection.
 
@@ -125,30 +134,35 @@ carry it, without breaking any tracker's rules.
 2. Embedded text subtitles SHALL count as present (existing setting).
 3. Bazarr's AnimeTosho provider SHALL be enabled only once the owner has
    given an AniDB API client (#2320); until then, missing anime subtitles
-   are reported, not searched for elsewhere.
+   are searched only with the existing providers and reported; no
+   provider is added before #2320.
 
 ## Requirement 6: Disk and batches
 
-1. Before each batch, THE batch gate SHALL check that the share stays
-   under 85 % used, counting what is still downloading and the batch's
-   estimate.
-2. A batch SHALL hold at most 250 episodes and 300 GB estimated. THE next
-   batch SHALL start only when the gate says `go`: at most 25 Sonarr queue
-   records for anime series, at most 20 qBittorrent downloads queued
-   (`queuedDL`), `Nyaa.si` neither disabled nor at its limit in Prowlarr,
-   the Multi Languages of 2.2 in place, and the disk check above.
-3. A batch SHALL be searched season by season (Sonarr `SeasonSearch`),
-   never with the search on add.
+1. Before each season search, THE batch gate SHALL check that the share
+   stays under 85 % used, counting what is still downloading and the
+   season's estimate.
+2. A batch SHALL hold at most 250 episodes and 300 GB estimated. Each
+   season SHALL start only when the gate says `go`: at most 25 Sonarr
+   queue records for anime series, at most 20 qBittorrent downloads queued
+   (`queuedDL`), no automatic indexer backed off, `Nyaa.si` present and
+   enabled, its queries of the last 24 hours plus the season's expected
+   queries (seasons x titles + episodes x 2 x titles) at most 3000, the
+   Multi Languages of 2.2 in place, and the disk check above.
+3. A batch SHALL be searched season by season (Sonarr `SeasonSearch`;
+   `EpisodeSearch` in runs of 50 for a longer season), never with the
+   search on add.
 4. qBittorrent's managed preferences (40 MiB/s down, 10 MiB/s up, 200
    connections, the queue) and the stale-download cleanup SHALL not
    change.
 5. No series SHALL be added before the orchestrator has passed on the
    owner's confirmed list.
 6. An episode with no release that qualifies automatically after its
-   season search SHALL get one Interactive Search; a release is taken there
-   only when it has Japanese audio and English or French subtitles and is
-   not from a group TRaSH rejects. Otherwise it is reported as not
-   available.
+   season search SHALL get one Interactive Search; the release taken there
+   SHALL be the one the tested rule of the design picks (Japanese audio,
+   English or French subtitles shown, no -10000 format except
+   `Language: Not Original` on a subtitle-list title, most seeders).
+   Otherwise it is reported as not available.
 
 ## Requirement 7: Manga ebooks
 
@@ -160,18 +174,20 @@ carry it, without breaking any tracker's rules.
    Calibre-Web's ingest folder.
 3. A manga pack SHALL carry the qBittorrent tag `manga-en` or `manga-fr`,
    and the category `manga` (public trackers) or `private` (C411).
-4. THE ingest job SHALL copy each CBZ volume of a finished tagged torrent
-   into `books/ingest` with the metadata of 7.1 in the CBZ's ComicBookInfo
-   comment, and hardlink each EPUB volume, never changing the seeding
-   file, never exposing a partial file to Calibre-Web, and never
+4. THE ingest job SHALL copy each volume of a finished tagged torrent
+   into `books/ingest` with the metadata of 7.1 written into the copy (the
+   CBZ's ComicBookInfo comment, the EPUB's OPF), never changing the
+   seeding file, never exposing a partial file to Calibre-Web, and never
    ingesting a file twice.
 5. THE ingest job SHALL skip, and log, a file whose language (release
    name, ComicInfo or EPUB `dc:language`) differs from the tag, a file
    without a volume number, and a file that is not a valid archive.
 6. Calibre-Web Automated SHALL keep CBZ files as they are (no conversion
-   to EPUB).
+   to EPUB) and SHALL keep no copy of imported files on its config volume
+   (`auto_backup_imports` off).
 7. THE nightly backup of the Calibre library SHALL leave out `*.cbz`
-   files: manga is re-downloadable media, like the video library.
+   files and `/config/processed_books`: manga is re-downloadable media,
+   like the video library.
 
 ## Requirement 8: Documentation, privacy and change windows
 
@@ -191,8 +207,10 @@ carry it, without breaking any tracker's rules.
 
 ## Non-functional requirements
 
-- Deterministic: scores, sizes, the gate and the ingest rules are plain
-  values and rules with tests; no AI picks a release.
+- Deterministic: scores, sizes, the gate, the Interactive Search and
+  manga pack rules and the ingest rules are plain values and rules with
+  tests; no AI picks a release, the agent runs the rule and takes what it
+  returns.
 - No new image: the ingest job runs the pinned `python` Alpine image of
   `arr-import-lists` and `qbittorrent-cleanup` (arm64), standard library
   only.
@@ -209,19 +227,29 @@ carry it, without breaking any tracker's rules.
 1. `tests/test_recyclarr.py` passes with checks that the `Anime` profile
    uses the score set `french-anime-multi`, has no Remux or 2160p quality,
    stops upgrades at the score of `Language: Original + French`, and that
-   this score is above 1650; and that the quality size overrides touch only
-   `Bluray-1080p` and `Bluray-720p`. [1.1, 1.2, 1.5]
+   this score is above 1650; that the minimum upgrade step is 100; that
+   the largest resolution score plus the largest streaming score (75) and
+   version score (4) of the guide is below `min_format_score`; and that
+   the quality size overrides touch exactly `Bluray-1080p`, `Bluray-720p`,
+   `HDTV-1080p` and `HDTV-720p`. [1.1, 1.2, 1.4, 1.5]
 2. After task 1, the Sonarr API shows the profile `Anime` with those
    values, `HD-Original` and `HD-Kids-FR` with the same non-zero scores as
-   before (evidence file), and `Bluray-1080p` at a minimum of 5. An
-   Interactive Search on one episode of a candidate series ranks a MULTi
-   release first, a known-group fallback release qualifying, and rejects a
-   French-dub-only release. [1]
+   before (evidence file), the four quality minimums at 5, and, from the
+   profile's own scores, the largest resolution + streaming + version sum
+   below 100. An Interactive Search on one episode of a candidate series
+   ranks a MULTi release first, a known-group fallback release qualifying,
+   and rejects a French-dub-only release; `pick_release` on that list
+   picks a release, and on a fixture with a subtitle-list title
+   (`[Multiple Subtitle][ENG][SPA]`) scored -10000 only by
+   `Language: Not Original` it keeps that release eligible. [1, 6.6]
 3. After task 2, `scripts/check-indexers.sh` exits 0 with a line `ok
    Nyaa.si public ... profile=Standard (auto)` without `books`; Sonarr's
-   `GET /indexer` shows Multi Languages `[-2, 2]` for `Nyaa.si`,
-   `World-torrent` and `C411`; `GET /rootfolder` lists
-   `/data/media/anime`; the next `arr-import-lists` run logs
+   `GET /indexer` shows Multi Languages `[-2, 2]` for
+   `World-torrent (Prowlarr)` and `C411 (Prowlarr)` and `[]` for
+   `Nyaa.si (Prowlarr)`; `GET /rootfolder` lists `/data/media/anime`;
+   `tests/test_arr_import_lists.py` passes in CI (two root folders in
+   either order pick `/data/media/tv-shows`; none with that path fails
+   naming it), and the PostSync run of task 2's own sync logs
    `/data/media/tv-shows`. [2, 3.3]
 4. After task 2, Plex lists `Anime` with agent `tv.plex.agents.series`,
    `showOrdering` `aired`, language `en-US`, location `/media/anime`; every
@@ -229,11 +257,14 @@ carry it, without breaking any tracker's rules.
    sections and filters unchanged (before and after in the evidence file).
    [4.1, 4.2]
 5. `tests/test_anime_batch_gate.py` passes with cases for: all clear
-   (`go`); disk at 85 % with the batch estimate (`wait: disk`); 26 anime
-   queue records; 21 `queuedDL`; Nyaa disabled; Nyaa queries of the last
-   24 hours plus the batch above 1000; `World-torrent` without Multi
-   Languages; arguments out of range (exit 2); an API that fails (exit 2).
-   [6.1, 6.2]
+   (`go`); disk at 85 % with the season estimate (`wait: disk`); 26 anime
+   queue records; 21 `queuedDL`; another automatic indexer with
+   `disabledTill` in the future (`wait: indexers`); Nyaa disabled; Nyaa
+   queries of the last 24 hours plus seasons x titles + episodes x 2 x
+   titles above 3000 (and exactly 3000 passing); `World-torrent` without
+   Multi Languages; `Nyaa.si` with Multi Languages set; indexers matched
+   by the Prowlarr id in `baseUrl` when the name differs; each argument out
+   of range (exit 2); an API that fails (exit 2). [6.1, 6.2]
 6. After each batch is added: the gate's `go` output and the batch's
    episode count and estimate are in the local report; the share stays under
    85 %; `scripts/check-indexers.sh` exits 0; the `qbittorrent-cleanup` and
@@ -242,21 +273,31 @@ carry it, without breaking any tracker's rules.
    its import, with a file name that carries the absolute number. [3.2, 4.4]
 8. `tests/test_manga_ingest.py` passes with cases for: a CBZ with
    ComicInfo (series, volume, writer); a CBZ without it (file name `v01`,
-   `Tome 01`, `T01`); an EPUB (hardlinked, `dc:language` checked); a
-   language mismatch (skipped); no volume number (skipped); a bad archive
-   (skipped); a second run (nothing copied again); an incomplete torrent
-   (untouched); the 20-file cap; a write error (run fails, no partial
-   file in the ingest folder); qBittorrent unreachable (exit 1). The
-   ZIP comment it writes parses as ComicBookInfo 1.0 JSON with the keys
-   Calibre reads (`series`, `volume`, `title`, `language`, `credits`).
-   [7.4, 7.5]
-9. After task 4, `auto_convert_ignored_formats` is `cbz` in `cwa.db`
-   after the Calibre-Web restart, and the next `books-config-backup-calibre-web`
-   run exits 0 with `--exclude '*.cbz'`. [7.6, 7.7]
+   `Tome 01`, `T01`); an EPUB without `calibre:series` (copied, the copy's
+   OPF has `calibre:series`, `calibre:series_index` and `dc:language`,
+   `mimetype` is the first entry and stored, the source is byte-identical
+   afterwards); an EPUB whose `dc:language` differs (skipped); a language
+   mismatch in the name (skipped); a raw Japanese pack (`raw`, skipped
+   under either tag); a name with no language word (passes); no volume
+   number (skipped); a bad archive (skipped); a second run (nothing copied
+   again); an incomplete torrent (untouched); the 20-file cap; a write
+   error (run fails, no partial file in the ingest folder); qBittorrent
+   unreachable (exit 1); `TAGS` equal to `lang-guard.py`'s plus `ja`.
+   The ZIP comment it writes, read back, has the envelope of the design
+   (`appID`, `lastModified`, `ComicBookInfo/1.0` with `series`, `volume`,
+   `title`, `language`, `credits`), and Calibre's rules applied to it give
+   the series, the index and the author. [7.1, 7.4, 7.5]
+9. After task 4, `cwa.db` has `auto_convert_ignored_formats` `cbz` and
+   `auto_backup_imports` 0 after the Calibre-Web restart; the next
+   `books-config-backup-calibre-web` run exits 0 with `--exclude '*.cbz'`
+   and `--exclude /config/processed_books`; and after the first manga
+   import (task 7) the size of `/config/processed_books/imported` has not
+   grown. [7.6, 7.7]
 10. After task 7, Calibre-Web shows at least the first volume of each
     confirmed title in French and in English where a release exists, as
     CBZ or EPUB, with series, volume and language set; the books
-    `ingest` folder is empty again. [7.1]
+    `ingest` folder is empty again; each pack was the one `pick_pack`
+    returned. [7.1]
 11. CI `ci` is green on every pull request: render, kubeconform, Kyverno,
     repo policy (`ci/active-cronjobs.txt`, spec lifecycle), the Python
     tests, promtool and the Alertmanager routes. [all]
@@ -287,13 +328,15 @@ Technical defaults, decided in the design with their reasons (the
 operator can overrule any of them in the spec review): one Sonarr; profile
 `Anime` from TRaSH `[Anime] Remux-1080p` with the French anime score set;
 MULTi first at any resolution (`Language: Original + French` 2000, one
-quality group); upgrades stop once a MULTi file is in (2000); Blu-ray size
-minimums lowered to 5 MB/min; one new indexer, `Nyaa.si`, without the
-`books` tag; Multi Languages Original + French on the French and anime
-indexers; Plex `Anime` with TheTVDB ordering and en-US, plus `Anime (FR)`
-after #2316; Bazarr profile `en-fr` unchanged; batches of 250 episodes or
-300 GB behind a scripted gate; manga as CBZ through a small ingest
-CronJob, no new application; CBZ left out of the backup.
+quality group); upgrades stop once a MULTi file is in (2000) and need
+100 points; Blu-ray and HDTV size minimums lowered to 5 MB/min; one new
+indexer, `Nyaa.si`, without the `books` tag; Multi Languages Original +
+French on World-torrent and C411 only; Plex `Anime` with TheTVDB ordering
+and en-US, plus `Anime (FR)` once a title is labelled; Bazarr profile
+`en-fr` unchanged; batches of 250 episodes or 300 GB, each season behind a
+scripted gate; releases and packs picked by tested rules; manga as CBZ
+through a small ingest CronJob, no new application; CBZ and Calibre-Web's
+import copies left out of the backup.
 
 Open with the owner, through the orchestrator:
 
