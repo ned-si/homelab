@@ -193,9 +193,9 @@ unless I share them, and restorable without Paperless.
    full-text search; `PaperlessIngestFailing` (13 hours without success) and
    `PaperlessIngestSlow` (over 5 minutes twice in a row) SHALL page.
    (`tests/prometheus/paperless_test.yaml`, `tests/test_paperless_canary.py`)
-6. WHEN a file of up to 10 pages is uploaded through the web app, THE
-   document SHALL be findable by a full-text search within 5 minutes; the
-   canary of 7.5 measures it on a generated page that OCR has to read.
+6. WHEN a file is uploaded through the web app, THE document SHALL be
+   findable by a full-text search within 5 minutes; the canary of 7.5
+   measures it on a generated one-page upload that OCR has to read.
 7. Login SHALL be Keycloak only, for `admins`, `household`, `relatives`
    and `friends` (`platform/keycloak/realm/access.conf`). EVERY account
    SHALL be in `members` from its first login
@@ -228,7 +228,8 @@ unless I share them, and restorable without Paperless.
     (`tests/test_paperless_apply.py`)
 12. `scripts/paperless-import.py` SHALL upload as the account of the
     token, tag each file `import:<source>` with a tag that exists in
-    `paperless.json` (stop before the first upload otherwise), skip
+    Paperless (created from `paperless.json`; stop before the first upload
+    otherwise), skip
     content already in Paperless by checksum, never retry an upload, and
     print counts only (in = created + duplicates + failed); file names stay
     in the local report. (`tests/test_paperless_import.py`)
@@ -240,6 +241,11 @@ unless I share them, and restorable without Paperless.
     Paperless and without the export passphrase, which encrypts only the
     social account tokens. (`apps/paperless/backup.yaml`;
     `backup-verify-paperless` opens a restored PDF)
+14. EVERY night, `paperless-apply-nightly` SHALL recompute `Retain until`
+    on every document, whatever its owner, from its current document type
+    and creation date: none for a type kept forever or no type, and a date
+    set by hand overwritten. (`tests/test_paperless_apply.py`
+    `test_retain_until_follows_type_and_creation_date`)
 
 ### Requirement 8: Downloads keep moving
 

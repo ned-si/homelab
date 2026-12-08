@@ -72,8 +72,9 @@ MEMBERS_ALLOWED = frozenset({
     "view_uisettings", "add_uisettings", "change_uisettings",
     "view_user", "view_group",
 })
-# Accounts whose superuser flag or direct permissions are intended (design.md
-# "Access"); they are never matched by the member list either.
+# Accounts whose superuser flag or direct permissions are intended
+# (docs/paperless.md "Access"); they are never matched by the member list
+# either.
 EXEMPT_ACCOUNTS = ("nedsi-admin", "automation", "canary")
 PRIVATE_TAG = "private"
 RETAIN_FIELD = "Retain until"
@@ -83,7 +84,7 @@ READY_PATH = "/api/tags/?page_size=1"
 
 # Unquoted single words an `Any` rule must not contain: function words (an
 # unquoted phrase such as `ticket de caisse` splits into them) and the generic
-# words that appear in letters of every type (design.md "Matching rules").
+# words that appear in letters of every type (docs/paperless.md "Filing").
 GENERIC_WORDS = {
     "a", "an", "and", "au", "aux", "d", "de", "der", "des", "die", "das", "du", "en", "et",
     "für", "l", "la", "le", "les", "no", "of", "the", "to", "und", "von", "zu",

@@ -37,7 +37,7 @@ needs one ([README](../README.md)).
       [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/): settings, taxonomy as
       code, access, the consistent backup with the export, the restore
       test, the ingest canary, the import script, the mail import off.
-      [7.1-7.6, 7.12, 7.13] (#1009, #1014, #1035, #1016, #1054, #1080, #1091, #1092,
+      [7.1-7.6, 7.12-7.14] (#1009, #1014, #1035, #1016, #1054, #1080, #1091, #1092,
       #1094; the import batches are #1093)
 - [x] 25. Jamulus for playing music together, change spec
       [self-hosted-jamulus](../self-hosted-jamulus/): our signed image

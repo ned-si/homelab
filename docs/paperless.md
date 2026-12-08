@@ -426,6 +426,16 @@ Expected: `PASS findable after <n> s`.
 - One way in, the web app. It works from a phone browser, so a mail import,
   a scanner folder or an app would add credentials and moving parts for
   nothing day to day. Another way in is a new issue.
+- No source tags. There is one way in, and imported documents carry
+  `import:<source>`, so a document without one came through the web app;
+  a `source:web` tag would add nothing.
+- No storage paths. The global `PAPERLESS_FILENAME_FORMAT` already gives
+  one tree per year and document type, the layout the export and a reader
+  without Paperless need. A storage path overrides it per document, and
+  matching would have to pick it right every time. A type that needs
+  another layout gets a storage path in git like the other objects.
+- No archive serial numbers. ASN stickers only pay off when paper is kept
+  in numbered boxes; they can be added later without re-filing.
 - Git owns the taxonomy. Changes are reviewed and kept with the repo; the
   editor files documents and correspondents. Rejected: configuring it in the
   UI, where the backup is the only record.
@@ -458,7 +468,10 @@ Expected: `PASS findable after <n> s`.
   the readers until then).
 - Members have no file-task view and no share links: tasks without an
   owner carry other people's file names, and a share link is a public URL
-  outside Keycloak. Members may list accounts and groups, because the only
+  outside Keycloak. Rejected: giving the unowned upload tasks an owner and
+  counting them every night; it depends on serializer fields nobody has
+  checked, and the scheduled jobs' results would still show to every
+  member. Members may list accounts and groups, because the only
   groups are everyone, the partner and the operator, and sharing with one
   relative needs the account list.
 - Ownerless objects fail the nightly run and are not fixed by it. Rejected:
@@ -479,5 +492,8 @@ Expected: `PASS findable after <n> s`.
   `kubectl exec`, which gives a CronJob `pods/exec` rights. The copy uses
   SQLite's backup API on a read-write mount because the live database is in
   WAL mode, and a read-only reader misses the WAL's recent pages.
+- The export lives on iSCSI (`paperless-export`), not on an NFS share the
+  Mac could browse: the NAS exports are open to the whole LAN until #721
+  scopes them, and the export is every document in plain files.
 - SQLite stays: [runbooks/paperless-postgres.md](runbooks/paperless-postgres.md)
   explains why.
