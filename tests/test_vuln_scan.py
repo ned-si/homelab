@@ -312,6 +312,23 @@ def test_class_go_module_level_listed():
     assert cls(F(level="package", reachable=False, aliases=["CVE-2099-0001"])) == "page"
 
 
+def applicable(f, updates=(), waivers=()):
+    return vs.classify(f, KEV, NOT_EXPOSED, list(updates), list(waivers), TODAY)["applicable"]
+
+
+def test_applicable():
+    assert applicable(F())
+    assert applicable(F(aliases=["CVE-2099-0001"], level="module", reachable=False))
+    assert applicable(F(component="esphome", aliases=[], cwes=["CWE-506"], fixed=None))
+    assert applicable(F(), [{"name": "golang.org/x/text", "version": "v0.3.8", "by": "#1"}])
+    assert not applicable(F(component="esphome"))
+    assert not applicable(F(component="ci", aliases=["CVE-2099-0001"]))
+    assert not applicable(F(level="module", reachable=False))
+    assert not applicable(F(fixed=None))
+    waiver = {"id": "GO-2022-1059", "component": "dashboard", "reason": "r", "expires": TODAY}
+    assert not applicable(F(), waivers=[waiver])
+
+
 def test_class_fixable_and_listed():
     assert cls(F()) == "review"
     assert cls(F(fixed=None)) == "listed"
@@ -684,7 +701,7 @@ def renovate_pulls():
     return [single, go]
 
 
-def test_scan_and_classify(repo, tmp_path, monkeypatch):
+def test_scan_and_classify(repo, tmp_path, monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(vs, "http_json", fake_http(pulls=renovate_pulls(), calls=calls))
     out = tmp_path / "out"
@@ -704,7 +721,10 @@ def test_scan_and_classify(repo, tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    capsys.readouterr()
     assert vs.main(["classify", "--dir", str(out)]) == 0
+    notice = next(x for x in capsys.readouterr().err.splitlines() if x.startswith(f"::notice title={vs.COUNTS_TITLE}::"))
     got = json.loads((out / "classified.json").read_text())
     by = {}
     for f in got["findings"]:
@@ -717,9 +737,15 @@ def test_scan_and_classify(repo, tmp_path, monkeypatch):
     tj = next(f for f in got["canary"] if f["advisory"] == "GHSA-mrrh-fwg8-r2c3")
     assert tj["kev"] and tj["malicious"]
     counts = dict(line.split("=") for line in output.read_text().split())
-    assert counts == {c: str(sum(f["class"] == c for f in got["findings"])) for c in vs.CLASSES}
+    assert {c: counts[c] for c in vs.CLASSES} == {
+        c: str(sum(f["class"] == c for f in got["findings"])) for c in vs.CLASSES}
     assert (counts["page"], counts["review"], counts["waived"]) == ("0", "1", "0")
+    applicable = {(f["component"], f["package"]) for f in got["findings"] if f["applicable"]}
+    assert applicable == {("dashboard", "stdlib")}
+    assert (counts["applicable"], counts["all"]) == ("1", str(len(got["findings"])))
+    assert notice.split("::")[2] == " ".join(f"{k}={v}" for k, v in counts.items())
     text = (out / "summary.md").read_text()
+    assert f"**Applicable: 1.** All findings, incl. not applicable: {counts['all']} (page 0, review 1," in text
     assert summary.read_text() == text
     assert "## Expired waivers" in text and "`GHSA-vqf5-2xx6-9wfm` in `.github`" in text
     assert "[GHSA-r48h-jr2j-9g78](https://osv.dev/vulnerability/GHSA-r48h-jr2j-9g78)" in text
