@@ -6,22 +6,28 @@ which (repo-policy `spec-lifecycle` checks it):
 ```yaml
 ---
 kind: change        # or area
-status: active      # change: active or done; area: living
+status: active      # change: active; area: living
 created: 2026-10-24
-closed: 2026-10-30  # done only
-issue: 750          # active change specs: the issue on the board
+issue: 750          # change specs: the issue on the board
 ---
 ```
 
-- A **change spec** is one bounded change: requirements, design, tasks, done
-  when its tasks are. Named by outcome (`cilium-upgrades`, not a batch name).
-  While `active` it has an issue on the [board](#the-board); when every task
-  is ticked it becomes `done` with its `closed` date, and the issue closes.
+- A **change spec** is one bounded change, and temporary: requirements,
+  design, tasks. Named by outcome (`cilium-upgrades`, not a batch name).
+  While `active` it has an issue on the [board](#the-board). When its last
+  task is ticked it closes: its lasting content is folded into the area spec
+  and the decisions, and the directory is deleted
+  ([Closing a change spec](#closing-a-change-spec)).
 - An **area spec** is `living`: how one area works today, each acceptance
   criterion naming its check, and the history of the area as ticked tasks
   with their PRs. It has no open tasks. New work in an area is an issue, and
-  a change spec when it needs one; the area spec is updated when the change
-  lands and alters how the area works.
+  a change spec when it needs one; the area spec takes the change's
+  requirements when the change spec closes.
+
+`status: done` with a `closed:` date is left only on the change specs listed
+in `ci/specs-to-fold.txt`, closed before the fold rule (#2343). Each fold PR
+deletes some of them and their lines there; repo-policy fails on any other
+`done` spec and on a line whose spec is gone.
 
 Not a spec: one-liners and single PRs (the PR description is the spec, the
 issue labelled `type/task`), research (`type/research`) and hands-on work by
@@ -38,10 +44,38 @@ with the reason, never an unticked task.
 | 3. The owner reviews requirements and design | Review comments, then the spec PR merges | Spec drafted |
 | 4. One PR per task | `Spec: <name>#<task>` (or `No-spec: <reason>`), CI the gate, `scripts/pr-merge.sh` | In progress |
 | 5. Each PR merged | The task ticked with its PR number | In progress |
-| 6. The last task ticked | Header `status: done`, `closed: <date>`; the issue closes; the area spec updated if the area changed | Done |
+| 6. The last task ticked | The spec closes: folded, deleted, a closed line in the [index](#index); the issue closes | Done |
 
 Anything learned on the way that is not this spec's job becomes a new issue
 (step 1), not a task here.
+
+## Closing a change spec
+
+The PR that ticks the last task, or the next one, closes the spec. Git
+history and the PRs keep the full text; the tree keeps only what is still
+true.
+
+1. Fold the requirements and the behaviour that hold today into the
+   matching area spec, each criterion naming its check. Check them against
+   the code and the cluster; leave out what is no longer true.
+2. Fold the design decisions, with their reasons and the rejected options,
+   into [docs/decisions.md](../../docs/decisions.md) when they cut across
+   areas, else into the "Why it is like this" section of the area's doc.
+   No decision may exist only in history.
+3. Copy no task: the ticked tasks and their PRs are the record.
+4. Point every link to the spec (scripts, workflows, tests, docs) at the
+   place its content moved to. Repo-policy fails on a path
+   `.kiro/specs/<name>` whose spec is not in the tree, except in a link to
+   the tree at a commit.
+5. Delete the directory and replace its index line with a closed line,
+   `| [<name>](https://github.com/ned-si/homelab/tree/<commit>/.kiro/specs/<name>/) | #<issue> | <closed> |`:
+   `<commit>` is the full SHA of the last commit on `main` that has the spec
+   (`git rev-parse origin/main` when the PR starts), `#<issue>` is `-` when
+   the spec had none, and `<closed>` is `YYYY-MM-DD`, optionally followed by
+   a short note (`2026-12-04, task 2 dropped`). The commit that removes the
+   spec is a squash merge the PR cannot name, and its tree no longer has the
+   spec.
+6. The PR body says `Closes #<issue>`.
 
 ## The board
 
@@ -80,7 +114,8 @@ Change specs, active:
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
 
-Change specs, done:
+Change specs, done before the fold rule and waiting to be folded
+(`ci/specs-to-fold.txt`):
 
 | Spec | Created | Closed |
 | --- | --- | --- |
@@ -111,6 +146,12 @@ Change specs, done:
 | [wave3-network-logs](wave3-network-logs/) | 2026-10-16 | 2026-11-02 |
 | [wave3-reliability](wave3-reliability/) | 2026-10-16 | 2026-10-16 |
 | [wave3-runtime-security](wave3-runtime-security/) | 2026-10-17 | 2026-10-27 |
+
+Change specs, closed: folded and deleted; the link opens the spec at the
+last commit that had it.
+
+| Spec | Issue | Closed |
+| --- | --- | --- |
 
 Area specs, living (the as-is retrofit of 2026-10-16, #506):
 

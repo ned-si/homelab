@@ -106,7 +106,15 @@ objects and rule ids only; values are never printed.
                         header: kind change (status active or done) or area
                         (status living), a created date; done has a closed date
                         and no unticked task, living no unticked task, active an
-                        issue; .kiro/specs/README.md links every spec
+                        issue. A closed change spec is folded and deleted: done
+                        is allowed only for the specs of ci/specs-to-fold.txt,
+                        and every line there is a done spec. The index
+                        .kiro/specs/README.md links every spec in the tree as
+                        (<name>/), no spec outside it, and each closed one as
+                        | [<name>](<tree at a commit>/.kiro/specs/<name>/) |
+                        #<issue> or - | <closed date> |. No file outside
+                        tests/test_repo_policy.py names .kiro/specs/<name> of a
+                        spec not in the tree, except in a link to a commit's tree
   pentest-roe           once docs/pentest/ exists: docs/pentest/README.md,
                         scope.yaml and scripts/pentest-scope-check.sh exist,
                         repo-policy.sh runs the scope check, and the README has
@@ -268,6 +276,14 @@ CRD_SCOPES = "ci/crd-scopes.txt"
 DEFAULT_SERVER = "https://kubernetes.default.svc"
 PROM_RELEASE = "kube-prometheus-stack"
 SPEC_STATES = {("change", "active"), ("change", "done"), ("area", "living")}
+SPEC_INDEX = ".kiro/specs/README.md"
+SPECS_TO_FOLD = "ci/specs-to-fold.txt"
+SPEC_TREE = "https://github.com/ned-si/homelab/tree/"
+SPEC_CLOSED_ROW = re.compile(r"\| \[([a-z0-9-]+)\]\(" + re.escape(SPEC_TREE)
+                             + r"[0-9a-f]{40}/\.kiro/specs/([a-z0-9-]+)/\) \| (?:#\d+|-) \| "
+                             r"\d{4}-\d{2}-\d{2}(?:, [^|]+)? \|")
+# A link to a commit's tree (group 1) stays valid after the spec is deleted.
+SPEC_REF = re.compile(r"(/tree/[0-9a-f]{7,40}/)?\.kiro/specs/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w*-])")
 SYNC_OPTS_ANN = "argocd.argoproj.io/sync-options"
 IMMICH_DB_IMAGE = ("ghcr.io/tensorchord/cloudnative-vectorchord:16.15-1.1.1"
                    "@sha256:f5a17fa05faf25e81304ee95e9f920d8ae077ac4a4ef0a1251e09c7197cbb236")
@@ -1314,8 +1330,10 @@ class Policy:
         if not specs:
             return
         self.on(rule)
-        index = self.root / ".kiro/specs/README.md"
+        index = self.root / SPEC_INDEX
         index_text = index.read_text() if index.is_file() else ""
+        to_fold = self.read_list(SPECS_TO_FOLD) or []
+        done: set[str] = set()
         for name in specs:
             where = f".kiro/specs/{name}"
             req = self.root / where / "requirements.md"
@@ -1334,6 +1352,12 @@ class Policy:
                     self.fail(rule, f"{where}: {key} is not a YYYY-MM-DD date")
             if status == "active" and not re.fullmatch(r"\d+", head.get("issue", "")):
                 self.fail(rule, f"{where}: an active spec names its issue (issue: <number>)")
+            if status == "done":
+                done.add(name)
+                if name not in to_fold:
+                    self.fail(rule, f"{where}: status done stays out of the tree: fold it into its area spec "
+                                    f"and docs/decisions.md, delete the directory, and give it a closed line "
+                                    f"in {SPEC_INDEX}")
             tasks = self.root / where / "tasks.md"
             if status in ("done", "living") and tasks.is_file():
                 open_tasks = re.findall(r"^\s*- \[ \] (\S+)", tasks.read_text(), re.M)
@@ -1341,7 +1365,34 @@ class Policy:
                     self.fail(rule, f"{where}: status {status} with unticked tasks {', '.join(open_tasks)} "
                                     "(tick them, or move them to an issue)")
             if f"]({name}/)" not in index_text:
-                self.fail(rule, f".kiro/specs/README.md does not link {name}/")
+                self.fail(rule, f"{SPEC_INDEX} does not link {name}/")
+        for name in to_fold:
+            if name not in done:
+                self.fail(rule, f"{SPECS_TO_FOLD}: {name} is not a done spec in the tree; drop the line")
+        for name in sorted(set(re.findall(r"\]\(([a-z0-9-]+)/\)", index_text)) - set(specs)):
+            self.fail(rule, f"{SPEC_INDEX} links {name}/, which is not in the tree (closed: give it a closed line)")
+        closed: set[str] = set()
+        for n, line in enumerate(index_text.splitlines(), 1):
+            if not line.startswith("| [") or SPEC_TREE not in line:
+                continue
+            m = SPEC_CLOSED_ROW.fullmatch(line.rstrip())
+            if not m or m.group(1) != m.group(2):
+                self.fail(rule, f"{SPEC_INDEX}:{n}: a closed spec line is | [<name>]({SPEC_TREE}<commit>"
+                                "/.kiro/specs/<name>/) | #<issue> or - | <closed YYYY-MM-DD> |")
+            elif m.group(1) in specs:
+                self.fail(rule, f"{SPEC_INDEX}:{n}: {m.group(1)} has a closed line but is still in the tree")
+            elif m.group(1) in closed:
+                self.fail(rule, f"{SPEC_INDEX}:{n}: {m.group(1)} has two closed lines")
+            else:
+                closed.add(m.group(1))
+        out = self.git("grep", "--untracked", "-nIE", r"\.kiro/specs/[a-z0-9]", "--", ".",
+                       ":!tests/test_repo_policy.py").stdout
+        for hit in out.splitlines():
+            rel, n, text = hit.split(":", 2)
+            for m in SPEC_REF.finditer(text):
+                if not m.group(1) and m.group(2) not in specs:
+                    self.fail(rule, f"{rel}:{n}: names .kiro/specs/{m.group(2)}, which is not in the tree "
+                                    "(point it at the area spec or doc its content moved to)")
 
     def rule_pentest_roe(self) -> None:
         rule = "pentest-roe"

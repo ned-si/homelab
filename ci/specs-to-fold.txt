@@ -1,0 +1,32 @@
+# Done change specs that predate the fold rule (#2343). repo-policy spec-lifecycle
+# accepts status done only for these. Each fold PR deletes its specs' directories
+# and their lines here; the last one deletes this file. A line whose spec is gone
+# or not done fails CI.
+
+canary-tokens
+cilium-upgrades
+dashboard-database-engines
+drum-charts-per-song-releases
+drum-charts-site
+drum-charts-site-audio
+drum-charts-song-cards
+ha-solar-energy
+homelab-dashboard
+household-portal
+immich-v3-migration
+keycloak-subgroups
+merge-through-github-queue
+nas-on-truenas-scale
+own-code-vulnerability-scan
+paperless-documents
+paperless-personal-spaces
+pentest-programme
+per-app-hardening
+pod-security-restricted
+qbittorrent-config-and-cleanup
+scorecard-hardening
+self-hosted-jamulus
+site-theme-language
+wave3-network-logs
+wave3-reliability
+wave3-runtime-security
