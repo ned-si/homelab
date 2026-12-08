@@ -39,14 +39,17 @@ spec:
               restic init 2>/dev/null || true
               # Stale locks only: a live lock is refreshed and stays (docs/backups.md#locks).
               restic unlock
+              # CBZ is manga, re-downloadable from its torrents (docs/books.md#backups).
               restic backup --retry-lock 30m /library \
                 --tag calibre-library \
-                --host books
+                --host books \
+                --exclude '*.cbz'
               restic backup --retry-lock 30m /config \
                 --tag calibre-web \
                 --host books \
                 --exclude /config/log \
-                --exclude /config/.cache
+                --exclude /config/.cache \
+                --exclude /config/processed_books
               restic unlock
               restic check --retry-lock 30m --with-cache
             command:

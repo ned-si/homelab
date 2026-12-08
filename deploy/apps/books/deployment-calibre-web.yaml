@@ -102,9 +102,13 @@ spec:
         - sh
         - -c
         - |
-          db=/config/app.db
-          [ -f "$db" ] || exit 0
-          sqlite3 "$db" "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+          set -e
+          if [ -f /config/app.db ]; then
+            sqlite3 /config/app.db "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+          fi
+          if [ -f /config/cwa.db ]; then
+            sqlite3 /config/cwa.db "UPDATE cwa_settings SET auto_convert_ignored_formats='cbz', auto_backup_imports=0;"
+          fi
         image: crocodilestick/calibre-web-automated:v4.0.8@sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
         imagePullPolicy: IfNotPresent
         name: default-role

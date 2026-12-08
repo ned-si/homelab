@@ -31,8 +31,28 @@ kubectl -n theater exec deploy/sonarr -- su -s /bin/sh hotio -c 'mkdir -p /data/
 
 App state is on iSCSI: PVC `audiobookshelf-config` holds `config/` (SQLite
 database) and `metadata/` (covers, cache, the app's own backups);
-`calibre-web-config` holds Calibre-Web's `app.db` (users, settings, shelves)
-and `processed_books/` (the originals of converted books).
+`calibre-web-config` holds Calibre-Web's `app.db` (users, settings, shelves),
+`cwa.db` (the Automated settings) and `processed_books/` (copies of earlier
+imports; new imports are no longer copied there).
+
+The init container `default-role` sets two values in `cwa.db` on every
+start, so the settings page cannot turn them back:
+
+| Setting | Value | Effect |
+|---|---|---|
+| `auto_convert_ignored_formats` | `cbz` | CBZ stays CBZ; other formats are still converted to EPUB |
+| `auto_backup_imports` | `0` | No copy of each import in `/config/processed_books` |
+
+Check (expected `cbz|0`):
+
+```sh
+kubectl -n books exec deploy/calibre-web -c calibre-web -- \
+  sqlite3 /config/cwa.db "SELECT auto_convert_ignored_formats, auto_backup_imports FROM cwa_settings"
+```
+
+On the first start `cwa.db` does not exist yet and the values are set on
+the next start. If an upgrade renames the table or a column, the update
+fails, the init container fails and the pod does not start.
 
 Calibre-Web Automated runs with `NETWORK_SHARE_MODE=true`: the library's
 SQLite database is on NFS, so WAL mode is off and the ingest folder is polled.
@@ -180,15 +200,32 @@ that copy. Restore from `metadata/backups/*.audiobookshelf`, the consistent
 nightly backup the app writes itself (Settings, Backups, Restore).
 
 CronJob `books-config-backup-calibre-web` (05:20) backs up the ebook library
-(`books/ebooks`, tag `calibre-library`) and `calibre-web-config` (tag
-`calibre-web`) to the same repository. `metadata.db` and `app.db` are live
-SQLite files and may be torn in a copy; the book files are not. A torn
+(`books/ebooks`, tag `calibre-library`) without `*.cbz` files, and
+`calibre-web-config` (tag `calibre-web`) without `log`, `.cache` and
+`processed_books`, to the same repository. `metadata.db` and `app.db` are
+live SQLite files and may be torn in a copy; the book files are not. A torn
 `metadata.db` is rebuilt from the book folders (Calibre, Library
 maintenance, Restore database).
+
+A restored library has the CBZ records in `metadata.db` but not their
+files. Re-importing on top would add new records next to them, so restore
+in this order:
+
+1. Restore `books/ebooks` and `calibre-web-config` from `books/configs`.
+2. In Calibre-Web, books table view: filter on format CBZ, select all,
+   delete.
+3. Import the CBZ volumes again from their torrents, which still seed.
 
 The audiobook and podcast files are not backed up, like the media library.
 
 ## Why it is like this
+
+- CBZ is not converted: Calibre-Web reads it in the browser, and a
+  conversion costs minutes of CPU per volume within the 2 GiB limit.
+  Import copies are off because manga would fill the 10 Gi config volume
+  and send every volume to S3 a second time. CBZ is left out of the backup
+  because it is re-downloadable; the alternative, backing it up, adds tens
+  of GB of images to `books/configs`.
 
 - One `books` namespace for the book apps: they share the library and its
   NFS volume. The alternative, adding them to `theater`, would mix two

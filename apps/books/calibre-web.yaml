@@ -32,6 +32,9 @@ spec:
       # ROLE_VIEWER = 258), never admin or upload. Calibre-Web keeps the
       # default role in app.db only, so it is set on every start; accounts
       # with no rights at all (role 0) get the same. docs/books.md#login.
+      # cwa.db: CBZ is never converted and imports are not copied to
+      # /config/processed_books (docs/books.md#storage). A failed update
+      # (settings renamed by an upgrade) stops the pod on purpose.
       initContainers:
         - name: default-role
           # renovate: datasource=docker depName=crocodilestick/calibre-web-automated
@@ -41,9 +44,13 @@ spec:
             - sh
             - -c
             - |
-              db=/config/app.db
-              [ -f "$db" ] || exit 0
-              sqlite3 "$db" "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+              set -e
+              if [ -f /config/app.db ]; then
+                sqlite3 /config/app.db "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+              fi
+              if [ -f /config/cwa.db ]; then
+                sqlite3 /config/cwa.db "UPDATE cwa_settings SET auto_convert_ignored_formats='cbz', auto_backup_imports=0;"
+              fi
           resources:
             requests:
               cpu: 10m
