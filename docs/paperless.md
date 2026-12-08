@@ -433,7 +433,9 @@ Expected: `PASS findable after <n> s`.
   one tree per year and document type, the layout the export and a reader
   without Paperless need. A storage path overrides it per document, and
   matching would have to pick it right every time. A type that needs
-  another layout gets a storage path in git like the other objects.
+  another layout first needs `apply.py` to apply storage paths: today it
+  applies groups, document types, tags, custom fields, saved views and
+  workflows only, and ignores any other key in `paperless.json`.
 - No archive serial numbers. ASN stickers only pay off when paper is kept
   in numbered boxes; they can be added later without re-filing.
 - Git owns the taxonomy. Changes are reviewed and kept with the repo; the
