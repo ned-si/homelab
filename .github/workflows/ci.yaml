@@ -636,6 +636,39 @@ jobs:
           scripts/ci/image_provenance.py --gate-own --deploy deploy --base "$PR_BASE" \
             --pr-title "$PR_TITLE" --head-ref "$PR_BRANCH" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Digests that passed before, saved from main: a digest never changes.
+      - name: Restore image platform cache
+        id: platforms-cache
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/image-platforms
+          key: image-platforms-${{ github.run_id }}
+          restore-keys: image-platforms-
+
+      # Every changed digest (all of them on main) must have a linux/arm64
+      # manifest; Renovate #2302 pinned an empty index (#2307).
+      - name: Image platforms (linux/arm64)
+        id: platforms
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CACHE: ${{ runner.temp }}/image-platforms/passed.txt
+        run: |
+          set -euo pipefail
+          lines() { if [ -f "$CACHE" ]; then wc -l < "$CACHE"; else echo 0; fi; }
+          before=$(lines)
+          scripts/ci/image_platforms.py --base "$PR_BASE" --cache "$CACHE" | tee -a "$GITHUB_STEP_SUMMARY"
+          after=$(lines)
+          echo "grew=$([ "$after" -gt "$before" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Save image platform cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.platforms.outputs.grew == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/image-platforms
+          key: ${{ steps.platforms-cache.outputs.cache-primary-key }}
+
   # Offline: throwaway secrets from `talhelper gensecret`, the schematic ID
   # computed locally (--offline-mode), no cluster. Generated configs stay in a
   # temp dir and are never printed or uploaded.

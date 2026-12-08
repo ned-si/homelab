@@ -32,6 +32,7 @@ DEDICATED = {
     # Not in the pre-commit stage, so never part of the CI pre-commit run.
     "conventional-pre-commit": "scripts/ci/check-commits.sh",
     "ci-render": "python3 scripts/ci/render_apps.py",
+    "image-platforms": "scripts/ci/image_platforms.py",
 }
 # What repo-policy.sh must call for the hooks mapped to it above.
 REPO_POLICY_CALLS = {

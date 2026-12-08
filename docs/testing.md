@@ -102,7 +102,11 @@ their script runs, and the script fails when one is missing.
   inhibition tests ([observability](observability.md)).
 - `security`: gitleaks on the new commits, the Trivy gate (CRITICAL on
   presence, HIGH on delta against the merge-base; skips the deliberately
-  non-compliant fixtures in `policies/kyverno/tests/`).
+  non-compliant fixtures in `policies/kyverno/tests/`), and
+  `scripts/ci/image_platforms.py`: every image
+  digest in `deploy/` and the Dockerfiles that is new in the pull request
+  (all of them on `main`) must have a linux/arm64 manifest. Digests that
+  passed are cached; registry errors are retried and only warn.
 - `pr-metadata`: PR title and every commit subject (`scripts/ci/check-title.sh`),
   every commit verified.
 - `site`: `scripts/ci/site-check.sh` builds the blog and checks links,
