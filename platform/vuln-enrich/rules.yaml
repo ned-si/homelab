@@ -1,7 +1,9 @@
 # What to fix first, from trivy-operator and the vuln-enrich push. Every
-# finding is fixable (ignoreUnfixed). vuln:act_now:epss feeds the Security
-# dashboard's "Act now" table: a KEV or EPSS > 0.1 CVE in an exposed
-# namespace. VulnEnrichmentStale (`action: review`, Alerts dashboard)
+# finding is fixable (ignoreUnfixed). vuln:act_now:epss is the applicable
+# findings (docs/observability.md#applicable-findings), the Security
+# dashboard's "Applicable" table: a KEV or EPSS > 0.1 CVE in an exposed
+# namespace. vuln:applicable:count and vuln:findings:count{scan="images"}
+# are the counts the overview shows. VulnEnrichmentStale (`action: review`, Alerts dashboard)
 # fires after 3 days without a push. OwnImageKnownExploited pages on an
 # act-now KEV row in a first-party ghcr.io/ned-si/ image; upstream images
 # stay on the dashboard.
@@ -37,6 +39,20 @@ spec:
             )
             * on (vuln_id) group_left (kev) vuln:act_now_cve:epss
             and on (namespace) (max by (namespace) (vuln_namespace_exposed) == 1)
+        # Once per image, package and CVE; 0 only when trivy-operator reports.
+        - record: vuln:applicable:count
+          expr: |
+            label_replace(
+              count(max by (image_registry, image_repository, image_tag, resource, installed_version, vuln_id) (vuln:act_now:epss))
+              or count(trivy_image_vulnerabilities) * 0,
+              "scan", "images", "", ""
+            )
+        - record: vuln:findings:count
+          expr: |
+            label_replace(
+              sum(max by (image_registry, image_repository, image_tag, severity) (trivy_image_vulnerabilities{severity=~"Critical|High|Medium"})),
+              "scan", "images", "", ""
+            )
 
     - name: vuln.enrich
       rules:
@@ -53,7 +69,7 @@ spec:
             summary: "No KEV/EPSS enrichment in 3 days"
             description: >-
               The vuln-enrich CronJob has not pushed for 3 days, so the
-              Security dashboard's "Act now" list is out of date. Check
+              Security dashboard's "Applicable" list is out of date. Check
               kubectl -n monitoring get cronjob,jobs -l app.kubernetes.io/name=vuln-enrich
               and the last Job's log.
         # count: the series' value is the EPSS score, 0 for a KEV CVE without one.

@@ -2,7 +2,9 @@
 # conclusions github-exporter publishes. The step names are the contract with
 # .github/workflows/vuln-scan.yaml (tests/test_vuln_scan.py holds them equal);
 # no run ID in the labels, so a finding still present keeps one alert
-# (.kiro/specs/own-code-vulnerability-scan/design.md).
+# (.kiro/specs/own-code-vulnerability-scan/design.md). The counts of the
+# newest classified run feed the overview with scan="own-code"
+# (docs/observability.md#applicable-findings).
 # Tests: tests/prometheus/vuln_scan_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
@@ -92,3 +94,9 @@ spec:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnScanNotRun.md
             summary: "No vuln-scan run on main completed in 36 hours"
             description: "The scan runs four times a day; check gh run list --repo ned-si/homelab --workflow vuln-scan.yaml --branch main -L 1."
+    - name: homelab.vuln-scan.counts
+      rules:
+        - record: vuln:applicable:count
+          expr: label_replace(max(github_vuln_scan_findings{workflow="vuln-scan", count="applicable"}), "scan", "own-code", "", "")
+        - record: vuln:findings:count
+          expr: label_replace(max(github_vuln_scan_findings{workflow="vuln-scan", count="all"}), "scan", "own-code", "", "")

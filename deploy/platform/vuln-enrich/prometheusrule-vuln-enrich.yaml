@@ -39,13 +39,27 @@ spec:
         * on (vuln_id) group_left (kev) vuln:act_now_cve:epss
         and on (namespace) (max by (namespace) (vuln_namespace_exposed) == 1)
       record: vuln:act_now:epss
+    - expr: |
+        label_replace(
+          count(max by (image_registry, image_repository, image_tag, resource, installed_version, vuln_id) (vuln:act_now:epss))
+          or count(trivy_image_vulnerabilities) * 0,
+          "scan", "images", "", ""
+        )
+      record: vuln:applicable:count
+    - expr: |
+        label_replace(
+          sum(max by (image_registry, image_repository, image_tag, severity) (trivy_image_vulnerabilities{severity=~"Critical|High|Medium"})),
+          "scan", "images", "", ""
+        )
+      record: vuln:findings:count
   - name: vuln.enrich
     rules:
     - alert: VulnEnrichmentStale
       annotations:
         description: The vuln-enrich CronJob has not pushed for 3 days, so the Security
-          dashboard's "Act now" list is out of date. Check kubectl -n monitoring get
-          cronjob,jobs -l app.kubernetes.io/name=vuln-enrich and the last Job's log.
+          dashboard's "Applicable" list is out of date. Check kubectl -n monitoring
+          get cronjob,jobs -l app.kubernetes.io/name=vuln-enrich and the last Job's
+          log.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/VulnEnrichmentStale.md
         summary: No KEV/EPSS enrichment in 3 days
       expr: |

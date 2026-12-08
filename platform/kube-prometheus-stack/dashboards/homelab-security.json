@@ -716,8 +716,8 @@
     },
     {
       "type": "stat",
-      "title": "Act now",
-      "description": "Findings to fix first: the CVE is in CISA KEV or has an EPSS above 0.1, a fixed version exists, and the image runs in a namespace an HTTPRoute exposes (vuln:act_now:epss, platform/vuln-enrich). The table below lists them.",
+      "title": "Applicable",
+      "description": "Findings that can hurt what runs, once per image, package and CVE. Running images: the CVE is in CISA KEV or has an EPSS above 0.1, a fixed version exists, and the image runs in a namespace that is exposed (vuln:act_now:epss, listed in the table below). Own code: the vuln-scan run's applicable count. Definitions: docs/observability.md#applicable-findings.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -728,9 +728,20 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(vuln:act_now:epss) or vector(0)",
+          "expr": "vuln:applicable:count{scan=\"images\"}",
           "refId": "A",
-          "legendFormat": "",
+          "legendFormat": "Running images",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vuln:applicable:count{scan=\"own-code\"}",
+          "refId": "B",
+          "legendFormat": "Own code",
           "instant": true,
           "range": false
         }
@@ -764,7 +775,7 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -968,7 +979,7 @@
     },
     {
       "type": "table",
-      "title": "Act now: exposed, fixable, exploited or likely to be",
+      "title": "Applicable: exposed, fixable, exploited or likely to be",
       "description": "One row per finding: KEV = in the CISA Known Exploited list, EPSS = FIRST probability of exploitation in 30 days. Fix: move the image to a tag that ships the fixed version (Renovate usually has the PR), or record an accepted risk.",
       "datasource": {
         "type": "prometheus",
@@ -1058,8 +1069,8 @@
     },
     {
       "type": "stat",
-      "title": "Fixable CVEs in running images",
-      "description": "trivy_image_vulnerabilities from the VulnerabilityReports, one count per distinct image (an image shared by several workloads counts once). Fixable CVEs only, MEDIUM and above.",
+      "title": "All fixable CVEs in running images, incl. not applicable",
+      "description": "trivy_image_vulnerabilities from the VulnerabilityReports, one count per distinct image (an image shared by several workloads counts once). Fixable CVEs only, MEDIUM and above. Applicable or not: the Applicable stat above counts those that are.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1227,7 +1238,7 @@
     },
     {
       "type": "bargauge",
-      "title": "Critical and High CVEs by namespace",
+      "title": "Critical and High CVEs by namespace, incl. not applicable",
       "description": "Sum over the workloads of each namespace (an image used twice counts twice).",
       "datasource": {
         "type": "prometheus",
@@ -1293,7 +1304,7 @@
     },
     {
       "type": "table",
-      "title": "Images with Critical or High CVEs",
+      "title": "Images with Critical or High CVEs, incl. not applicable",
       "description": "One row per image and severity. The CVE ids are in the VulnerabilityReport: kubectl get vulnerabilityreports -A -o wide.",
       "datasource": {
         "type": "prometheus",

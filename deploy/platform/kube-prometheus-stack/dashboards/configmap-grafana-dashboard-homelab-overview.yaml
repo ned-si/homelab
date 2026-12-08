@@ -500,8 +500,8 @@ data:
         },
         {
           "type": "stat",
-          "title": "Critical CVEs (fixable)",
-          "description": "Critical vulnerabilities with a fixed version in running images, one count per distinct image (trivy-operator, ignoreUnfixed). What to fix first: Security dashboard, Act now.",
+          "title": "Applicable vulnerabilities",
+          "description": "Findings that can hurt what runs: in running images, fixable, in an exposed namespace and in CISA KEV or with an EPSS above 0.1; in our own code, reachable and fixable or known exploited, in a component that runs (vuln:applicable:count). The second value counts every finding of both scans, incl. not applicable (vuln:findings:count). What to fix: Security dashboard, Applicable. Definitions: docs/observability.md#applicable-findings.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -512,9 +512,20 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum(max by (image_registry, image_repository, image_tag) (trivy_image_vulnerabilities{severity=\"Critical\"})) or vector(0)",
+              "expr": "sum(vuln:applicable:count)",
               "refId": "A",
-              "legendFormat": "",
+              "legendFormat": "Applicable",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(vuln:findings:count)",
+              "refId": "B",
+              "legendFormat": "All findings, incl. not applicable",
               "instant": true,
               "range": false
             }
@@ -540,7 +551,23 @@ data:
                 ]
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "B"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "transparent"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "reduceOptions": {
@@ -552,7 +579,7 @@ data:
             },
             "colorMode": "background",
             "graphMode": "none",
-            "textMode": "auto",
+            "textMode": "value_and_name",
             "justifyMode": "auto",
             "orientation": "auto"
           },

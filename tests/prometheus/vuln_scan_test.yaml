@@ -184,3 +184,23 @@ tests:
         exp_alerts:
           - exp_labels: *notrun
             exp_annotations: *notrun_annotations
+  # The counts of the classified run, from github-exporter.
+  - interval: 1m
+    input_series:
+      - series: 'github_vuln_scan_findings{workflow="vuln-scan", count="applicable"}'
+        values: '0x10'
+      - series: 'github_vuln_scan_findings{workflow="vuln-scan", count="all"}'
+        values: '40x10'
+      - series: 'github_vuln_scan_findings{workflow="vuln-scan", count="review"}'
+        values: '30x10'
+    promql_expr_test:
+      - expr: vuln:applicable:count
+        eval_time: 5m
+        exp_samples:
+          - labels: 'vuln:applicable:count{scan="own-code"}'
+            value: 0
+      - expr: vuln:findings:count
+        eval_time: 5m
+        exp_samples:
+          - labels: 'vuln:findings:count{scan="own-code"}'
+            value: 40

@@ -8,7 +8,7 @@ evaluation_interval: 1m
 tests:
   # immich (exposed) has a KEV CVE with a low EPSS, a high-EPSS CVE and a
   # quiet one; democratic-csi (not exposed) has the KEV CVE too. Only the
-  # exposed immich findings of the first two are "act now".
+  # exposed immich findings of the first two are applicable.
   - interval: 1m
     input_series:
       - series: 'trivy_vulnerability_id{namespace="immich", image_registry="ghcr.io", image_repository="immich-app/immich-server",
@@ -37,7 +37,32 @@ tests:
         values: '1x30'
       - series: 'vuln_enrich_last_success_timestamp_seconds{job="vuln-enrich"}'
         values: '0x30'
+      - series: 'trivy_image_vulnerabilities{namespace="immich", image_registry="ghcr.io", image_repository="immich-app/immich-server",
+                image_tag="v2.7.5", severity="Critical"}'
+        values: '1x30'
+      - series: 'trivy_image_vulnerabilities{namespace="immich", image_registry="ghcr.io", image_repository="immich-app/immich-server",
+                image_tag="v2.7.5", severity="High"}'
+        values: '1x30'
+      - series: 'trivy_image_vulnerabilities{namespace="immich", image_registry="ghcr.io", image_repository="immich-app/immich-server",
+                image_tag="v2.7.5", severity="Medium"}'
+        values: '1x30'
+      - series: 'trivy_image_vulnerabilities{namespace="democratic-csi", image_registry="index.docker.io",
+                image_repository="democraticcsi/democratic-csi", image_tag="latest", severity="Critical"}'
+        values: '1x30'
+      - series: 'trivy_image_vulnerabilities{namespace="democratic-csi", image_registry="index.docker.io",
+                image_repository="democraticcsi/democratic-csi", image_tag="latest", severity="Low"}'
+        values: '7x30'
     promql_expr_test:
+      - expr: vuln:applicable:count
+        eval_time: 10m
+        exp_samples:
+          - labels: 'vuln:applicable:count{scan="images"}'
+            value: 2
+      - expr: vuln:findings:count
+        eval_time: 10m
+        exp_samples:
+          - labels: 'vuln:findings:count{scan="images"}'
+            value: 4
       - expr: vuln:act_now_cve:epss
         eval_time: 10m
         exp_samples:
@@ -131,6 +156,23 @@ tests:
               summary: "No KEV/EPSS enrichment in 3 days"
               description: >-
                 The vuln-enrich CronJob has not pushed for 3 days, so the
-                Security dashboard's "Act now" list is out of date. Check
+                Security dashboard's "Applicable" list is out of date. Check
                 kubectl -n monitoring get cronjob,jobs -l app.kubernetes.io/name=vuln-enrich
                 and the last Job's log.
+  # trivy-operator reports and nothing is applicable: 0, not absent.
+  - interval: 1m
+    input_series:
+      - series: 'trivy_image_vulnerabilities{namespace="mealie", image_registry="ghcr.io", image_repository="mealie-recipes/mealie",
+                image_tag="v3.0.0", severity="High"}'
+        values: '3x10'
+    promql_expr_test:
+      - expr: vuln:applicable:count
+        eval_time: 5m
+        exp_samples:
+          - labels: 'vuln:applicable:count{scan="images"}'
+            value: 0
+      - expr: vuln:findings:count
+        eval_time: 5m
+        exp_samples:
+          - labels: 'vuln:findings:count{scan="images"}'
+            value: 3
