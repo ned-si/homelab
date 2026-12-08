@@ -537,7 +537,7 @@ def test_no_request_touches_library_files_or_profiles(fake, run):
     assert "imports: blocked 4 (clear 1, import 2, reject 1), imported 2, rejected 1, cleared 1" in r.stdout
 
 
-@pytest.mark.parametrize("rules, dry", [(dict(RULES), False), (imports_rules(), True)])
+@pytest.mark.parametrize("rules, dry", [(imports_rules(actions=False), False), (imports_rules(), True)])
 def test_actions_off_and_dry_run_only_read(fake, run, rules, dry):
     a = fake.blocked_show(1, [10])
     b = fake.blocked_show(2, [20], messages=[DANGER])

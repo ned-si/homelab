@@ -1095,7 +1095,7 @@ data:
       "max_removals": 10,
       "private_indexers": ["C411", "IPTorrents"],
       "imports": {
-        "actions": false,
+        "actions": true,
         "grace_minutes": 60,
         "max_imports": 3,
         "max_removals": 5,

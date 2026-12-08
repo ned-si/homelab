@@ -830,8 +830,8 @@ the item is queued. The same CronJob `qbittorrent-cleanup` runs an import
 pass after the stale pass (`imports.py` in the ConfigMap, settings under
 `imports` in `rules.json`), also in runs that give no strike.
 
-The pass is **dry**: `imports.actions` is `false`, so it reads, logs each
-decision with `would` and pushes its counts, and changes nothing.
+The pass acts: `imports.actions` is `true`. With it `false` the pass only
+reads, logs each decision with `would` and pushes its counts.
 `DRY_RUN=1` keeps the whole run read-only whatever the switch.
 
 A download counts when:
@@ -918,10 +918,12 @@ kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-cleanup --tail=40 
 ```
 
 Expected: one line per blocked download,
-`[would ]<decision> <downloadId> <owner> <category>: <reason>`, a
+`<decision> <downloadId> <owner> <category>: <reason>` (`would <decision>`
+with the actions off or `DRY_RUN=1`), a
 `WARNING keep-seeding <downloadId> <owner>: would reject (<reason>)` before a
 keep-seeding one, and the summary
-`imports (actions off): blocked <n> (<decision> <n>, ...), imported <n>, rejected <n>, cleared <n>`.
+`imports: blocked <n> (<decision> <n>, ...), imported <n>, rejected <n>, cleared <n>`
+(`imports (actions off): ...` with the actions off or `DRY_RUN=1`).
 The log names download ids, owners and reasons, never titles or file names.
 
 Each run adds to the push of group `qbittorrent-cleanup`:
@@ -991,8 +993,20 @@ review alert, lists it.
   the review alert after a day costs less than a wrong import. Archives are
   rejected, not extracted: extracting needs a non-free tool in the job and a
   full second copy on the share, and archived video from public trackers is
-  often fake. The 60-minute grace is 60 of the apps' own retries. The actions
-  ship off, so the first deployment is a dry run on live data.
+  often fake. The 60-minute grace is 60 of the apps' own retries. The caps
+  (3 imports, 5 removals per run) bound a wrong rule, not normal work: on
+  2026-12-08 two downloads were blocked. The switch is a key in `rules.json`,
+  not an environment variable, so turning it on is a reviewed pull request
+  next to the caps it unlocks; it shipped off and was turned on after a dry
+  run on live data. Items left for a person raise a review alert after a
+  day, not INFO, which is for what automation handles, and not a page:
+  nothing a user sees breaks. LazyLibrarian is only observed: its
+  postprocessor already fails and blacklists what it cannot match.
+- A complete torrent never holds a download slot: libtorrent counts seeds
+  against the upload cap (10) and downloads against the download cap (10),
+  both inside the total cap (30), and force-started seeds are outside the
+  queue. A blocked import costs the missing item and its re-search, not
+  qBittorrent throughput, so the pass leaves seeding alone.
 
 - TRaSH profiles by `trash_id`, not hand-built: the guides maintain the release
   group tiers and scores, and recyclarr re-applies them nightly. The alternative,
