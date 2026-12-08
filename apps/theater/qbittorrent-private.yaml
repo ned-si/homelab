@@ -178,7 +178,7 @@ spec:
           containers:
             - name: seed
               # renovate: datasource=docker depName=python
-              image: python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+              image: python:3.15.2-alpine3.25@sha256:eb37f58646a901dc7727cf448cae36daaefaba79de33b5058dab79aa4c04aefb
               imagePullPolicy: IfNotPresent
               command: ["python3", "/scripts/private-seed.py"]
               env:
