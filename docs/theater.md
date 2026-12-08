@@ -631,8 +631,9 @@ except specials, and no search on add.
 
 The `arr-import-lists` Job picks the Plex Watchlist's root folder by path,
 `/data/media/tv-shows` for Sonarr and `/data/media/movies` for Radarr, so a
-watchlisted series never lands in the anime folder. It fails naming the path
-when that folder is missing. After a sync of `theater` (read-only):
+watchlisted series never lands in the anime folder. The `seerr-settings` Job
+picks Seerr's directories the same way, so household requests do not either.
+Both fail naming the path when that folder is missing. After a sync of `theater` (read-only):
 
 ```sh
 kubectl -n theater logs job/arr-import-lists | grep 'import list'

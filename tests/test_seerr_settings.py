@@ -42,6 +42,8 @@ class FakeSeerr:
         self.plex_libraries = [{"id": str(i), "name": n, "enabled": False} for i, n in enumerate(libraries, 1)]
         self.profiles = [{"id": 10 + i, "name": n} for i, n in enumerate(("Any",) + tuple(profiles))]
         self.managers = {"radarr": [], "sonarr": []}
+        self.roots = {"radarr": [{"id": 1, "path": "/data/media/movies"}],
+                      "sonarr": [{"id": 2, "path": "/data/media/tv-shows"}]}
         self.agents = {a: {"enabled": AGENTS_ON.get(a, False), "options": {"x": a}} for a in s.AGENTS}
         self.writes: list[tuple[str, str]] = []
         self.calls = 0
@@ -99,7 +101,7 @@ class FakeSeerr:
             entries = self.managers[app]
             if path == f"/settings/{app}/test":
                 assert body["apiKey"] == ENV[f"{app.upper()}_API_KEY"]
-                return {"profiles": self.profiles, "rootFolders": [{"id": 1, "path": f"/data/media/{app}"}]}
+                return {"profiles": self.profiles, "rootFolders": self.roots[app]}
             if path == f"/settings/{app}":
                 if method == "POST":
                     entries.append(dict(body, id=len(entries)))
@@ -183,7 +185,7 @@ def test_full_manager_entries():
     (radarr,) = [e for e in fake.managers["radarr"] if e["name"] == "Films"]
     assert radarr["activeProfileName"] == "HD-Original" and radarr["activeProfileId"] == 11
     assert radarr["externalUrl"] == "" and radarr["is4k"] is False and radarr["isDefault"] is True
-    assert radarr["minimumAvailability"] == "released" and radarr["activeDirectory"] == "/data/media/radarr"
+    assert radarr["minimumAvailability"] == "released" and radarr["activeDirectory"] == "/data/media/movies"
     (sonarr,) = fake.managers["sonarr"]
     assert sonarr["name"] == "Séries" and sonarr["enableSeasonFolders"] is True
     assert sonarr["activeAnimeProfileName"] == "HD-Original" and sonarr["externalUrl"] == ""
@@ -192,6 +194,22 @@ def test_full_manager_entries():
     sonarr["ui"] = True
     assert "seerr: sonarr updated" in run(fake)
     assert fake.managers["sonarr"][0]["externalUrl"] == "" and "ui" not in fake.managers["sonarr"][0]
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_root_folder_by_path(order):
+    fake = FakeSeerr(users=1)
+    fake.roots["sonarr"] = [{"id": 2, "path": "/data/media/tv-shows"}, {"id": 3, "path": "/data/media/anime"}][::order]
+    run(fake)
+    (sonarr,) = fake.managers["sonarr"]
+    assert sonarr["activeDirectory"] == sonarr["activeAnimeDirectory"] == "/data/media/tv-shows"
+
+
+def test_missing_root_folder_fails():
+    fake = FakeSeerr(users=1)
+    fake.roots["sonarr"] = [{"id": 3, "path": "/data/media/anime"}]
+    with pytest.raises(SystemExit, match="sonarr: no root folder /data/media/tv-shows"):
+        run(fake)
 
 
 def test_every_agent_off():

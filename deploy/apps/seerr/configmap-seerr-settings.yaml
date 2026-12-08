@@ -50,10 +50,10 @@ data:
             "webAppUrl": "https://watch.lilalala.com/web"}
     MANAGERS = {
         "radarr": {"name": "Films", "hostname": "radarr.theater.svc.cluster.local", "port": 7878,
-                   "baseUrl": "/arr/radarr", "key": "RADARR_API_KEY",
+                   "baseUrl": "/arr/radarr", "key": "RADARR_API_KEY", "root": "/data/media/movies",
                    "extra": {"minimumAvailability": "released"}},
         "sonarr": {"name": "Séries", "hostname": "sonarr.theater.svc.cluster.local", "port": 8989,
-                   "baseUrl": "/arr/sonarr", "key": "SONARR_API_KEY",
+                   "baseUrl": "/arr/sonarr", "key": "SONARR_API_KEY", "root": "/data/media/tv-shows",
                    "extra": {"seriesType": "standard", "animeSeriesType": "standard",
                              "animeTags": [], "enableSeasonFolders": True, "monitorNewItems": "all"}},
     }
@@ -155,9 +155,10 @@ data:
         profile = next((p["id"] for p in found["profiles"] if p["name"] == PROFILE), None)
         if profile is None:
             raise Fail(f"{app}: no profile {PROFILE}")
-        if not found["rootFolders"]:
-            raise Fail(f"{app}: no root folder")
-        root = found["rootFolders"][0]["path"]
+        # By path: Sonarr also has /data/media/anime, and the API order is not stable.
+        root = m["root"]
+        if not any(f["path"] == root for f in found["rootFolders"]):
+            raise Fail(f"{app}: no root folder {root}")
         want = dict(conn, name=m["name"], activeProfileId=profile, activeProfileName=PROFILE,
                     activeDirectory=root, tags=[], is4k=False, isDefault=True, externalUrl="",
                     syncEnabled=False, preventSearch=False, tagRequests=False, overrideRule=[],
