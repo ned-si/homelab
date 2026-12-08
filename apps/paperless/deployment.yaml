@@ -48,7 +48,7 @@ spec:
             - name: PAPERLESS_CONSUMPTION_DIR
               value: "/data/consume"
             # Most frequent first: Tesseract treats the first as primary.
-            # All four ship in the image. Spec paperless-documents, task 1.
+            # All four ship in the image.
             - name: PAPERLESS_OCR_LANGUAGE
               value: "fra+eng+spa+deu"
             - name: PAPERLESS_TIME_ZONE
@@ -93,7 +93,7 @@ spec:
             - name: PAPERLESS_SOCIAL_AUTO_SIGNUP
               value: "true"
             # Every Keycloak login starts in `members`, its own space
-            # (spec paperless-personal-spaces); apply.py reconciles.
+            # (docs/paperless.md "Access"); apply.py reconciles.
             - name: PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS
               value: "members"
             - name: PAPERLESS_REDIRECT_LOGIN_TO_SSO

@@ -21,7 +21,7 @@ user's token in PAPERLESS_API_TOKEN or the file named by
 PAPERLESS_API_TOKEN_FILE (default /secret/PAPERLESS_API_TOKEN), PUSHGATEWAY
 (default http://pushgateway.backup-verify.svc:9091), CANARY_TIMEOUT seconds
 (default 900). Needs Pillow and img2pdf (both in the paperless image).
-Spec: .kiro/specs/paperless-documents (design.md "Findable within N minutes").
+Docs: docs/paperless.md "Ingest canary".
 """
 from __future__ import annotations
 

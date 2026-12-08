@@ -62,7 +62,7 @@ Runbooks: [arr-qbittorrent](../../../docs/runbooks/arr-qbittorrent.md),
 | One `books` namespace; the library as an inline NFS volume narrowed by `subPath` | [books.md](../../../docs/books.md#why-it-is-like-this) |
 | Zigbee coordinator on a Pi over TCP, recorder on CNPG, no `hostNetwork`, hass-oidc-auth | [home-automation.md](../../../docs/home-automation.md#why-it-is-like-this) |
 | The media library is not backed up | [backups.md](../../../docs/backups.md#why-it-is-like-this) |
-| Paperless: the web app as the only way in, git owns the taxonomy, a private space per person (`members`) with the editor's documents shared with `readers` unless `private`, a nightly plain-file export, SQLite kept | [paperless.md](../../../docs/paperless.md#why-it-is-like-this), specs [paperless-documents](../paperless-documents/design.md), [paperless-personal-spaces](../paperless-personal-spaces/design.md) |
+| Paperless: the web app as the only way in, git owns the taxonomy, a private space per person (`members`) with the editor's documents shared with `readers` unless `private`, a nightly plain-file export, SQLite kept | [paperless.md](../../../docs/paperless.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#paperless-a-private-space-for-everyone) |
 
 ## Subtitles (Requirement 6)
 

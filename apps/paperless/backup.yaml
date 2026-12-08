@@ -1,5 +1,5 @@
 # Paperless backup. Paperless runs on SQLite, so restic covers everything
-# (spec paperless-documents, design "Backups, export and restore").
+# (docs/paperless.md "Backups, export and restore").
 #
 # Tags in the paperless/media repository: paperless-db (a consistent SQLite
 # copy), paperless-media (the originals, irreplaceable), paperless-data (the

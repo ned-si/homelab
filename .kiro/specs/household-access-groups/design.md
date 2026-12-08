@@ -206,7 +206,7 @@ release; the split between `relatives` and `friends` is ready for it.
 - After task 3: `git grep -n -w family` over the files of Requirement 8.1
   returns exactly two lines, the Paperless tag rows where `family` is a
   tag: `docs/paperless.md` (Tags row) and
-  `.kiro/specs/paperless-documents/design.md` (Area row), and
+  `https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/design.md` (Area row), and
   `grep -n -w -E 'family|media' platform/keycloak/realm/access.conf`
   returns nothing. Task 3 replaces "family phone" with "household phone" in
   `pentest-programme`.

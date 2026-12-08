@@ -24,7 +24,7 @@ before uploading.
 
 Environment: PAPERLESS_API_TOKEN, PAPERLESS_URL (default
 https://archive.lilalala.com). Stdlib only.
-Spec: .kiro/specs/paperless-documents (design.md "Import").
+Docs: docs/paperless.md "Importing existing documents".
 """
 from __future__ import annotations
 

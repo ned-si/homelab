@@ -75,7 +75,7 @@ spec:
               type: RuntimeDefault
           volumes:
           - configMap:
-              name: paperless-canary-88bcmmkgkc
+              name: paperless-canary-65h47k86h7
             name: app
           - name: token
             secret:

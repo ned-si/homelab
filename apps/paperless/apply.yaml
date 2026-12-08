@@ -1,5 +1,5 @@
 # Paperless configuration as code (config/apply.py, config/paperless.json;
-# .kiro/specs/paperless-documents/design.md "Configuration as code").
+# docs/paperless.md "Configuration as code").
 #
 # paperless-apply, a PostSync hook, upserts groups, types, tags, fields, views
 # and workflows, puts every account into `members` and the accounts in
@@ -8,7 +8,7 @@
 # for /api/ and retries 5xx. paperless-apply-nightly adds `--nightly`:
 # `Retain until`, the `readers` view on the editors' documents and
 # correspondents, and the ownerless count, which fails the Job when it is
-# not 0 (spec paperless-personal-spaces).
+# not 0 (docs/paperless.md "The household rule").
 #
 # Both use the `automation` user's token (`paperless-automation`,
 # docs/secrets.md). The Secrets are optional volumes: on a first deploy they

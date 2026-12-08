@@ -8,7 +8,7 @@ Run inside the Paperless pod, over the tailnet:
 
 Through the ORM it creates the throwaway accounts isolation-a, isolation-b
 (both in `members`) and isolation-r (`members` and `readers`), each with an
-API token held in memory, then runs the cases of the spec through the REST
+API token held in memory, then runs its 17 cases through the REST
 API at http://localhost:8000. Nothing leaves the pod and only the case table
 is printed: statuses and counts, never a name, title or token.
 
@@ -20,8 +20,7 @@ failed, 2 when the cleanup is incomplete or accounts of an earlier run exist.
 
 Not during the nightly run (04:40 UTC) or a sync of `paperless`: apply.py
 would take isolation-r out of `readers`. Needs Django, Pillow and img2pdf
-(the Paperless image). Spec: .kiro/specs/paperless-personal-spaces
-(design.md "The live check").
+(the Paperless image). Docs: docs/paperless.md "Isolation check".
 """
 from __future__ import annotations
 

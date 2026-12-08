@@ -58,3 +58,8 @@ Wave 3 synced the Cilium policies unenforced, with Hubble to see drops
 - [x] 28. Master realm hardening: brute-force detection, no password grant
       on any master client, login and admin events in both realms. [7.4, 7.6]
       (#1040)
+- [x] 29. Subgroups of `friends` and `relatives` as labels in
+      `groups.conf`, members in both groups, the claim kept at
+      `full.path=false`, repo-policy `keycloak-group-names` (change spec
+      [keycloak-subgroups](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/keycloak-subgroups/)).
+      [2.4-2.9] (#2139, #2147, #2159)

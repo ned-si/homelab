@@ -125,9 +125,6 @@ Change specs, done before the fold rule and waiting to be folded
 | [ha-solar-energy](ha-solar-energy/) | 2026-12-01 | 2026-12-03, hardware in #2005 and #2006 |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | 2026-12-01 |
 | [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
-| [keycloak-subgroups](keycloak-subgroups/) | 2026-12-03 | 2026-12-03 |
-| [paperless-documents](paperless-documents/) | 2026-11-03 | 2026-11-04 |
-| [paperless-personal-spaces](paperless-personal-spaces/) | 2026-12-03 | 2026-12-03 |
 | [qbittorrent-config-and-cleanup](qbittorrent-config-and-cleanup/) | 2026-12-07 | 2026-12-07 |
 | [self-hosted-jamulus](self-hosted-jamulus/) | 2026-11-25 | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
@@ -142,9 +139,12 @@ last commit that had it.
 | [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
+| [keycloak-subgroups](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/keycloak-subgroups/) | #2133 | 2026-12-03 |
 | [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/) | #1832 | 2026-11-27 |
 | [nas-on-truenas-scale](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/) | - | 2026-11-18, snapshot destroy in #1497 |
 | [own-code-vulnerability-scan](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/own-code-vulnerability-scan/) | #2272 | 2026-12-07 |
+| [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/) | - | 2026-11-04 |
+| [paperless-personal-spaces](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-personal-spaces/) | #2094 | 2026-12-03 |
 | [pentest-programme](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/pentest-programme/) | #718 | 2026-11-16, task 6 deferred |
 | [per-app-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/per-app-hardening/) | #726 | 2026-11-13 |
 | [pod-security-restricted](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/pod-security-restricted/) | #724 | 2026-11-06 |
