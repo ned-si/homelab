@@ -99,7 +99,7 @@ backfills, recomputes or annotates the 2026-12-06 outage (operator,
       `task render`; branch `chore/dashboard-platform-deploy`. If
       Renovate's digest pull request merges first, the smoke change alone,
       ticked with both numbers ([design, 13](design.md#13-deploy-and-smoke-task-6)).
-      Check: acceptance criterion 11. [3.2, 4.4] (#PRNUM)
+      Check: acceptance criterion 11. [3.2, 4.4] (#2376)
 
 The last task ticked sets `status: done`, `closed:`, moves the index row
 to done and closes #2251.
