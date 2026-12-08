@@ -1,0 +1,23 @@
+[
+  {
+    "path": "/data/torrents/movies/Example.Film.2020.1080p.BluRay.x264-GROUP/Example.Film.2020.1080p.BluRay.x264-GROUP.mkv",
+    "relativePath": "Example.Film.2020.1080p.BluRay.x264-GROUP.mkv",
+    "folderName": "Example.Film.2020.1080p.BluRay.x264-GROUP",
+    "name": "Example.Film.2020.1080p.BluRay.x264-GROUP",
+    "size": 1000000,
+    "movie": {"id": 301, "title": "Example Film", "year": 2020, "qualityProfileId": 7, "hasFile": false},
+    "releaseGroup": "GROUP",
+    "quality": {
+      "quality": {"id": 7, "name": "Bluray-1080p", "source": "bluray", "resolution": 1080, "modifier": "none"},
+      "revision": {"version": 1, "real": 0, "isRepack": false}
+    },
+    "languages": [{"id": 1, "name": "English"}],
+    "qualityWeight": 1000,
+    "downloadId": "ABCDEF0123456789ABCDEF0123456789ABCDEF02",
+    "customFormats": [],
+    "customFormatScore": 0,
+    "indexerFlags": 0,
+    "rejections": [],
+    "id": 1
+  }
+]

@@ -58,14 +58,32 @@ spec:
       annotations:
         description: 'The CronJob theater/qbittorrent-cleanup has not completed a
           run for over an hour: it is suspended or not scheduled, its runs fail (qBittorrent
-          unreachable, an owner app unreadable or with a setting off), or its push
-          to the Pushgateway is refused. Stale downloads are not removed and QBittorrentQueueStuck
-          cannot be trusted meanwhile.'
+          unreachable, an owner app unreadable or with a setting off, a blocked download
+          whose scan, import or removal keeps failing), or its push to the Pushgateway
+          is refused. Stale downloads are not removed and QBittorrentQueueStuck cannot
+          be trusted meanwhile.'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentCleanupStale.md
         summary: No complete qbittorrent-cleanup run for over an hour
       expr: |
         time() - max(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"}) > 3600
         or absent(qbittorrent_cleanup_last_success_timestamp_seconds{job="qbittorrent-cleanup"})
+      for: 30m
+      labels:
+        action: review
+        namespace: theater
+        severity: warning
+    - alert: QBittorrentImportReview
+      annotations:
+        description: 'The qbittorrent-cleanup import pass has left a complete download
+          that Sonarr, Radarr or LazyLibrarian did not import for over 24 hours: an
+          ambiguous or anime mapping, a kids-profile language gap, an edition pin,
+          a problem of the share, a private torrent it may not reject, or an unknown
+          rejection. The job''s log names it with its download id, owner and reason.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentImportReview.md
+        summary: A completed download has waited over a day for a person
+      expr: |
+        max(qbittorrent_import_left_age_seconds{job="qbittorrent-cleanup"}) > 86400
+        and on () time() - max(push_time_seconds{job="qbittorrent-cleanup"}) < 1800
       for: 30m
       labels:
         action: review

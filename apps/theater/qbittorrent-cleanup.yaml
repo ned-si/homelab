@@ -4,9 +4,14 @@
 # `cleanup-strike-<n>`. On the 3rd strike without metadata or the 6th without
 # data it removes the torrent through the app that grabbed it, so the release
 # is blocklisted and searched again. Private, forced, tagged, uncategorised and
-# complete torrents are never touched. `DRY_RUN=1` only reads. Each run pushes
-# the queue figures to the Pushgateway for QBittorrentQueueStuck and
-# QBittorrentCleanupStale (platform/kube-prometheus-stack/routes/arr-alerts.yaml).
+# complete torrents are never touched. Then the import pass (imports.py,
+# docs/theater.md "Blocked imports") takes one decision per complete download
+# that Sonarr or Radarr has not imported an hour after completion: import by
+# ids, reject (blocklist, search again), clear from the queue, or leave it for
+# a person; it acts only with `imports.actions` on. `DRY_RUN=1` only reads.
+# Each run pushes its figures to the Pushgateway for QBittorrentQueueStuck,
+# QBittorrentCleanupStale and QBittorrentImportReview
+# (platform/kube-prometheus-stack/routes/arr-alerts.yaml).
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -24,6 +29,18 @@ data:
       "stalled_strikes": 6,
       "max_removals": 10,
       "private_indexers": ["C411", "IPTorrents"],
+      "imports": {
+        "actions": false,
+        "grace_minutes": 60,
+        "max_imports": 3,
+        "max_removals": 5,
+        "video_extensions": [".avi", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4", ".ts", ".webm", ".wmv"],
+        "dangerous_extensions": [".apk", ".bat", ".cmd", ".com", ".exe", ".jar", ".js", ".lnk", ".msi", ".ps1", ".scr", ".vbs"],
+        "kids_profiles": ["HD-Kids-FR"],
+        "kids_language": "French",
+        "edition_profiles": ["HD-Original Extended", "HD-Original Theatrical"],
+        "save_root": "/data/torrents/"
+      },
       "owners": {
         "tv-shows": {
           "app": "sonarr", "kind": "arr", "key_env": "SONARR_API_KEY",
@@ -46,6 +63,10 @@ data:
   cleanup.py: |
     import collections, http.cookiejar, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
+    import imports  # /scripts/imports.py, next to this script
+
+    START = time.monotonic()
+    IMPORT_BUDGET = 200  # no further blocked download after this, within activeDeadlineSeconds (300)
     QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
     RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
     PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
@@ -68,8 +89,7 @@ data:
         pass
 
 
-    class OwnerError(Exception):
-        pass
+    OwnerError = imports.OwnerError
 
 
     def integer(v):
@@ -88,7 +108,7 @@ data:
             raise RulesError(f"rules.json: {e}")
         if not isinstance(rules, dict):
             raise RulesError("rules.json: not an object")
-        keys = set(LIMITS) | {"private_indexers", "owners"}
+        keys = set(LIMITS) | {"private_indexers", "imports", "owners"}
         for k in sorted(keys ^ set(rules)):
             raise RulesError(f"rules.json: {k}: {'missing' if k in keys else 'unknown key'}")
         for k, (kind, lo, hi) in LIMITS.items():
@@ -98,6 +118,9 @@ data:
         names = rules["private_indexers"]
         if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
             raise RulesError("rules.json: private_indexers: non-empty list of names expected")
+        problem = imports.rules_problem(rules["imports"])
+        if problem:
+            raise RulesError(f"rules.json: {problem}")
         if not isinstance(rules["owners"], dict):
             raise RulesError("rules.json: owners: object expected")
         apps = {}
@@ -126,7 +149,8 @@ data:
                 and isinstance(t.get("category"), str) and isinstance(t.get("tags"), str)
                 and isinstance(t.get("force_start"), bool)
                 and "private" in t and (t["private"] is None or isinstance(t["private"], bool))
-                and all(integer(t.get(k)) for k in ("time_active", "last_activity", "added_on")))
+                and all(integer(t.get(k)) for k in ("time_active", "last_activity", "added_on", "completion_on"))
+                and isinstance(t.get("content_path"), str))
 
 
     def tag_list(t):
@@ -271,7 +295,7 @@ data:
 
         def check(self):
             """None, or the setting that keeps a removal from leading to a new search."""
-            c = self.get("/config/downloadclient")
+            c = self.config = self.get("/config/downloadclient")  # the import pass checks it too
             for k in ("autoRedownloadFailed", "autoRedownloadFailedFromInteractiveSearch"):
                 if not isinstance(c, dict) or not isinstance(c.get(k), bool):
                     raise OwnerError(f"/config/downloadclient: {k} missing")
@@ -287,21 +311,32 @@ data:
                     raise OwnerError("/queue: records and totalRecords expected")
                 for r in q["records"]:
                     if isinstance(r, dict) and integer(r.get("id")) and isinstance(r.get("downloadId"), str):
-                        rec = out.setdefault(r["downloadId"].lower(), {"ids": [], "indexers": []})
+                        # The apps match downloadId case-sensitively: keep it as the queue gives it.
+                        rec = out.setdefault(r["downloadId"].lower(), {"ids": [], "indexers": [], "completed": [],
+                                                                       "downloadId": r["downloadId"]})
                         rec["ids"].append(r["id"])
                         if isinstance(r.get("indexer"), str):
                             rec["indexers"].append(r["indexer"])
+                        if r.get("status") == "completed":
+                            rec["completed"].append(r)
                 if not q["records"] or page * 1000 >= q["totalRecords"]:
                     return out
                 page += 1
 
-        def remove(self, h, record):
-            # Blocklist, remove from qBittorrent with the data, search again.
-            query = "removeFromClient=true&blocklist=true&skipRedownload=false"
+        def queue_remove(self, record, client, blocklist, search):
+            """None, or why the removal of every queue id of the download failed."""
+            flag = {True: "true", False: "false"}
+            query = (f"removeFromClient={flag[client]}&blocklist={flag[blocklist]}"
+                     f"&skipRedownload={flag[not search]}")
             status, _ = call("DELETE", f"{self.url}/queue/bulk?{query}", body={"ids": record["ids"]},
                              headers={"X-Api-Key": self.key})
-            if not 200 <= status < 300:
-                return f"queue/bulk HTTP {status}"
+            return None if 200 <= status < 300 else f"queue/bulk HTTP {status}"
+
+        def remove(self, h, record):
+            # Blocklist, remove from qBittorrent with the data, search again.
+            why = self.queue_remove(record, client=True, blocklist=True, search=True)
+            if why:
+                return why
             if qbt_get(f"torrents/info?hashes={h}"):
                 if not qbt_post("torrents/delete", hashes=h, deleteFiles="true"):
                     return f"still in qBittorrent after {self.app}, delete failed"
@@ -449,16 +484,22 @@ data:
         queue = downloads(torrents)
         removed = collections.Counter({app: 0 for app in owners})
 
-        def finish(code, protected):
-            # The event first: when it fails, the figures go without the success time.
+        def finish(code, protected, imported=None):
+            # The events first: when one fails, the figures go without the success time.
+            # `imported` is the import pass, None when it crashed (its last figures stay).
             if DRY:
                 return code
+            result = "ok" if code == 0 else "failed"
             n = sum(removed.values())
-            if n and not push("PUT", "qbittorrent-cleanup-event",
-                              event_text(n, "ok" if code == 0 else "failed", time.time())):
+            if n and not push("PUT", "qbittorrent-cleanup-event", event_text(n, result, time.time())):
+                code = 1
+            if imported and imported.events and not push(
+                    "PUT", "qbittorrent-cleanup-import-event", imports.event_text(imported.events, result, time.time())):
                 code = 1
             text = metrics_text(transfer["dl_info_speed"], queue, removed, protected,
                                 time.time() if code == 0 else None)
+            if imported:
+                text += imported.metrics_text()
             return code if push("POST", "qbittorrent-cleanup", text) else 1
 
         now = time.time()
@@ -478,15 +519,22 @@ data:
             seen.append((t, verdict))
 
         # With nothing moving (WAN down, still reported `firewalled`), every download looks stalled.
+        # Imports are local: the import pass runs all the same.
+        strikes_on = True
         if transfer["connection_status"] == "disconnected":
             print("disconnected: no strikes")
-            return finish(0, protected)
-        if transfer["dl_info_speed"] == 0 and transfer["up_info_speed"] == 0:
+            strikes_on = False
+        elif transfer["dl_info_speed"] == 0 and transfer["up_info_speed"] == 0:
             print("no transfer: no strikes")
-            return finish(0, protected)
+            strikes_on = False
+        if not strikes_on:
+            wanted, seen = set(), []
+        ready = [t for t in torrents if valid(t)]
+        import_wanted = imports.wanted(ready, rules, now)
 
+        # Each owner is read once, for both passes.
         state = {}  # app -> (tracked, setting off) or None when unreadable
-        for app in sorted(wanted):
+        for app in sorted(wanted | import_wanted):
             try:
                 off = owners[app].check()
                 state[app] = (owners[app].tracked(), off)
@@ -494,7 +542,7 @@ data:
                 error(f"{app}: {e}")
                 state[app] = None
                 continue
-            if off:
+            if off and app in wanted:
                 error(f"{app}: {off}: nothing removed for it")
 
         adds, removes = collections.defaultdict(list), collections.defaultdict(list)
@@ -555,16 +603,539 @@ data:
             removed[app] += 1
             print(f"removed {h} {t['category']} {t['state']} via {app}", flush=True)
 
-        print(f"{'dry run: ' if DRY else ''}stale {stale}, struck {struck}, "
-              f"removed {sum(removed.values())} ({counts(removed)}), "
-              f"protected {sum(protected.values())} ({counts(protected)})", flush=True)
+        if strikes_on:
+            print(f"{'dry run: ' if DRY else ''}stale {stale}, struck {struck}, "
+                  f"removed {sum(removed.values())} ({counts(removed)}), "
+                  f"protected {sum(protected.values())} ({counts(protected)})", flush=True)
+
+        imported = imports.ImportPass(owners, rules, rules["imports"]["actions"] and not DRY,
+                                      START + IMPORT_BUDGET, call, qbt_get, qbt_post, error)
+        try:
+            imported.run(ready, {app: s and s[0] for app, s in state.items()}, now)
+            print(imported.summary(), flush=True)
+        except Exception as e:  # noqa: BLE001 - a bug in the pass must not lose the stale pass's figures
+            error(f"import pass: {type(e).__name__}: {e}")
+            imported = None
         if errors:
             print(f"ERROR run failed: {len(errors)} error(s)")
-        return finish(1 if errors else 0, protected)
+        return finish(1 if errors else 0, protected, imported)
 
 
     if __name__ == "__main__":
         sys.exit(main())
+  imports.py: |
+    """The blocked-import pass of qbittorrent-cleanup (docs/theater.md, "Blocked imports").
+
+    cleanup.py runs it after the stale pass. decide() and importable() are the rules;
+    ImportPass reads the owners and acts through them only with imports.actions on.
+    """
+    import collections, json, os, re, time, urllib.parse
+
+    BLOCKED = ("importPending", "importBlocked", "importFailed")
+    STRIKE = re.compile(r"cleanup-strike-(\d+)")
+    # Matched on each message cut at the release name and the path (cut()).
+    DANGEROUS = re.compile(r"^caution: found (executable|potentially dangerous) file", re.I)
+    ARCHIVE = re.compile(r"^found archive file", re.I)
+    NO_FILES = re.compile(r"^no (video )?files found", re.I)
+    ENV = re.compile(r"(does not exist or is not accessible|not enough free space|"
+                     r"access to the path|permission|is being used by another process|"
+                     r"unpacking)", re.I)
+    COMMAND_STATES = ("queued", "started", "completed", "failed", "aborted", "cancelled", "orphaned")
+    POLL_EVERY, POLL_FOR = 2, 30
+    ACTIONS = ("imported", "rejected", "cleared")
+    _COMMON = (("dangerous", "reject"), ("environment", "leave"), ("already-imported", "clear"),
+               ("not-upgrade", "reject-no-search"), ("ambiguous", "leave"), ("importable", "import"),
+               ("kids-fr-language", "leave"), ("no-media", "reject"), ("incomplete", "reject"),
+               ("mismatch", "reject"), ("unknown", "leave"), ("keep-seeding", "leave"))
+    TABLE = {"sonarr": _COMMON + (("anime-mismatch", "leave"),),
+             "radarr": _COMMON + (("edition-pin", "leave"),),
+             "lazylibrarian": (("ll-unprocessed", "leave"),)}
+    KEYS = {"actions", "grace_minutes", "max_imports", "max_removals", "video_extensions",
+            "dangerous_extensions", "kids_profiles", "kids_language", "edition_profiles", "save_root"}
+    LIMITS = {"grace_minutes": (10, 1440), "max_imports": (0, 10), "max_removals": (0, 20)}
+
+    Decision = collections.namedtuple("Decision", "decision reason files table_reason")
+
+
+    class OwnerError(Exception):
+        pass
+
+
+    def integer(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
+
+    def rules_problem(r):
+        """None, or what is wrong with the rules.json `imports` block."""
+        if not isinstance(r, dict):
+            return "imports: object expected"
+        for k in sorted(KEYS ^ set(r)):
+            return f"imports.{k}: {'missing' if k in KEYS else 'unknown key'}"
+        if not isinstance(r["actions"], bool):
+            return "imports.actions: true or false expected"
+        for k, (lo, hi) in LIMITS.items():
+            if not integer(r[k]) or not lo <= r[k] <= hi:
+                return f"imports.{k}: int {lo}-{hi} expected"
+        for k in ("video_extensions", "dangerous_extensions"):
+            v = r[k]
+            if not isinstance(v, list) or not v or not all(
+                    isinstance(e, str) and len(e) > 1 and e.startswith(".") and e == e.lower() for e in v):
+                return f"imports.{k}: non-empty list of lower-case extensions starting with . expected"
+        if set(r["video_extensions"]) & set(r["dangerous_extensions"]):
+            return "imports.video_extensions: overlaps dangerous_extensions"
+        for k in ("kids_profiles", "edition_profiles"):
+            if not isinstance(r[k], list) or not all(isinstance(n, str) and n.strip() for n in r[k]):
+                return f"imports.{k}: list of profile names expected"
+        if not isinstance(r["kids_language"], str) or not r["kids_language"].strip():
+            return "imports.kids_language: non-empty string expected"
+        root = r["save_root"]
+        if not isinstance(root, str) or len(root) < 3 or not (root.startswith("/") and root.endswith("/")):
+            return "imports.save_root: a directory below / starting and ending with / expected"
+        return None
+
+
+    def tags(t):
+        return [s.strip() for s in t["tags"].split(",") if s.strip()]
+
+
+    def past_grace(t, rules, now):
+        # qBittorrent reports -1 while incomplete; a future time means the clock is not set yet.
+        c = t["completion_on"]
+        return 0 < c <= now and now - c >= rules["imports"]["grace_minutes"] * 60
+
+
+    def candidate(t, rules, now):
+        """A complete, untagged torrent of an owner, past the grace. `t` passed cleanup.valid()."""
+        o = rules["owners"].get(t["category"])
+        return (o is not None and o["app"] in TABLE and t["progress"] >= 1
+                and all(STRIKE.fullmatch(s) for s in tags(t)) and past_grace(t, rules, now))
+
+
+    def wanted(torrents, rules, now):
+        return {rules["owners"][t["category"]]["app"] for t in torrents if candidate(t, rules, now)}
+
+
+    def cut(message):
+        """The message before the release name and the first path, so neither triggers a rule."""
+        low = message.lower()
+        for mark in ("grabbed release:", "/data/"):
+            i = low.find(mark)
+            if i >= 0:
+                message, low = message[:i], low[:i]
+        return message.strip()
+
+
+    def blocked(x, app):
+        if not (isinstance(x, dict) and x.get("status") == "completed" and x.get("trackedDownloadState") in BLOCKED):
+            return False
+        keys = ("seriesId", "episodeId") if app == "sonarr" else ("movieId",)
+        return all(integer(x.get(k)) for k in keys)
+
+
+    def indexer_name(name):
+        return re.sub(r"\s*\(prowlarr\)$", "", name.strip(), flags=re.I).lower()
+
+
+    def download(app, t, rec, records, rules):
+        """One blocked download: its torrent, the queue's download id and records, the grab."""
+        messages, malformed = [], False
+        for x in records:
+            sm = x.get("statusMessages", [])
+            if not isinstance(sm, list) or not all(
+                    isinstance(s, dict) and isinstance(s.get("messages", []), list)
+                    and all(isinstance(m, str) for m in s.get("messages", [])) for s in sm):
+                malformed = True
+                continue
+            messages += [cut(m) for s in sm for m in s.get("messages", [])]
+        parent_key, item_key = ("seriesId", "episodeId") if app == "sonarr" else ("movieId", "movieId")
+        parents = {x[parent_key] for x in records}
+        indexers = {indexer_name(x["indexer"]) for x in records if isinstance(x.get("indexer"), str)}
+        private = {indexer_name(i) for i in rules["private_indexers"]}
+        return {
+            "app": app, "hash": t["hash"], "did": rec["downloadId"], "category": t["category"], "torrent": t,
+            "rec": rec, "messages": None if malformed or len(parents) != 1 else messages,
+            "parent": min(parents), "grabbed": sorted({x[item_key] for x in records}),
+            # A complete torrent always knows its flag; None is treated as private all the same.
+            "keep": (t["force_start"] or t["private"] is not False or t["category"] == "private"
+                     or bool(indexers & private)),
+        }
+
+
+    def ext(f):
+        return os.path.splitext(f["path"])[1].lower() if isinstance(f.get("path"), str) else ""
+
+
+    def rejections(f):
+        r = f.get("rejections")
+        return r if isinstance(r, list) and all(
+            isinstance(x, dict) and isinstance(x.get("reason"), str) and isinstance(x.get("type"), str) for x in r) else None
+
+
+    def parent_of(f, app):
+        p = f.get("series" if app == "sonarr" else "movie")
+        return p["id"] if isinstance(p, dict) and integer(p.get("id")) else None
+
+
+    def items(f, app):
+        """The episode ids (Sonarr) or the film id (Radarr) a scanned file maps to."""
+        if app == "radarr":
+            p = parent_of(f, app)
+            return [] if p is None else [p]
+        e = f.get("episodes")
+        if not isinstance(e, list) or not all(isinstance(x, dict) and integer(x.get("id")) for x in e):
+            return []
+        return [x["id"] for x in e]
+
+
+    def languages(f):
+        v = f.get("languages")
+        if not isinstance(v, list) or not all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in v):
+            return None
+        return [x["name"] for x in v]
+
+
+    def check(f, d, targets, profile, rules):
+        """None when the file is importable, else the first check it fails."""
+        r = rules["imports"]
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str) or rejections(f) is None \
+                or languages(f) is None:
+            return "malformed"
+        if rejections(f):
+            return "rejected"
+        p, c = os.path.normpath(f["path"]), os.path.normpath(d["torrent"]["content_path"])
+        if not (p == c or p.startswith(c + "/")):
+            return "outside"
+        if ext(f) not in r["video_extensions"]:
+            return "extension"
+        if parent_of(f, d["app"]) != d["parent"]:
+            return "parent"
+        ids = items(f, d["app"])
+        if not ids or not set(ids) <= targets:
+            return "items"
+        if profile in r["kids_profiles"] and r["kids_language"] not in languages(f):
+            return "language"
+        return None
+
+
+    def importable(f, d, targets, profile, rules):
+        return check(f, d, targets, profile, rules) is None
+
+
+    def table(d, scan, targets, imported_before, series_type, profile, rules):
+        """The decision table (docs/theater.md, "Blocked imports"): the first rule that applies."""
+        r, msgs, app = rules["imports"], d["messages"], d["app"]
+        if msgs is None:
+            return "leave", "unknown", []
+        files = [f for f in scan if isinstance(f, dict)]
+        if any(DANGEROUS.search(m) for m in msgs) or any(ext(f) in r["dangerous_extensions"] for f in files):
+            return "reject", "dangerous", []
+        if any(ENV.search(m) for m in msgs) or any(
+                x["type"] == "temporary" for f in files for x in rejections(f) or []):
+            return "leave", "environment", []
+        if not targets:
+            return ("clear", "already-imported", []) if imported_before else ("reject-no-search", "not-upgrade", [])
+        if app == "radarr" and profile in r["edition_profiles"]:
+            return "leave", "edition-pin", []
+        checks = [(f, check(f, d, targets, profile, rules)) for f in scan]
+        ok = [f for f, c in checks if c is None]
+        if ok:
+            per_item = collections.Counter(i for f in ok for i in items(f, app))
+            if (app == "radarr" and len(ok) > 1) or any(n > 1 for n in per_item.values()):
+                return "leave", "ambiguous", []
+            return "import", "importable", ok
+        if any(c == "language" for _, c in checks):
+            return "leave", "kids-fr-language", []
+        videos = [f for f in files if ext(f) in r["video_extensions"]]
+        if any(ARCHIVE.search(m) or NO_FILES.search(m) for m in msgs) or (scan and (not videos or all(
+                any(x["reason"] == "Sample" for x in rejections(f) or []) for f in videos))):
+            return "reject", "no-media", []
+        grabbed = set(d["grabbed"])
+        mapped = [(parent_of(f, app) == d["parent"], set(items(f, app))) for f in files]
+        if scan and not any(same and ids & targets for same, ids in mapped):
+            if len(mapped) == len(scan) and all(same and ids and ids <= grabbed for same, ids in mapped):
+                return "reject", "incomplete", []
+            if series_type == "anime":
+                return "leave", "anime-mismatch", []
+            return "reject", "mismatch", []
+        return "leave", "unknown", []
+
+
+    def decide(d, scan, targets, imported_before, series_type, profile, rules):
+        """table(), then no rejection of a torrent that must keep seeding (a person removes it)."""
+        decision, reason, files = table(d, scan, targets, imported_before, series_type, profile, rules)
+        if d["keep"] and decision in ("reject", "reject-no-search"):
+            return Decision("leave", "keep-seeding", [], reason)
+        return Decision(decision, reason, files, None)
+
+
+    def entry(f, d):
+        """One ManualImport file: the ids and only the fields the scan returned for it."""
+        e = {k: f[k] for k in ("path", "folderName", "quality", "languages", "releaseGroup", "indexerFlags")
+             if k in f}
+        if d["app"] == "sonarr":
+            e.update(seriesId=d["parent"], episodeIds=items(f, "sonarr"))
+            if "releaseType" in f:
+                e["releaseType"] = f["releaseType"]
+        else:
+            e["movieId"] = d["parent"]
+        e["downloadId"] = d["did"]
+        return e
+
+
+    def event_text(n, result, when):
+        """The Homelab / Automation timeline event of a run that handled blocked imports, no title."""
+        what = f"{n} blocked import{'' if n == 1 else 's'} handled"
+        return ("# TYPE automation_event_timestamp_seconds gauge\n"
+                f'automation_event_timestamp_seconds{{source="qbittorrent-cleanup",kind="import",app="theater",'
+                f'what="{what}",result="{result}",url="/d/homelab-automation"}} {when:.0f}\n')
+
+
+    class ImportPass:
+        """One run over the blocked downloads. `error` records a run failure (cleanup.main)."""
+
+        def __init__(self, owners, rules, actions, deadline, call, qbt_get, qbt_post, error):
+            self.owners, self.rules, self.r = owners, rules, rules["imports"]
+            self.actions, self.deadline, self.error = actions, deadline, error
+            self.call, self.qbt_get, self.qbt_post = call, qbt_get, qbt_post
+            apps = sorted({o["app"] for o in rules["owners"].values() if o["app"] in TABLE})
+            self.counts = collections.Counter({(a, reason, dec): 0 for a in apps for reason, dec in TABLE[a]})
+            self.handled = collections.Counter({(a, x): 0 for a in apps if a != "lazylibrarian" for x in ACTIONS})
+            self.left_age, self.unreadable, self.events = 0, False, 0
+            self.gates = {}
+
+        def log(self, line):
+            print(line, flush=True)
+
+        def gate(self, app):
+            """Once per owner: (act, import, profile names by id); a setting off fails the run."""
+            if app in self.gates:
+                return self.gates[app]
+            o, act, imp, profiles = self.owners[app], True, True, None
+            try:
+                c = getattr(o, "config", None)
+                if not isinstance(c, dict):
+                    raise OwnerError("/config/downloadclient: not read")
+                for k in ("enableCompletedDownloadHandling", "autoRedownloadFailed",
+                          "autoRedownloadFailedFromInteractiveSearch"):
+                    if c.get(k) is not True:
+                        self.error(f"{app}: {k} is off: no blocked-import action for it")
+                        act = False
+                mm = o.get("/config/mediamanagement")
+                if not isinstance(mm, dict) or not isinstance(mm.get("copyUsingHardlinks"), bool):
+                    raise OwnerError("/config/mediamanagement: copyUsingHardlinks missing")
+                if not mm["copyUsingHardlinks"]:
+                    self.error(f"{app}: copyUsingHardlinks is off: no import for it")
+                    imp = False
+                qp = o.get("/qualityprofile")
+                if not isinstance(qp, list) or not all(
+                        isinstance(p, dict) and integer(p.get("id")) and isinstance(p.get("name"), str) for p in qp):
+                    raise OwnerError("/qualityprofile: list of id and name expected")
+                profiles = {p["id"]: p["name"] for p in qp}
+                need = self.r["kids_profiles"] + (self.r["edition_profiles"] if app == "radarr" else [])
+                for name in need:
+                    if name not in profiles.values():
+                        self.error(f"{app}: profile {name} missing: no import for it")
+                        imp = False
+            except (OSError, ValueError, OwnerError) as e:
+                self.error(f"{app}: {e}")
+                act = imp = False
+            self.gates[app] = (act, imp, profiles)
+            return self.gates[app]
+
+        def item_state(self, d):
+            """(targets: grabbed items without a file, quality profile id, series type)."""
+            o, grabbed = self.owners[d["app"]], d["grabbed"]
+            if d["app"] == "radarr":
+                m = o.get(f"/movie/{d['parent']}")
+                if not (isinstance(m, dict) and isinstance(m.get("hasFile"), bool) and integer(m.get("qualityProfileId"))):
+                    raise OwnerError("/movie: hasFile and qualityProfileId expected")
+                return (set() if m["hasFile"] else {d["parent"]}), m["qualityProfileId"], None
+            s = o.get(f"/series/{d['parent']}")
+            if not (isinstance(s, dict) and isinstance(s.get("seriesType"), str) and integer(s.get("qualityProfileId"))):
+                raise OwnerError("/series: seriesType and qualityProfileId expected")
+            eps = o.get("/episode?" + "&".join(f"episodeIds={i}" for i in grabbed))
+            if not isinstance(eps, list) or not all(
+                    isinstance(e, dict) and integer(e.get("id")) and isinstance(e.get("hasFile"), bool) for e in eps):
+                raise OwnerError("/episode: id and hasFile expected")
+            has = {e["id"]: e["hasFile"] for e in eps}
+            if set(grabbed) - set(has):
+                raise OwnerError("/episode: grabbed episode missing")
+            return {i for i in grabbed if not has[i]}, s["qualityProfileId"], s["seriesType"]
+
+        def classify(self, d, profiles):
+            o, did = self.owners[d["app"]], urllib.parse.quote(d["did"])
+            scan = o.get(f"/manualimport?downloadId={did}&filterExistingFiles=true")
+            if not isinstance(scan, list):
+                raise OwnerError("/manualimport: list expected")
+            targets, pid, series_type = self.item_state(d)
+            if profiles is None or pid not in profiles:
+                raise OwnerError(f"/qualityprofile: profile {pid} unknown")
+            imported_before = None
+            if not targets:
+                h = o.get(f"/history?downloadId={did}&pageSize=100")
+                if not (isinstance(h, dict) and isinstance(h.get("records"), list)
+                        and all(isinstance(x, dict) and isinstance(x.get("eventType"), str) for x in h["records"])):
+                    raise OwnerError("/history: records with eventType expected")
+                imported_before = any(x["eventType"] == "downloadFolderImported" for x in h["records"])
+            dec = decide(d, scan, targets, imported_before, series_type, profiles[pid], self.rules)
+            if not scan and dec.reason == "unknown":
+                self.log(f"WARNING empty scan {d['did']} {d['app']}")
+            return dec
+
+        def run(self, torrents, state, now):
+            """torrents passed cleanup.valid(); state: app -> its tracked downloads, None when unreadable."""
+            would = "" if self.actions else "would "
+            quota = {"import": self.r["max_imports"], "removal": self.r["max_removals"]}
+            due = sorted((t for t in torrents if candidate(t, self.rules, now)), key=lambda t: t["completion_on"])
+            for t in due:
+                app = self.rules["owners"][t["category"]]["app"]
+                tracked = state.get(app)
+                if tracked is None:
+                    self.unreadable = True
+                    continue
+                rec = tracked.get(t["hash"].lower())
+                if rec is None:
+                    continue
+                if app == "lazylibrarian":
+                    self.counts[(app, "ll-unprocessed", "leave")] += 1
+                    self.left_age = max(self.left_age, now - t["completion_on"])
+                    self.log(f"{would}leave {t['hash']} {app} {t['category']}: ll-unprocessed")
+                    continue
+                records = [x for x in rec.get("completed", []) if blocked(x, app)]
+                if not records:
+                    continue
+                if time.monotonic() >= self.deadline:
+                    self.log(f"deferred {rec['downloadId']} {t['category']}: over the run's time budget")
+                    continue
+                self.one(download(app, t, rec, records, self.rules), quota, would, now)
+
+        def one(self, d, quota, would, now):
+            app, did = d["app"], d["did"]
+            act, imp, profiles = self.gate(app)
+            try:
+                dec = self.classify(d, profiles)
+            except (OSError, ValueError, OwnerError) as e:
+                self.error(f"{app}: {e}: {did}")
+                dec = Decision("leave", "unknown", [], None)
+            self.counts[(app, dec.reason, dec.decision)] += 1
+            if dec.table_reason:
+                self.log(f"WARNING keep-seeding {did} {app}: would reject ({dec.table_reason})")
+            self.log(f"{would}{dec.decision} {did} {app} {d['category']}: {dec.reason}")
+            if dec.decision == "leave":
+                self.left_age = max(self.left_age, now - d["torrent"]["completion_on"])
+                return
+            kind = "import" if dec.decision == "import" else "removal"
+            if quota[kind] <= 0:
+                self.log(f"deferred {did} {d['category']}: over imports.max_{kind}s")
+                return
+            quota[kind] -= 1
+            if not self.actions:
+                return
+            if not act or (kind == "import" and not imp):
+                self.log(f"skipped {did} {app}: owner checks failed")
+                return
+            try:
+                if kind == "import":
+                    self.do_import(d, dec.files)
+                else:
+                    self.remove(d, dec.decision)
+            except (OSError, ValueError, OwnerError) as e:
+                self.error(f"{app}: {dec.decision} {did}: {e}")
+
+        def do_import(self, d, files):
+            o, app, did = self.owners[d["app"]], d["app"], d["did"]
+            # Only onto items without a file: an import onto one with a file is an upgrade,
+            # which deletes the old file for good.
+            targets = self.item_state(d)[0]
+            files = [f for f in files if set(items(f, app)) <= targets]
+            if not files:
+                self.log(f"import skipped {did} {app}: the targets have files now")
+                return
+            body = {"name": "ManualImport", "importMode": "copy", "files": [entry(f, d) for f in files]}
+            status, text = self.call("POST", f"{o.url}/command", body=body, headers={"X-Api-Key": o.key})
+            cmd = json.loads(text) if 200 <= status < 300 else None
+            if not (isinstance(cmd, dict) and integer(cmd.get("id"))):
+                self.error(f"import HTTP {status} {did} {app}")
+                return
+            state, end = None, time.monotonic() + POLL_FOR
+            while True:
+                c = o.get(f"/command/{cmd['id']}")
+                state = c.get("status") if isinstance(c, dict) else None
+                if state not in ("queued", "started") or time.monotonic() >= end:
+                    break
+                time.sleep(POLL_EVERY)
+            if state in ("queued", "started"):
+                self.log(f"import queued {did}")
+                return
+            if state != "completed":
+                self.error(f"import {state} {did} {app}")
+                return
+            # `completed` also ends a ManualImport whose files were rejected: check the items.
+            wanted = {i for f in files for i in items(f, app)}
+            still = self.item_state(d)[0] & wanted
+            self.handled[(app, "imported")] += len(wanted - still)
+            if wanted - still:
+                self.events += 1
+                self.log(f"imported {did} {app}: {len(wanted - still)} item(s)")
+            if still:
+                self.error(f"import completed without file {did} {app}")
+
+        def remove(self, d, decision):
+            o, app, h, did = self.owners[d["app"]], d["app"], d["hash"], d["did"]
+            if decision == "clear":
+                # Out of the queue only: the torrent keeps seeding, like every imported one.
+                why = o.queue_remove(d["rec"], client=False, blocklist=False, search=False)
+                if why:
+                    self.error(f"{app}: clear {did}: {why}")
+                    return
+                self.handled[(app, "cleared")] += 1
+                self.events += 1
+                self.log(f"cleared {did} {app}")
+                if not self.qbt_get(f"torrents/info?hashes={h}"):
+                    self.error(f"torrent {h} removed by {app}")
+                return
+            why = o.queue_remove(d["rec"], client=True, blocklist=True, search=decision == "reject")
+            if why:
+                self.error(f"{app}: {decision} {did}: {why}")
+                return
+            self.handled[(app, "rejected")] += 1
+            self.events += 1
+            self.log(f"rejected {did} {app}")
+            if self.qbt_get(f"torrents/info?hashes={h}"):
+                root, p = self.r["save_root"], os.path.normpath(d["torrent"]["content_path"])
+                if not (p.startswith(root) and len(p) > len(root)):
+                    self.error(f"torrent {h} left by {app}: content outside {root}, not deleted")
+                elif not self.qbt_post("torrents/delete", hashes=h, deleteFiles="true"):
+                    self.error(f"torrent {h} left by {app}: delete failed")
+                else:
+                    self.log(f"deleted {h} in qBittorrent after {app}")
+
+        def summary(self):
+            by = collections.Counter()
+            for (_, _, dec), n in self.counts.items():
+                by[dec] += n
+            done = collections.Counter()
+            for (_, x), n in self.handled.items():
+                done[x] += n
+            blocked_n = sum(by.values())
+            parts = ", ".join(f"{k} {v}" for k, v in sorted(by.items()) if v)
+            return (f"imports{'' if self.actions else ' (actions off)'}: blocked {blocked_n}"
+                    f"{f' ({parts})' if parts else ''}, imported {done['imported']}, "
+                    f"rejected {done['rejected']}, cleared {done['cleared']}")
+
+        def metrics_text(self):
+            lines = ["# TYPE qbittorrent_import_blocked gauge"]
+            lines += [f'qbittorrent_import_blocked{{owner="{o}",reason="{r}",decision="{d}"}} {n}'
+                      for (o, r, d), n in sorted(self.counts.items())]
+            lines.append("# TYPE qbittorrent_import_handled gauge")
+            lines += [f'qbittorrent_import_handled{{owner="{o}",action="{a}"}} {n}'
+                      for (o, a), n in sorted(self.handled.items())]
+            if not self.unreadable:
+                lines += ["# TYPE qbittorrent_import_left_age_seconds gauge",
+                          f"qbittorrent_import_left_age_seconds {self.left_age:.0f}"]
+            lines += ["# TYPE qbittorrent_import_actions_enabled gauge",
+                      f"qbittorrent_import_actions_enabled {int(self.actions)}"]
+            return "\n".join(lines) + "\n"
 ---
 apiVersion: batch/v1
 kind: CronJob

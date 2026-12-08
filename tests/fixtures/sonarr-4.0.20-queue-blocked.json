@@ -1,0 +1,44 @@
+{
+  "page": 1,
+  "pageSize": 1000,
+  "sortKey": "timeleft",
+  "sortDirection": "ascending",
+  "totalRecords": 1,
+  "records": [
+    {
+      "seriesId": 101,
+      "episodeId": 2001,
+      "seasonNumber": 1,
+      "languages": [{"id": 1, "name": "English"}],
+      "quality": {
+        "quality": {"id": 3, "name": "WEBDL-1080p", "source": "web", "resolution": 1080},
+        "revision": {"version": 1, "real": 0, "isRepack": false}
+      },
+      "customFormats": [],
+      "customFormatScore": 50,
+      "size": 1000000,
+      "title": "Example.Series.S01E01.1080p.WEB.h264-GROUP",
+      "sizeleft": 0,
+      "timeleft": "00:00:00",
+      "estimatedCompletionTime": "2026-01-01T00:00:00Z",
+      "added": "2026-01-01T00:00:00Z",
+      "status": "completed",
+      "trackedDownloadStatus": "warning",
+      "trackedDownloadState": "importBlocked",
+      "statusMessages": [
+        {
+          "title": "Example.Series.S01E01.1080p.WEB.h264-GROUP.mkv",
+          "messages": ["Episode 1x01 was not found in the grabbed release: Example Series S01E01 1080p WEB h264 GROUP"]
+        }
+      ],
+      "downloadId": "ABCDEF0123456789ABCDEF0123456789ABCDEF01",
+      "protocol": "torrent",
+      "downloadClient": "qBittorrent - tv-shows",
+      "downloadClientHasPostImportCategory": false,
+      "indexer": "Example (Prowlarr)",
+      "outputPath": "/data/torrents/tv-shows/Example.Series.S01E01.1080p.WEB.h264-GROUP",
+      "episodeHasFile": false,
+      "id": 1
+    }
+  ]
+}

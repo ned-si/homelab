@@ -30,6 +30,7 @@ def configmap_key(key):
 
 
 SOURCE = configmap_key("cleanup.py")
+IMPORTS = configmap_key("imports.py")
 RULES = json.loads(configmap_key("rules.json"))
 OWNER_ENV = {"SONARR_API_KEY": "s", "RADARR_API_KEY": "r", "LAZYLIBRARIAN_API_KEY": "l"}
 
@@ -38,9 +39,14 @@ OWNER_ENV = {"SONARR_API_KEY": "s", "RADARR_API_KEY": "r", "LAZYLIBRARIAN_API_KE
 def cleanup(tmp_path_factory):
     path = tmp_path_factory.mktemp("cleanup") / "cleanup.py"
     path.write_text(SOURCE)
-    spec = importlib.util.spec_from_file_location("cleanup", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    (path.parent / "imports.py").write_text(IMPORTS)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("cleanup", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(path.parent))
     return mod
 
 
@@ -50,7 +56,8 @@ def torrent(n, state="metaDL", category="tv-shows", active=2 * HOUR, idle=None, 
     return {"hash": f"{n:040x}", "state": state, "progress": progress, "category": category,
             "tags": tags, "force_start": force, "private": private, "time_active": active,
             "last_activity": now - (active if idle is None else idle),
-            "added_on": now - 10 * DAY + n, "dlspeed": dlspeed}
+            "added_on": now - 10 * DAY + n, "dlspeed": dlspeed,
+            "completion_on": now - DAY if progress >= 1 else -1, "content_path": f"/data/torrents/{category}/t{n}"}
 
 
 def strikes(n):
@@ -108,6 +115,8 @@ def test_protections(cleanup, kwargs, reason):
     lambda t: t.pop("private"),
     lambda t: t.update(tags=None),
     lambda t: t.update(added_on=1.5),
+    lambda t: t.pop("completion_on"),
+    lambda t: t.update(content_path=None),
 ])
 def test_invalid_torrent_is_protected(cleanup, change):
     t = torrent(1)
@@ -185,6 +194,25 @@ def test_rules_file_loads(cleanup, tmp_path):
     (lambda r: r["owners"]["movies"].update(key_env="NOT_SET"), "owners.movies: key_env"),
     (lambda r: r["owners"]["movies"].pop("key_env"), "owners.movies"),
     (lambda r: r["owners"]["audiobooks"].update(url="http://other/api"), "owners.audiobooks: differs"),
+    (lambda r: r.pop("imports"), "imports: missing"),
+    (lambda r: r.update(imports=[]), "imports: object expected"),
+    (lambda r: r["imports"].pop("save_root"), "imports.save_root: missing"),
+    (lambda r: r["imports"].update(extra=1), "imports.extra: unknown key"),
+    (lambda r: r["imports"].update(actions="false"), "imports.actions"),
+    (lambda r: r["imports"].update(grace_minutes=9), "imports.grace_minutes"),
+    (lambda r: r["imports"].update(grace_minutes=1441), "imports.grace_minutes"),
+    (lambda r: r["imports"].update(max_imports=11), "imports.max_imports"),
+    (lambda r: r["imports"].update(max_imports=1.0), "imports.max_imports"),
+    (lambda r: r["imports"].update(max_removals=21), "imports.max_removals"),
+    (lambda r: r["imports"].update(video_extensions=[]), "imports.video_extensions"),
+    (lambda r: r["imports"].update(video_extensions=[".MKV"]), "imports.video_extensions"),
+    (lambda r: r["imports"].update(dangerous_extensions=["exe"]), "imports.dangerous_extensions"),
+    (lambda r: r["imports"]["dangerous_extensions"].append(".mkv"), "imports.video_extensions: overlaps"),
+    (lambda r: r["imports"].update(kids_profiles=[""]), "imports.kids_profiles"),
+    (lambda r: r["imports"].update(edition_profiles="HD-Original Extended"), "imports.edition_profiles"),
+    (lambda r: r["imports"].update(kids_language=""), "imports.kids_language"),
+    (lambda r: r["imports"].update(save_root="/data/torrents"), "imports.save_root"),
+    (lambda r: r["imports"].update(save_root="/"), "imports.save_root"),
 ])
 def test_invalid_rules(cleanup, tmp_path, change, message):
     rules = copy.deepcopy(RULES)
@@ -210,6 +238,7 @@ class Fake:
         self.history = []
         self.failing = set()
         self.keep_in_client = False
+        self.drop_on_clear = False  # the app removes the torrent even with removeFromClient=false
         self.push_failing = set()
         self.calls = []
 
@@ -218,6 +247,10 @@ class Fake:
 
     def tags(self, h):
         return self.find(h)["tags"]
+
+    def arr_extra(self, app, method, path, query, raw):
+        """(status, body) for the routes a subclass adds, or None."""
+        return None
 
     def calls_to(self, method, path):
         return [c for c in self.calls if c[0] == method and c[1] == path]
@@ -305,10 +338,13 @@ class Fake:
                     ids = set(json.loads(raw)["ids"])
                     gone = {r["downloadId"].lower() for r in fake.queues[app] if r["id"] in ids}
                     fake.queues[app] = [r for r in fake.queues[app] if r["id"] not in ids]
-                    if not fake.keep_in_client:
+                    client = query.get("removeFromClient") == "true"
+                    if (client and not fake.keep_in_client) or fake.drop_on_clear:
                         fake.torrents = [t for t in fake.torrents if t["hash"] not in gone]
                     return self.reply(200, {})
-                return self.reply(404)
+                multi = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                extra = fake.arr_extra(app, method, path, multi, raw)
+                return self.reply(*extra) if extra else self.reply(404)
 
             def lazylibrarian(self, query):
                 if query.get("apikey") != OWNER_ENV["LAZYLIBRARIAN_API_KEY"]:
@@ -353,6 +389,7 @@ def fake():
 def run(fake, tmp_path):
     script = tmp_path / "cleanup.py"
     script.write_text(SOURCE)
+    (tmp_path / "imports.py").write_text(IMPORTS)
 
     def go(dry=False, rules=None):
         text = json.dumps(RULES if rules is None else rules)
@@ -571,6 +608,25 @@ def test_owner_error_leaves_its_torrents_and_others_proceed(fake, run):
     assert series['qbittorrent_cleanup_removed{owner="sonarr"}'] == "1"
     ((_, event),) = fake.pushes("qbittorrent-cleanup-event")
     assert 'result="failed"' in next(iter(event))
+
+
+def test_stale_pass_stands_when_the_import_pass_fails(fake, run):
+    # This fake knows no import route: the import pass fails on its blocked download.
+    stale, done = torrent(1, tags="cleanup-strike-2"), torrent(2, state="stalledUP", progress=1)
+    fake.torrents = [stale, done]
+    fake.queues["sonarr"] = [queue_record(7, stale),
+                             dict(queue_record(8, done), status="completed", trackedDownloadState="importBlocked",
+                                  seriesId=1, episodeId=1)]
+    r = run()
+    assert r.returncode == 1, r.stdout + r.stderr
+    (call,) = deletes(fake, "sonarr")
+    assert json.loads(call[3]) == {"ids": [7]}
+    assert f"removed {stale['hash']} tv-shows metaDL via sonarr" in r.stdout
+    assert f"ERROR sonarr: /manualimport: HTTP 404: {done['hash'].upper()}" in r.stdout
+    ((_, figures),) = fake.pushes()
+    assert figures['qbittorrent_cleanup_removed{owner="sonarr"}'] == "1"
+    assert figures['qbittorrent_import_blocked{owner="sonarr",reason="unknown",decision="leave"}'] == "1"
+    assert "qbittorrent_cleanup_last_success_timestamp_seconds" not in figures
 
 
 def test_invalid_rules_send_no_request(fake, run):
