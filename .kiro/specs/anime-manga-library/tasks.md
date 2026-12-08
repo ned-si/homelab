@@ -9,8 +9,8 @@ snapshots in its local evidence. Titles stay local: pull requests, commits
 and docs give counts. Requirement numbers in brackets, acceptance criteria
 as AC.
 
-- [ ] 1. Sonarr `Anime` profile, branch `feat/sonarr-anime-profile`, title
-      `feat(theater): Sonarr anime profile as code`: the `sonarr` block of
+- [x] 1. Sonarr `Anime` profile (#2333), branch `feat/sonarr-anime-profile`,
+      title `feat(theater): Sonarr anime profile as code`: the `sonarr` block of
       `apps/theater/recyclarr.yaml` (profile, custom formats, the four
       Blu-ray and HDTV size minimums, [design](design.md#the-anime-profile)), the
       cases in `tests/test_recyclarr.py`, `docs/theater.md` (profiles
