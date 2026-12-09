@@ -1,4 +1,4 @@
-# The Jamulus server (.kiro/specs/self-hosted-jamulus/design.md#the-app).
+# The Jamulus server (docs/jamulus.md#the-app).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

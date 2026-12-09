@@ -2,7 +2,7 @@
 
 One UDP port in every place, the exact server arguments (no directory,
 recording, JSON-RPC, status page or log file) and no node ports
-(.kiro/specs/self-hosted-jamulus/design.md#invariants).
+(docs/jamulus.md#invariants).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ PROBE = REPO / "deploy" / "platform" / "jamulus-probe" / "deployment-jamulus-pro
 EXPORTER = REPO / "platform" / "jamulus-probe" / "exporter.py"
 PORT = 41124
 ARGS = ["--server", "--nogui", "--port", str(PORT), "--numchannels", "8", "--fastupdate", "--discononquit"]
-# Requirement 4.1: any of these would register the server with a directory.
+# media-home 10.4: any of these would register the server with a directory.
 DIRECTORY_OPTIONS = {"--directoryaddress", "-e", "--centralserver", "--directoryserver", "--directoryfile", "--serverinfo", "-o"}
 
 

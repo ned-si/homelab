@@ -39,7 +39,7 @@ server works and the probe's path to it does not (step 3).
 
    | Seen | Meaning | Next |
    | --- | --- | --- |
-   | `ImagePullBackOff` | the image digest cannot be pulled | the pull row in [design, Error handling](../../../.kiro/specs/self-hosted-jamulus/design.md#error-handling); revert the last `homelab-jamulus` digest bump |
+   | `ImagePullBackOff` | the image digest cannot be pulled | the pull row in [jamulus.md, Error handling](../../jamulus.md#error-handling); revert the last `homelab-jamulus` digest bump |
    | `CrashLoopBackOff` | the server exits at start | the log names the argument or the port; revert the last change to `apps/jamulus/` |
    | Running, not Ready | the server does not echo `jamulus-ping` | `kubectl -n jamulus rollout restart deploy/jamulus` |
 
@@ -79,4 +79,4 @@ next evaluation.
 
 - [`apps/jamulus/`](../../../apps/jamulus/)
 - [`platform/jamulus-probe/`](../../../platform/jamulus-probe/)
-- [design: Probe](../../../.kiro/specs/self-hosted-jamulus/design.md#probe)
+- [jamulus.md: Probe](../../jamulus.md#probe)

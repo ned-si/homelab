@@ -1,5 +1,5 @@
 # jamulus: the server, the PostSync smoke Job and the probe
-# (.kiro/specs/self-hosted-jamulus/design.md#network). Enforced from the
+# (docs/jamulus.md#network). Enforced from the
 # start (90-enforcement.yaml).
 # UDP 41124 in, nothing out but the switch's cluster DNS: the server opens
 # no connection of its own (no directory). Replies to players pass through

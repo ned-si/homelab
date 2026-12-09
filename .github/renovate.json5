@@ -457,8 +457,8 @@
       minimumReleaseAge: '0 days',
     },
     {
-      // The same for Jamulus: jamulus-publish.yaml pushes :main (spec
-      // self-hosted-jamulus, design "CI, signing and Renovate").
+      // The same for Jamulus: jamulus-publish.yaml pushes :main
+      // (docs/jamulus.md#ci-signing-and-renovate).
       description: 'Deploy each new Jamulus image at once',
       matchPackageNames: ['ghcr.io/ned-si/homelab-jamulus'],
       matchUpdateTypes: ['digest'],

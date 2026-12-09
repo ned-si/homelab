@@ -12,8 +12,8 @@ The household's films, series, music, books and home automation. Namespace
 qBittorrent, Bazarr, Recyclarr, LazyLibrarian); `books` holds Audiobookshelf
 and Calibre-Web Automated; `home` holds Home Assistant, Mosquitto and
 Zigbee2MQTT; `paperless` holds Paperless-ngx, a private document space per person;
-`jamulus` holds the Jamulus server for playing music together live, built
-by the change spec [self-hosted-jamulus](../self-hosted-jamulus/).
+`jamulus` holds the Jamulus server for playing music together live
+(Requirement 10).
 The household reaches these apps from the portal at `lilalala.com`
 (namespace `portal`, change spec [household-portal](../household-portal/)),
 which shows each person the tiles of their groups; every app keeps its own
@@ -128,9 +128,55 @@ and its history kept.
    native API, through the `home-assistant` egress rule to `192.168.1.21`
    on TCP 6053, and the grid reader, a ready-made P1 reader, through its
    core integration's local API on TCP 80 or 443 at its reserved address.
-   `EnergyReaderDown` and `EnergyReadingsMissing` SHALL report them for
-   review. (Spec
-   [ha-solar-energy](../ha-solar-energy/))
+   It SHALL hold one solar source and one grid source per tariff, with no
+   costs, and every statistic ID in it SHALL be an entity of the solar
+   bridge's firmware or of the grid reader's mapping.
+   (`tests/test_home_energy.py`;
+   [home-automation.md](../../../docs/home-automation.md#energy))
+7. THE solar bridge (`esphome/solar-bridge.yaml`) SHALL only read the
+   inverter, over classic Bluetooth: no `button`, `switch`, `number` or
+   `select`; no outbound client or local UI (`mqtt`, `http_request`,
+   `web_server`, `captive_portal`, a fallback access point, `sntp`,
+   `dashboard_import`, mDNS); the fixed address
+   `192.168.1.21` with gateway `0.0.0.0` and no DNS server; its API key
+   and OTA password from `!secret`. (`tests/test_esphome.py`)
+8. `scripts/esphome.sh` SHALL validate, build, flash and stream the logs
+   of the solar bridge from `esphome/`, with ESPHome locked by hashes
+   (`esphome/requirements.txt`, updated by Renovate), decrypting the build
+   secrets only into a private temporary directory it always removes, and
+   SHALL refuse a placeholder or malformed secret, naming the key and
+   never the value. EVERY change under `esphome/` SHALL pass
+   `esphome config` in `ci` without the age key, on generated secrets and
+   the committed inverter stub. (`scripts/ci/esphome-check.sh`,
+   `tests/test_esphome.py`)
+9. Git SHALL name no device: the inverter package, with its community
+   component pinned by full commit SHA, SHALL exist only inside
+   `esphome/secrets/esphome.sops.yaml`, and no YAML file under `esphome/`
+   outside `secrets/` SHALL have an `external_components` key. Docs say
+   "the solar inverter", "the utility smart meter", "the solar bridge",
+   "the grid reader". (`tests/test_esphome.py`)
+10. THE only `toCIDR` rules of the `home-assistant` egress SHALL be TCP
+    6053 to the solar bridge's address in its firmware and at most one
+    other, the grid reader's `/32` on TCP 80 and 443, which lands with its
+    reserved address (#2006); its `world` rule on 443 also matches LAN
+    hosts (#2007). (`tests/test_home_energy.py`) Home Assistant SHALL keep
+    no host network, USB or Bluetooth. (Pod Security `restricted` on
+    namespace `home`; Kyverno `disallow-host-namespaces`,
+    `disallow-host-path` and `disallow-privileged-containers`, with no
+    exception for it)
+11. THE recorder SHALL exclude the grid reader's per-phase entities and
+    its two totals, so its 5-second poll adds under 60,000 state rows a
+    day, and SHALL exclude no entity of the energy store.
+    (`tests/test_home_energy.py`)
+12. `EnergyReaderDown` (a reader offline for 1 hour) and
+    `EnergyReadingsMissing` (no grid power for 1 hour, or no solar power
+    above 0 W for 2 days, while the reader is online) SHALL carry
+    `action: review` and route to `null`, and stay silent before a reader
+    is added and while Home Assistant is down. THE only house values in a
+    recording rule SHALL be `home:solar_power_watts:max` and
+    `home:solar_energy_today_kwh:max`, never a grid entity.
+    (`tests/prometheus/home_energy_test.yaml`,
+    `tests/alertmanager/routes.txt`, `tests/test_home_energy.py`)
 
 ### Requirement 6: Subtitles for the whole library
 
@@ -251,8 +297,7 @@ unless I share them, and restorable without Paperless.
 
 **User story:** As the operator, I want qBittorrent's limits in git and dead
 downloads replaced on their own, so that the queue never waits for days.
-Built by the change spec
-[qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
+([docs/theater.md](../../../docs/theater.md#stale-downloads))
 
 #### Acceptance criteria
 
@@ -272,6 +317,31 @@ Built by the change spec
    minutes; both for review, no page. A run that removed downloads SHALL
    show on the Homelab / Automation timeline.
    (`tests/prometheus/arr_test.yaml`, `tests/alertmanager/routes.txt`)
+4. THE managed preferences (`preferences.json` in ConfigMap
+   `qbittorrent-private`, in the WebUI API's units) SHALL be: queueing on,
+   at most 30 active torrents of which 10 downloads and 10 uploads; slow
+   torrents (under 2 KiB/s for 60 s) not counted; download 41943040 B/s
+   (40 MiB/s), upload 10485760 B/s (10 MiB/s), 200 connections; no ratio,
+   seeding-time or inactive-seeding-time limit; listen port 50000 without
+   UPnP; automatic torrent management for new torrents; the WebUI auth
+   bypass for `10.244.0.0/16` and no reverse-proxy mode. THE default save
+   path and every other preference SHALL stay app settings.
+   (`apps/theater/qbittorrent-private.yaml`; the read-only check in
+   [theater.md](../../../docs/theater.md#indexers))
+5. Before removing anything for an owner, THE cleanup SHALL check that the
+   owner searches again (`autoRedownloadFailed` and
+   `autoRedownloadFailedFromInteractiveSearch` in Sonarr and Radarr,
+   `blacklist_failed` in LazyLibrarian), and otherwise remove nothing for
+   it and fail naming the setting. A run SHALL remove at most 10, the
+   oldest additions first. WHEN qBittorrent is `disconnected` or moves no
+   data at all, THE run SHALL give no strike and change no tag. With
+   `DRY_RUN=1` it SHALL send only reads. (`tests/test_qbittorrent_cleanup.py`)
+6. THE cleanup SHALL also never strike a torrent of a category without an
+   owner (`movies-editions`, and `music` until Lidarr has a download
+   client, #2264), grabbed from an indexer of `private_indexers` in
+   `rules.json`, or not tracked by its owner; on a protected torrent it
+   SHALL change nothing but its own strike tags.
+   (`tests/test_qbittorrent_cleanup.py`)
 
 ### Requirement 9: Blocked imports handled
 
@@ -322,3 +392,59 @@ Built by the change spec
    left for a person for 24 hours, `QBittorrentImportReview` SHALL fire for
    review, no page. (`tests/prometheus/arr_test.yaml`,
    `tests/alertmanager/routes.txt`)
+
+### Requirement 10: Jamulus for playing together live
+
+**User story:** As a household member or a friend, I want to play music
+live with others from different places through one server, open to the
+internet only when the operator chooses.
+([docs/jamulus.md](../../../docs/jamulus.md))
+
+#### Acceptance criteria
+
+1. THE image `ghcr.io/ned-si/homelab-jamulus` SHALL be built by
+   `jamulus-publish` on `main`, for arm64 and amd64, from the upstream
+   release's `jamulus-headless` package, installed from its signed apt
+   repository and verified against the committed key
+   `jamulus/jamulus-release-key.asc`; it SHALL be signed keyless with SLSA
+   provenance before `:main` is tagged, and the CI gate
+   (`ci/image-signers.yaml`) and Kyverno `verify-own-images` SHALL bind it
+   to that workflow's identity. (`.github/workflows/jamulus-publish.yaml`)
+2. EVERY pull request touching `jamulus/`, `scripts/ci/jamulus-*.sh` or
+   `platform/jamulus-probe/` SHALL build the image in `ci` and run it as
+   the cluster does (read-only, UID 65532, no capabilities) until
+   `jamulus-ping` and the probe's `--once` get an answer.
+   (`scripts/ci/jamulus-check.sh`, `scripts/ci/jamulus-smoke.sh`)
+3. Renovate SHALL offer stable upstream releases only (`rX_Y_Z`) and
+   deploy each new `:main` digest at once. (`.github/renovate.json5`)
+4. THE server SHALL run with exactly `--server --nogui --port 41124
+   --numchannels 8 --fastupdate --discononquit`: one UDP port, at most 8
+   channels, no directory, recording, JSON-RPC, status page or log file;
+   one replica, strategy `Recreate`, under Pod Security `restricted`, with
+   no ServiceAccount token and a read-only root with a 16 MiB `/tmp`.
+   (`tests/test_jamulus.py`)
+5. THE readiness and liveness probes SHALL exec `jamulus-ping`, and the
+   PostSync Job `jamulus-smoke` SHALL fail the sync when the Service does
+   not answer. (`apps/jamulus/`)
+6. THE Service `jamulus/jamulus` SHALL be a LoadBalancer on
+   `192.168.1.202`, UDP 41124 only, `externalTrafficPolicy: Cluster`, with
+   no node ports. (`tests/test_jamulus.py`) Its hostname annotation names
+   `jam.lilalala.com` for external-dns's `service` source, limited to
+   LoadBalancer Services (`infrastructure/external-dns/values.yaml`);
+   external-dns ignores the annotation's `alpha` prefix, so the name
+   resolves only through the `*.lilalala.com` wildcard, and external-dns
+   SHALL publish it to the WAN address once #1742 lands.
+7. THE namespace SHALL be enforced both ways: only UDP 41124 SHALL reach
+   the server, from players (`world`, `host`, `remote-node`), the smoke Job
+   and the probe, and the server SHALL get no egress beyond cluster DNS.
+   (`infrastructure/network-policies/58-jamulus.yaml`, `90-enforcement.yaml`)
+8. THE LAN SHALL reach the server always, and the internet only while the
+   operator keeps the router's UDP 41124 forward to `192.168.1.202`
+   ([runbooks/jamulus.md](../../../docs/runbooks/jamulus.md)).
+9. THE probe `jamulus-probe` in `monitoring` SHALL ping
+   `192.168.1.202:41124` on every scrape and export `jamulus_up`,
+   `jamulus_ping_seconds` and `jamulus_clients`; `JamulusDown` SHALL fire
+   after 15 minutes without an answer or without the series, with
+   `action: review`, routed to `null`. Jamulus SHALL carry no SLO
+   ([sre.md](../../../docs/sre.md)). (`tests/prometheus/jamulus_test.yaml`,
+   `tests/test_jamulus_probe.py`, `tests/alertmanager/routes.txt`)

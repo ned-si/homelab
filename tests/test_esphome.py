@@ -2,7 +2,7 @@
 
 Read only, no outbound client or UI, secrets from !secret, fixed addresses
 with no route off the subnet, and no vendor component in git
-(.kiro/specs/ha-solar-energy/design.md#invariants). The real `esphome
+(docs/home-automation.md#invariants). The real `esphome
 config` run is the `esphome` CI job; here scripts/esphome.sh runs against a
 fake ESPHome, with no network and no sops.
 """

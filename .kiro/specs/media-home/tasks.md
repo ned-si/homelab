@@ -40,15 +40,15 @@ needs one ([README](../README.md)).
       [7.1-7.6, 7.12-7.14] (#1009, #1014, #1035, #1016, #1054, #1080, #1091, #1092,
       #1094; the import batches are #1093)
 - [x] 25. Jamulus for playing music together, change spec
-      [self-hosted-jamulus](../self-hosted-jamulus/): our signed image
+      [self-hosted-jamulus](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/self-hosted-jamulus/): our signed image
       from the upstream .deb, the hardened app on `192.168.1.202` UDP
       41124, the probe and `JamulusDown`, the DNS name, the pentest scope
-      and threat model, the docs. (#1713, #1720, #1723, #1729, #1734,
+      and threat model, the docs. [10] (#1713, #1720, #1723, #1729, #1734,
       #1745)
 - [x] 26. qBittorrent preferences as code, stale downloads removed and
       searched again, the stuck-queue and stale-cleanup review alerts,
       change spec
-      [qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/).
+      [qbittorrent-config-and-cleanup](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/qbittorrent-config-and-cleanup/).
       [8] (#2269, #2276, #2286)
 - [x] 27. Blocked imports: the cleanup's import pass, shipped with its
       actions off, checked by a dry run on live data on 2026-12-08, then
@@ -60,6 +60,13 @@ needs one ([README](../README.md)).
       ownerless count, the isolation check, the gate opened (change spec
       [paperless-personal-spaces](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-personal-spaces/)).
       [7.3, 7.7-7.11] (#2108, #2111, #2114)
+- [x] 29. Solar and grid energy in Home Assistant: the solar bridge's
+      firmware as code with its build script and CI job, the egress rule,
+      the Energy dashboard from git, the recorder exclusions, the review
+      alerts and recording rules, then the ready-made grid reader; the
+      hardware in #2005 and #2006, change spec
+      [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/).
+      [5.6-5.12] (#2010, #2015, #2018, #2020, #2110)
 
 ## Moved to the backlog (2026-10-26)
 

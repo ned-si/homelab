@@ -2,7 +2,7 @@
 # jamulus-smoke.sh <image> -- runs the Jamulus image as the cluster does
 # (read-only root, non-root, no capabilities) and pings it with jamulus-ping
 # and with the probe's --once (platform/jamulus-probe/exporter.py)
-# (.kiro/specs/self-hosted-jamulus/design.md#publishing). Used by the
+# (docs/jamulus.md#publishing). Used by the
 # `jamulus` job of ci.yaml and by jamulus-publish.yaml. Needs docker and
 # python3.
 set -euo pipefail

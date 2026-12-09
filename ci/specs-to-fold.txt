@@ -8,9 +8,6 @@ drum-charts-per-song-releases
 drum-charts-site
 drum-charts-site-audio
 drum-charts-song-cards
-ha-solar-energy
 homelab-dashboard
 household-portal
-qbittorrent-config-and-cleanup
-self-hosted-jamulus
 site-theme-language

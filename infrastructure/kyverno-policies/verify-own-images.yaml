@@ -2,7 +2,7 @@
 # dashboard-publish, jamulus-publish and portal-publish
 # (.kiro/specs/image-provenance/design.md#the-own-image-policy-task-2,
 # .kiro/specs/homelab-dashboard/design.md#signature-verification-in-the-cluster,
-# .kiro/specs/self-hosted-jamulus/design.md#ci-signing-and-renovate,
+# docs/jamulus.md#ci-signing-and-renovate,
 # .kiro/specs/household-portal/design.md).
 # Each needs its signature and its SLSA provenance. Audit only, fail-open;
 # each identity equals the ghcr.io/ned-si entry of ci/image-signers.yaml for

@@ -1,4 +1,4 @@
-# The Jamulus server image (.kiro/specs/self-hosted-jamulus/design.md#image),
+# The Jamulus server image (docs/jamulus.md#image),
 # built by .github/workflows/jamulus-publish.yaml from the upstream release's
 # signed apt repository. Renovate updates JAMULUS_TAG (stable rX_Y_Z only).
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e

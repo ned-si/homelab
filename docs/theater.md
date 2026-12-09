@@ -1060,7 +1060,22 @@ review alert, lists it.
   and the strikes give a download started again after days in the queue at
   least 50 minutes to move. Sonarr's and Radarr's own failed-download handling
   stays: it is the "search again" step, but it only warns on `metaDL` and
-  `stalledDL`.
+  `stalledDL`. LazyLibrarian's own aborts stay too: `TASK_AGE` (2 hours
+  without progress above 0 %) acts before the cleanup's 6 hours with the same
+  outcome, but `STALL_AGE` (72 hours at 0 %) counts from the snatch, queued
+  time included, which is why the cleanup does not rely on it.
+- What stale means: 1 hour without metadata, because a magnet with any
+  reachable peer gets its metadata in minutes and the hour leaves room for DHT
+  bootstrap after a restart (Decluttarr's default acts after 30 minutes); 6
+  hours without data, long enough to ride out a tracker or seeder that is
+  briefly away and short enough to replace a dead release the same day. Slow
+  torrents no longer take a download slot, so a longer wait costs little.
+  Strikes are qBittorrent tags, so they survive job runs and restarts without
+  a volume and show in the UI. At most 10 removals a run, the size of the
+  2026-12-06 jam, bounds a wrong rule. No strikes while qBittorrent moves no
+  data at all: during a WAN outage it keeps reporting `firewalled`, and every
+  started download would look stalled; the forced private seeds keep the
+  upload above 0 whenever the WAN is up.
 - The stuck-queue signal comes from the cleanup's pushes, not a qBittorrent
   exporter: the cleanup already reads the transfer state and every torrent,
   and an exporter would be one more image and Deployment for one alert. It is

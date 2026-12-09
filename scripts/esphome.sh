@@ -1,7 +1,7 @@
 #!/bin/bash
 # esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]
 # Validates, builds and flashes the solar bridge's firmware from esphome/
-# (docs/runbooks/esphome-devices.md, .kiro/specs/ha-solar-energy/design.md#build-script).
+# (docs/runbooks/esphome-devices.md, docs/home-automation.md#build-script).
 #
 #   config   validate the board's configuration and run the guards
 #   compile  config, then build the firmware
@@ -118,7 +118,7 @@ else
   decrypt inverter.yaml "$work/inverter.yaml"
 fi
 
-# 5. Validation (design.md#validation). Prints key names, never values.
+# 5. Validation (docs/home-automation.md#build-script). Prints key names, never values.
 yq -o=json '.' "$work/secrets.yaml" >"$work/secrets.json"
 "${py[@]}" - "$work/secrets.json" "$board" "$cmd" "${stub:+stub}" <<'PY' || exit 1
 import base64, binascii, json, re, secrets, sys
