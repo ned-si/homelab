@@ -79,6 +79,9 @@ objects and rule ids only; values are never printed.
                         * on the bucket and its objects, without a condition
   kiro-tracked          no tracked file under .kiro/ outside .kiro/specs/ and
                         .kiro/steering/
+  generated-folded      every file under GENERATED_DIRS (deploy/, the rendered
+                        tech radar, ci/schemas/) is linguist-generated in
+                        .gitattributes, so GitHub folds it in PR diffs
   cilium-explicit-xds   infrastructure/cilium/values.yaml sets envoy.xdsMode: a
                         chart default change cannot leave the agent and Envoy on
                         different xDS modes (postmortem 2026-10-23)
@@ -368,6 +371,8 @@ PENTEST_SCHEDULE_WORKFLOW = ".github/workflows/pentest-schedule.yaml"
 PENTEST_SCANNERS = ("nmap", "nuclei", "testssl", "zap", "docker run")
 # The only tracked parts of .kiro/; settings, hooks and skills stay local.
 KIRO_TRACKED = (".kiro/specs/", ".kiro/steering/")
+# Directories written whole by a tool; GitHub folds them in PR diffs (.gitattributes).
+GENERATED_DIRS = ("deploy/", "apps/website/techradar/", "ci/schemas/")
 TALCONFIG = "talos/talconfig.yaml"
 K8S_MINOR = re.compile(r"^v?(\d+)\.(\d+)(?:\.\d+)?$")
 IMAGE_DIRS = ("apps/", "components/", "platform/", "infrastructure/", "bootstrap/", "clusters/", "talos/")
@@ -1534,6 +1539,19 @@ class Policy:
             if rel.startswith(".kiro/") and not rel.startswith(KIRO_TRACKED):
                 self.fail(rule, f"{rel}: only {' and '.join(KIRO_TRACKED)} are tracked under .kiro/")
 
+    def rule_generated_folded(self) -> None:
+        rels = [p for p in self.tracked() if p.startswith(GENERATED_DIRS)]
+        if not rels:
+            return
+        rule = "generated-folded"
+        self.on(rule)
+        out = subprocess.run(["git", "-C", str(self.root), "check-attr", "-z", "--stdin", "linguist-generated"],
+                             input="\0".join(rels) + "\0", capture_output=True, text=True, check=True).stdout
+        f = out.split("\0")
+        for rel, value in zip(f[0::3], f[2::3]):
+            if value != "set":
+                self.fail(rule, f"{rel}: generated, but no linguist-generated line in .gitattributes covers it")
+
     def rule_expected_ingresses(self) -> None:
         wanted = self.read_list("ci/expected-ingresses.txt")
         if wanted is None:
@@ -2170,7 +2188,8 @@ class Policy:
                      self.rule_container_args_unique, self.rule_cronjobs,
                      self.rule_restic_locks,
                      self.rule_root_profiles, self.rule_bootstrap_chart_versions, self.rule_cnpg_backup,
-                     self.rule_backup_bucket_lock, self.rule_kiro_tracked, self.rule_cilium_explicit_xds,
+                     self.rule_backup_bucket_lock, self.rule_kiro_tracked, self.rule_generated_folded,
+                     self.rule_cilium_explicit_xds,
                      self.rule_keycloak_group_names, self.rule_nas_nfs_deny,
                      self.rule_monitor_selected, self.rule_public_probe_codes, self.rule_outside_probe,
                      self.rule_appproject_kinds, self.rule_spec_lifecycle,
