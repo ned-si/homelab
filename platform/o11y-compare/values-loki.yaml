@@ -1,0 +1,104 @@
+# Loki for spec observability-stack-choice: one monolithic pod on the
+# filesystem, OTLP in, 30 days, no caches (design "Components in
+# o11y-compare"). Chart loki (grafana-community), version in
+# clusters/homelab/platform/o11y-compare.yaml.
+deploymentMode: Monolithic
+
+# Namespaced Role only; the default is a ClusterRole the platform project
+# does not allow.
+rbac:
+  namespaced: true
+# The rules sidecar is off: nothing reads the Kubernetes API.
+serviceAccount:
+  automountServiceAccountToken: false
+
+loki:
+  image:
+    registry: docker.io
+    repository: grafana/loki
+    # renovate: datasource=docker depName=docker.io/grafana/loki
+    tag: 3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-12-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: 720h
+    allow_structured_metadata: true
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  # No query is answered from a results cache (Requirement 6.3).
+  query_range:
+    cache_results: false
+  ingester:
+    wal:
+      dir: /var/loki/wal
+      flush_on_shutdown: true
+  analytics:
+    reporting_enabled: false
+
+singleBinary:
+  replicas: 1
+  automountServiceAccountToken: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: iscsi
+  # The WAL in memory: the volume holds persisted chunks and index only.
+  extraVolumes:
+    - name: wal
+      emptyDir:
+        medium: Memory
+        sizeLimit: 256Mi
+  extraVolumeMounts:
+    - name: wal
+      mountPath: /var/loki/wal
+  # Next to ClickHouse, so both stores share one node's CPU and iSCSI path.
+  affinity:
+    podAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: clickhouse
+            namespaces: [signoz]
+            topologyKey: kubernetes.io/hostname
+
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+sidecar:
+  rules:
+    enabled: false

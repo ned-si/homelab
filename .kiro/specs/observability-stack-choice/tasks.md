@@ -49,7 +49,7 @@ size. Requirement numbers in brackets.
       new image is safe before task 5. Check: `ci` green (dashboard job,
       coverage floor); the publish workflow builds and signs the image.
       [2.1, 2.2, 3.1-3.3, 8.3] (#2186)
-- [ ] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
+- [x] 4. **live** `feat(o11y): o11y-compare stores and fan-out collector`:
       namespace `o11y-compare` (`restricted`);
       `clusters/homelab/platform/o11y-compare.yaml`; the two chart
       repositories in `sourceRepos` of
@@ -84,7 +84,7 @@ size. Requirement numbers in brackets.
       Check: the Application Synced and Healthy; the three stores Ready
       on their volumes; `otel-fanout` Ready; Grafana lists the three data
       sources and each answers its test; no alert firing that was not
-      before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1]
+      before. [2.1, 2.3, 5.5, 8.1, 8.2, 8.6, 12.1] (#2190)
 - [x] 4a. `chore(signoz): query condition cache off for the query user`:
       `use_query_condition_cache = 0` (and `..._for_top_k = 0`) for the
       ClickHouse user SigNoz's query service connects as (`admin`,
