@@ -155,7 +155,6 @@ the days summer time starts and ends), the last one from midnight to now
 | --- | --- | --- |
 | Availability, Platform (first) | The homelab as seen from the internet: state (the last outside round, "No data" when it is older than the freshness bound), the rolling 30 days, the error budget left, 30 daily bars; one line says it is up when more than half of the sites answer from the internet. Every figure is "No data" without a read of the outside probe in the last hour | `slo:availability:ratio_rate30d{app="platform"}`, `slo:error_budget_remaining:ratio_rate30d{app="platform"}`, `slo:platform_measured_since:timestamp_seconds`, and for the bars the outages of `outside-probe-exporter` over each day from the first round ([observability.md](observability.md#outside-probe)) |
 | Availability, one per shown app | State ("Up", "Down", "No data"), the rolling 30 days, the error budget left, 30 daily bars, the last one today so far | for the bars, the expression of the `slo:probe_error` rules over each day: probe results and failed scrapes, with gaps between scrapes as failed probes; `slo:availability:ratio_rate30d`, `slo:error_budget_remaining:ratio_rate30d` ([sre.md](sre.md#service-level)) |
-| Libraries, Plex and Books | Plex: the streams playing, paused or buffering now (every user and device alike, "Now, read every 5 minutes"), the films, the series with their episodes, personal media ("Other videos" libraries) left out. Books: the ebooks in Calibre-Web with their authors, the audiobooks in Audiobookshelf's book libraries with their whole hours, podcasts left out. Counts only, no status colour | `usage-exporter`'s gauges `plex_streams`, `plex_library_items{type}`, `calibre_web_books`, `calibre_web_authors`, `audiobookshelf_items`, `audiobookshelf_duration_seconds`, read as `max(last_over_time(...))` over 10 minutes for the streams and an hour for the counts ([observability.md](observability.md)) |
 | Cluster | Per node and for the NAS: utilisation, saturation, errors (USE); at the Gateway: requests per second, `5xx` share and p95 over a rolling 5 min (RED); Argo CD Synced and Healthy, restarts over a rolling 24 h, volumes, versions | node-exporter, kube-state-metrics, `truenas_*`, Envoy, `argocd_app_info`, kubelet volume stats, all summed in PromQL |
 | Cluster, Databases and backups | Over every CloudNativePG database, no name: the databases seen in the rolling 24 h, how many are up and the data they hold; WAL archiving (archiving, files archived in the rolling 24 h); base backups in the rolling 26 h and the oldest; the shortest point-in-time recovery window; the weekly restore tests passed in the rolling 8 days, the rows compared and the median time to a restored copy; the lowest backup freshness over the rolling 30 days | The label-free `cluster:cnpg_*` aggregates of PrometheusRule `homelab-databases` ([backups.md](backups.md#reading-the-results)) and `min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})` |
 | Cluster, Databases and backups, other engines | The SQLite apps seen in the rolling 24 h and up, their nightly backups in the rolling 26 h and the restore tests passed in the rolling 8 days; the Valkey/Redis and ClickHouse instances seen and up, marked not backed up | The label-free `cluster:sqlite_*`, `cluster:valkey_redis_instances*` and `cluster:clickhouse_instances*` aggregates of the same PrometheusRule ([dashboard-database-engines](../.kiro/specs/dashboard-database-engines/design.md)) |
@@ -285,12 +284,7 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
   hidden apps' databases count like the others and are never singled out,
   so there is no per-database row. The same holds for the SQLite,
   Valkey/Redis and ClickHouse counts: the page names engines, never apps.
-- The Libraries section shows counts summed over every library and user:
-  never a title, an author, a library, a user, a device or how a stream
-  plays. The exporter's library gauges have no label but Plex's fixed
-  `type`, its log lines name the error class only, and `libraries` in
-  `snapshot.json` holds numbers only. The download apps never appear.
-- The platform entry of `snapshot.json` (schema version 14) carries
+- The platform entry of `snapshot.json` (schema version 15) carries
   numbers, its state and the fixed id `platform` and name `Platform`
   only; the outside probe never names a hidden app.
 - The security card shows only cluster-wide counts by category: no
@@ -360,9 +354,7 @@ detail line per reason ("1 new, not yet tested"); backup freshness "Missed" unde
 colour, and with no database reporting every tile reads "No data". The
 other engines follow the same "Down" rule; SQLite backups is "Stale" when
 an app has no backup in 26 h, otherwise "Failed" when a restore test
-failed, and an engine with none seen reads "No data". The library tiles
-have no status colour: a count is not a health signal, and a figure
-without a read reads "No data". The DORA
+failed, and an engine with none seen reads "No data". The DORA
 metrics show their band: "Elite" and "High" in green,
 "Medium" in amber, "Low" in red. The full table is in the
 [design](../.kiro/specs/homelab-dashboard/design.md#status-colours).

@@ -70,21 +70,6 @@
 </div>
 </section>
 <div class="cards">
-<section class="panel stats" aria-labelledby="libraries">
-<h2 id="libraries">{{index $.T "libraries"}}</h2>
-<p class="meta">{{em (index $.T "libraries.intro")}}</p>
-<div class="tile-groups">
-<div class="tile-group">
-<h3>{{index $.T "libraries.plex"}}</h3>
-<div class="tiles compact">{{range .Plex}}{{template "tile" .}}{{end}}</div>
-</div>
-<div class="tile-group">
-<h3>{{index $.T "libraries.books"}}</h3>
-<div class="tiles compact">{{range .Books}}{{template "tile" .}}{{end}}</div>
-</div>
-</div>
-{{- template "asof" $.At .Libraries}}
-</section>
 <section class="panel stats" aria-labelledby="cluster">
 <h2 id="cluster">{{index $.T "cluster"}}</h2>
 <h3>{{index $.T "cluster.use"}}</h3>

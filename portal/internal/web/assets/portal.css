@@ -74,6 +74,7 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
   background: var(--panel);
 }
 .stats .num { font-size: 1.6rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stats .avail { font-weight: 600; }
 .stats .sub { color: var(--muted); font-size: 0.9rem; }
 
 .intro { margin: 0 0 1rem; color: var(--muted); }

@@ -16,14 +16,14 @@ const namespace = "homelab_dashboard"
 
 // Label values the collector uses.
 var (
-	Blocks      = []string{"availability", "certificates", "cluster", "project", "security", "scorecard", "libraries"}
-	Sources     = []string{"prometheus", "github", "scorecard", "validation", "libraries"}
+	Blocks      = []string{"availability", "certificates", "cluster", "project", "security", "scorecard"}
+	Sources     = []string{"prometheus", "github", "scorecard", "validation"}
 	PushResults = []string{"accepted", "rejected", "error"}
 )
 
 // LiveBlocks are the snapshot blocks with an as_of, whose age the web role
 // exports.
-var LiveBlocks = []string{"availability", "certificates", "cluster", "project", "security", "libraries"}
+var LiveBlocks = []string{"availability", "certificates", "cluster", "project", "security"}
 
 // RejectReasons are the reasons the web role refuses a push for.
 var RejectReasons = []string{"size", "content_type", "signature", "replay", "schema", "allowlist"}

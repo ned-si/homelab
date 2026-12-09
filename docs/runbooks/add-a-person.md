@@ -377,6 +377,10 @@ Pick one:
   to it with Switch User. Inviting an existing regular account into the Plex
   Home needs Plex Pass, and so do custom restrictions
   ([Plex Home](https://support.plex.tv/articles/204234313-example-plex-home-setup/)).
+  A child whose share is the French libraries with the label filter
+  ([theater.md](../theater.md#french-libraries)) also joins
+  `household/kids` in step 1, so the portal shows what is available to
+  them next to the full counts.
 
 Invitations go through `scripts/plex-invite.py`, from the list
 `plex-invites.local.tsv` in the root of the main checkout (git-ignored by

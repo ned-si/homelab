@@ -1,5 +1,5 @@
 {
-  "schema_version": 14,
+  "schema_version": 15,
   "generated_at": "2026-11-20T17:00:00+01:00",
   "availability": {
     "as_of": "2026-11-20T17:00:00+01:00",
@@ -112,10 +112,5 @@
         {"name": "Vulnerabilities", "score": 0, "reason": "29 existing vulnerabilities detected"}
       ]
     }
-  },
-  "libraries": {
-    "as_of": "2026-11-20T17:00:00+01:00",
-    "plex": {"streams": 2, "films": 564, "series": 91, "episodes": 2739},
-    "books": {"ebooks": 1234, "ebook_authors": 412, "audiobooks": 87, "audiobook_hours": 1045}
   }
 }

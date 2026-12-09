@@ -1,7 +1,7 @@
 // Package library reads the library totals the portal shows under the tiles
-// from Prometheus: usage-exporter's gauges, the ones behind the dashboard's
-// Libraries card. They are counts with no title, user or library label, so
-// the portal never sees a name and holds no credential of the apps
+// from Prometheus: usage-exporter's gauges. They are counts with no title,
+// user, library or Plex label, so the portal never sees a name and holds no
+// credential of the apps
 // (.kiro/specs/household-portal/design.md#whats-available).
 package library
 
@@ -18,30 +18,53 @@ import (
 	"github.com/prometheus/common/model"
 )
 
-// The figures, by name.
+// The figures, by name. A <figure>_filtered figure is the same count in the
+// label-filtered Plex share (docs/theater.md, "French libraries").
 const (
-	Films          = "films"
-	Series         = "series"
-	Episodes       = "episodes"
-	Ebooks         = "ebooks"
-	Audiobooks     = "audiobooks"
-	AudiobookHours = "audiobook_hours"
-	Photos         = "photos"
-	Videos         = "videos"
+	Films                 = "films"
+	Series                = "series"
+	Episodes              = "episodes"
+	Anime                 = "anime"
+	AnimeEpisodes         = "anime_episodes"
+	FilmsFiltered         = Films + Filtered
+	SeriesFiltered        = Series + Filtered
+	EpisodesFiltered      = Episodes + Filtered
+	AnimeFiltered         = Anime + Filtered
+	AnimeEpisodesFiltered = AnimeEpisodes + Filtered
+	Ebooks                = "ebooks"
+	Audiobooks            = "audiobooks"
+	AudiobookHours        = "audiobook_hours"
+	Photos                = "photos"
+	Videos                = "videos"
 )
 
-// queries are the dashboard's library queries (dashboard/internal/collector/
-// libraries.go) plus Immich's library totals: max, not sum, as a new
-// exporter pod is a new series and the old one stays in the look-back.
+// Filtered is the suffix of the filtered share's figures.
+const Filtered = "_filtered"
+
+// queries are max, not sum, as a new exporter pod is a new series and the
+// old one stays in the look-back.
 var queries = map[string]string{
-	Films:          `max(last_over_time(plex_library_items{type="movie"}[1h]))`,
-	Series:         `max(last_over_time(plex_library_items{type="show"}[1h]))`,
-	Episodes:       `max(last_over_time(plex_library_items{type="episode"}[1h]))`,
-	Ebooks:         `max(last_over_time(calibre_web_books[1h]))`,
-	Audiobooks:     `max(last_over_time(audiobookshelf_items[1h]))`,
-	AudiobookHours: `floor(max(last_over_time(audiobookshelf_duration_seconds[1h])) / 3600)`,
-	Photos:         `max(last_over_time(immich_assets{type="photo"}[1h]))`,
-	Videos:         `max(last_over_time(immich_assets{type="video"}[1h]))`,
+	Films:                 plex("full", "films", "movie"),
+	Series:                plex("full", "series", "show"),
+	Episodes:              plex("full", "series", "episode"),
+	Anime:                 plex("full", "anime", "show"),
+	AnimeEpisodes:         plex("full", "anime", "episode"),
+	FilmsFiltered:         plex("filtered", "films", "movie"),
+	SeriesFiltered:        plex("filtered", "series", "show"),
+	EpisodesFiltered:      plex("filtered", "series", "episode"),
+	AnimeFiltered:         plex("filtered", "anime", "show"),
+	AnimeEpisodesFiltered: plex("filtered", "anime", "episode"),
+	Ebooks:                `max(last_over_time(calibre_web_books[1h]))`,
+	Audiobooks:            `max(last_over_time(audiobookshelf_items[1h]))`,
+	AudiobookHours:        `floor(max(last_over_time(audiobookshelf_duration_seconds[1h])) / 3600)`,
+	Photos:                `max(last_over_time(immich_assets{type="photo"}[1h]))`,
+	Videos:                `max(last_over_time(immich_assets{type="video"}[1h]))`,
+}
+
+// plex is the query of one Plex count: a share (full, or the label-filtered
+// one), a kind (films, series, anime) and an item type.
+func plex(share, kind, typ string) string {
+	return fmt.Sprintf(`max(last_over_time(plex_library_items{share=%q,kind=%q,type=%q}[1h]))`, share, kind, typ)
 }
 
 const (

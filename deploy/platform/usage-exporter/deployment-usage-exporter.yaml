@@ -45,6 +45,8 @@ spec:
           value: http://jellyfin.theater:8096
         - name: PLEX_URL
           value: http://plex.theater:32400
+        - name: PLEX_ANIME_LIBRARIES
+          value: Anime
         - name: AUDIOBOOKSHELF_URL
           value: http://audiobookshelf.books:13378
         - name: CALIBRE_WEB_URL
@@ -94,5 +96,5 @@ spec:
       serviceAccountName: usage-exporter
       volumes:
       - configMap:
-          name: usage-exporter-hchd77mt5g
+          name: usage-exporter-9g2f7dhhmt
         name: app

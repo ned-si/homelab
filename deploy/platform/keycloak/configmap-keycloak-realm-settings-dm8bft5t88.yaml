@@ -1436,6 +1436,7 @@ data:
     #   relatives/peru                 relatives in Peru
     #   relatives/switzerland          relatives in Switzerland
     #   relatives/switzerland/cousins  the younger cousins (their own access later)
+    #   household/kids                 children of the household: the portal shows what their Plex share holds
 
     friends/amicale
     friends/band
@@ -1443,6 +1444,7 @@ data:
     relatives/peru
     relatives/switzerland
     relatives/switzerland/cousins
+    household/kids
   platform.conf: |
     # Platform clients of the `homelab` realm, applied by apply.sh after
     # sessions.conf. A stolen session on one of these is cluster-admin, so they
@@ -1633,5 +1635,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-fmhg7d6b84
+  name: keycloak-realm-settings-dm8bft5t88
   namespace: keycloak

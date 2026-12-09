@@ -111,16 +111,10 @@ func alarms(t *testing.T) map[string]any {
 }
 
 // since is the fixture, whose cards are under 30 days old, with no
-// database reporting and no library figure read.
+// database reporting.
 func since(t *testing.T) map[string]any {
 	t.Helper()
 	doc := fixture(t)
-	for _, group := range []string{"plex", "books"} {
-		g := sub(sub(doc, "libraries"), group)
-		for k := range g {
-			g[k] = nil
-		}
-	}
 	db := sub(sub(doc, "cluster"), "databases")
 	for _, k := range []string{"count", "up", "wal_archiving", "base_fresh", "restore_passed"} {
 		db[k] = 0
@@ -505,7 +499,7 @@ func TestRollingWindows(t *testing.T) {
 func TestSectionOrder(t *testing.T) {
 	body := page(t, fixture(t))
 	last := -1
-	for _, s := range []string{`<header class="page">`, `id="availability"`, `id="libraries"`, `id="cluster"`, "<h3>DORA metrics</h3>", `id="supply-chain"`, `id="security"`, `id="certificates"`, "<h2>Coming later</h2>"} {
+	for _, s := range []string{`<header class="page">`, `id="availability"`, `id="cluster"`, "<h3>DORA metrics</h3>", `id="supply-chain"`, `id="security"`, `id="certificates"`, "<h2>Coming later</h2>"} {
 		i := strings.Index(body, s)
 		if i < 0 || i < last {
 			t.Errorf("%s is missing or out of order", s)

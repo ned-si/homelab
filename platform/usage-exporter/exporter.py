@@ -5,9 +5,10 @@ Every INTERVAL seconds it reads
   Immich         GET /api/server/statistics    totals and per-user photos, videos, bytes
   Jellyfin       GET /Items/Counts             items per type
                  GET /Sessions                 streams playing now, per user
-  Plex           GET /library/sections         movie and show sections, personal media left out
-                 GET /library/sections/<k>/all totalSize of movies, shows, episodes
-                 GET /status/sessions          streams now (its size only)
+  Plex           GET /library/sections           movie and show sections, personal media left out
+                 GET /library/sections/<k>/all   totalSize of movies, shows, episodes
+                 GET /status/sessions            streams now (its size only)
+                 GET /library/sections/<k>/label the label of the mirror libraries
   Audiobookshelf GET /api/libraries            book libraries
                  GET /api/libraries/<id>/stats items and duration
   Calibre-Web    GET /opds/stats               books and authors
@@ -18,9 +19,15 @@ one, or a PENDING-* sentinel, leaves that source out with
 usage_source_configured 0. A source that fails publishes none of its gauges.
 
 The Plex, Audiobookshelf and Calibre-Web gauges are counts with no label but
-Plex's fixed `type`: no title, author, library, user or device reaches them,
-and a log line names the exception class only (homelab-dashboard design.md,
-"Exporter (task 30)").
+Plex's fixed `kind`, `share` and `type`: no title, author, library, label,
+user or device reaches them, and a log line names the exception class only.
+They feed the household portal (docs/observability.md).
+
+A Plex section on the same folders as a section with a lower key is a mirror
+(the French libraries, docs/theater.md): share="full" leaves it out. The
+mirrors are the label-filtered share, so share="filtered" counts the items of
+the mirrors that carry their one label; any other number of labels publishes
+no filtered gauge.
 
 Logs are JSON lines on stdout.
 """
@@ -34,6 +41,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -50,6 +58,11 @@ CALIBRE_WEB_URL = os.environ.get("CALIBRE_WEB_URL", "http://calibre-web.books:80
 PLEX_NO_AGENT = ("com.plexapp.agents.none", "tv.plex.agents.none")
 # Plex item types per section type: movie 1, show 2, episode 4.
 PLEX_TYPES = {"movie": (("movie", 1),), "show": (("show", 2), ("episode", 4))}
+# Show sections counted as anime instead of series, by title.
+PLEX_ANIME = frozenset(t.strip() for t in os.environ.get("PLEX_ANIME_LIBRARIES", "Anime").split(",") if t.strip())
+# Every (kind, type) series, published for both shares, 0 included.
+PLEX_SERIES = (("films", "movie"), ("series", "show"), ("series", "episode"), ("anime", "show"), ("anime", "episode"))
+PLEX_SIZE0 = "&X-Plex-Container-Start=0&X-Plex-Container-Size=0"
 PLEX_KEY = re.compile(r"\d{1,9}")
 ABS_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -167,24 +180,75 @@ def jellyfin(o: Out, k: str) -> None:
         o.g("jellyfin_user_streams", "Streams playing now, per user and item type.", n, user=user, type=kind)
 
 
+def plex_paths(d: dict) -> frozenset:
+    paths = [loc.get("path") for loc in entries(d.get("Location", []))]
+    if not all(isinstance(p, str) and p for p in paths):
+        raise BadAnswer("Location")
+    return frozenset(paths)
+
+
+def plex_gauges(o: Out, share: str, totals: dict) -> None:
+    for (kind, t), n in totals.items():
+        o.g("plex_library_items", "Items in the Plex movie and show libraries, personal media left out, "
+            "by kind, share (full, or the label-filtered share) and type.", n, kind=kind, share=share, type=t)
+
+
 def plex(o: Out, k: str) -> None:
     # The token goes in a header only, so no URL or exception holds it.
     h = {"X-Plex-Token": k}
-    totals = {"movie": 0, "show": 0, "episode": 0}
+    sections = []
     for d in entries(container(get(f"{PLEX_URL}/library/sections", h)).get("Directory", [])):
-        kinds = PLEX_TYPES.get(d.get("type"))
-        if not kinds or d.get("agent") in PLEX_NO_AGENT:
+        if d.get("type") not in PLEX_TYPES or d.get("agent") in PLEX_NO_AGENT:
             continue
-        key = checked(d.get("key"), PLEX_KEY)
-        for kind, t in kinds:
-            mc = container(get(f"{PLEX_URL}/library/sections/{key}/all?type={t}"
-                               "&X-Plex-Container-Start=0&X-Plex-Container-Size=0", h))
-            totals[kind] += count(mc.get("totalSize"))
+        sections.append((checked(d.get("key"), PLEX_KEY), d))
+    totals = dict.fromkeys(PLEX_SERIES, 0)
+    sources, mirrors = {}, []
+    for key, d in sorted(sections, key=lambda s: int(s[0])):
+        paths = plex_paths(d)
+        if (d["type"], paths) in sources:
+            mirrors.append((key, d["type"], sources[(d["type"], paths)]))
+            continue
+        kind = "films" if d["type"] == "movie" else "anime" if d.get("title") in PLEX_ANIME else "series"
+        if paths:
+            sources[(d["type"], paths)] = kind
+        for t, n in PLEX_TYPES[d["type"]]:
+            mc = container(get(f"{PLEX_URL}/library/sections/{key}/all?type={n}{PLEX_SIZE0}", h))
+            totals[(kind, t)] += count(mc.get("totalSize"))
     # The sessions answer lists users, players and titles: only its size is read.
     streams = count(container(get(f"{PLEX_URL}/status/sessions", h)).get("size"))
-    for kind, n in totals.items():
-        o.g("plex_library_items", "Items in the Plex movie and show libraries, personal media left out, by type.", n, type=kind)
+    plex_gauges(o, "full", totals)
     o.g("plex_streams", "Plex sessions playing, paused or buffering now, all users.", streams)
+    if not mirrors:
+        return
+    part = Out()
+    try:
+        plex_filtered(part, h, mirrors)
+        o.merge(part)
+    except Exception as e:  # the full counts stand without it
+        log("warning", "filtered share failed", source="plex", error=error_text(e))
+
+
+def plex_filtered(o: Out, h: dict, mirrors: list) -> None:
+    # The label names a person: it is read and used, never published or logged.
+    labels = set()
+    for key, _, _ in mirrors:
+        for e in entries(container(get(f"{PLEX_URL}/library/sections/{key}/label", h)).get("Directory", [])):
+            if not isinstance(e.get("title"), str) or not e["title"]:
+                raise BadAnswer("label")
+            labels.add(e["title"])
+    if len(labels) != 1:
+        raise BadAnswer("labels")
+    q = urllib.parse.quote(labels.pop(), safe="")
+    totals = dict.fromkeys(PLEX_SERIES, 0)
+    for key, section_type, kind in mirrors:
+        if section_type == "movie":
+            mc = container(get(f"{PLEX_URL}/library/sections/{key}/all?type=1&label={q}{PLEX_SIZE0}", h))
+            totals[(kind, "movie")] += count(mc.get("totalSize"))
+        else:
+            shows = entries(container(get(f"{PLEX_URL}/library/sections/{key}/all?type=2&label={q}", h)).get("Metadata", []))
+            totals[(kind, "show")] += len(shows)
+            totals[(kind, "episode")] += sum(count(s.get("leafCount")) for s in shows)
+    plex_gauges(o, "filtered", totals)
 
 
 def audiobookshelf(o: Out, k: str) -> None:

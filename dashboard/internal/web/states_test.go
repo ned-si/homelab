@@ -75,31 +75,6 @@ func TestPageStates(t *testing.T) {
 	}{
 		{name: "under 30 days", doc: fixture, now: fixtureNow, base: sinceCards},
 		{name: "since", doc: since, now: fixtureNow, base: sinceCards, edits: []edit{
-			// The libraries: no figure read.
-			{
-				from: `<p class="tile-value">2<span class="unit">streams</span></p>
-<p class="tile-detail">Now, read every 5 minutes</p>`,
-				to: `<p class="tile-value none"><span class="status none">No data</span></p>`,
-			},
-			{
-				from: `<p class="tile-value">564<span class="unit">films</span></p>`,
-				to:   `<p class="tile-value none"><span class="status none">No data</span></p>`,
-			},
-			{
-				from: `<p class="tile-value">91<span class="unit">series</span></p>
-<p class="tile-detail">2,739 episodes</p>`,
-				to: `<p class="tile-value none"><span class="status none">No data</span></p>`,
-			},
-			{
-				from: `<p class="tile-value">1,234<span class="unit">books</span></p>
-<p class="tile-detail">412 authors, in Calibre-Web</p>`,
-				to: `<p class="tile-value none"><span class="status none">No data</span></p>`,
-			},
-			{
-				from: `<p class="tile-value">87<span class="unit">books</span></p>
-<p class="tile-detail">1,045 hours of listening, in Audiobookshelf</p>`,
-				to: `<p class="tile-value none"><span class="status none">No data</span></p>`,
-			},
 			// The databases: none reporting.
 			{
 				from: `<p class="tile-value ok">8<span class="unit">databases</span> <span class="status ok">Up</span></p>
