@@ -132,7 +132,8 @@ metadata:
   namespace: monitoring
 spec:
   description: >-
-    Grafana: HTTP from the Gateway; out to the Kubernetes API (sidecars),
+    Grafana: HTTP from the Gateway and the o11y-compare benchmark; out to
+    the Kubernetes API (sidecars),
     HTTPS (Keycloak) and the o11y-compare stores.
   endpointSelector:
     matchLabels:
@@ -147,6 +148,16 @@ spec:
         - ingress
         - host
         - remote-node
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    # The o11y-compare benchmark Job (platform/o11y-compare/bench), as the
+    # Viewer service account o11y-bench.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: o11y-bench
       toPorts:
         - ports:
             - port: "3000"

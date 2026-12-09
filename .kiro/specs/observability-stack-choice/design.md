@@ -710,7 +710,7 @@ is not over.
    the session reaches it outside that time, it pauses (`warning`) with
    the time it resumes.
 4. `--bench --window <W0>/<W1>`: creates the benchmark Job, waits for it
-   (bounded: 30 min), reads its log, records node and node CPU use, writes
+   (bounded: 60 min), reads its log, records node and node CPU use, writes
    `bench.json`. About 12 queries x 2 contenders x 21 runs x 2 s: 20 minutes.
 5. `--works`: the counts, restarts and failures of the checklist, and the
    panel query results; writes `works.json`. Items 2, 3 and 7 of the

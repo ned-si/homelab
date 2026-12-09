@@ -1,7 +1,7 @@
 # Enforced from the start (default-deny ingress), per component:
 #
 #   signoz-sso      from the shared Gateway (reserved:ingress) on 4180
-#   signoz (UI)     from signoz-sso on 8080
+#   signoz (UI)     from signoz-sso and o11y-compare's o11y-bench on 8080
 #   otel-collector  OTLP/HTTP from the Vector agents (host network, so the
 #                   node identities) and o11y-compare's otel-fanout on 4318;
 #                   Prometheus on 8888
@@ -62,6 +62,16 @@ spec:
       toPorts:
         - ports:
             - port: "4320"
+              protocol: TCP
+    # The o11y-compare benchmark Job (platform/o11y-compare/bench), with the
+    # signoz-viewer key o11y-bench.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: o11y-bench
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP
     - fromEntities:
         - host

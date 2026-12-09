@@ -123,7 +123,7 @@ size. Requirement numbers in brackets.
       run once after the merge; `tests/test_o11y_compare.py`
       (validation, renders equal to the committed files). Check: both
       dashboards open and every panel has data. [4, 6.3] (#2221)
-- [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
+- [x] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
       service account `o11y-bench` (role `signoz-viewer`) with its API
@@ -142,7 +142,7 @@ size. Requirement numbers in brackets.
       `OTEL_SDK_DISABLED=true`); the tests. Check: one benchmark Job on a
       1-hour window completes with every query answered on both and
       `cache: off`; `--check` prints the complete period so far.
-      [5, 6, 7, 9.1, 12.2]
+      [5, 6, 7, 9.1, 12.2] (#2223)
 - [ ] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
       `apps/website/techradar/` regenerated. [12.3]
@@ -226,7 +226,10 @@ size. Requirement numbers in brackets.
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
       issue, task 4a's condition-cache setting reverted in its own
-      weekday PR, #734 updated or closed; header `status: done`. [Out of
+      weekday PR, the `o11y-bench` service accounts deleted in Grafana
+      and SigNoz when `o11y-compare` goes
+      ([switch-off](../../../docs/observability.md#stack-comparison)),
+      #734 updated or closed; header `status: done`. [Out of
       scope: the migration itself]
 
 ## To settle at implementation

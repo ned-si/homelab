@@ -14,8 +14,8 @@ metadata:
   name: grafana
   namespace: monitoring
 spec:
-  description: 'Grafana: HTTP from the Gateway; out to the Kubernetes API (sidecars),
-    HTTPS (Keycloak) and the o11y-compare stores.'
+  description: 'Grafana: HTTP from the Gateway and the o11y-compare benchmark; out
+    to the Kubernetes API (sidecars), HTTPS (Keycloak) and the o11y-compare stores.'
   egress:
   - toEntities:
     - kube-apiserver
@@ -61,6 +61,14 @@ spec:
     - ingress
     - host
     - remote-node
+    toPorts:
+    - ports:
+      - port: "3000"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: o11y-bench
+        k8s:io.kubernetes.pod.namespace: o11y-compare
     toPorts:
     - ports:
       - port: "3000"
