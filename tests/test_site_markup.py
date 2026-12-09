@@ -459,7 +459,7 @@ CHARTS_SONG_AUDIO = CHARTS_SONG.replace(
 
 
 def test_charts_player_passes(tmp_path):
-    """drum-charts-site-audio acceptance criterion 7: the player of Requirement 3.1."""
+    """first-party-sites 1.8 and 1.10: the native player passes."""
     pages = {
         "tool-schism/index.html": nav("Charts", CHARTS_NAV) + CHARTS_SONG_AUDIO,
         "fr/tool-schism/index.html": nav("Partitions", CHARTS_FR_NAV) + CHARTS_SONG_AUDIO,

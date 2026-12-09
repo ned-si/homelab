@@ -101,7 +101,7 @@ jobs:
 
       # Verifies the pin's signature before reading it and fails on a Go line
       # other than the dashboard's
-      # (.kiro/specs/drum-charts-site/design.md#the-pin).
+      # (docs/drum-charts.md#the-pin).
       - name: Extract and render the drum charts
         env:
           GOTOOLCHAIN: local
@@ -144,7 +144,7 @@ jobs:
             || { echo "charts legend-1.svg is not gzip"; rc=1; }
           charts -X POST http://127.0.0.1:8080/ | grep '^HTTP/1.1 405' >/dev/null || { echo "charts POST / is not 405"; rc=1; }
           # Every MP3 in the image, the songs audio.json gives the player
-          # (.kiro/specs/drum-charts-site-audio/design.md#checks).
+          # (docs/drum-charts.md#checks).
           for f in "$GITHUB_WORKSPACE"/site/charts-public/audio/*.mp3; do
             [ -e "$f" ] || continue
             slug=$(basename "$f" .mp3)

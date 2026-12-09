@@ -437,8 +437,8 @@
     },
     {
       // The site data of charts.nedsi.io: ned-si/drum-charts pushes a signed
-      // :main, pinned in drumcharts/source.yaml (spec drum-charts-site,
-      // design "Renovate"). Its merge rebuilds homelab-site.
+      // :main, pinned in drumcharts/source.yaml (docs/drum-charts.md#the-pin).
+      // Its merge rebuilds homelab-site.
       description: 'Deploy each new drum-charts data image at once',
       matchPackageNames: ['ghcr.io/ned-si/drum-charts'],
       matchUpdateTypes: ['digest'],

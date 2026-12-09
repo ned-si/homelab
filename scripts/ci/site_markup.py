@@ -41,7 +41,7 @@ never mention watches or photography, the landing page has no "Start
 here" and no "no cookies", and the About page's certification years are
 newest first.
 
-Media, on charts.nedsi.io only (drum-charts-site-audio design, Checks): the
+Media, on charts.nedsi.io only (docs/drum-charts.md#checks): the
 one <audio> allowed is the native player, <audio controls preload="none"
 src="/audio/<slug>.mp3">, optionally aria-labelledby, with no autoplay,
 loop, muted or other attribute and no child content; an href= or src= to an
@@ -65,7 +65,7 @@ from urllib.parse import urljoin, urlsplit
 
 STATS_SCRIPT = "/stats/s.js"
 # The charts site serves audio only as the native player of its own MP3s
-# (drum-charts-site-audio Requirement 4.3).
+# (first-party-sites 1.10).
 CHARTS = "charts.nedsi.io"
 MEDIA_TAGS = ("video", "source", "embed", "object")
 MEDIA = (".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a", ".aac", ".opus", ".mid", ".midi")
@@ -264,7 +264,7 @@ class Checker(HTMLParser):
                 self.bad(f"{name}={url} outside <article>")
 
     def check_audio(self, a):
-        """The native player of drum-charts-site-audio Requirement 3.1."""
+        """The native player of first-party-sites 1.8."""
         self.in_audio = True
         extra = sorted(set(a) - AUDIO_ATTRS)
         if extra:

@@ -176,7 +176,7 @@ spec:
           - group: gateway.networking.k8s.io
             kind: HTTPRoute
 
-    # charts.nedsi.io, the drum charts (spec drum-charts-site), served by
+    # charts.nedsi.io, the drum charts (docs/drum-charts.md#serving), served by
     # apps/website with its own certificate-charts-nedsi.yaml.
     - name: http-nedsi-charts
       protocol: HTTP

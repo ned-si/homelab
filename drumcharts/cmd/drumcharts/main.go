@@ -1,5 +1,5 @@
 // Command drumcharts validates the site data of charts.nedsi.io and renders
-// its pages (.kiro/specs/drum-charts-site/design.md).
+// its pages (docs/drum-charts.md).
 //
 // Usage:
 //
@@ -7,7 +7,7 @@
 //
 // -data is the /charts directory of the ghcr.io/ned-si/drum-charts image;
 // -audio is drumcharts/audio.json, the songs that get the player
-// (.kiro/specs/drum-charts-site-audio/design.md#the-audio-list); -out must
+// (docs/drum-charts.md#the-audio-list); -out must
 // not exist. On any error nothing is written and every broken rule is
 // printed, one `<file>: <rule>` line each. A stale audio entry is a warning
 // on stderr, not an error.

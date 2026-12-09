@@ -1,0 +1,54 @@
+# Design: first-party-sites
+
+## Overview
+
+```mermaid
+flowchart LR
+  DC[ned-si/drum-charts: signed data image :main] -- Renovate pin --> SRC[drumcharts/source.yaml]
+  SRC --> SP[site-publish: verify, render]
+  HUGO[site/: Hugo] --> SP
+  SP --> IMG[homelab-site image] -- Renovate digest --> WEB[website nginx pod]
+  CM[landing and tech radar ConfigMaps] --> WEB
+  DASH[dashboard/] --> DI[homelab-dashboard image] --> DA[homelab-dashboard app]
+  PORT[portal/] --> PI[homelab-portal image] --> PA[portal app]
+  WEB --> GW[shared Gateway: headers, CSP]
+  DA --> GW
+  PA --> GW
+```
+
+Static pages are rendered before deployment and served by one nginx pod;
+the dashboard and the portal are Go servers of their own. Every image is
+built and signed by a workflow here and deployed through a Renovate digest
+pull request, so `main` holds the exact version of every site.
+
+## Components
+
+| Path | Role |
+| --- | --- |
+| `drumcharts/source.yaml`, `scripts/ci/drumcharts-data.sh` | The pin of the drum-charts data image; its signature check and extraction ([drum-charts.md](../../../docs/drum-charts.md#the-pin)) |
+| `drumcharts/cmd/drumcharts/`, `drumcharts/internal/site/` | The generator: validation and the SVG allow-list (`manifest.go`, `svg.go`), the audio list (`audio.go`), the pages (`render.go`, `assets/`), the catalogue (`i18n.go`), the fixture and golden tree (`testdata/`) ([drum-charts.md](../../../docs/drum-charts.md#the-manifest)) |
+| `drumcharts/audio.json` | The songs whose audio was audited complete, by release tag ([drum-charts.md](../../../docs/drum-charts.md#audio)) |
+| `.github/workflows/site-publish.yaml`, `scripts/ci/publish-due.sh`, `site/Dockerfile` | Renders the charts into the `homelab-site` image, smoke-tests and signs it; the catch-up of `GITHUB_TOKEN` merges ([website.md](../../../docs/website.md#publishing)) |
+| `apps/website/nginx.conf`, `apps/website/httproute.yaml` (`website-charts`), `infrastructure/gateway/` (`certificate-charts-nedsi.yaml`, the `*-nedsi-charts` listeners) | Serving `charts.nedsi.io` ([drum-charts.md](../../../docs/drum-charts.md#serving)) |
+| `scripts/ci/drumcharts-check.sh`, `scripts/ci/site-serve-check.sh`, `scripts/ci/layout-check.sh`, `scripts/ci/site_markup.py`, the PostSync smoke in `apps/website/kustomization.yaml` | The checks ([drum-charts.md](../../../docs/drum-charts.md#checks)) |
+| `scripts/charts-check.sh` | The live check against the current release of each chart ([drum-charts.md](../../../docs/drum-charts.md#the-live-check)) |
+
+## Decisions
+
+| Decision | Where |
+| --- | --- |
+| A signed data image pinned by digest, rendered into `homelab-site`; strict validation here; same-origin MP3s for audited songs only, keyed by release tag; its own route for `media-src`; SVG pages through `<img>`; cards with first-page thumbnails; one release per chart tagged from git | [drum-charts.md, Why it is like this](../../../docs/drum-charts.md#why-it-is-like-this) |
+| One copied layout file with a byte check, the theme by cookie, the language in the path | [website.md, Why it is like this](../../../docs/website.md#why-it-is-like-this) |
+
+## Error handling
+
+| Operation | Failure | What happens |
+| --- | --- | --- |
+| `drumcharts-data.sh` | Malformed pin, missing or foreign signature | Exit 1; the pin pull request stays red and unmerged, the site keeps its data |
+| `drumcharts-data.sh` | Pull or Sigstore lookup fails | Transient: one `gh run rerun --failed` |
+| `drumcharts render` | A validation rule, a malformed `audio.json`, a write error | Exit 1, one `<file>: <rule>` line each, no output; `ci` red, nothing deployed |
+| `drumcharts render` | A stale `audio.json` entry | A warning on stderr; the song renders without audio; exit 0 |
+| `site-publish` | Any step | Nothing pushed; the running site stays; the workflow-failure notification |
+| PostSync smoke | Any case | Argo CD marks the sync failed and the automatic rollback reverts the merge, within its outage guard |
+| Blackbox probe | `charts.nedsi.io` down | The `charts` SLO burn-rate alerts |
+| `charts-check.sh` | Any difference | `FAIL <first difference>`, exit 1; a lag until both Renovate pull requests deploy is normal ([drum-charts.md](../../../docs/drum-charts.md#when-it-lags)) |

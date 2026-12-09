@@ -73,7 +73,7 @@ spec:
 ---
 # charts.nedsi.io (the drum charts): the headers of the website route, its
 # CSP plus media-src 'self' for the player
-# (.kiro/specs/drum-charts-site-audio/design.md#serving). Gateway API sets
+# (docs/drum-charts.md#serving). Gateway API sets
 # headers per rule and a rule cannot match a hostname, hence a route of its
 # own; tests/test_security_controls.py keeps the two header sets equal.
 apiVersion: gateway.networking.k8s.io/v1

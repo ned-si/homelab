@@ -515,7 +515,7 @@ def route_headers(name: str) -> dict[str, str]:
 
 
 def test_charts_route_headers_match_website():
-    """charts.nedsi.io has the website headers; its CSP adds media-src 'self' and nothing else (drum-charts-site-audio Requirement 4)."""
+    """charts.nedsi.io has the website headers; its CSP adds media-src 'self' and nothing else (first-party-sites 1.9)."""
     website, charts = route_headers("website"), route_headers("website-charts")
     assert set(website) == set(charts)
     for name, value in website.items():

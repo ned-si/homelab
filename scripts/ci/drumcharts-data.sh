@@ -1,6 +1,6 @@
 #!/bin/bash
 # drumcharts-data.sh <out dir> -- verify the pinned drum-charts data image and
-# copy its /charts into <out dir> (.kiro/specs/drum-charts-site/design.md#the-pin).
+# copy its /charts into <out dir> (docs/drum-charts.md#the-pin).
 #
 # The pin in drumcharts/source.yaml must be ghcr.io/ned-si/drum-charts:main by
 # digest; cosign must find a signature by DRUMCHARTS_IDENTITY (default: the
