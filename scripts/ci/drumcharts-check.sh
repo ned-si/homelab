@@ -1,7 +1,7 @@
 #!/bin/bash
 # drumcharts-check.sh [--all] -- the `drumcharts` job: the Go module in
 # drumcharts/ and the pinned site data it renders for charts.nedsi.io
-# (.kiro/specs/drum-charts-site/design.md, "CI").
+# (docs/drum-charts.md#checks).
 #
 # The go line equals dashboard/go.mod's; go mod verify and tidy,
 # golangci-lint (dashboard/.golangci.yaml), go vet, govulncheck (a tool

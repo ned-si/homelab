@@ -23,7 +23,7 @@ const maxComplete = 200
 
 // Audio is drumcharts/audio.json: the songs whose audio was audited
 // complete, each with the release tag audited
-// (.kiro/specs/drum-charts-site-audio/design.md#the-audio-list).
+// (docs/drum-charts.md#the-audio-list).
 type Audio struct {
 	Schema   *int              `json:"schema"`
 	Complete map[string]string `json:"complete"`

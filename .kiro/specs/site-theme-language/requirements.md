@@ -163,7 +163,7 @@ French, and a link back to English on each one.
    each host once that host serves French
    ([design, Navigation](design.md#navigation)). Its link texts are
    Accueil, Blog, Homelab, À propos, Tech radar and Partitions
-   ([drum-charts-site](../drum-charts-site/requirements.md#supersedes)).
+   ([drum-charts-site](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-site/requirements.md#supersedes)).
 4. `<html lang>` SHALL be `en-GB` on English pages and `fr-CH` on French
    ones. A fallback page keeps `fr-CH` and marks the English text with
    `lang="en-GB"`.

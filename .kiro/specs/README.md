@@ -118,10 +118,6 @@ Change specs, done before the fold rule and waiting to be folded
 | Spec | Created | Closed |
 | --- | --- | --- |
 | [dashboard-database-engines](dashboard-database-engines/) | 2026-11-26 | 2026-11-26 |
-| [drum-charts-per-song-releases](drum-charts-per-song-releases/) | 2026-11-27 | 2026-11-30 |
-| [drum-charts-site](drum-charts-site/) | 2026-11-26 | 2026-11-27 |
-| [drum-charts-site-audio](drum-charts-site-audio/) | 2026-11-30 | 2026-11-30 |
-| [drum-charts-song-cards](drum-charts-song-cards/) | 2026-11-27 | 2026-11-27, French with drum-charts-site task 7 |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | 2026-12-01 |
 | [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
@@ -134,6 +130,10 @@ last commit that had it.
 | [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/) | #2251 | 2026-12-08 |
 | [canary-tokens](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/canary-tokens/) | #1618 | 2026-12-04, task 2 dropped |
 | [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
+| [drum-charts-per-song-releases](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-per-song-releases/) | #1865 | 2026-11-30 |
+| [drum-charts-site](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-site/) | #1761 | 2026-11-27 |
+| [drum-charts-site-audio](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-site-audio/) | #1939 | 2026-11-30 |
+| [drum-charts-song-cards](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-song-cards/) | #1878 | 2026-11-27, French with drum-charts-site task 7 |
 | [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/) | #1987 | 2026-12-03, hardware in #2005 and #2006 |
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
@@ -158,6 +158,7 @@ Area specs, living (six from the as-is retrofit of 2026-10-16, #506):
 | Spec | Area |
 | --- | --- |
 | [access-identity](access-identity/) | Keycloak realm as code, per-app groups, sessions, Tailscale and Headlamp, secrets |
+| [first-party-sites](first-party-sites/) | the sites this repo builds: landing page, blog, dashboard, tech radar, drum charts, household portal |
 | [backups-dr](backups-dr/) | restic, CNPG Barman, the PreSync freshness rule, restore tests, bucket immutability |
 | [gitops-delivery](gitops-delivery/) | Argo CD layers, render in PR, the CI gate, Renovate automerge, image pinning, auto-rollback |
 | [media-home](media-home/) | the theater stack, books, Home Assistant |

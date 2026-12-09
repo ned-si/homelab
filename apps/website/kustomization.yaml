@@ -144,7 +144,7 @@ patches:
               || { echo "FAIL https://charts.nedsi.io/pdf/legend.pdf: no Content-Disposition: attachment"; fail=1; }
             expect 200 https://charts.nedsi.io/pages/legend-1.svg
             # media-src 'self' on charts.nedsi.io only, from its own route
-            # (.kiro/specs/drum-charts-site-audio/design.md#checks).
+            # (docs/drum-charts.md#checks).
             # csp <url> <yes|no>: the CSP has media-src 'self', or no media-src.
             csp() {
               req "$1"

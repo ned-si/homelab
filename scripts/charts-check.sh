@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # Check https://charts.nedsi.io against the current song release of each
 # ned-si/drum-charts chart
-# (.kiro/specs/drum-charts-per-song-releases/design.md#the-live-check): the
+# (docs/drum-charts.md#the-live-check): the
 # song pages linked from / are exactly the songs in songs/ on main, and per
 # chart (the songs and the legend) its page has one page image per PDF page
 # and links its release, /pdf/<slug>.pdf has the SHA-256 of the release's
@@ -10,7 +10,7 @@
 # the player and the MP3 download on its English and French pages, and
 # /audio/<slug>.mp3 is the release's MP3 (200 audio/mpeg, 206 on a range);
 # any other chart has neither and its MP3 answers 404
-# (.kiro/specs/drum-charts-site-audio/design.md#checks). A chart's current
+# (docs/drum-charts.md#audio). A chart's current
 # release is its newest published <slug>-<yyyy-mm-dd>-<7 hex> release.
 #
 # A Renovate digest pull request not merged yet shows here as a difference:

@@ -4,10 +4,6 @@
 # or not done fails CI.
 
 dashboard-database-engines
-drum-charts-per-song-releases
-drum-charts-site
-drum-charts-site-audio
-drum-charts-song-cards
 homelab-dashboard
 household-portal
 site-theme-language

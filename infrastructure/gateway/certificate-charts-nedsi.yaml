@@ -1,4 +1,4 @@
-# charts.nedsi.io, the drum charts (spec drum-charts-site, Serving). Its own
+# charts.nedsi.io, the drum charts (docs/drum-charts.md#serving). Its own
 # Certificate, so adding the name does not reissue the live ones.
 ---
 apiVersion: cert-manager.io/v1

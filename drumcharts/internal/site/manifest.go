@@ -1,6 +1,6 @@
 // Package site validates the site data of charts.nedsi.io, built by
 // ned-si/drum-charts, and renders its pages
-// (.kiro/specs/drum-charts-site/design.md).
+// (docs/drum-charts.md#the-manifest).
 package site
 
 import (
@@ -20,7 +20,7 @@ import (
 	"unicode/utf8"
 )
 
-// Limits of the site data, in bytes (design, Validation).
+// Limits of the site data, in bytes (docs/drum-charts.md#the-manifest).
 const (
 	MaxManifest = 1 << 20
 	MaxFile     = 4 << 20
@@ -132,7 +132,7 @@ func Load(dir string) (*Data, error) {
 		return nil, p.err()
 	}
 	want := checkManifest(m, &p)
-	// One optional MP3 per song (drum-charts-site-audio design, Validation).
+	// One optional MP3 per song (docs/drum-charts.md#the-manifest).
 	mp3s := map[string]bool{}
 	for _, s := range m.Songs {
 		mp3s[s.Slug+".mp3"] = true

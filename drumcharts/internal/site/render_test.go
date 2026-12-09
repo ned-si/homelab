@@ -304,7 +304,7 @@ func TestImages(t *testing.T) {
 
 // TestCards: one card per song in order, each one link holding the first
 // page as a lazy thumbnail, the title and the artist; the page count and the
-// PDF link after it; no table (drum-charts-song-cards Requirement 1).
+// PDF link after it; no table (first-party-sites 1.6).
 func TestCards(t *testing.T) {
 	home := string(render(t, load(t))["index.html"])
 	want := `<li>
@@ -332,7 +332,7 @@ func TestCards(t *testing.T) {
 
 // TestPlayer: the player and the MP3 download on the listed song's pages in
 // both languages, nothing on the others, and audio/ holds its MP3 alone, byte
-// for byte (drum-charts-site-audio Requirement 2.1, 3.1).
+// for byte (first-party-sites 1.8).
 func TestPlayer(t *testing.T) {
 	d := load(t)
 	files := render(t, d)
