@@ -4,7 +4,7 @@
 # characters), reason_fr (the reason in Swiss French, the same rules),
 # optional link (#<issue> or a repository path) and moved (up, down, new).
 # After a change: task techradar:render.
-updated: 2026-12-01
+updated: 2026-12-09
 entries:
   # Techniques
   - name: GitOps, main is production
@@ -547,6 +547,13 @@ entries:
     reason: "A shared blocklist at the Gateway; not evaluated yet."
     reason_fr: "Une liste de blocage partagée au Gateway ; pas encore évalué."
     link: "#1676"
+  - name: Object storage on TrueNAS
+    quadrant: platform
+    ring: assess
+    moved: new
+    reason: "Suits photos and log stores: Loki/Tempo, ClickHouse cold data; revisit when Immich supports S3 natively and the service leaves Early Access."
+    reason_fr: "Photos et *logs* : Loki/Tempo, données froides de ClickHouse ; à revoir quand Immich gérera S3 et que le service quittera l'*Early Access*."
+    link: "#2401"
   - name: Loki
     quadrant: platform
     ring: hold
