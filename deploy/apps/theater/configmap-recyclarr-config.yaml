@@ -73,10 +73,13 @@ data:
               enabled: true
         # Deviation from TRaSH (operator preference): TRaSH custom formats,
         # our scores. x265 (HD) keeps the TRaSH -10000, pinned here so it
-        # stays a block if the guide changes; it blocks `Anime` too (H.264
-        # only: HEVC streams badly to the household's players). Bonuses stay
-        # below one release group tier step plus the streaming bonus:
-        # preferences, never blocks.
+        # stays a block if the guide changes. In `Anime` it is a fallback
+        # (HEVC streamed badly to the household's players): -1900 keeps a
+        # MULTi HEVC release at the minimum 100 or above, and any MULTi HEVC
+        # file at least 100 below a tierless H.264 MULTi, so that one
+        # replaces it (tests/test_recyclarr.py). Bonuses stay below one
+        # release group tier step plus the streaming bonus: preferences,
+        # never blocks.
         custom_formats:
           - trash_ids:
               - cddfb4e32db826151d97352b8e37c648  # x264
@@ -93,7 +96,7 @@ data:
               - name: HD-Kids-FR
                 score: -10000
               - name: Anime
-                score: -10000
+                score: -1900
           - trash_ids:
               - 3fbafa924f361e66fbc6187af82dfa85  # 5.1 Surround
               - 9fb6d778592c293467437593ef394bf1  # 6.1 Surround
