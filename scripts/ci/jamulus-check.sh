@@ -1,7 +1,7 @@
 #!/bin/bash
 # jamulus-check.sh [--all] -- the `jamulus` job: builds the Jamulus image for
 # linux/amd64 and runs scripts/ci/jamulus-smoke.sh on it
-# (.kiro/specs/self-hosted-jamulus/design.md#files).
+# (docs/jamulus.md#files).
 #
 # Without --all it writes checked=false to $GITHUB_OUTPUT and exits 0 when
 # JAMULUS_BASE..HEAD (default HEAD^1, main for a pull request's merge commit)

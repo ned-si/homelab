@@ -168,7 +168,7 @@ spec:
             - port: "53"
               protocol: TCP
 ---
-# jamulus: enforced from the start (spec self-hosted-jamulus).
+# jamulus: enforced from the start (docs/jamulus.md#network).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

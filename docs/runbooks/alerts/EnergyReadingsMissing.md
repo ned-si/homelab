@@ -58,5 +58,5 @@ The reader's power series is back (grid), or a solar power reading above
 
 - [`esphome/`](../../../esphome/): the solar bridge's firmware and `scripts/esphome.sh`
 - [grid-reader.md](../grid-reader.md): the grid reader
-- [design: Alerts and recording rules](../../../.kiro/specs/ha-solar-energy/design.md#alerts-and-recording-rules)
+- [home-automation.md: Alerts and recording rules](../../home-automation.md#alerts-and-recording-rules)
 - [EnergyReaderDown](EnergyReaderDown.md): Home Assistant has no connection to the reader

@@ -1,7 +1,7 @@
 #!/bin/bash
 # esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]
 # Validates, builds and flashes the solar bridge's firmware from esphome/
-# (docs/runbooks/esphome-devices.md, .kiro/specs/ha-solar-energy/design.md#build-script).
+# (docs/runbooks/esphome-devices.md, docs/home-automation.md#build-script).
 #
 #   config   validate the board's configuration and run the guards
 #   compile  config, then build the firmware

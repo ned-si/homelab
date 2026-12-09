@@ -66,5 +66,5 @@ evaluation.
 
 - [`esphome/`](../../../esphome/): the solar bridge's firmware and `scripts/esphome.sh`
 - [grid-reader.md](../grid-reader.md): the grid reader
-- [design: Reaching the boards](../../../.kiro/specs/ha-solar-energy/design.md#reaching-the-boards-from-the-cluster)
+- [home-automation.md: Reaching the boards](../../home-automation.md#reaching-the-boards-from-the-cluster)
 - [EnergyReadingsMissing](EnergyReadingsMissing.md): the reader is online but its readings stopped

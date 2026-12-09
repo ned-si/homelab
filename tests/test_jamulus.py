@@ -2,7 +2,7 @@
 
 One UDP port in every place, the exact server arguments (no directory,
 recording, JSON-RPC, status page or log file) and no node ports
-(.kiro/specs/self-hosted-jamulus/design.md#invariants).
+(docs/jamulus.md#invariants).
 """
 from __future__ import annotations
 

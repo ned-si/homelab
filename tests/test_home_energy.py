@@ -5,7 +5,7 @@ Assistant derives it (lowercase, accents dropped, other characters to
 `_`): the solar bridge's from its firmware, the grid reader's from its core
 integration after the rename to `Réseau`. The store and the rules cannot
 drift from what the readers publish
-(.kiro/specs/ha-solar-energy/design.md#entities).
+(docs/home-automation.md#entities).
 """
 from __future__ import annotations
 

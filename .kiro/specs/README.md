@@ -122,11 +122,8 @@ Change specs, done before the fold rule and waiting to be folded
 | [drum-charts-site](drum-charts-site/) | 2026-11-26 | 2026-11-27 |
 | [drum-charts-site-audio](drum-charts-site-audio/) | 2026-11-30 | 2026-11-30 |
 | [drum-charts-song-cards](drum-charts-song-cards/) | 2026-11-27 | 2026-11-27, French with drum-charts-site task 7 |
-| [ha-solar-energy](ha-solar-energy/) | 2026-12-01 | 2026-12-03, hardware in #2005 and #2006 |
 | [homelab-dashboard](homelab-dashboard/) | 2026-11-20 | 2026-12-01 |
 | [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
-| [qbittorrent-config-and-cleanup](qbittorrent-config-and-cleanup/) | 2026-12-07 | 2026-12-07 |
-| [self-hosted-jamulus](self-hosted-jamulus/) | 2026-11-25 | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
 
 Change specs, closed: folded and deleted; the link opens the spec at the
@@ -137,6 +134,7 @@ last commit that had it.
 | [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/) | #2251 | 2026-12-08 |
 | [canary-tokens](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/canary-tokens/) | #1618 | 2026-12-04, task 2 dropped |
 | [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
+| [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/) | #1987 | 2026-12-03, hardware in #2005 and #2006 |
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
 | [keycloak-subgroups](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/keycloak-subgroups/) | #2133 | 2026-12-03 |
@@ -148,7 +146,9 @@ last commit that had it.
 | [pentest-programme](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/pentest-programme/) | #718 | 2026-11-16, task 6 deferred |
 | [per-app-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/per-app-hardening/) | #726 | 2026-11-13 |
 | [pod-security-restricted](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/pod-security-restricted/) | #724 | 2026-11-06 |
+| [qbittorrent-config-and-cleanup](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/qbittorrent-config-and-cleanup/) | #2263 | 2026-12-07 |
 | [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/) | - | 2026-10-26 |
+| [self-hosted-jamulus](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/self-hosted-jamulus/) | - | 2026-11-25, the DNS record in #1742 |
 | [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
 | [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |
 | [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/) | - | 2026-10-27 |

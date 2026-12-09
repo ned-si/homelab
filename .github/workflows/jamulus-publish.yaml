@@ -2,7 +2,7 @@
 # Build jamulus/ and push ghcr.io/ned-si/homelab-jamulus:<sha> for
 # linux/arm64 and linux/amd64 with an SBOM and provenance, signed keyless,
 # then tag the signed digest :main
-# (.kiro/specs/self-hosted-jamulus/design.md#publishing). Renovate sees the
+# (docs/jamulus.md#publishing). Renovate sees the
 # new digest of :main and opens the pull request that deploys it. A failure
 # deploys nothing; the running image stays.
 name: jamulus-publish

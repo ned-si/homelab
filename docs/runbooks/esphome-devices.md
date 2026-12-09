@@ -170,5 +170,9 @@ inverter vendor's network module, fitted inside the inverter by an
 electrician, with an Ethernet cable to a switch and a community Home
 Assistant integration over the vendor's UDP protocol: a new `type/spec`
 issue with the cost
-([design, Fallback](../../.kiro/specs/ha-solar-energy/design.md#fallback-for-the-inverter)).
+([home-automation.md](../home-automation.md#why-it-is-like-this)). That
+spec covers the module and the electrician, the cable to a switch, the
+integration installed by the `custom-components` init container, a fixed
+address with a `toCIDR` rule on the vendor's UDP port, and the new entity
+IDs in the energy store, the rules and `tests/test_home_energy.py`.
 Until then, the solar bridge stays.

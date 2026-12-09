@@ -4,7 +4,7 @@
 # nothing pages (docs/sre.md). Every expression needs a reader's status
 # series, so all stay silent before a reader is added.
 # The two solar recording rules are the only house values the public
-# dashboard may read; no rule reads a grid entity (spec ha-solar-energy, R9).
+# dashboard may read; no rule reads a grid entity (media-home Requirement 5).
 # Tests: tests/prometheus/home_energy_test.yaml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule

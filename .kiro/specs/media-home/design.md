@@ -36,13 +36,18 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `apps/theater/sso.yaml`, `httproute.yaml` | `theater-sso` and the path routing on `theater.lilalala.com` |
 | `apps/theater/{plex,jellyfin}.yaml` | Players, off SSO |
 | `apps/theater/lazylibrarian.yaml`, `apps/books/` | Book acquisition and the two book apps |
-| `apps/home/` | Home Assistant, its config and HTTP store, Mosquitto, Zigbee2MQTT, database, backups, ServiceMonitor |
+| `apps/home/` | Home Assistant, its config, HTTP and energy stores, Mosquitto, Zigbee2MQTT, database, backups, ServiceMonitor |
+| `esphome/`, `scripts/esphome.sh`, `scripts/ci/esphome-check.sh` | The solar bridge's firmware, its build and flash from the Mac, the `esphome` CI job ([home-automation.md](../../../docs/home-automation.md#firmware)) |
+| `jamulus/`, `.github/workflows/jamulus-publish.yaml`, `apps/jamulus/` | The Jamulus image from the upstream .deb, its signed publish, the server on `192.168.1.202` UDP 41124 ([jamulus.md](../../../docs/jamulus.md)) |
+| `platform/jamulus-probe/` | Protocol ping exporter for `JamulusDown` |
 | `apps/paperless/` | Paperless-ngx on SQLite, Valkey, the taxonomy as code (`config/`, PostSync `paperless-apply`, nightly `paperless-apply-nightly`), `paperless-backup` with the export, `paperless-canary` |
 | `scripts/paperless-import.py` | One-off import of existing files from the Mac, as the editor |
 | `platform/backup-verify/restore-paperless.yaml` | Monthly restore of the export into a throwaway Paperless |
 | `scripts/check-indexers.sh` | Read-only indexer policy check against Prowlarr |
 | `platform/kube-prometheus-stack/routes/arr-alerts.yaml` | `ArrIndexersFailing`, `QBittorrentQueueStuck`, `QBittorrentCleanupStale`, `QBittorrentImportReview` |
 | `platform/kube-prometheus-stack/routes/paperless-alerts.yaml` | `PaperlessIngestFailing`, `PaperlessIngestSlow` |
+| `platform/kube-prometheus-stack/routes/home-energy.yaml` | `EnergyReaderDown`, `EnergyReadingsMissing`, the two solar recording rules |
+| `platform/kube-prometheus-stack/routes/jamulus-alerts.yaml` | `JamulusDown` |
 
 Runbooks: [arr-qbittorrent](../../../docs/runbooks/arr-qbittorrent.md),
 [subtitles](../../../docs/runbooks/subtitles.md),
@@ -56,11 +61,13 @@ Runbooks: [arr-qbittorrent](../../../docs/runbooks/arr-qbittorrent.md),
 | One oauth2-proxy routing by path; app form logins kept as break-glass | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | TRaSH profiles by `trash_id`, deviations as score overrides, two profiles only | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | Private trackers automatic for freeleech only; private torrents force-started | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
-| qBittorrent preferences through the WebUI API; stale downloads removed by a script, not Decluttarr or Cleanuparr; the stuck-queue signal a review alert | [theater.md](../../../docs/theater.md#why-it-is-like-this), spec [qbittorrent-config-and-cleanup](../qbittorrent-config-and-cleanup/design.md) |
+| qBittorrent preferences through the WebUI API; stale downloads removed by a script, not Decluttarr or Cleanuparr; the stuck-queue signal a review alert | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | Blocked imports in the cleanup's second pass, not a sibling job; imports by ids onto items without a file only; archives rejected, not extracted; ambiguous, anime, kids-language, edition-pin and keep-seeding cases left for a person; the actions switch in `rules.json` | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | Bazarr settings through the API, SQLite not CNPG | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | One `books` namespace; the library as an inline NFS volume narrowed by `subPath` | [books.md](../../../docs/books.md#why-it-is-like-this) |
 | Zigbee coordinator on a Pi over TCP, recorder on CNPG, no `hostNetwork`, hass-oidc-auth | [home-automation.md](../../../docs/home-automation.md#why-it-is-like-this) |
+| The inverter through an ESPHome board, the meter through a ready-made P1 reader, firmware built on the Mac, the vendor part encrypted, the Energy dashboard from git, review-only energy alerts | [home-automation.md](../../../docs/home-automation.md#why-it-is-like-this) |
+| Jamulus: a central server over SonoBus, our image from the upstream .deb, port 41124, unlisted with the internet behind the router rule, the DNS name from external-dns's `service` source, our own UDP probe, no SLO | [jamulus.md](../../../docs/jamulus.md#why-it-is-like-this) |
 | The media library is not backed up | [backups.md](../../../docs/backups.md#why-it-is-like-this) |
 | Paperless: the web app as the only way in, git owns the taxonomy, a private space per person (`members`) with the editor's documents shared with `readers` unless `private`, a nightly plain-file export, SQLite kept | [paperless.md](../../../docs/paperless.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#paperless-a-private-space-for-everyone) |
 
@@ -124,3 +131,5 @@ PostSync Job `bazarr-settings` (`MODE=sync`) and the CronJob `bazarr-nightly`
 | `paperless-apply` refuses a configuration (`400`) | the `paperless` sync fails; auto-rollback reverts the merge |
 | The Paperless backup or export fails | the Job fails before restic starts; `KubeJobFailed` pages |
 | Uploads stop being findable | `PaperlessIngestFailing` or `PaperlessIngestSlow` pages |
+| An energy reader goes offline or its readings stop | `EnergyReaderDown` or `EnergyReadingsMissing` (review); runbooks [esphome-devices](../../../docs/runbooks/esphome-devices.md), [grid-reader](../../../docs/runbooks/grid-reader.md) |
+| Jamulus stops answering its ping | `JamulusDown` (review) after 15 minutes; [jamulus.md](../../../docs/jamulus.md#error-handling) |
