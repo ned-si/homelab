@@ -73,8 +73,10 @@ data:
               enabled: true
         # Deviation from TRaSH (operator preference): TRaSH custom formats,
         # our scores. x265 (HD) keeps the TRaSH -10000, pinned here so it
-        # stays a block if the guide changes. Bonuses stay below one release
-        # group tier step plus the streaming bonus: preferences, never blocks.
+        # stays a block if the guide changes; it blocks `Anime` too (H.264
+        # only: HEVC streams badly to the household's players). Bonuses stay
+        # below one release group tier step plus the streaming bonus:
+        # preferences, never blocks.
         custom_formats:
           - trash_ids:
               - cddfb4e32db826151d97352b8e37c648  # x264
@@ -89,6 +91,8 @@ data:
               - name: HD-Original
                 score: -10000
               - name: HD-Kids-FR
+                score: -10000
+              - name: Anime
                 score: -10000
           - trash_ids:
               - 3fbafa924f361e66fbc6187af82dfa85  # 5.1 Surround
