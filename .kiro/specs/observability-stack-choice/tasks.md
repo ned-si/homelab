@@ -143,9 +143,9 @@ size. Requirement numbers in brackets.
       1-hour window completes with every query answered on both and
       `cache: off`; `--check` prints the complete period so far.
       [5, 6, 7, 9.1, 12.2] (#2223)
-- [ ] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
+- [x] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
-      `apps/website/techradar/` regenerated. [12.3]
+      `apps/website/techradar/` regenerated. [12.3] (#2224)
 - [ ] 10. Measure experiment A, one session, after 72 hours of complete
       data counted from the later of tasks 5 and 6 going live, and at
       most 13 days after it, on `--check`'s `suggested_window`, `--disk`
