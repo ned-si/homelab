@@ -1,6 +1,7 @@
 """platform/o11y-compare: the comparison's stores and collector (spec observability-stack-choice, Testability)."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -85,3 +86,28 @@ def test_fanout_exporters_are_the_four_stores_with_own_queues():
         assert e["retry_on_failure"]["max_elapsed_time"] == "10m", name
         assert "storage" not in e["sending_queue"], name
     assert set(config["service"]["pipelines"]) == set(STORE)
+
+
+REPO = ROOT.parent.parent
+# Resource keys the dashboard's code sets itself (dashboard/internal/telemetry).
+CODE_RESOURCE_KEYS = {"service.name", "service.version", "telemetry.sdk.name",
+                      "telemetry.sdk.language", "telemetry.sdk.version"}
+
+
+@pytest.mark.parametrize("role", ["web", "collector"])
+def test_dashboard_resource_attributes_are_the_allow_list(role):
+    allowed = json.loads((REPO / "dashboard/internal/telemetry/allowed-keys.json").read_text())["resource"]
+    (deploy,) = [d for d in yaml.safe_load_all((REPO / f"apps/homelab-dashboard/{role}.yaml").read_text())
+                 if d and d["kind"] == "Deployment"]
+    (container,) = deploy["spec"]["template"]["spec"]["containers"]
+    env = {e["name"]: e for e in container["env"]}
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"]["value"] == "http://otel-fanout.o11y-compare.svc:4318"
+    attrs = dict(kv.split("=", 1) for kv in env["OTEL_RESOURCE_ATTRIBUTES"]["value"].split(","))
+    assert set(attrs) | CODE_RESOURCE_KEYS == set(allowed)
+    assert not set(attrs) & CODE_RESOURCE_KEYS
+    # Every $(VAR) is defined before OTEL_RESOURCE_ATTRIBUTES, or the kubelet
+    # leaves it unexpanded.
+    names = [e["name"] for e in container["env"]]
+    for v in attrs.values():
+        if v.startswith("$("):
+            assert names.index(v[2:-1]) < names.index("OTEL_RESOURCE_ATTRIBUTES"), v

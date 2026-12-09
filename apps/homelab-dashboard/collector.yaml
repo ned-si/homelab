@@ -42,7 +42,28 @@ spec:
           args: ["collect"]
           env:
             - name: GOMEMLIMIT
-              value: 51MiB
+              value: 76MiB
+            # Telemetry to the o11y-compare fan-out collector
+            # (docs/observability.md#stack-comparison); the resource keys are
+            # those of dashboard/internal/telemetry/allowed-keys.json.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-fanout.o11y-compare.svc:4318
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: K8S_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: K8S_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.namespace=homelab-dashboard,deployment.environment.name=production,k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD_NAME),k8s.node.name=$(K8S_NODE_NAME)
           ports:
             - name: metrics
               containerPort: 9464
@@ -63,7 +84,7 @@ spec:
               cpu: 10m
               memory: 16Mi
             limits:
-              memory: 64Mi
+              memory: 96Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -14,8 +14,8 @@ metadata:
   name: homelab-dashboard-collector
   namespace: homelab-dashboard
 spec:
-  description: 'The collector: Prometheus queries, the push to the web pods and the
-    public GitHub API out; scrapes from Prometheus in.'
+  description: 'The collector: Prometheus queries, the push to the web pods, the public
+    GitHub API and OTLP to otel-fanout out; scrapes from Prometheus in.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -38,6 +38,15 @@ spec:
     toPorts:
     - ports:
       - port: "443"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/instance: otel-fanout
+        app.kubernetes.io/name: opentelemetry-collector
+        k8s:io.kubernetes.pod.namespace: o11y-compare
+    toPorts:
+    - ports:
+      - port: "4318"
         protocol: TCP
   enableDefaultDeny:
     egress: false
