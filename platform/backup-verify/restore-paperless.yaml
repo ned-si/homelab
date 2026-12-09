@@ -70,7 +70,7 @@ spec:
             # fails without one (measured on 3.4.2). Nothing persists.
             - name: valkey
               # renovate: datasource=docker depName=valkey/valkey
-              image: valkey/valkey:9.2-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
+              image: valkey/valkey:9.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
               restartPolicy: Always
               command: ["valkey-server", "--bind", "127.0.0.1", "--port", "6379",
                         "--save", "", "--appendonly", "no", "--dir", "/data"]
