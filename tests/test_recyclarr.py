@@ -59,11 +59,15 @@ RESOLUTIONS = {"290078c8b266272a5cc8e251b5e2eb0b", "c99279ee27a154c2f20d1d505cc9
 TOP_TIER, STREAMING_MAX, VERSION_MAX = 1650, 75, 4
 
 
-def sonarr(tmp_path: Path) -> dict:
+def recyclarr(tmp_path: Path) -> dict:
     # Written out so yq reads the embedded YAML; `!env_var` parses as a string.
     f = tmp_path / "recyclarr.yml"
     f.write_text(doc(THEATER / "configmap-recyclarr-config.yaml")["data"]["recyclarr.yml"])
-    return doc(f)["sonarr"]["series"]
+    return doc(f)
+
+
+def sonarr(tmp_path: Path) -> dict:
+    return recyclarr(tmp_path)["sonarr"]["series"]
 
 
 def anime_scores(cfg: dict) -> dict[str, int]:
@@ -96,12 +100,29 @@ def test_anime_minimum_needs_a_group_tier(tmp_path):
     assert resolution + STREAMING_MAX + VERSION_MAX < p["min_format_score"]
 
 
-def test_anime_rejects_x265(tmp_path):
+def test_anime_x265_is_a_fallback(tmp_path):
     cfg = sonarr(tmp_path)
     (p,) = [p for p in cfg["quality_profiles"] if p["name"] == "Anime"]
-    assert anime_scores(cfg)[X265_HD] == -10000
+    scores = anime_scores(cfg)
+    x265, multi = scores[X265_HD], scores[ORIGINAL_FRENCH]
+    resolution = max(s for t, s in scores.items() if t in RESOLUTIONS)
+    assert x265 < 0, "H.264 beats the same release in HEVC"
+    assert multi + x265 >= p["min_format_score"], "a MULTi HEVC release without a tier qualifies"
+    # The best MULTi HEVC file stays an upgrade step below a tierless H.264
+    # MULTi release, hence below the cutoff too: H.264 replaces it.
+    best = multi + TOP_TIER + resolution + STREAMING_MAX + VERSION_MAX + x265
+    assert best + p["min_upgrade_format_score"] <= multi
     # x265 (HD) does not match 2160p; the profile must not allow it.
     assert not [q for g in p["qualities"] for q in g["qualities"] if "2160p" in q]
+
+
+def test_x265_blocks_the_other_profiles(tmp_path):
+    cfg = recyclarr(tmp_path)
+    x265 = {"sonarr": X265_HD, "radarr": "dc98083864ea246d05a42df0d05f81cc"}
+    for app, inst in (("sonarr", "series"), ("radarr", "movies")):
+        (block,) = [b for b in cfg[app][inst]["custom_formats"] if x265[app] in b["trash_ids"]]
+        scores = {a["name"]: a["score"] for a in block["assign_scores_to"] if a["name"] != "Anime"}
+        assert scores and set(scores.values()) == {-10000}, f"{app}: {scores}"
 
 
 def test_quality_size_overrides(tmp_path):

@@ -230,10 +230,13 @@ custom_formats:
 ```
 
 The x264 and surround blocks stay assigned to the two existing profiles
-only: anime is mostly stereo. The `x265 (HD)` block (-10000) also covers
-`Anime` (operator, 2026-12-09): H.264 only, because HEVC streams badly to
-the household's players, though TRaSH's anime scoring leaves it at 0 and
-many anime releases are HEVC. Custom formats new to Sonarr (the anime
+only: anime is mostly stereo. The `x265 (HD)` block also covers `Anime`
+at -1900 (operator, 2026-12-09): HEVC is a fallback, because it streamed
+badly to the household's players, though TRaSH's anime scoring leaves it at
+0 and many anime releases are HEVC. A MULTi HEVC release still reaches the
+minimum (2000 - 1900), the best one (1849) stays an upgrade step below a
+tierless H.264 MULTi release, and a Japanese-only HEVC release stays below
+the minimum. Custom formats new to Sonarr (the anime
 tiers, the resolutions) score 0 in `HD-Original` and `HD-Kids-FR` through
 `reset_unmatched_scores`.
 

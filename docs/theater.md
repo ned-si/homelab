@@ -82,7 +82,8 @@ qualifies at a score of 100, which only a group tier or a MULTi tag reaches:
 |---|---|---|
 | Japanese and French audio (`MULTi` on World-torrent or C411) | 2000 and up | Wins at any resolution; upgrades stop |
 | Japanese audio from a TRaSH or French anime group, English or French subtitles | 100 to 1650 | Fallback, replaced once a MULTi release appears |
-| Japanese audio from an unknown group | below 100 | Not grabbed; Interactive Search only |
+| `MULTi` in HEVC | 100 to 1849 | Fallback, replaced by any H.264 MULTi release (or a Japanese-only one 100 higher) |
+| Japanese audio from an unknown group, or Japanese audio in HEVC | below 100 | Not grabbed; Interactive Search only |
 | English or French dub only | -10000 | Rejected |
 
 No Remux and no 2160p, as in the other profiles.
@@ -104,14 +105,17 @@ qualifies, and they stay below a release group tier step plus the streaming
 service bonus. They also act as upgrades: a 5.1 release of the same tier
 replaces a stereo file, from public indexers only (see Indexers).
 
-In Sonarr, `Anime` also gets `x265 (HD)` at -10000: H.264 only, because HEVC
-streams badly to the household's players, though much anime is released in
-HEVC. It keeps neither bonus (anime is mostly stereo) and deviates from TRaSH
+In Sonarr, `Anime` scores `x265 (HD)` at -1900: HEVC is a fallback (it
+streamed badly to the household's players), though much anime is released in
+HEVC. A MULTi HEVC release still reaches the minimum of 100, and the best one
+(top tier, 1080p, streaming and version bonuses: 1849) stays an upgrade step
+below a tierless H.264 MULTi release (2000), so H.264 replaces it. It keeps
+neither bonus (anime is mostly stereo) and deviates from TRaSH
 in its own settings:
 
 | Setting | TRaSH | Here |
 |---|---|---|
-| `x265 (HD)` | 0 | -10000 |
+| `x265 (HD)` | 0 | -1900 |
 | `Language: Original + French` | 500 | 2000, above the highest tier (1650) |
 | Qualities | Groups by source and resolution, Remux in `Bluray 1080p` | One group `Anime`, SDTV to 1080p, no Remux, no 2160p |
 | Upgrades | Until `Bluray 1080p`, score 10000, step 1 | Until `Anime`, score 2000, step 100 |
