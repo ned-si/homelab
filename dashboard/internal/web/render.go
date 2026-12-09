@@ -50,7 +50,7 @@ type appCard struct {
 	Bars         template.HTML
 }
 
-// tile is one stat tile (design.md, "Stat tiles"): a label, the value with
+// tile is one stat tile: a label, the value with
 // its units, its status and word when it has a threshold, an optional meter,
 // detail lines, a sparkline and a note. Accent marks a value that is a word:
 // its status is a left border, not the value's colour. DetailLang marks
@@ -438,9 +438,9 @@ func stateTiles(l *locale, c snapshot.Cluster) []tile {
 	}
 }
 
-// databaseTiles are the "Databases and backups" group (design.md,
-// "Collector and page (task 26)"); a detail whose figure is null is left
-// out, and with no database reporting every tile has no data.
+// databaseTiles are the "Databases and backups" group
+// (docs/homelab-dashboard.md#databases); a detail whose figure is null is
+// left out, and with no database reporting every tile has no data.
 func databaseTiles(l *locale, d snapshot.Databases) []tile {
 	const (
 		pgLabel       = "db.postgresql"
@@ -746,8 +746,9 @@ func scorecardTiles(l *locale, sc snapshot.Scorecard) []tile {
 }
 
 // checkNotes are the catalogue keys of the notes that say why a check's
-// score is on purpose where Scorecard's reason does not (design.md,
-// "Scorecard"). The score and reason stay Scorecard's own.
+// score is on purpose where Scorecard's reason does not
+// (docs/homelab-dashboard.md#scorecard). The score and reason stay
+// Scorecard's own.
 var checkNotes = map[string]string{
 	"Branch-Protection": "check.note.branch-protection",
 	"Code-Review":       "check.note.code-review",

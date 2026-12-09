@@ -25,7 +25,7 @@ func wantDatabases() snapshot.Databases {
 	}
 }
 
-// Every query of design.md, "Collector and page (task 26)", once per cycle
+// Every query of docs/homelab-dashboard.md#databases, once per cycle
 // at the cycle's time.
 func TestDatabaseQueries(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 25, 20, 30), http.StatusNoContent)
@@ -76,8 +76,9 @@ func unix(ts []time.Time) []int64 {
 	return out
 }
 
-// Requirement 14.3 and the clamp: every count within count, wal_behind,
-// restore_failed and restore_pending within what is left.
+// Every "<n> of <m>" counts against the database count, and the clamp:
+// every count within count, wal_behind, restore_failed and restore_pending
+// within what is left.
 func TestDatabaseClamp(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 25, 20, 30), http.StatusNoContent)
 	for q, v := range map[string]float64{
@@ -122,8 +123,8 @@ func TestDatabasesWithoutRules(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 32: the dry run's databases block holds numbers
-// only.
+// first-party-sites Requirement 3.3: the dry run's databases block holds
+// numbers only.
 func TestDatabasesNumbersOnly(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 25, 20, 30))
 	_, dry, err := e.c.Collect(t.Context(), e.now)

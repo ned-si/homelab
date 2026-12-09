@@ -9,8 +9,8 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// Acceptance criterion 33: every database rule on its boundaries, with all,
-// all but one and no database.
+// first-party-sites Requirement 3.13: every database rule on its
+// boundaries, with all, all but one and no database.
 func TestDatabaseRules(t *testing.T) {
 	type result struct {
 		st   status
@@ -147,8 +147,8 @@ func TestEngineTiles(t *testing.T) {
 	}
 }
 
-// Requirement 14.2: the group names no database, cluster, namespace, pod
-// or app, on any golden page.
+// first-party-sites Requirement 3.3: the group names no database, cluster,
+// namespace, pod or app, on any golden page.
 func TestDatabasesNameNothing(t *testing.T) {
 	for name, doc := range map[string]map[string]any{"full": fullDaily(t), "alarms": alarms(t), "since": since(t)} {
 		body := page(t, doc)

@@ -131,7 +131,7 @@ type Cluster struct {
 	Databases         Databases `json:"databases"`
 }
 
-// Databases sums every CloudNativePG database (design.md, "Version 10"):
+// Databases sums every CloudNativePG database (docs/homelab-dashboard.md#databases):
 // numbers only, so no name can travel in it. Count is the databases seen in
 // the rolling 24 h, the <m> of every other count. A nil figure has no
 // series.
@@ -151,8 +151,9 @@ type Databases struct {
 	RestoreRows           *int     `json:"restore_rows"`
 	RestoreMedianSeconds  *int     `json:"restore_median_seconds"`
 	Freshness30d          *float64 `json:"freshness_30d"`
-	// The other engines (docs/homelab-dashboard.md#other-engines): SQLite apps from a
-	// reviewed inventory, Valkey/Redis and ClickHouse instances by image.
+	// The other engines (docs/homelab-dashboard.md#other-engines): SQLite
+	// apps from a reviewed inventory, Valkey/Redis and ClickHouse instances
+	// by image.
 	SQLiteCount         int `json:"sqlite_count"`
 	SQLiteUp            int `json:"sqlite_up"`
 	SQLiteBackupFresh   int `json:"sqlite_backup_fresh"`

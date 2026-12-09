@@ -70,7 +70,7 @@ h3 { font-size: 1.0625rem; margin: 0 0 0.5rem; }
    on the same kind of tracks as the cards. */
 .cards > .stats { grid-column: 1 / -1; }
 .panel h3 { margin: 1rem 0 0.5rem; }
-/* Stat tiles (design.md, "Stat tiles"): one box per figure, the label above
+/* Stat tiles (docs/homelab-dashboard.md#cards): one box per figure, the label above
    its value; colour only on the value, or as a left border when the value
    is a word. */
 .tiles {

@@ -9,7 +9,7 @@
 # `action: human` alerts, read from Prometheus with --prometheus <url> (a
 # port-forward). Without it only the rollbacks count, and --compare skips
 # the incident figures and the rework rate. An incident counts when it
-# started in the window and ended (Requirement 10.4).
+# started in the window and ended (docs/homelab-dashboard.md#dora-figures).
 #
 # USAGE
 #   scripts/dashboard-dora-check.sh [--end <RFC 3339>] [--prometheus <url>]

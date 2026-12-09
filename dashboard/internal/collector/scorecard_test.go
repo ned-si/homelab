@@ -78,8 +78,8 @@ func lastPush(t *testing.T, e *env) *snapshot.Snapshot {
 
 func str(s string) *string { return &s }
 
-// Requirement 13.5: the score to one decimal, its date and every check in
-// name order, the inconclusive one without a score.
+// first-party-sites Requirement 3.12: the score to one decimal, its date and
+// every check in name order, the inconclusive one without a score.
 func TestScorecardResult(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 20, 17, 0), http.StatusNoContent)
 	api := e.withScorecard(t)
@@ -134,8 +134,9 @@ func TestScorecardNone(t *testing.T) {
 	}
 }
 
-// Requirement 13.6: unknown names, a name twice, scores outside -1 to 10
-// and reasons that are not plain text are dropped and counted.
+// first-party-sites Requirement 3.12: unknown names, a name twice, scores
+// outside -1 to 10 and reasons that are not plain text are dropped and
+// counted.
 func TestScorecardDropsChecks(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 20, 17, 0), http.StatusNoContent)
 	api := e.withScorecard(t)

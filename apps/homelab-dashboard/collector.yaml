@@ -103,7 +103,7 @@ spec:
             secretName: homelab-dashboard-push
             defaultMode: 0440
         # Optional: without the token the collector calls GitHub anonymously
-        # once an hour (design.md#sources).
+        # once an hour (docs/homelab-dashboard.md#sources).
         - name: github
           secret:
             secretName: homelab-dashboard-github

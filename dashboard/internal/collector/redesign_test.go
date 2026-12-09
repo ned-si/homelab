@@ -19,7 +19,7 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// The tests of the redesign's blocks (design.md, "Tests", the redesign rows).
+// The tests of the redesign's blocks.
 
 func f64(x float64) *float64 { return &x }
 func i(x int) *int           { return &x }
@@ -52,8 +52,8 @@ func TestLiveBlocks(t *testing.T) {
 	if got, want := [2]string{a.Days[0], a.Days[29]}, [2]string{"2026-10-22", "2026-11-20"}; got != want {
 		t.Errorf("availability.days from %s to %s, want %s to %s", got[0], got[1], want[0], want[1])
 	}
-	// Full precision (design.md, "Rounding"): 0.99957 is 99.957, not the
-	// 99.9 of a rounding down to one decimal.
+	// Full precision (docs/homelab-dashboard.md#cards): 0.99957 is 99.957,
+	// not the 99.9 of a rounding down to one decimal.
 	immich := a.Apps[0]
 	if diff := cmp.Diff(snapshot.LiveApp{ID: "immich", Name: "Immich", State: snapshot.StateUp,
 		Availability30d: f64(99.957), ErrorBudgetRemaining30d: f64(91.4)}, snapshot.LiveApp{ID: immich.ID, Name: immich.Name,
@@ -113,8 +113,8 @@ func TestLiveBlocks(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 16: a failing probe turns the state to down and
-// lowers today's bar in the same cycle.
+// first-party-sites Requirement 3.7: a failing probe turns the state to
+// down and lowers today's bar in the same cycle.
 func TestProbeDownSameCycle(t *testing.T) {
 	e := newEnv(t, zurich(2026, 11, 20, 17, 0), http.StatusNoContent)
 	s := e.push(t)
@@ -477,8 +477,9 @@ func TestDORAWithoutToken(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 19: no namespace, pod, volume or hidden app reaches
-// the snapshot, though the alerts, titles and commit messages name them.
+// first-party-sites Requirement 3.3: no namespace, pod, volume or hidden
+// app reaches the snapshot, though the alerts, titles and commit messages
+// name them.
 func TestNoNamesInSnapshot(t *testing.T) {
 	e := doraEnv(t)
 	e.fake.alerts = []firing{{map[string]string{"alertname": "ArrIndexersFailing", "namespace": "theater",

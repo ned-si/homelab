@@ -15,7 +15,7 @@ import (
 )
 
 // ScorecardURL is the repository's result in the public OpenSSF Scorecard
-// API (design.md, "Scorecard (task 24)").
+// API (docs/homelab-dashboard.md#scorecard).
 const ScorecardURL = "https://api.securityscorecards.dev/projects/github.com/ned-si/homelab"
 
 // scorecardEvery is how often the result is fetched: Scorecard runs on a

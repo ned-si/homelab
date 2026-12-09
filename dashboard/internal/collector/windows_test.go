@@ -14,8 +14,8 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// The rolling windows of design.md, "Time windows", and the rework rate
-// (acceptance criteria 23 and 30).
+// The rolling windows and the rework rate (first-party-sites Requirements
+// 3.5 and 3.10).
 
 // ciSlices returns the created filters of the CI median's listings, in
 // order, the first page of each.

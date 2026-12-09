@@ -203,8 +203,8 @@ func contains(t *testing.T, body string, want ...string) {
 	}
 }
 
-// Acceptance criterion 6: the Platform card first, then one card per shown
-// app, and every status class next to its word.
+// first-party-sites Requirement 3.7: the Platform card first, then one card
+// per shown app, and every status class next to its word.
 func TestFullPageCardsAndStatuses(t *testing.T) {
 	body := page(t, fullDaily(t))
 	if got, want := strings.Count(body, `<div class="card">`), len(snapshot.Shown())+1; got != want {
@@ -252,8 +252,8 @@ func TestPlatformNoData(t *testing.T) {
 <p class="stat"><span class="status none">No data</span></p>`)
 }
 
-// Acceptance criterion 17: the certificates, cluster and project cards with
-// each status class next to its word.
+// first-party-sites Requirement 3.9: the certificates, cluster and project
+// cards with each status class next to its word.
 func TestCardsStatusWords(t *testing.T) {
 	full := page(t, fullDaily(t))
 	alarm := page(t, alarms(t))
@@ -427,8 +427,8 @@ func TestPercentagesTwoDecimals(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 29: one rounding, at two decimals, half to even on
-// an exact binary tie.
+// first-party-sites Requirement 3.8: one rounding, at two decimals, half to
+// even on an exact binary tie.
 func TestPercent(t *testing.T) {
 	for v, want := range map[float64]string{
 		99.957: "99.96%", 0.125: "0.12%", 0.375: "0.38%", 0: "0.00%", 100: "100.00%", 99.995: "100.00%", 25.004: "25.00%",
@@ -441,7 +441,7 @@ func TestPercent(t *testing.T) {
 
 // From the Cluster card down every label and value sits in a stat tile, no
 // label carries a status, and each node and the NAS is one tile group
-// (acceptance criterion 22).
+// (first-party-sites Requirement 3.6).
 func TestStatTiles(t *testing.T) {
 	for name, doc := range map[string]map[string]any{"full": fullDaily(t), "alarms": alarms(t)} {
 		body := page(t, doc)
@@ -479,7 +479,7 @@ func TestStatTiles(t *testing.T) {
 }
 
 // Every small text about a time window says "rolling", and the page never
-// says "observe mode" (Requirements 3.14 and 12.11).
+// says "observe mode" (first-party-sites Requirement 3.5).
 func TestRollingWindows(t *testing.T) {
 	body := page(t, fullDaily(t))
 	contains(t, body, "rolling 30 days per app", "Project, rolling 30 days", "Gateway, rolling 5 minutes",
@@ -508,8 +508,8 @@ func TestSectionOrder(t *testing.T) {
 	}
 }
 
-// Requirement 13.1: one tile per first-party image, the level only with a
-// verified provenance, and the link to the SLSA levels.
+// first-party-sites Requirement 3.12: one tile per first-party image, the
+// level only with a verified provenance, and the link to the SLSA levels.
 func TestImageTiles(t *testing.T) {
 	body := page(t, fixture(t))
 	contains(t, body, `<a href="https://slsa.dev/spec/v1.0/levels">SLSA Build level 2</a>`,
@@ -541,9 +541,9 @@ func TestImageTiles(t *testing.T) {
 	}
 }
 
-// Requirement 13.5: the score out of 10 with its date, every check in name
-// order with its score or "Not applicable" and its reason, and the link to
-// the full report.
+// first-party-sites Requirement 3.12: the score out of 10 with its date,
+// every check in name order with its score or "Not applicable" and its
+// reason, and the link to the full report.
 func TestScorecardTiles(t *testing.T) {
 	doc := fixture(t)
 	body := page(t, doc)
@@ -569,7 +569,7 @@ func TestScorecardTiles(t *testing.T) {
 			`<p class="tile-detail">no releases found</p>`+"\n"+
 			`<p class="tile-detail">`+english.t(checkNotes["Signed-Releases"])+`</p>`)
 	if strings.Count(body, `<p class="tile-detail">On purpose: `) != 3 || len(checkNotes) != 4 {
-		t.Errorf("want the four notes of design.md, Scorecard, on their checks only")
+		t.Errorf("want the four Scorecard notes on their checks only")
 	}
 	checks := sub(sub(doc, "supply_chain"), "scorecard")["checks"].([]any)
 	at := -1
@@ -799,7 +799,7 @@ func TestClusterRules(t *testing.T) {
 	}
 }
 
-// Each DORA band on its boundaries (design.md, "DORA bands").
+// Each DORA band on its boundaries (docs/homelab-dashboard.md#dora-bands).
 func TestDORABands(t *testing.T) {
 	for deploys, want := range map[int]band{0: bandLow, 1: bandMedium, 3: bandMedium, 4: bandHigh, 29: bandHigh, 30: bandElite, 700: bandElite} {
 		if got := deployBand(deploys); got != want {
@@ -883,9 +883,9 @@ func TestDORABands(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 23: the rework rate with its counts, no band word,
-// no status, outside the overall level, and both sentences of 10.9; "a
-// few agents", never "bots".
+// first-party-sites Requirement 3.10: the rework rate with its counts, no
+// band word, no status, outside the overall level, and its two defining
+// sentences; "a few agents", never "bots".
 func TestReworkTile(t *testing.T) {
 	body := page(t, fixture(t))
 	contains(t, body,
@@ -1138,7 +1138,7 @@ func TestSparkBars(t *testing.T) {
 	}
 }
 
-// Both rules of the security signals on each boundary (Requirement 12.4).
+// Both rules of the security signals on each boundary (first-party-sites Requirement 3.11).
 func TestSecurityRules(t *testing.T) {
 	n := func(x int) *int { return &x }
 	for _, tc := range []struct {
@@ -1225,9 +1225,9 @@ func luminance(t *testing.T, hex string) float64 {
 }
 
 // TestContrast checks the dashboard's text and status colours on the card
-// and on the stat tile in both palettes (Requirement 3.13). The palettes are
-// byte copies of site/assets/css/theme-*.css, where
-// scripts/ci/site_contrast.py checks every pair of the site.
+// and on the stat tile in both palettes (first-party-sites Requirement
+// 3.9). The palettes are byte copies of site/assets/css/theme-*.css,
+// where scripts/ci/site_contrast.py checks every pair of the site.
 func TestContrast(t *testing.T) {
 	for _, theme := range []string{"dark", "light"} {
 		b, err := os.ReadFile("assets/theme-" + theme + ".css") //nolint:gosec // G304: a palette under assets/.

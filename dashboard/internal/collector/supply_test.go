@@ -11,7 +11,7 @@ import (
 )
 
 // The level is claimed only when every reporting Pod passed; no report is
-// no data (design.md, "Which SLSA Build level").
+// no data (docs/homelab-dashboard.md#which-slsa-build-level).
 func TestSupplyChain(t *testing.T) {
 	yes, no := true, false
 	l2 := snapshot.Level

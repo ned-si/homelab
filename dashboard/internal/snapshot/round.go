@@ -6,7 +6,7 @@ import (
 )
 
 // The percentages are written at full precision: the web role rounds each
-// once, when it formats it (design.md, "Rounding").
+// once, when it formats it (docs/homelab-dashboard.md#cards).
 
 // ToPercent returns ratio as a percentage clamped to 0-100.
 func ToPercent(ratio float64) float64 {

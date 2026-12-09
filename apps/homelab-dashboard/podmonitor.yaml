@@ -1,4 +1,4 @@
-# Both roles on 9464 (design.md#metrics).
+# Both roles on 9464 (docs/homelab-dashboard.md#metrics).
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor

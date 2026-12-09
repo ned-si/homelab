@@ -66,7 +66,7 @@ type ShownImage struct {
 
 // Level is the SLSA v1.0 Build level of the first-party images: provenance
 // made and signed by GitHub artefact attestations in the build job on a
-// GitHub-hosted runner (design.md, "Which SLSA Build level").
+// GitHub-hosted runner (docs/homelab-dashboard.md#which-slsa-build-level).
 const Level = 2
 
 // Builder is the compiled builder text: the publishing workflows check that
@@ -87,7 +87,7 @@ var shownImages = []ShownImage{
 }
 
 // scorecardChecks are the OpenSSF Scorecard checks a result may name
-// (design.md, "Scorecard (task 24)"); any other name is dropped.
+// (docs/homelab-dashboard.md#scorecard); any other name is dropped.
 var scorecardChecks = []string{
 	"Binary-Artifacts", "Branch-Protection", "CI-Tests", "CII-Best-Practices", "Code-Review",
 	"Contributors", "Dangerous-Workflow", "Dependency-Update-Tool", "Fuzzing", "License",
@@ -170,7 +170,7 @@ var shownCerts = []ShownCert{
 }
 
 // The Gateway's public listeners, its requests and our own traffic on them
-// (design.md, "Security card figures").
+// (docs/homelab-dashboard.md#cards).
 const (
 	listeners    = `envoy_http_conn_manager_prefix=~"listener-secure|listener-insecure"`
 	upstream     = `envoy_cluster_upstream_rq{envoy_cluster_name=~"gateway/.+"`
@@ -189,7 +189,7 @@ var UnattributedQuery = "clamp_min(" +
 	" - " + counter(`envoy_http_no_route{`+listeners+`}`) +
 	" - (" + counter(upstream+`, envoy_response_code=~"4.."}`) + orZero(publicReqs) + "), 0)"
 
-// shownSignals are the signals of design.md, "Security card figures", in
+// shownSignals are the signals of the Security card, in
 // page order. Each sums its selectors away in PromQL, so no webhook,
 // cluster, route or alert name reaches the snapshot. No brute-force lockout
 // count: Keycloak locks existing accounts only, so it would name usernames.

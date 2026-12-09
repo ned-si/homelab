@@ -935,6 +935,20 @@ reads "99.50%" and is `warn`. Every text and status colour reaches 4.5:1 on
   precision and `strconv.FormatFloat(v, 'f', 2, 64)` rounds once, so no
   figure carries the error of two roundings; an exact tie rounds to the
   even digit with no extra code. Rejected: half up (a second rounding step).
+- **Security bars: 7 days in 28 six-hour bars.** The last four bars are
+  the 24 h figure, and one chart per tile keeps the eight tiles readable on
+  a phone. Rejected: 168 hourly bars (under a pixel each at 390 px), a 24 h
+  chart and a 7 d chart per tile.
+- **Gateway RED from Envoy.** Envoy's downstream counters on the Gateway
+  listeners see every public request, because the Gateway is their one
+  entry point. Rejected: Hubble's HTTP metrics, which see only part of the
+  traffic.
+- **Cards on `auto-fill` tracks.** The grid keeps its empty tracks, so a
+  card alone on the last row stays one track wide; no lone card stretches
+  across a row. Rejected: a wrapping flexbox (the last row's cards grow to
+  fill it).
+- **The Google Go Style Guide.** A published standard a reader already
+  knows, and golangci-lint checks most of it; review checks the rest.
 - **Stat tiles.** A label belongs to its value when both share a box and
   sit closer to each other than to anything else, and one label style
   everywhere makes the hierarchy readable at a glance. The tile is darker
