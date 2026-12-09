@@ -355,6 +355,12 @@ kubectl -n theater delete job plex-label-sync-manual
 `WARNING ... no match ... yet` names a labelled title the French library has
 not scanned or matched yet; the next run after its scan copies the label.
 
+Watched state and resume points need no copy. Plex stores them per account
+and per Plex GUID (table `metadata_item_settings`), not per library item, so
+a title watched or started in Movies shows the same in Films (FR), and the
+other way round. Items no agent matched (`local://` GUIDs) are the exception:
+their state stays with the item it was set on.
+
 ## Plex remote streams
 
 Plex transcodes in software here (the RK3588 has no hardware transcoding
