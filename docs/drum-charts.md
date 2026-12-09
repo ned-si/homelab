@@ -358,7 +358,12 @@ request below.
   made in drum-charts (a data contract change) and one made here (a
   rasteriser outside the standard library). Title and artist sit under
   the thumbnail, not over it (no scrim over the notation), and the PDF
-  link sits under the card, since a link cannot hold another link.
+  link sits under the card, since a link cannot hold another link. The
+  alt text is `First page of <title> by <artist>`, the operator's
+  wording, although the link's name then holds the title and artist
+  twice; an empty alt was rejected for dropping it. Two cards per row on
+  a phone keep the thumbnails large enough to tell apart; six fill the
+  72rem container at 1920 px.
 - Sorted by artist, then title, from the header, never the slug: the
   charts are filed by artist, and file names abbreviate some artists.
 - Rendered output not committed, unlike the radar: it follows binary data
@@ -371,7 +376,10 @@ request below.
   so a rerun publishes nothing twice. The git tag points at the head of
   `main` that published it, not the version commit: `GITHUB_TOKEN` cannot
   tag a commit whose workflows differ from `main`'s. Rejected: a GitHub
-  App or a long-lived token with the `workflows` permission.
+  App or a long-lived token with the `workflows` permission, a release
+  index file committed by CI (a bot commit to `main` per release) and a
+  rolling `<slug>-latest` release per song (15 more releases rewritten on
+  every change).
 - Each song release is marked Latest: otherwise the last legacy release
   would stay Latest and every `releases/latest` link would point at stale
   files. The legacy `charts-*` releases stay as they are, so saved links

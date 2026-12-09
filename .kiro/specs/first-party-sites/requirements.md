@@ -128,3 +128,18 @@ manual step after a merge there.
     `charts` with the 99.5% SLO. (`scripts/pentest-scope-check.sh`;
     `platform/blackbox-exporter/probes/probes.yaml`,
     `tests/prometheus/slo_test.yaml`)
+15. THE home page SHALL carry a short intro with a link to the legend,
+    the attribution "the songs belong to their authors" and a link to the
+    source repository, and no licence (it stays in drum-charts).
+    (`home.intro` and `home.credits` in `drumcharts/internal/site/i18n.go`;
+    the golden tree)
+16. THE pages SHALL read without horizontal scrolling from 320 px wide
+    and allow zooming (no `maximum-scale` or `user-scalable` in the
+    viewport). THE home grid SHALL show two cards per row at 320 and
+    390 px and six at 1920x1080, no title or artist cut off, each card
+    with a visible keyboard focus outline and nothing else focusable
+    inside it. A song page SHALL show two sheets side by side from `60rem`
+    wide and one column below. (the golden tree fixes the viewport, the
+    markup and `charts.css`; `scripts/ci/layout-check.sh` checks the
+    shared layout of the charts home and a song page at 1920x1080 and
+    390x844; no check counts the columns or measures 320 px)

@@ -158,8 +158,8 @@ Area specs, living (six from the as-is retrofit of 2026-10-16, #506):
 | Spec | Area |
 | --- | --- |
 | [access-identity](access-identity/) | Keycloak realm as code, per-app groups, sessions, Tailscale and Headlamp, secrets |
-| [first-party-sites](first-party-sites/) | the sites this repo builds: landing page, blog, dashboard, tech radar, drum charts, household portal |
 | [backups-dr](backups-dr/) | restic, CNPG Barman, the PreSync freshness rule, restore tests, bucket immutability |
+| [first-party-sites](first-party-sites/) | the sites this repo builds: landing page, blog, dashboard, tech radar, drum charts, household portal |
 | [gitops-delivery](gitops-delivery/) | Argo CD layers, render in PR, the CI gate, Renovate automerge, image pinning, auto-rollback |
 | [media-home](media-home/) | the theater stack, books, Home Assistant |
 | [observability-alerting](observability-alerting/) | SLOs and budgets, paging policy, quiet hours, dashboards, runbooks, logs |
