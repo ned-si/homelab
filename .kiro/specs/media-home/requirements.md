@@ -134,10 +134,10 @@ and its history kept.
    (`tests/test_home_energy.py`;
    [home-automation.md](../../../docs/home-automation.md#energy))
 7. THE solar bridge (`esphome/solar-bridge.yaml`) SHALL only read the
-   inverter, over classic Bluetooth, every 30 s while the sun is up: no
-   `button`, `switch`, `number` or `select`; no outbound client or local
-   UI (`mqtt`, `http_request`, `web_server`, `captive_portal`, a fallback
-   access point, `sntp`, `dashboard_import`, mDNS); the fixed address
+   inverter, over classic Bluetooth: no `button`, `switch`, `number` or
+   `select`; no outbound client or local UI (`mqtt`, `http_request`,
+   `web_server`, `captive_portal`, a fallback access point, `sntp`,
+   `dashboard_import`, mDNS); the fixed address
    `192.168.1.21` with gateway `0.0.0.0` and no DNS server; its API key
    and OTA password from `!secret`. (`tests/test_esphome.py`)
 8. `scripts/esphome.sh` SHALL validate, build, flash and stream the logs
@@ -155,11 +155,15 @@ and its history kept.
    outside `secrets/` SHALL have an `external_components` key. Docs say
    "the solar inverter", "the utility smart meter", "the solar bridge",
    "the grid reader". (`tests/test_esphome.py`)
-10. THE `home-assistant` egress SHALL reach the readers and nothing more
-    on the LAN: TCP 6053 to the solar bridge's address in its firmware,
-    and at most one other `toCIDR` rule, the grid reader's `/32` on TCP 80
-    and 443, which lands with its reserved address (#2006). Home Assistant
-    keeps no host network, USB or Bluetooth. (`tests/test_home_energy.py`)
+10. THE only `toCIDR` rules of the `home-assistant` egress SHALL be TCP
+    6053 to the solar bridge's address in its firmware and at most one
+    other, the grid reader's `/32` on TCP 80 and 443, which lands with its
+    reserved address (#2006); its `world` rule on 443 also matches LAN
+    hosts (#2007). (`tests/test_home_energy.py`) Home Assistant SHALL keep
+    no host network, USB or Bluetooth. (Pod Security `restricted` on
+    namespace `home`; Kyverno `disallow-host-namespaces`,
+    `disallow-host-path` and `disallow-privileged-containers`, with no
+    exception for it)
 11. THE recorder SHALL exclude the grid reader's per-phase entities and
     its two totals, so its 5-second poll adds under 60,000 state rows a
     day, and SHALL exclude no entity of the energy store.
@@ -424,10 +428,12 @@ internet only when the operator chooses.
    not answer. (`apps/jamulus/`)
 6. THE Service `jamulus/jamulus` SHALL be a LoadBalancer on
    `192.168.1.202`, UDP 41124 only, `externalTrafficPolicy: Cluster`, with
-   no node ports; external-dns SHALL publish `jam.lilalala.com` to the WAN
-   address from the Service's hostname annotation, through its `service`
-   source limited to LoadBalancer Services. (`tests/test_jamulus.py`,
-   `infrastructure/external-dns/values.yaml`)
+   no node ports. (`tests/test_jamulus.py`) Its hostname annotation names
+   `jam.lilalala.com` for external-dns's `service` source, limited to
+   LoadBalancer Services (`infrastructure/external-dns/values.yaml`);
+   external-dns ignores the annotation's `alpha` prefix, so the name
+   resolves only through the `*.lilalala.com` wildcard, and external-dns
+   SHALL publish it to the WAN address once #1742 lands.
 7. THE namespace SHALL be enforced both ways: only UDP 41124 SHALL reach
    the server, from players (`world`, `host`, `remote-node`), the smoke Job
    and the probe, and the server SHALL get no egress beyond cluster DNS.

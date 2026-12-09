@@ -229,9 +229,8 @@ from local interfaces only:
 - Egress: `toCIDR` rules in `home-assistant`
   (`infrastructure/network-policies/70-home.yaml`): TCP 6053 to the solar
   bridge; TCP 80 and 443 to the grid reader once its address is reserved
-  (#2006). Home Assistant connects out,
-  and nothing on the LAN connects in
-  ([Reaching the boards](#reaching-the-boards-from-the-cluster)).
+  (#2006). Home Assistant connects out, and nothing on the LAN connects
+  in ([Reaching the boards](#reaching-the-boards-from-the-cluster)).
 - Alerts, both `action: review`:
   - [EnergyReaderDown](runbooks/alerts/EnergyReaderDown.md): a reader has
     been offline for 1 hour.

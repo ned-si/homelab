@@ -121,7 +121,7 @@ def test_store_ids_come_from_the_mapping():
 
 
 def test_recorder_keeps_what_the_dashboard_reads():
-    """Statistics come from recorded states; the exclusion bounds the 5 s poll (R5.3)."""
+    """Statistics come from recorded states; the exclusion bounds the 5 s poll (media-home 5.11)."""
     out = subprocess.run(["yq", "-o=json", ".recorder.exclude", str(CONFIG)], check=True,
                          capture_output=True, text=True)
     exclude = json.loads(out.stdout)

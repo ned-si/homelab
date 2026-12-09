@@ -175,7 +175,7 @@ and on `workflow_dispatch`:
    verify the signature.
 3. Check that the arm64 image prints the version of `JAMULUS_TAG`, then tag
    the digest `:main`. A failure pushes no `:main`, the running image stays,
-   and ntfy gets `jamulus-publish failed` at low priority.
+   and `GitHubWorkflowFailed` (`action: review`) fires for `jamulus-publish`.
 
 `scripts/ci/jamulus-smoke.sh <image>` checks `--version`, starts the image
 read-only, as 65532, with every capability dropped and the cluster's
@@ -250,9 +250,11 @@ node port on every node; the L2 path needs none, so none is allocated.
 
 Replies to admitted players need no egress rule: connection tracking passes
 them. The server opens no connection of its own (no directory), so cluster
-DNS is its whole egress. external-dns publishes `jam.lilalala.com` from the
-Service's hostname annotation through its `service` source
-([networking.md](networking.md#dns)).
+DNS is its whole egress. The Service's hostname annotation names
+`jam.lilalala.com` for external-dns's `service` source
+([networking.md](networking.md#dns)), but external-dns ignores its `alpha`
+prefix: no record is published, and the name resolves only through the
+`*.lilalala.com` wildcard until #1742 lands.
 
 ## Probe
 
@@ -293,7 +295,7 @@ failing.
 
 | Failure | What happens |
 | --- | --- |
-| apt rejects `InRelease` (key changed or expired), a package or the arm64 build is missing | The build fails: `ci` red on a pull request; on `main` nothing is pushed, the running image stays, ntfy at low priority |
+| apt rejects `InRelease` (key changed or expired), a package or the arm64 build is missing | The build fails: `ci` red on a pull request; on `main` nothing is pushed, the running image stays, `GitHubWorkflowFailed` (review) |
 | The smoke gets no answer, a wrong version, or the server exits read-only or non-root | The job fails with the container log; nothing is pushed |
 | Push, attestation, signing or verification fails | No `:main` tag, nothing deployed; re-run |
 | The pod cannot pull the digest (`ImagePullBackOff`) | The Application stays Progressing and `ArgoCDAppStillProgressing` pages after 1 hour; revert the last `homelab-jamulus` digest bump. An unsigned digest never merges: the CI gate fails the pull request |
@@ -338,6 +340,12 @@ failing.
   answer HTTPS on a name that is not a website), a `DNSEndpoint` (a new CRD
   for one record, and a second copy of the WAN address), and a record by
   hand in Cloudflare (not managed).
+- At most 8 channels: a band plus guests, and a bound on what one
+  stranger can take while the port is open.
+- `--fastupdate`: lower latency for the players; the RK3588 and the fibre
+  line have the headroom for 8 of them.
+- Pod probes exec `jamulus-ping` over UDP. Rejected: probing the JSON-RPC
+  TCP port, which would add a control API to reach.
 - A probe exporter of our own: blackbox-exporter has no UDP prober, and a
   TCP or JSON-RPC check would not show that the UDP server answers.
 - A review alert and no SLO: sessions are by appointment, and the public

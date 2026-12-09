@@ -20,7 +20,7 @@ PROBE = REPO / "deploy" / "platform" / "jamulus-probe" / "deployment-jamulus-pro
 EXPORTER = REPO / "platform" / "jamulus-probe" / "exporter.py"
 PORT = 41124
 ARGS = ["--server", "--nogui", "--port", str(PORT), "--numchannels", "8", "--fastupdate", "--discononquit"]
-# Requirement 4.1: any of these would register the server with a directory.
+# media-home 10.4: any of these would register the server with a directory.
 DIRECTORY_OPTIONS = {"--directoryaddress", "-e", "--centralserver", "--directoryserver", "--directoryfile", "--serverinfo", "-o"}
 
 

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parent.parent / "platform" / "jamulus-probe" / "exporter.py"
-# design.md#jamulus-ping: CLM_PING_MS with timestamp 0.
+# docs/jamulus.md#jamulus-ping: CLM_PING_MS with timestamp 0.
 PING_1001 = "0000e903000400000000006f60"
 PING_1002 = "0000ea0300050000000000000714"
 
