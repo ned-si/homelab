@@ -504,7 +504,7 @@ whole hours, ending at least one hour before the measurement.
 | Loki | `kubelet_volume_stats_used_bytes` of its PVC at W1, minus the value at W0 (WAL in memory, so this is chunks, index and compactor files) | `sum(count_over_time({service_name=~"homelab-dashboard-.+"}[<window>]))` |
 | Tempo | the same volume difference on its PVC (backend blocks only: the live-store WAL and local blocks are in memory, and the metrics generator is off) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window (read from the backend blocks, open fact 1) |
 | Prometheus `o11y-compare` | `prometheus_tsdb_storage_blocks_bytes` at W1 minus at W0; WAL and head chunks (`prometheus_tsdb_wal_storage_size_bytes`, `prometheus_tsdb_head_chunks_storage_size_bytes`) apart | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlp_http/prom"}` increase over the window; `prometheus_tsdb_head_samples_appended_total` increase in its own column |
-| Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans_total{exporter="otlp_http/honeycomb"}` |
+| Honeycomb (B) | not visible (vendor storage) | `otelcol_exporter_sent_spans{exporter="otlp_http/honeycomb"}` |
 
 The volume difference works because each store's volume holds only that
 store's persisted data, each span or record once, and nothing expires
@@ -681,8 +681,8 @@ is not over.
    and signal, zero failed sends for its exporter and, for logs and
    traces, the store's item count over the period (the Items column of
    [How disk is measured](#how-disk-is-measured)) within 1% of its
-   exporter's `otelcol_exporter_sent_log_records_total` or
-   `otelcol_exporter_sent_spans_total` increase over the same period;
+   exporter's `otelcol_exporter_sent_log_records` or
+   `otelcol_exporter_sent_spans` increase over the same period;
    for metrics, zero failed sends (both metric stores persist before they
    acknowledge). Restarts and recreations of `otel-fanout`, `loki`,
    `tempo`, `prometheus-o11y-compare`, `signoz-otel-collector` and
@@ -927,7 +927,7 @@ The procedure of experiment A, steps 1 to 8, with these changes:
   go-live. `W1` at most 29 days after A's go-live, else the Loki, Tempo
   and Prometheus disk lines are `invalid` ([Retention](#components-in-o11y-compare)).
 - Counts: SigNoz traces only and Honeycomb traces only
-  (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans_total`
+  (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans`
   of `otlp_http/honeycomb` against Tempo's span count.
 - Disk: as in A for SigNoz traces and the Grafana stack; SigNoz logs and
   bridged metrics are not measured (none sent in B). SigNoz's derived
