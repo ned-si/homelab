@@ -1,0 +1,622 @@
+{
+  "name": "o11y-compare-a",
+  "schemaVersion": "v6",
+  "spec": {
+    "display": {
+      "description": "Rendered from platform/o11y-compare/bench/queries.json by scripts/o11y-dashboards-render.py; do not edit.",
+      "name": "O11y compare / homelab-dashboard"
+    },
+    "duration": "24h",
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "items": [
+            {
+              "content": {
+                "$ref": "#/spec/panels/m1"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/m2"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 0
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/m3"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 6
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/l1"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 6
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/l2"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 12
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/l3"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 12
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/l4"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 18
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/t1"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 18
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/t2"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 24
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/t3"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 24
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/t4"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 30
+            }
+          ]
+        }
+      }
+    ],
+    "links": [],
+    "panels": {
+      "l1": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json L1",
+            "name": "Log records per minute by severity"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "short"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "aggregations": [
+                      {
+                        "expression": "count()"
+                      }
+                    ],
+                    "disabled": false,
+                    "filter": {
+                      "expression": "scope_name = 'homelab-dashboard'"
+                    },
+                    "groupBy": [
+                      {
+                        "fieldContext": "log",
+                        "fieldDataType": "string",
+                        "name": "severity_text"
+                      }
+                    ],
+                    "legend": "{{severity_text}}",
+                    "name": "A",
+                    "signal": "logs",
+                    "stepInterval": 60
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "l2": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json L2",
+            "name": "Last 100 records with severity WARN or higher, or status 400 or more"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/ListPanel",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "raw",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "disabled": false,
+                    "filter": {
+                      "expression": "scope_name = 'homelab-dashboard' AND (severity_text IN ('WARN', 'ERROR') OR status >= 400)"
+                    },
+                    "legend": "",
+                    "limit": 100,
+                    "name": "A",
+                    "order": [
+                      {
+                        "direction": "desc",
+                        "key": {
+                          "name": "timestamp"
+                        }
+                      },
+                      {
+                        "direction": "desc",
+                        "key": {
+                          "name": "id"
+                        }
+                      }
+                    ],
+                    "signal": "logs"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "l3": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json L3",
+            "name": "Records whose body contains push"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/ListPanel",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "raw",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "disabled": false,
+                    "filter": {
+                      "expression": "scope_name = 'homelab-dashboard' AND body CONTAINS 'push'"
+                    },
+                    "legend": "",
+                    "limit": 100,
+                    "name": "A",
+                    "order": [
+                      {
+                        "direction": "desc",
+                        "key": {
+                          "name": "timestamp"
+                        }
+                      },
+                      {
+                        "direction": "desc",
+                        "key": {
+                          "name": "id"
+                        }
+                      }
+                    ],
+                    "signal": "logs"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "l4": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json L4",
+            "name": "Request records with path=/snapshot.json, count by status"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "aggregations": [
+                      {
+                        "expression": "count()"
+                      }
+                    ],
+                    "disabled": false,
+                    "filter": {
+                      "expression": "scope_name = 'homelab-dashboard' AND path = '/snapshot.json'"
+                    },
+                    "groupBy": [
+                      {
+                        "fieldContext": "attribute",
+                        "name": "status"
+                      }
+                    ],
+                    "legend": "{{status}}",
+                    "name": "A",
+                    "signal": "logs"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "m1": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json M1",
+            "name": "Web requests per second by status code"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "reqps"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/PromQLQuery",
+                  "spec": {
+                    "disabled": false,
+                    "legend": "{{code}}",
+                    "name": "A",
+                    "query": "sum by (code) (rate({\"homelab_dashboard_http_requests_total\", \"service.name\"=\"homelab-dashboard-web\"}[5m]))",
+                    "step": 60
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "m2": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json M2",
+            "name": "Web p95 duration"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "s"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/PromQLQuery",
+                  "spec": {
+                    "disabled": false,
+                    "legend": "p95",
+                    "name": "A",
+                    "query": "histogram_quantile(0.95, sum by (le) (rate({\"homelab_dashboard_http_request_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-web\"}[5m])))",
+                    "step": 60
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "m3": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json M3",
+            "name": "Collector block duration p95 by block"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "s"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/PromQLQuery",
+                  "spec": {
+                    "disabled": false,
+                    "legend": "{{block}}",
+                    "name": "A",
+                    "query": "histogram_quantile(0.95, sum by (block, le) (rate({\"homelab_dashboard_collect_duration_seconds.bucket\", \"service.name\"=\"homelab-dashboard-collector\"}[15m])))",
+                    "step": 300
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "t1": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json T1",
+            "name": "Spans per minute by service"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "short"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "aggregations": [
+                      {
+                        "expression": "count()"
+                      }
+                    ],
+                    "disabled": false,
+                    "filter": {
+                      "expression": "service.name LIKE 'homelab-dashboard-%'"
+                    },
+                    "groupBy": [
+                      {
+                        "fieldContext": "resource",
+                        "fieldDataType": "string",
+                        "name": "service.name"
+                      }
+                    ],
+                    "legend": "{{service.name}}",
+                    "name": "A",
+                    "signal": "traces",
+                    "stepInterval": 60
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "t2": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json T2",
+            "name": "p95 span duration by span name"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TimeSeriesPanel",
+            "spec": {
+              "formatting": {
+                "unit": "ns"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "aggregations": [
+                      {
+                        "expression": "p95(duration_nano)"
+                      }
+                    ],
+                    "disabled": false,
+                    "filter": {
+                      "expression": "service.name LIKE 'homelab-dashboard-%'"
+                    },
+                    "groupBy": [
+                      {
+                        "fieldContext": "span",
+                        "fieldDataType": "string",
+                        "name": "name"
+                      }
+                    ],
+                    "legend": "{{name}}",
+                    "name": "A",
+                    "signal": "traces",
+                    "stepInterval": 60
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "t3": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json T3",
+            "name": "collect.block spans with app.block=security over 500 ms, newest 20"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/ListPanel",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "raw",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "disabled": false,
+                    "filter": {
+                      "expression": "name = 'collect.block' AND app.block = 'security' AND duration_nano > 500000000"
+                    },
+                    "legend": "",
+                    "limit": 20,
+                    "name": "A",
+                    "order": [
+                      {
+                        "direction": "desc",
+                        "key": {
+                          "name": "timestamp"
+                        }
+                      }
+                    ],
+                    "signal": "traces"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "t4": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "description": "queries.json T4",
+            "name": "prometheus.query count and mean duration by app.figure"
+          },
+          "links": [],
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "name": "A",
+                "plugin": {
+                  "kind": "signoz/BuilderQuery",
+                  "spec": {
+                    "aggregations": [
+                      {
+                        "alias": "count",
+                        "expression": "count()"
+                      },
+                      {
+                        "alias": "mean_duration_ns",
+                        "expression": "avg(duration_nano)"
+                      }
+                    ],
+                    "disabled": false,
+                    "filter": {
+                      "expression": "name = 'prometheus.query'"
+                    },
+                    "groupBy": [
+                      {
+                        "fieldContext": "attribute",
+                        "fieldDataType": "string",
+                        "name": "app.figure"
+                      }
+                    ],
+                    "legend": "{{app.figure}}",
+                    "name": "A",
+                    "signal": "traces"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "variables": []
+  },
+  "tags": []
+}

@@ -518,6 +518,43 @@ not count it; `homelab_dashboard_http_requests_total` does. It never
 retries and logs one JSON line a minute (requests, errors by status); a bad
 `LOADGEN_*` value logs one `ERROR` line and exits 2.
 
+Both stacks show the same dashboard, `O11y compare / homelab-dashboard`: the
+same 11 panels in the same order, each running the same question in its own
+query language.
+
+| Stack | Dashboard | File | Loaded by |
+| --- | --- | --- | --- |
+| Grafana | uid `o11y-compare-a`, default folder | `platform/o11y-compare/grafana/o11y-compare-a.json` | ConfigMap `monitoring/grafana-dashboard-o11y-compare-a` (label `grafana_dashboard: "1"`), the Grafana sidecar |
+| SigNoz | name `o11y-compare-a` | `platform/o11y-compare/signoz/o11y-compare-a.json` | `scripts/o11y-signoz-dashboards.py`, once after a change merges |
+
+`platform/o11y-compare/bench/queries.json` is the single source of every panel
+and benchmark query: per query id (`M1`-`M3`, `L1`-`L4`, `T1`-`T5`) the Grafana
+targets (data sources `o11y-prom`, `o11y-loki`, `o11y-tempo`) and the SigNoz
+`/api/v5/query_range` body, with `noCache` on every body and, for logs, the
+filter `scope_name = 'homelab-dashboard'` (the OTLP copy; Vector's copy of the
+same stdout lines has scope `vector`). `T5` is benchmark-only: `__TRACE_ID__`
+stands for the trace ID the benchmark reads first. Edit `queries.json`, then
+render both dashboard files:
+
+```sh
+python3 scripts/o11y-dashboards-render.py
+```
+
+Expected: `wrote <file>` for each file that changed. `--check` exits 1 when a
+committed file differs from its render; `tests/test_o11y_compare.py` runs the
+same comparison in CI. After the merge, import into SigNoz (it reads the admin
+password from `platform/secrets/signoz-sso.sops.yaml` with sops and opens its
+own port-forward):
+
+```sh
+KUBECONFIG=<kubeconfig> scripts/o11y-signoz-dashboards.py --dry-run
+KUBECONFIG=<kubeconfig> scripts/o11y-signoz-dashboards.py
+```
+
+Expected: `would create` or `would replace 'O11y compare / homelab-dashboard'`,
+then `created` or `replaced` with the dashboard id. On a failed step it prints
+`error: <step>: <reason>` and exits 1.
+
 ```sh
 kubectl --request-timeout=10s -n o11y-compare get pods,pvc
 ```
@@ -531,7 +568,8 @@ its line in `clusters/homelab/platform/kustomization.yaml`, the namespace in
 Argo CD deletes the Application but not its objects (no resources
 finalizer) and never prunes the namespace; after the merge, remove them with
 `kubectl delete namespace o11y-compare` and
-`kubectl -n monitoring delete configmap grafana-datasources-o11y-compare`.
+`kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a`,
+and delete the SigNoz dashboard in its UI.
 
 ## Notifications
 

@@ -113,7 +113,7 @@ size. Requirement numbers in brackets.
       configuration rules; `ci/` lists; docs. Check: `app.synthetic=true`
       spans at one every 5 s in Tempo and SigNoz; the public figures
       unchanged. [1.2] (#2219)
-- [ ] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
+- [x] 7. `feat(o11y): experiment A dashboards in Grafana and SigNoz`:
       `platform/o11y-compare/bench/queries.json` (M1-M3, L1-L4, T1-T5;
       SigNoz log bodies on `scope_name = 'homelab-dashboard'`, the
       no-cache flag on every SigNoz body),
@@ -122,7 +122,7 @@ size. Requirement numbers in brackets.
       folder), the SigNoz JSON and `scripts/o11y-signoz-dashboards.py`,
       run once after the merge; `tests/test_o11y_compare.py`
       (validation, renders equal to the committed files). Check: both
-      dashboards open and every panel has data. [4, 6.3]
+      dashboards open and every panel has data. [4, 6.3] (#2221)
 - [ ] 8. `feat(o11y): benchmark Job and measurement script`: `bench.py`
       and CronJob `o11y-bench` (suspended, `ci/non-backup-cronjobs.txt`);
       the Grafana service account `o11y-bench` (Viewer) and the SigNoz
@@ -252,3 +252,11 @@ go, not what the experiment measures.
   committed values, Kyverno CI over the render of
   `scripts/ci/render_apps.py`, and task 4's one-object server dry runs
   in `homelab-dashboard`.
+- Dashboard formats (task 7). SigNoz v0.153 keeps v2 dashboards (Perses,
+  `schemaVersion: v6`) behind `/api/v2/dashboards`, and a panel takes
+  exactly one query: T4's count and mean are two aggregations of one
+  builder query, while Tempo needs two TraceQL metrics queries (one
+  function each), sent in one `/api/ds/query` request, so `queries.json`
+  holds Grafana `targets` as a list. SigNoz PromQL selects the dotted
+  histogram names in the quoted form (`{"<name>.bucket"}`), as its v5
+  `PromQuery` documents; the import after task 7 shows the series.

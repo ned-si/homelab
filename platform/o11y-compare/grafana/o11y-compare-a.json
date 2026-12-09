@@ -1,0 +1,421 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Rendered from platform/o11y-compare/bench/queries.json by scripts/o11y-dashboards-render.py; do not edit.",
+  "editable": false,
+  "graphTooltip": 0,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries.json M1",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "sum by (code) (rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))",
+          "interval": "60s",
+          "legendFormat": "{{code}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Web requests per second by status code",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries.json M2",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\"}[5m])))",
+          "interval": "60s",
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Web p95 duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries.json M3",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "histogram_quantile(0.95, sum by (block, le) (rate(homelab_dashboard_collect_duration_seconds_bucket{service_name=\"homelab-dashboard-collector\"}[15m])))",
+          "interval": "300s",
+          "legendFormat": "{{block}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Collector block duration p95 by block",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "o11y-loki"
+      },
+      "description": "queries.json L1",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "o11y-loki"
+          },
+          "expr": "sum by (severity_text) (count_over_time({service_name=~\"homelab-dashboard-.+\"}[1m]))",
+          "legendFormat": "{{severity_text}}",
+          "queryType": "range",
+          "refId": "A",
+          "step": "60s"
+        }
+      ],
+      "title": "Log records per minute by severity",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "o11y-loki"
+      },
+      "description": "queries.json L2",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "o11y-loki"
+          },
+          "direction": "backward",
+          "expr": "{service_name=~\"homelab-dashboard-.+\"} | severity_text=~\"WARN|ERROR\" or status=~\"[45][0-9][0-9]\"",
+          "maxLines": 100,
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Last 100 records with severity WARN or higher, or status 400 or more",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "o11y-loki"
+      },
+      "description": "queries.json L3",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "o11y-loki"
+          },
+          "direction": "backward",
+          "expr": "{service_name=~\"homelab-dashboard-.+\"} |= \"push\"",
+          "maxLines": 100,
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Records whose body contains push",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "o11y-loki"
+      },
+      "description": "queries.json L4",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 7,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "o11y-loki"
+          },
+          "expr": "sum by (status) (count_over_time({service_name=~\"homelab-dashboard-.+\"} | path=\"/snapshot.json\" [$__range]))",
+          "legendFormat": "{{status}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Request records with path=/snapshot.json, count by status",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "o11y-tempo"
+      },
+      "description": "queries.json T1",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 8,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "o11y-tempo"
+          },
+          "metricsQueryType": "range",
+          "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | count_over_time() by (resource.service.name)",
+          "queryType": "traceql",
+          "refId": "A",
+          "step": "60s"
+        }
+      ],
+      "title": "Spans per minute by service",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "o11y-tempo"
+      },
+      "description": "queries.json T2",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "id": 9,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "o11y-tempo"
+          },
+          "metricsQueryType": "range",
+          "query": "{resource.service.name=~\"homelab-dashboard-.+\"} | quantile_over_time(duration, 0.95) by (name)",
+          "queryType": "traceql",
+          "refId": "A",
+          "step": "60s"
+        }
+      ],
+      "title": "p95 span duration by span name",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "o11y-tempo"
+      },
+      "description": "queries.json T3",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "id": 10,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "o11y-tempo"
+          },
+          "limit": 20,
+          "query": "{name=\"collect.block\" && span.app.block=\"security\" && duration > 500ms} with (most_recent=true)",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "spans"
+        }
+      ],
+      "title": "collect.block spans with app.block=security over 500 ms, newest 20",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "o11y-tempo"
+      },
+      "description": "queries.json T4",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "id": 11,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "o11y-tempo"
+          },
+          "metricsQueryType": "instant",
+          "query": "{name=\"prometheus.query\"} | count_over_time() by (span.app.figure)",
+          "queryType": "traceql",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "o11y-tempo"
+          },
+          "metricsQueryType": "instant",
+          "query": "{name=\"prometheus.query\"} | avg_over_time(duration) by (span.app.figure)",
+          "queryType": "traceql",
+          "refId": "B"
+        }
+      ],
+      "title": "prometheus.query count and mean duration by app.figure",
+      "type": "table"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "o11y-compare"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "title": "O11y compare / homelab-dashboard",
+  "uid": "o11y-compare-a",
+  "version": 1
+}
