@@ -12,8 +12,9 @@ metadata:
   namespace: homelab-dashboard
 spec:
   description: >-
-    The web role: the page from the Gateway and the smoke Job, signed pushes
-    from the collector, scrapes from Prometheus; OTLP out to otel-fanout.
+    The web role: the page from the Gateway, the smoke Job and o11y-loadgen,
+    signed pushes from the collector, scrapes from Prometheus; OTLP out to
+    otel-fanout.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: homelab-dashboard
@@ -38,6 +39,16 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: postsync-smoke
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # o11y-loadgen's synthetic requests, LOADGEN_TARGET in
+    # platform/o11y-compare/loadgen/deployment.yaml.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: o11y-compare
+            app.kubernetes.io/name: o11y-loadgen
       toPorts:
         - ports:
             - port: "8080"

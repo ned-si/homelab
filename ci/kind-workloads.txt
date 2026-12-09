@@ -17,3 +17,7 @@ deploy/apps/jamulus/deployment-jamulus.yaml
 deploy/apps/portal/serviceaccount-portal.yaml
 deploy/apps/portal/deployment-portal.yaml
 deploy/apps/portal/service-portal.yaml
+# The o11y-compare load generator; Ready once running. An absent or failing
+# target only shows in its log. The directory, as the ConfigMap name carries
+# the script's hash.
+deploy/platform/o11y-compare/loadgen
