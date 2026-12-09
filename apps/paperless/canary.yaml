@@ -1,5 +1,5 @@
-# Ingest canary (canary/canary.py; spec paperless-documents, design.md
-# "Findable within N minutes"): every 6 hours a generated one-page PDF is
+# Ingest canary (canary/canary.py; docs/paperless.md "Ingest canary"):
+# every 6 hours a generated one-page PDF is
 # uploaded through the API as the Paperless user `canary`, found by a
 # full-text search, deleted and emptied from the trash. The result goes to the
 # Pushgateway in backup-verify; PaperlessIngestFailing and PaperlessIngestSlow

@@ -40,8 +40,7 @@ PAPERLESS_API_TOKEN_FILE (default /secret/PAPERLESS_API_TOKEN), and the
 member list in the file named by PAPERLESS_MEMBERS_FILE (default
 /members/config.json); both files are waited for up to 10 minutes. Stdlib
 only.
-Specs: .kiro/specs/paperless-documents (design.md "Configuration as code"),
-.kiro/specs/paperless-personal-spaces.
+Docs: docs/paperless.md "Configuration as code".
 """
 from __future__ import annotations
 
@@ -63,8 +62,8 @@ NO_GRANTS = {"view": {"users": [], "groups": []}, "change": {"users": [], "group
 READERS = "readers"
 EDITORS = "editors"
 # The most the `everyone` group may hold: every account gets it, relatives and
-# friends included (spec paperless-personal-spaces, design.md "The permissions
-# of `members`"). No file-task permission: unowned tasks carry file names.
+# friends included (docs/paperless.md "Access"). No file-task permission:
+# unowned tasks carry file names.
 MEMBERS_ALLOWED = frozenset({
     "view_document", "add_document", "change_document", "delete_document",
     "view_note", "add_note", "change_note", "delete_note",
@@ -73,8 +72,9 @@ MEMBERS_ALLOWED = frozenset({
     "view_uisettings", "add_uisettings", "change_uisettings",
     "view_user", "view_group",
 })
-# Accounts whose superuser flag or direct permissions are intended (design.md
-# "Access"); they are never matched by the member list either.
+# Accounts whose superuser flag or direct permissions are intended
+# (docs/paperless.md "Access"); they are never matched by the member list
+# either.
 EXEMPT_ACCOUNTS = ("nedsi-admin", "automation", "canary")
 PRIVATE_TAG = "private"
 RETAIN_FIELD = "Retain until"
@@ -84,7 +84,7 @@ READY_PATH = "/api/tags/?page_size=1"
 
 # Unquoted single words an `Any` rule must not contain: function words (an
 # unquoted phrase such as `ticket de caisse` splits into them) and the generic
-# words that appear in letters of every type (design.md "Matching rules").
+# words that appear in letters of every type (docs/paperless.md "Filing").
 GENERIC_WORDS = {
     "a", "an", "and", "au", "aux", "d", "de", "der", "des", "die", "das", "du", "en", "et",
     "für", "l", "la", "le", "les", "no", "of", "the", "to", "und", "von", "zu",

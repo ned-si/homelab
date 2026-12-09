@@ -78,7 +78,7 @@ numbers in brackets.
 - [ ] 18. Flip `theater` egress, with the D12 dry run of the four Clusters.
       [2, 4, 5.4, 7]
 - [ ] 19. Flip `paperless` egress, 7 days after tasks 4 to 6 of
-      [paperless-documents](../paperless-documents/tasks.md) merge (decision
+      [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/tasks.md) merge (decision
       D14), once the `paperless` to `world` series seen on 2026-11-04 is
       identified (`netpol-observe.sh paperless --since`) and allowed or
       listed as intended in `30-paperless.yaml`, in its own pull request

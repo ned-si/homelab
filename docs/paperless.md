@@ -2,11 +2,9 @@
 
 Paperless-ngx at `https://archive.lilalala.com`, namespace `paperless`. It
 holds the household's finished documents: letters, bills, statements,
-contracts, certificates. Working documents stay where they are edited. The
-way it is built is in the specs
-[paperless-documents](../.kiro/specs/paperless-documents/design.md) and
-[paperless-personal-spaces](../.kiro/specs/paperless-personal-spaces/design.md);
-this page says how to operate it.
+contracts, certificates. Working documents stay where they are edited. What
+it must do is [media-home](../.kiro/specs/media-home/requirements.md)
+Requirement 7; this page says how it works and how to operate it.
 
 | What | Where |
 | --- | --- |
@@ -75,6 +73,36 @@ correspondent with the same name.
   merge. The PostSync `paperless-apply` upserts it and deletes nothing; an
   object in Paperless but not in the file is only reported. Removing one is
   done in the UI as `nedsi-admin`, because it strips it from every document.
+
+## Configuration as code
+
+`apps/paperless/config/apply.py` (Python stdlib) applies `paperless.json`
+through the REST API, by name: it creates what is missing, updates what
+differs and deletes nothing. It runs as the PostSync Job `paperless-apply`
+after each sync of `paperless`, and as the CronJob `paperless-apply-nightly`
+at 04:40 UTC with `--nightly`, which adds the `Retain until` recomputation,
+the [household rule](#the-household-rule) passes and the
+[ownerless count](#objects-without-an-owner).
+
+- Document types, tags and saved views are written with `owner: null` and
+  no object grants, so every account with the model's view permission sees
+  them; groups, custom fields and workflows have no owner in Paperless.
+- Before any change it lints the file: every phrase of an `Any` rule
+  quoted, no keyword in two document types, the `members` permissions
+  inside `MEMBERS_ALLOWED`. A failed lint or a `4xx` fails the run at once.
+- It waits up to 10 minutes for `/api/` (a Paperless restart from the same
+  sync) and retries connection errors and `5xx` three times, so only a
+  configuration error fails the PostSync hook. A failed hook fails the sync
+  and the automatic rollback reverts the merge; a failed nightly run shows
+  as `KubeJobFailed`.
+- It logs counts only, never a username, a correspondent or a title. Its
+  unit tests (`tests/test_paperless_apply.py`) run against a fake API and
+  assert the `owner` and `set_permissions` fields of every request.
+- It authenticates as `automation`, a superuser, with the API token in
+  `paperless-automation`: the nightly passes read every document, private
+  ones included, and only a superuser sees every document whatever its
+  grants. The token works on the public `/api/`
+  ([Why it is like this](#why-it-is-like-this)).
 
 ## Access
 
@@ -316,7 +344,10 @@ Existing files go in once, from the Mac, with `scripts/paperless-import.py`.
    failures, 1 with failures, 2 when it stopped before the first upload
    (missing tag, non-generic name, no token).
 5. Run it again until it uploads nothing new: a file whose content is
-   already in Paperless counts as a duplicate and is not uploaded. A failed
+   already in Paperless counts as a duplicate and is not uploaded. The
+   script looks up each file's SHA-256 (`checksum__iexact`) itself, because
+   Paperless consumes a duplicate unless
+   `PAPERLESS_CONSUMER_DELETE_DUPLICATES` is set, and it is not. A failed
    upload is not retried within a run, so a server error after Paperless
    queued the file never adds a second copy.
 6. Delete the editor's token after the last batch.
@@ -361,11 +392,17 @@ retention: [backups.md](backups.md).
 `paperless/paperless-canary`, at 01:00, 07:00, 13:00 and 19:00 UTC, as the
 user `canary` (token in Secret `paperless-canary`):
 
-1. It uploads a generated one-page PDF with a random 12-digit number.
+1. It uploads a generated one-page PDF with a random 12-digit number,
+   drawn as an image so OCR has to read it (digits only: no look-alike
+   letters).
 2. It polls a full-text search for the number every 5 s, for up to 15 minutes.
 3. It deletes the page and empties it from the trash.
 4. It pushes `paperless_canary_success` and
    `paperless_canary_duration_seconds` to the Pushgateway.
+
+It covers the path a web upload takes once it leaves the browser: the
+API, the queue, OCR and the search index. Its hours stay clear of the 02:30
+backup, whose export would fail on a document purged mid-run.
 
 The Homelab / Data protection dashboard shows the last success and the
 upload-to-findable time over 7 days. `PaperlessIngestFailing` pages after 13
@@ -389,21 +426,76 @@ Expected: `PASS findable after <n> s`.
 - One way in, the web app. It works from a phone browser, so a mail import,
   a scanner folder or an app would add credentials and moving parts for
   nothing day to day. Another way in is a new issue.
+- No source tags. There is one way in, and imported documents carry
+  `import:<source>`, so a document without one came through the web app;
+  a `source:web` tag would add nothing.
+- No storage paths. The global `PAPERLESS_FILENAME_FORMAT` already gives
+  one tree per year and document type, the layout the export and a reader
+  without Paperless need. A storage path overrides it per document, and
+  matching would have to pick it right every time. A type that needs
+  another layout first needs `apply.py` to apply storage paths: today it
+  applies groups, document types, tags, custom fields, saved views and
+  workflows only, and ignores any other key in `paperless.json`.
+- No archive serial numbers. ASN stickers only pay off when paper is kept
+  in numbered boxes; they can be added later without re-filing.
 - Git owns the taxonomy. Changes are reviewed and kept with the repo; the
   editor files documents and correspondents. Rejected: configuring it in the
   UI, where the backup is the only record.
 - Correspondents are not in git: they are real names, and the repository is
-  public.
+  public. Rejected: correspondents in git even SOPS-encrypted (the names
+  would be in every clone's history, and they change as letters arrive).
+- Matching is explicit (`Any` keywords, `Regex`) because Paperless'
+  automatic classifier needs training data a new archive does not have; a
+  type moves to `Auto` in git once 20 documents carry it. When several
+  types match, Paperless keeps the first by name, so the corpus test keeps
+  keywords from colliding instead of the alphabet deciding.
 - Each person owns their documents and correspondents, and Paperless's
   object permissions keep them apart, so one instance with its backups,
   export and restore test serves everyone. Types and tags are shared
   because the retention periods and the matching tests hang on them in git.
+  Personal tags and views are not offered: a member who may add tags can
+  also create ownerless ones that everyone sees.
+- `members` is filled two ways, `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS`
+  at the first login and `apply.py` on every run, so accounts from before
+  the group and any login the default missed are covered. Rejected:
+  relatives and friends on the SOPS member list (a PR per person),
+  Keycloak group sync (`PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS`; the roles
+  inside Paperless are not the Keycloak groups), the env default alone
+  (no reconciliation).
 - The household share is a nightly pass, not a workflow: no Paperless
-  workflow trigger filters on the owner.
+  workflow trigger filters on the owner. Rejected: an hourly run (24 Jobs
+  a day for finished paperwork; one schedule line if wanted), a webhook to
+  an in-cluster service (a new service with credentials), and keeping the
+  `share` workflow and revoking at night (everyone's uploads readable by
+  the readers until then).
 - Members have no file-task view and no share links: tasks without an
   owner carry other people's file names, and a share link is a public URL
-  outside Keycloak.
+  outside Keycloak. Rejected: giving the unowned upload tasks an owner and
+  counting them every night; it depends on serializer fields nobody has
+  checked, and the scheduled jobs' results would still show to every
+  member. Members may list accounts and groups, because the only
+  groups are everyone, the partner and the operator, and sharing with one
+  relative needs the account list.
+- Ownerless objects fail the nightly run and are not fixed by it. Rejected:
+  giving them to `nedsi-admin` (it takes a document from a person who
+  removed the owner on purpose) and a paging alert (only people who
+  already share the instance are exposed, by their own action).
+- `automation` works through the public `/api/` with a superuser token.
+  The alternative, a Django script in a Job pod on the live SQLite file,
+  would be a second writer to the database and depend on Paperless'
+  internal models, which change between majors; the REST API is versioned
+  and `apply.py` is tested against a fake of it. The token lives in SOPS
+  and is rotated through `ci/secret-rotation.tsv`.
 - The nightly export makes the archive readable without Paperless. It runs
-  inside the backup Job, so restic only ever snapshots a finished export.
+  inside the backup Job, as an init container after the database copy, so
+  restic only ever snapshots a finished export and the counts come from one
+  point in time. Rejected: a separate export CronJob, which races the
+  backup when the export runs long; copying the database through
+  `kubectl exec`, which gives a CronJob `pods/exec` rights. The copy uses
+  SQLite's backup API on a read-write mount because the live database is in
+  WAL mode, and a read-only reader misses the WAL's recent pages.
+- The export lives on iSCSI (`paperless-export`), not on an NFS share the
+  Mac could browse: the NAS exports are open to the whole LAN until #721
+  scopes them, and the export is every document in plain files.
 - SQLite stays: [runbooks/paperless-postgres.md](runbooks/paperless-postgres.md)
   explains why.

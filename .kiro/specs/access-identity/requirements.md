@@ -71,6 +71,37 @@ put them in a group, and a group to reach only its apps.
    one, SHALL fail the Job, which creates neither. (`ok   client scope
    groups mapper full.path=false claim.name=groups multivalued=true
    id.token.claim=true access.token.claim=true userinfo.token.claim=true`)
+6. WHEN a subgroup of `groups.conf` is missing, THE Job SHALL create it and
+   SHALL NOT delete a group; a live subgroup that `groups.conf` does not
+   list SHALL be a `WARN` line, and a role mapped to a subgroup SHALL fail
+   the Job. WHEN `groups.conf` is missing or empty, or a line breaks its
+   rules (parents first, the parent an audience group of `access.conf`
+   outside `mfa_groups`, leaf names unique and never a top-level group's
+   name, live or in the realm files), THE Job SHALL fail before its first
+   write. (`apply.sh`: `ok   group /<path> role mappings=none`,
+   `FAIL groups.conf: ...`, `FAIL group <path>: <leaf> is a top-level
+   group`; `tests/bash/test_keycloak_realm.sh`)
+7. EVERY friend or relative SHALL be a direct member of their top-level
+   group and of their deepest subgroup, so every gate keeps matching the
+   top-level name. WHEN a member of a subgroup is not a direct member of
+   its top-level group, THE Job SHALL log `WARN group /<path>: <n>
+   member(s) not in /<top-level>`, a count without names; nothing alerts
+   on it, so the read-back of `GET /users/<id>/groups` in
+   [add-a-person.md](../../../docs/runbooks/add-a-person.md) is the
+   safeguard.
+8. THE scope `groups` SHALL be a default client scope of exactly the
+   clients of `groups_scope_clients` in `platform.conf`, and neither
+   default nor optional on the other clients of `access.conf`; THE Job
+   SHALL read both lists of each client and fail on any other value.
+   (`ok   client <client> scope groups=default|absent`)
+9. EVERY group name a gate in the repo matches against the groups claim
+   (oauth2-proxy `allowedGroups`, Argo CD `policy.csv`, Grafana's
+   `role_attribute_path`, Home Assistant's `auth_oidc.roles`, the portal's
+   catalogue) SHALL be a top-level group of the realm files, never a leaf
+   name of `groups.conf`. An access rule on a subgroup needs its own change
+   spec, which teaches `apply.sh` to map a role to a subgroup and allows
+   that leaf name explicitly. (repo-policy `keycloak-group-names`,
+   `tests/test_repo_policy.py`)
 
 ### Requirement 3: Long sessions for users, short for the platform
 

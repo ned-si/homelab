@@ -34,10 +34,10 @@ needs one ([README](../README.md)).
       whole library (`bazarr-nightly-backfill`). [6.4, 6.7]
 - [x] 23. Subtitle coverage per language on the Usage dashboard. [6.8] (#518)
 - [x] 24. Paperless as the home for documents, change spec
-      [paperless-documents](../paperless-documents/): settings, taxonomy as
+      [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/): settings, taxonomy as
       code, access, the consistent backup with the export, the restore
       test, the ingest canary, the import script, the mail import off.
-      [7.1-7.5] (#1009, #1014, #1035, #1016, #1054, #1080, #1091, #1092,
+      [7.1-7.6, 7.12-7.14] (#1009, #1014, #1035, #1016, #1054, #1080, #1091, #1092,
       #1094; the import batches are #1093)
 - [x] 25. Jamulus for playing music together, change spec
       [self-hosted-jamulus](../self-hosted-jamulus/): our signed image
@@ -55,6 +55,11 @@ needs one ([README](../README.md)).
       turned on; the review alert `QBittorrentImportReview`, change spec
       [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/).
       [9] (#2352, #2360)
+- [x] 28. Paperless for household, relatives and friends, a private space
+      each: the group `members`, owner-aware household passes, the
+      ownerless count, the isolation check, the gate opened (change spec
+      [paperless-personal-spaces](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-personal-spaces/)).
+      [7.3, 7.7-7.11] (#2108, #2111, #2114)
 
 ## Moved to the backlog (2026-10-26)
 

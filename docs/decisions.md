@@ -699,8 +699,12 @@ backups, export and restore test serves everyone.
 
 Rejected: one shared archive for everyone, which mixes private papers; a
 second Paperless instance for the others, which doubles the backups and
-restore tests. Details: spec paperless-personal-spaces,
-[paperless.md](paperless.md).
+restore tests; relatives and friends on the SOPS member list, which needs
+a PR per person and puts their email in git for no access decision;
+Keycloak group sync, because the roles inside Paperless are not the
+Keycloak groups. Details:
+[media-home](../.kiro/specs/media-home/requirements.md) Requirement 7,
+[paperless.md](paperless.md#why-it-is-like-this).
 
 ## One paging path: Alertmanager
 
@@ -753,8 +757,9 @@ each subgroup (the lists grow with every subgroup); `full.path=true`
 strings, so `/friends` still does not admit `/friends/amicale`); a mapper
 that adds the parents' names (no built-in Keycloak mapper does it, and a
 script mapper is custom code in the identity provider). A rule for one
-subgroup, such as the cousins, gets its own spec. Details: spec
-keycloak-subgroups, [add-a-person.md](runbooks/add-a-person.md).
+subgroup, such as the cousins, gets its own spec. Details:
+[access-identity](../.kiro/specs/access-identity/requirements.md)
+Requirement 2, [add-a-person.md](runbooks/add-a-person.md).
 
 ## One cloud: AWS
 

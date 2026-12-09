@@ -43,6 +43,7 @@ plus the `sops-age` Secret).
 | Long sessions for user apps, 12 h for platform tools | [architecture.md](../../../docs/architecture.md#sessions) |
 | OTP for `admins` and the Keycloak admin; the realm Job on client credentials | [decisions.md](../../../docs/decisions.md#otp-for-admins-client-credentials-for-automation) |
 | Access enforced at Keycloak, per client, by group; users stay out of git | [architecture.md](../../../docs/architecture.md#per-app-access) |
+| Subgroups are labels: members stay in the top-level group, no role, `full.path=false` | [decisions.md](../../../docs/decisions.md#keycloak-subgroups-are-labels) |
 | One oauth2-proxy routing by path; app form logins kept as break-glass | [theater.md](../../../docs/theater.md#why-it-is-like-this) |
 | Tailscale operator in auth mode, no inbound port | [remote-access.md](../../../docs/remote-access.md#why-it-is-like-this) |
 | UIs public behind SSO and group gating, cluster APIs on the tailnet | [decisions.md](../../../docs/decisions.md#uis-public-behind-sso-cluster-apis-on-the-tailnet) |

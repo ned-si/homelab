@@ -162,9 +162,10 @@ film and episode, and Spanish ones when Spanish is the original language.
 
 ### Requirement 7: Documents in one place, never locked in
 
-**User story:** As the editor, I want every household document in Paperless,
-filed and findable, readable by the household and restorable without it.
-Built by the change spec [paperless-documents](../paperless-documents/).
+**User story:** As a member of the household, a relative or a friend, I
+want my finished documents in Paperless, filed and findable, private to me
+unless I share them, and restorable without Paperless.
+([docs/paperless.md](../../../docs/paperless.md))
 
 #### Acceptance criteria
 
@@ -180,8 +181,7 @@ Built by the change spec [paperless-documents](../paperless-documents/).
    SHALL be in the group `members` and SHALL see only what it owns, what
    was shared with it and the shared taxonomy; the group `readers` SHALL
    view every document of an `editors` member without the tag `private`,
-   and nothing of other owners unless they shared it. Changed by the
-   change spec [paperless-personal-spaces](../paperless-personal-spaces/).
+   and nothing of other owners unless they shared it.
    (`apply.py`, nightly `paperless-apply-nightly`,
    `scripts/paperless-isolation-check.py`)
 4. EVERY night, `paperless-backup` SHALL snapshot a consistent SQLite copy,
@@ -193,6 +193,59 @@ Built by the change spec [paperless-documents](../paperless-documents/).
    full-text search; `PaperlessIngestFailing` (13 hours without success) and
    `PaperlessIngestSlow` (over 5 minutes twice in a row) SHALL page.
    (`tests/prometheus/paperless_test.yaml`, `tests/test_paperless_canary.py`)
+6. WHEN a file is uploaded through the web app, THE document SHALL be
+   findable by a full-text search within 5 minutes; the canary of 7.5
+   measures it on a generated one-page upload that OCR has to read.
+7. Login SHALL be Keycloak only, for `admins`, `household`, `relatives`
+   and `friends` (`platform/keycloak/realm/access.conf`). EVERY account
+   SHALL be in `members` from its first login
+   (`PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS=members`) and after every run
+   of `apply.py`, except `nedsi-admin`, `automation` and `canary`, which
+   SHALL be out of it. THE member list in SOPS (`paperless-config`) SHALL
+   name only `editors` and `readers`. (`tests/test_paperless_apply.py`)
+8. `members` SHALL hold only permissions of `MEMBERS_ALLOWED` in `apply.py`:
+   upload; view, change and delete documents and notes it has rights on;
+   its own correspondents; view the shared taxonomy; its own UI settings;
+   list accounts and groups to share with. No file-task permission and no
+   share link. A wider `members` in `paperless.json` SHALL fail the run
+   before its first change. (`tests/test_paperless_apply.py`;
+   `scripts/paperless-isolation-check.py`)
+9. Sharing SHALL be the owner's choice, through the permissions dialog.
+   THE nightly run SHALL give `readers` view on a document owned by a
+   member of `editors` if and only if it has no `private` tag, and on every
+   correspondent such a member owns; it SHALL NOT add or remove a grant on
+   other owners' objects. THE workflow `private` SHALL remove the
+   `readers` grants from any document tagged `private`, and the workflow
+   `share` SHALL stay disabled, because a workflow cannot filter on the
+   owner. (`tests/test_paperless_apply.py`)
+10. Correspondents SHALL be per owner and never in git; document types,
+    tags, custom fields and saved views SHALL be shared, without an owner,
+    readable by every member and changeable by none. (`paperless.json`;
+    `apply.py` writes `owner: null`)
+11. THE nightly run SHALL count the documents and correspondents without
+    an owner, log the two counts only, change none of them, and exit
+    non-zero after every other pass when either count is above 0.
+    (`tests/test_paperless_apply.py`)
+12. `scripts/paperless-import.py` SHALL upload as the account of the
+    token, tag each file `import:<source>` with a tag that exists in
+    Paperless (created from `paperless.json`; stop before the first upload
+    otherwise), skip
+    content already in Paperless by checksum, never retry an upload, and
+    print counts only (in = created + duplicates + failed); file names stay
+    in the local report. (`tests/test_paperless_import.py`)
+13. THE export SHALL run inside `paperless-backup`, after a consistent
+    copy of the database through SQLite's backup API, so restic never
+    snapshots an unfinished export; a failed step SHALL fail the Job before
+    restic starts. A `restic restore` of the tag `paperless-export` SHALL
+    give the originals, the archived PDFs and `manifest.json` without
+    Paperless and without the export passphrase, which encrypts only the
+    social account tokens. (`apps/paperless/backup.yaml`;
+    `backup-verify-paperless` opens a restored PDF)
+14. EVERY night, `paperless-apply-nightly` SHALL recompute `Retain until`
+    on every document, whatever its owner, from its current document type
+    and creation date: none for a type kept forever or no type, and a date
+    set by hand overwritten. (`tests/test_paperless_apply.py`
+    `test_retain_until_follows_type_and_creation_date`)
 
 ### Requirement 8: Downloads keep moving
 

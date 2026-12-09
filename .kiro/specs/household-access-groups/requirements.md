@@ -31,7 +31,7 @@ Non-goals:
   per user, and partner sharing stays one person to another. Deferred:
   #1073.
 - Roles inside Paperless: one editor and one reader, as
-  [paperless-documents](../paperless-documents/) Requirement 6 defines them.
+  [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/) Requirement 6 defines them.
 - A single login for the theater admin UIs (#1063), Plex behind SSO for some
   users (#1064), Jellyfin SSO (#730), a request app for people outside the
   household (#731). Each one picks its gate from the groups defined here.
@@ -107,7 +107,7 @@ recipes and the books.
 
 ### Requirement 3: Paperless stays one editor and one reader
 
-Superseded by [paperless-personal-spaces](../paperless-personal-spaces/)
+Superseded by [paperless-personal-spaces](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-personal-spaces/)
 (operator, 2026-12-02): the gate admits `household`, `relatives` and
 `friends`, each with a private space.
 
@@ -224,7 +224,7 @@ who reaches what.
    become "household phone". (`git grep -n -w family` over these files
    returns exactly two lines, the Paperless tag rows where `family` is a
    tag: `docs/paperless.md` (Tags row) and
-   `.kiro/specs/paperless-documents/design.md` (Area row);
+   `https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/design.md` (Area row);
    `grep -n -w -E 'family|media' platform/keycloak/realm/access.conf`
    returns nothing)
 

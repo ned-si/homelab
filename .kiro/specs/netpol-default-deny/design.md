@@ -233,7 +233,7 @@ changing one is an edit here in its own pull request.
   A rule added to cover a residual does not reset the window of flows that
   were already matched.
 - **D14. `paperless` egress waits for the Paperless spec.** Tasks 4 to 6 of
-  [paperless-documents](../paperless-documents/tasks.md) add the export
+  [paperless-documents](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/paperless-documents/tasks.md) add the export
   volume, the monthly restore and the ingest canary with its Pushgateway
   egress. The egress flip comes 7 days after the last of them merges.
   `paperless` ingress goes once the Paperless lane of the current run is
