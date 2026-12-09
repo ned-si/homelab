@@ -120,7 +120,7 @@ func TestDatabaseTiles(t *testing.T) {
 	}
 }
 
-// dashboard-database-engines Requirement 2: four tiles, no data for an
+// first-party-sites Requirement 3.13: four tiles, no data for an
 // engine with no count, singular units.
 func TestEngineTiles(t *testing.T) {
 	none := []tile{noDataTile(english, "db.sqlite"), noDataTile(english, "db.sqlite-backups"), noDataTile(english, "db.valkey"), noDataTile(english, "db.clickhouse")}

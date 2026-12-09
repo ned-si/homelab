@@ -1,4 +1,4 @@
-# https://homelab.nedsi.io/ to the web role (spec homelab-dashboard, Address).
+# https://homelab.nedsi.io/ to the web role (docs/homelab-dashboard.md#kubernetes).
 # The headers are the server's too (dashboard/internal/web/testdata/headers.golden);
 # tests/test_security_controls.py keeps both CSPs equal. Plain HTTP is
 # apps/website's website-http route.

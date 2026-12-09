@@ -1,5 +1,5 @@
 # The public dashboard, collector and web roles
-# (.kiro/specs/homelab-dashboard/design.md#kubernetes).
+# (docs/homelab-dashboard.md#kubernetes).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

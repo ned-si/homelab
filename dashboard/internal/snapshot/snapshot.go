@@ -1,7 +1,7 @@
 // Package snapshot defines snapshot.json, the public figures of the homelab
 // dashboard: its types, its embedded JSON Schema, the compiled list of shown
 // apps and the checks both roles run on every document
-// (.kiro/specs/homelab-dashboard/design.md, "The snapshot").
+// (docs/homelab-dashboard.md#the-snapshot).
 package snapshot
 
 import (
@@ -151,7 +151,7 @@ type Databases struct {
 	RestoreRows           *int     `json:"restore_rows"`
 	RestoreMedianSeconds  *int     `json:"restore_median_seconds"`
 	Freshness30d          *float64 `json:"freshness_30d"`
-	// The other engines (dashboard-database-engines): SQLite apps from a
+	// The other engines (docs/homelab-dashboard.md#other-engines): SQLite apps from a
 	// reviewed inventory, Valkey/Redis and ClickHouse instances by image.
 	SQLiteCount         int `json:"sqlite_count"`
 	SQLiteUp            int `json:"sqlite_up"`

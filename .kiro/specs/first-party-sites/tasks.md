@@ -32,3 +32,16 @@ needs one ([README](../README.md)).
       [drum-charts-site-audio](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-site-audio/),
       #1947, ned-si/drum-charts#20, #1948, #1953, #1959, #1954). [1.3, 1.8,
       1.9, 1.10, 1.13]
+- [x] 5. The public dashboard at `homelab.nedsi.io`: the Go app in two
+      roles with a signed push, published and verified like production
+      software, the switch-over from the nightly publisher, then the live
+      redesign with the availability, cluster, project, Security, Supply
+      chain and database cards (change spec
+      [homelab-dashboard](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/homelab-dashboard/),
+      #1560, #1563, #1566, #1584, #1587, #1588, #1591, #1586, #1600,
+      #1640, #1601, #1603, #1606, #1624, #1657, #1691, #1703, #1714, #1737,
+      #1757, #1764, #1766, #1789, #1961, #1962, #1963). [2, 3]
+- [x] 6. The SQLite, Valkey and Redis, and ClickHouse tiles in the
+      dashboard's "Databases and backups" group (change spec
+      [dashboard-database-engines](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/dashboard-database-engines/),
+      #1773, #1792, #1795). [3.3, 3.13]

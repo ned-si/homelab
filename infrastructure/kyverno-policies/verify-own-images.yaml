@@ -1,7 +1,7 @@
 # Our own images are signed keyless on main by site-publish,
 # dashboard-publish, jamulus-publish and portal-publish
 # (.kiro/specs/image-provenance/design.md#the-own-image-policy-task-2,
-# .kiro/specs/homelab-dashboard/design.md#signature-verification-in-the-cluster,
+# docs/homelab-dashboard.md#signature-verification-in-the-cluster,
 # docs/jamulus.md#ci-signing-and-renovate,
 # .kiro/specs/household-portal/design.md).
 # Each needs its signature and its SLSA provenance. Audit only, fail-open;
@@ -72,7 +72,7 @@ spec:
           url: https://rekor.sigstore.dev
   # The SLSA v1 provenance GitHub's attest action pushes as a Sigstore bundle,
   # which Kyverno reads as is
-  # (.kiro/specs/homelab-dashboard/design.md#provenance-task-20).
+  # (docs/homelab-dashboard.md#provenance).
   attestations:
     - name: provenance
       intoto:

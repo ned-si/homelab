@@ -156,7 +156,7 @@ kube-state-metrics:
                     path: [summary]
                     labelFromKey: result
               # One series per result, for the dashboard's SLSA tiles
-              # (.kiro/specs/homelab-dashboard/design.md#provenance-task-20).
+              # (docs/homelab-dashboard.md#provenance).
               # It cannot filter by policy: the ServiceMonitor keeps only
               # verify-own-images.
               - name: result_info

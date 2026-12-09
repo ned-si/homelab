@@ -3,7 +3,7 @@ kind: Kustomization
 namespace: homelab-dashboard
 
 # The public dashboard at https://homelab.nedsi.io/
-# (.kiro/specs/homelab-dashboard/design.md#kubernetes). The push key Secret
+# (docs/homelab-dashboard.md#kubernetes). The push key Secret
 # comes from apps/secrets/.
 resources:
   - collector.yaml

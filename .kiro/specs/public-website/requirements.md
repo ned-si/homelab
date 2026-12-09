@@ -58,7 +58,7 @@ Non-goals are listed under [Out of scope](#out-of-scope).
   `/homelab/` on the site (`https://blog.nedsi.io/homelab/`); it moves to
   `https://homelab.nedsi.io/`, served by the `homelab-dashboard` app, and
   the old address redirects there
-  ([spec homelab-dashboard](../homelab-dashboard/requirements.md), tasks 4
+  ([spec homelab-dashboard](../first-party-sites/requirements.md#requirement-2-the-public-dashboard), tasks 4
   and 5).
 - **Public figures**: the allow-listed values in
   [design.md, Public figures](design.md#public-figures).

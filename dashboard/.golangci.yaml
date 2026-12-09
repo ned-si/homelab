@@ -1,6 +1,6 @@
 ---
 # golangci-lint v2: the Google Go Style Guide as far as a linter can check it
-# (.kiro/specs/homelab-dashboard/design.md, "Code style"). Any finding fails
+# (docs/homelab-dashboard.md#code-style). Any finding fails
 # the `dashboard` job.
 version: "2"
 

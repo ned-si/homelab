@@ -3,8 +3,7 @@
 kube-state-metrics exports kyverno_policyreport_result_info for every
 result of every policy (customResourceState cannot filter list elements);
 the ServiceMonitor keeps only the verify-own-images results, which the
-dashboard's SLSA tiles read (.kiro/specs/homelab-dashboard/design.md,
-"Provenance (task 20)"). The relabelling is applied here as Prometheus
+dashboard's SLSA tiles read (docs/homelab-dashboard.md#provenance). The relabelling is applied here as Prometheus
 applies it: source labels joined by ";", the regex anchored at both ends.
 """
 from __future__ import annotations

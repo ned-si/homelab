@@ -1,5 +1,5 @@
 # homelab-dashboard: the collector, the web role and the PostSync smoke Job
-# (.kiro/specs/homelab-dashboard/design.md#kubernetes). Enforced from the
+# (docs/homelab-dashboard.md#kubernetes). Enforced from the
 # start (90-enforcement.yaml).
 # The web pod reaches otel-fanout only; the collector reaches Prometheus,
 # the web pods' push port, GitHub and otel-fanout, and never the Kubernetes

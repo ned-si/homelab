@@ -1,6 +1,6 @@
 # The web role: verifies each signed push on 9465 and serves the dashboard
 # on 8080. No Secret, no token; its only egress is OTLP to otel-fanout
-# (.kiro/specs/homelab-dashboard/design.md#web).
+# (docs/homelab-dashboard.md#web).
 ---
 apiVersion: apps/v1
 kind: Deployment

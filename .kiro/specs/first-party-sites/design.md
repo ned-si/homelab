@@ -32,6 +32,12 @@ pull request, so `main` holds the exact version of every site.
 | `apps/website/nginx.conf`, `apps/website/httproute.yaml` (`website-charts`), `infrastructure/gateway/` (`certificate-charts-nedsi.yaml`, the `*-nedsi-charts` listeners) | Serving `charts.nedsi.io` ([drum-charts.md](../../../docs/drum-charts.md#serving)) |
 | `scripts/ci/drumcharts-check.sh`, `scripts/ci/site-serve-check.sh`, `scripts/ci/layout-check.sh`, `scripts/ci/site_markup.py`, the PostSync smoke in `apps/website/kustomization.yaml` | The checks ([drum-charts.md](../../../docs/drum-charts.md#checks)) |
 | `scripts/charts-check.sh` | The live check against the current release of each chart ([drum-charts.md](../../../docs/drum-charts.md#the-live-check)) |
+| `dashboard/internal/snapshot/` | `snapshot.json`: types, the embedded schema, `Validate`, the compiled lists of `shown.go` ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#the-snapshot)) |
+| `dashboard/internal/collector/` | The collector: Prometheus, GitHub and Scorecard reads, the signed push ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#collector)) |
+| `dashboard/internal/web/` | The web role: push receiver, routes, headers, the page, the status rules, the catalogue ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#web)) |
+| `apps/homelab-dashboard/`, `infrastructure/network-policies/56-homelab-dashboard.yaml` | Both Deployments, the Services, the HTTPRoute, the public key, the policies ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#kubernetes)) |
+| `platform/kube-prometheus-stack/routes/databases.yaml`, `homelab-dashboard-alerts.yaml` | The label-free database aggregates and the stale alert ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#recording-rules), [Metrics](../../../docs/homelab-dashboard.md#metrics)) |
+| `.github/workflows/dashboard-publish.yaml`, `scripts/ci/dashboard-check.sh`, `scripts/ci/dashboard-screenshots.sh`, `scripts/dashboard-dora-check.sh` | Publishing, the `dashboard` job, the screenshot step, the DORA recount ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#build-release-and-verify)) |
 
 ## Decisions
 
@@ -39,6 +45,7 @@ pull request, so `main` holds the exact version of every site.
 | --- | --- |
 | A signed data image pinned by digest, rendered into `homelab-site`; strict validation here; same-origin MP3s for audited songs only, keyed by release tag; its own route for `media-src`; SVG pages through `<img>`; cards with first-page thumbnails; one release per chart tagged from git | [drum-charts.md, Why it is like this](../../../docs/drum-charts.md#why-it-is-like-this) |
 | One copied layout file with a byte check, the theme by cookie, the language in the path | [website.md, Why it is like this](../../../docs/website.md#why-it-is-like-this) |
+| The dashboard as a Go app in two roles with a signed push; its own host; everything live and rolling; thresholds from the alerts; figures summed in PromQL; DORA from GitHub; SLSA Build L2 stated, verified by Kyverno | [homelab-dashboard.md, Why it is like this](../../../docs/homelab-dashboard.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#the-public-dashboard-is-a-first-party-go-app) |
 
 ## Error handling
 
@@ -51,4 +58,7 @@ pull request, so `main` holds the exact version of every site.
 | `site-publish` | Any step | Nothing pushed; the running site stays; the workflow-failure notification |
 | PostSync smoke | Any case | Argo CD marks the sync failed and the automatic rollback reverts the merge, within its outage guard |
 | Blackbox probe | `charts.nedsi.io` down | The `charts` SLO burn-rate alerts |
+| Dashboard collector | A source fails | The block keeps its last value and the card says from when after 5 minutes (60 for the project); `homelab_dashboard_collect_errors_total{source}` ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#error-handling)) |
+| Dashboard web role | A push fails a check | Refused, the last good snapshot kept; `homelab_dashboard_push_rejected_total{reason}`; no accepted push for 48 h pages `HomelabDashboardSnapshotStale` |
+| `dashboard-publish` | Build, smoke, provenance, signature | Nothing tagged `main`, nothing deployed; ntfy at low priority |
 | `charts-check.sh` | Any difference | `FAIL <first difference>`, exit 1; a lag until both Renovate pull requests deploy is normal ([drum-charts.md](../../../docs/drum-charts.md#when-it-lags)) |

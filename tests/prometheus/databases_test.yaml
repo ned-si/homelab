@@ -1,6 +1,6 @@
 # promtool unit tests for platform/kube-prometheus-stack/routes/databases.yaml
-# (PrometheusRule homelab-databases), the cases of acceptance criterion 31 of
-# .kiro/specs/homelab-dashboard/requirements.md. Each case asserts the
+# (PrometheusRule homelab-databases), the cases listed in
+# docs/homelab-dashboard.md#recording-rules. Each case asserts the
 # label-free aggregates the public dashboard reads.
 # Run: scripts/ci/promtool-check.sh (CI: promtool job).
 rule_files:

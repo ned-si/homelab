@@ -204,7 +204,7 @@ data:
     <li value="3" id="entry-ci-as-the-only-gate"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#no-human-gates">CI as the only gate</a>&nbsp;: Aucune approbation humaine : le CI vert merge, une app dégradée est revertée.</li>
     <li value="4" id="entry-database-majors-fix-forward"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#database-majors-fix-forward">Database majors fix forward</a>&nbsp;: Une version majeure de Postgres est sans retour : sauvegarde fraîche, puis en avant.</li>
     <li value="5" id="entry-deterministic-first"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#deterministic-first">Deterministic first</a>&nbsp;: Scripts, contrôles et seuils décident ; l&#39;IA rédige et résume.</li>
-    <li value="6" id="entry-dora-metrics"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/homelab-dashboard">DORA metrics</a>&nbsp;: La livraison mesurée depuis git, GitHub et les alertes, en direct sur le <em>dashboard</em>.</li>
+    <li value="6" id="entry-dora-metrics"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#dora-figures">DORA metrics</a>&nbsp;: La livraison mesurée depuis git, GitHub et les alertes, en direct sur le <em>dashboard</em>.</li>
     <li value="7" id="entry-gitops-main-is-production"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#main-is-production">GitOps, main is production</a>&nbsp;: Merger déploie et un <em>revert</em> fait le <em>rollback</em> ; Argo CD suit main.</li>
     <li value="8" id="entry-images-pinned-by-digest"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">Images pinned by digest</a>&nbsp;: Un tag peut bouger ; un <em>digest</em>, non.</li>
     <li value="9" id="entry-keyless-signing-and-slsa-provenance"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/image-provenance">Keyless signing and SLSA provenance</a>&nbsp;: Nos images signées par leur <em>workflow</em> et vérifiées par Kyverno.</li>
@@ -240,10 +240,10 @@ data:
     <h2 id="q-tools">Outils et langages</h2>
     <h3 class="ring-adopt">Adopter</h3>
     <ol>
-    <li value="27" id="entry-chrome-headless-shell"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/homelab-dashboard/design.md">chrome-headless-shell</a>&nbsp;: Contrôles de captures d&#39;écran et de mise en page sans <em>diff</em> de pixels.</li>
+    <li value="27" id="entry-chrome-headless-shell"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#screenshot-check">chrome-headless-shell</a>&nbsp;: Contrôles de captures d&#39;écran et de mise en page sans <em>diff</em> de pixels.</li>
     <li value="28" id="entry-cosign"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/image-provenance">cosign</a>&nbsp;: Des signatures <em>keyless</em> avec l&#39;identité du <em>workflow</em>.</li>
     <li value="29" id="entry-github-actions"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">GitHub Actions</a>&nbsp;: Le CI et la publication, chaque action épinglée à un SHA.</li>
-    <li value="30" id="entry-github-artifact-attestations"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/homelab-dashboard/design.md">GitHub artifact attestations</a>&nbsp;: Provenance SLSA v1 pour nos images, SLSA Build L2.</li>
+    <li value="30" id="entry-github-artifact-attestations"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#which-slsa-build-level">GitHub artifact attestations</a>&nbsp;: Provenance SLSA v1 pour nos images, SLSA Build L2.</li>
     <li value="31" id="entry-gitleaks"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">gitleaks</a>&nbsp;: Aucun secret n&#39;atteint un <em>commit</em>, dépôt public ou non.</li>
     <li value="32" id="entry-go"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#the-public-dashboard-is-a-first-party-go-app">Go</a>&nbsp;: Le <em>dashboard</em> et ce radar : un binaire statique, typé, testé.</li>
     <li value="33" id="entry-hugo"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/public-website/design.md">Hugo</a>&nbsp;: Un binaire épinglé, pas de thème, pas d&#39;arbre npm, CSP stricte possible.</li>
@@ -570,7 +570,7 @@ data:
     <li value="3" id="entry-ci-as-the-only-gate"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#no-human-gates">CI as the only gate</a>: No human approval: green CI merges, a degraded app is reverted.</li>
     <li value="4" id="entry-database-majors-fix-forward"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#database-majors-fix-forward">Database majors fix forward</a>: A Postgres major is a one-way door: fresh backup, then forward.</li>
     <li value="5" id="entry-deterministic-first"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#deterministic-first">Deterministic first</a>: Scripts, checks and thresholds decide; AI writes and summarises.</li>
-    <li value="6" id="entry-dora-metrics"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/homelab-dashboard">DORA metrics</a>: Delivery measured from git, GitHub and alerts, live on the dashboard.</li>
+    <li value="6" id="entry-dora-metrics"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#dora-figures">DORA metrics</a>: Delivery measured from git, GitHub and alerts, live on the dashboard.</li>
     <li value="7" id="entry-gitops-main-is-production"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#main-is-production">GitOps, main is production</a>: Merging deploys and a revert rolls back; Argo CD tracks main.</li>
     <li value="8" id="entry-images-pinned-by-digest"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">Images pinned by digest</a>: A tag can move; a digest cannot.</li>
     <li value="9" id="entry-keyless-signing-and-slsa-provenance"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/image-provenance">Keyless signing and SLSA provenance</a>: Own images signed by their workflow and checked by Kyverno.</li>
@@ -606,10 +606,10 @@ data:
     <h2 id="q-tools">Tools and languages</h2>
     <h3 class="ring-adopt">Adopt</h3>
     <ol>
-    <li value="27" id="entry-chrome-headless-shell"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/homelab-dashboard/design.md">chrome-headless-shell</a>: Screenshot and layout checks without a pixel diff.</li>
+    <li value="27" id="entry-chrome-headless-shell"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#screenshot-check">chrome-headless-shell</a>: Screenshot and layout checks without a pixel diff.</li>
     <li value="28" id="entry-cosign"><a href="https://github.com/ned-si/homelab/tree/main/.kiro/specs/image-provenance">cosign</a>: Keyless signatures with the workflow identity.</li>
     <li value="29" id="entry-github-actions"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">GitHub Actions</a>: CI and publishing, every action pinned to a SHA.</li>
-    <li value="30" id="entry-github-artifact-attestations"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/homelab-dashboard/design.md">GitHub artifact attestations</a>: SLSA v1 provenance for the own images, SLSA Build L2.</li>
+    <li value="30" id="entry-github-artifact-attestations"><a href="https://github.com/ned-si/homelab/blob/main/docs/homelab-dashboard.md#which-slsa-build-level">GitHub artifact attestations</a>: SLSA v1 provenance for the own images, SLSA Build L2.</li>
     <li value="31" id="entry-gitleaks"><a href="https://github.com/ned-si/homelab/blob/main/docs/testing.md">gitleaks</a>: No secret reaches a commit, public repository or not.</li>
     <li value="32" id="entry-go"><a href="https://github.com/ned-si/homelab/blob/main/docs/decisions.md#the-public-dashboard-is-a-first-party-go-app">Go</a>: The dashboard and this radar: one static binary, typed, tested.</li>
     <li value="33" id="entry-hugo"><a href="https://github.com/ned-si/homelab/blob/main/.kiro/specs/public-website/design.md">Hugo</a>: One pinned binary, no theme, no npm tree, strict CSP possible.</li>
@@ -997,5 +997,5 @@ data:
     .prefs .to-light { display: none; }
 kind: ConfigMap
 metadata:
-  name: website-techradar-d65gh28bc4
+  name: website-techradar-7g66k49mhd
   namespace: website

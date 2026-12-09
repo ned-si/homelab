@@ -517,7 +517,7 @@ func databaseTiles(l *locale, d snapshot.Databases) []tile {
 }
 
 // engineTiles are the other database engines next to PostgreSQL
-// (dashboard-database-engines design, "The tiles"); an engine with no
+// (docs/homelab-dashboard.md#other-engines); an engine with no
 // count has no data.
 func engineTiles(l *locale, d snapshot.Databases) []tile {
 	const (

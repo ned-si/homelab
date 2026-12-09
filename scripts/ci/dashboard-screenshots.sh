@@ -1,6 +1,6 @@
 #!/bin/bash
 # dashboard-screenshots.sh <out-dir> -- the screenshot step of the `dashboard`
-# job (.kiro/specs/homelab-dashboard/design.md, "Screenshot check").
+# job (docs/homelab-dashboard.md#screenshot-check).
 #
 # Starts the web role on 127.0.0.1 with a throwaway key, pushes the fixture
 # with internal/tools/pushfixture and renders the page with
