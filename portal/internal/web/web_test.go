@@ -28,10 +28,13 @@ type harness struct {
 }
 
 // figures are the library figures of every harness: the live ones of
-// 2026-12-02.
+// 2026-12-02, with anime and the filtered share's counts.
 var figures = library.Figures{
 	library.Films: 542, library.Series: 91, library.Episodes: 2741, library.Ebooks: 21,
 	library.Audiobooks: 14, library.AudiobookHours: 254, library.Photos: 49375, library.Videos: 1847,
+	library.Anime: 37, library.AnimeEpisodes: 812,
+	library.FilmsFiltered: 231, library.SeriesFiltered: 1, library.EpisodesFiltered: 402,
+	library.AnimeFiltered: 0, library.AnimeEpisodesFiltered: 0,
 }
 
 func newHarness(t *testing.T) *harness {
@@ -258,11 +261,15 @@ func TestDisplayName(t *testing.T) {
 
 func TestPages(t *testing.T) {
 	h := newHarness(t)
-	for _, g := range []string{"none", "household", "friends", "admins"} {
+	for _, g := range []string{"none", "household", "kids", "friends", "admins"} {
 		for _, l := range []*locale{french, spanish, english} {
 			lang := l.Code
 			hdr := []string{nameHeader, "nina"}
-			if g != "none" {
+			switch g {
+			case "none":
+			case "kids":
+				hdr = append(hdr, groupsHeader, "household,kids")
+			default:
 				hdr = append(hdr, groupsHeader, g)
 			}
 			rec := h.do("GET", l.Path, hdr...)

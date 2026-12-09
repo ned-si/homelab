@@ -70,23 +70,6 @@ func TestValidateAcceptsFixture(t *testing.T) {
 	}
 }
 
-// Version 12: a library figure without a read in its look-back is null.
-func TestValidateLibrariesNull(t *testing.T) {
-	s, err := Validate(mutate(t, func(d map[string]any) {
-		for _, group := range []string{"plex", "books"} {
-			for k := range obj(d, "libraries", group) {
-				obj(d, "libraries", group)[k] = nil
-			}
-		}
-	}))
-	if err != nil {
-		t.Fatalf("Validate(null libraries) = %v", err)
-	}
-	if diff := cmp.Diff(Libraries{AsOf: "2026-11-20T17:00:00+01:00"}, s.Libraries); diff != "" {
-		t.Errorf("libraries mismatch (-want +got):\n%s", diff)
-	}
-}
-
 // TestNoFreeText pins the keys that hold text: each is either
 // from a compiled list or bounded by a pattern a sentence cannot match.
 func TestNoFreeText(t *testing.T) {
@@ -438,22 +421,10 @@ func TestValidateRefuses(t *testing.T) {
 		{"version 12", func(d map[string]any) { d["schema_version"] = 12 }, false},
 		{"no restore_pending", func(d map[string]any) { delete(obj(d, "cluster", "databases"), "restore_pending") }, false},
 		{"restore counts with pending above count", func(d map[string]any) { obj(d, "cluster", "databases")["restore_pending"] = 1 }, false},
-		// Version 12: the libraries, numbers only.
 		{"version 11", func(d map[string]any) { d["schema_version"] = 11 }, false},
-		{"no libraries", func(d map[string]any) { delete(d, "libraries") }, false},
-		{"a title in libraries", func(d map[string]any) { obj(d, "libraries", "plex")["films"] = "Some Film" }, false},
-		{"a string count", func(d map[string]any) { obj(d, "libraries", "books")["ebooks"] = "1234" }, false},
-		{"extra key in libraries", func(d map[string]any) { obj(d, "libraries")["music"] = 3 }, false},
-		{"extra key in plex", func(d map[string]any) { obj(d, "libraries", "plex")["users"] = []any{"someone"} }, false},
-		{"extra key in books", func(d map[string]any) { obj(d, "libraries", "books")["podcasts"] = 2 }, false},
-		{"no key in books", func(d map[string]any) { delete(obj(d, "libraries", "books"), "audiobook_hours") }, false},
-		{"a negative count", func(d map[string]any) { obj(d, "libraries", "plex")["series"] = -1 }, false},
-		{"a fractional count", func(d map[string]any) { obj(d, "libraries", "books")["audiobook_hours"] = 10.5 }, false},
-		{"streams above the bound", func(d map[string]any) { obj(d, "libraries", "plex")["streams"] = 1001 }, false},
-		{"a library above the bound", func(d map[string]any) { obj(d, "libraries", "plex")["episodes"] = 10000001 }, false},
-		{"libraries as_of after generated_at", func(d map[string]any) {
-			obj(d, "libraries")["as_of"] = "2026-11-20T17:00:01+01:00"
-		}, false},
+		// Version 15: the libraries moved to the household portal.
+		{"version 14", func(d map[string]any) { d["schema_version"] = 14 }, false},
+		{"a libraries block", func(d map[string]any) { d["libraries"] = map[string]any{"as_of": "2026-11-20T17:00:00+01:00"} }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

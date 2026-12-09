@@ -10,8 +10,12 @@ import (
 	"testing"
 )
 
-// accessConf is the realm's access map; a missing file fails, never skips.
-const accessConf = "../../../platform/keycloak/realm/access.conf"
+// accessConf and groupsConf are the realm's access map and subgroups; a
+// missing file fails, never skips.
+const (
+	accessConf = "../../../platform/keycloak/realm/access.conf"
+	groupsConf = "../../../platform/keycloak/realm/groups.conf"
+)
 
 // downloadNames are the theater admin UIs, which no page may name.
 var downloadNames = regexp.MustCompile(`(?i)sonarr|radarr|lidarr|prowlarr|bazarr|lazylibrarian|qbittorrent`)

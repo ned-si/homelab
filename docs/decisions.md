@@ -735,7 +735,7 @@ approval), none needed action that day.
 
 ## Keycloak subgroups are labels
 
-The audience groups `friends` and `relatives` have subgroups
+The audience groups `friends`, `relatives` and `household` have subgroups
 (`platform/keycloak/realm/groups.conf`, operator, 2026-12-03). A person in
 a subgroup stays a direct member of its top-level group too. Subgroups hold
 no role mapping and no gate names them: they are labels for access rules
@@ -756,8 +756,13 @@ each subgroup (the lists grow with every subgroup); `full.path=true`
 (every claim gate rewritten to paths, and oauth2-proxy matches exact
 strings, so `/friends` still does not admit `/friends/amicale`); a mapper
 that adds the parents' names (no built-in Keycloak mapper does it, and a
-script mapper is custom code in the identity provider). A rule for one
-subgroup, such as the cousins, gets its own spec. Details:
+script mapper is custom code in the identity provider).
+
+The household portal reads one subgroup, `kids`: next to the full Plex
+counts it shows what the label-filtered Plex share of a child holds
+([theater.md](theater.md#french-libraries)). It is display only, no gate,
+so it needed no spec. A gate on a subgroup, such as one for the cousins,
+still gets its own spec. Details:
 [access-identity](../.kiro/specs/access-identity/requirements.md)
 Requirement 2, [add-a-person.md](runbooks/add-a-person.md).
 

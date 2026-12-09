@@ -103,7 +103,7 @@ starts with `admin` / `admin123`: change it before anything else.
 ### Usage exporter accounts
 
 `usage-exporter` (`platform/usage-exporter/`) reads the library counts for
-the public dashboard with one local account in each app, made by the
+the household portal with one local account in each app, made by the
 operator:
 
 1. Audiobookshelf, Settings, Users: a user `usage-exporter`, type "user",

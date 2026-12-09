@@ -122,8 +122,8 @@ func TestRequestSpanRoutes(t *testing.T) {
 	// Without a snapshot every live block is stale.
 	h.now = h.now.Add(2 * projectStaleAfter)
 	h.get(t, http.MethodGet, "/")
-	if got := spanAttrs(lastSpan(t, "http.request"))["app.blocks_stale"].AsInt64(); got != 6 {
-		t.Errorf("app.blocks_stale = %d without a snapshot, want 6", got)
+	if got := spanAttrs(lastSpan(t, "http.request"))["app.blocks_stale"].AsInt64(); got != 5 {
+		t.Errorf("app.blocks_stale = %d without a snapshot, want 5", got)
 	}
 }
 

@@ -9,15 +9,15 @@
 #
 # Without --all it exits 0 when PORTAL_BASE..HEAD (default HEAD^1, main for
 # a pull request's merge commit) touches none of portal/, the realm's
-# access.conf (the catalogue test reads it), this script and the publishing
-# workflow. Needs go and golangci-lint on PATH.
+# access.conf and groups.conf (the catalogue and stats tests read them), this
+# script and the publishing workflow. Needs go and golangci-lint on PATH.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
 if [ "${1:-}" != "--all" ]; then
   changed=$(git diff --name-only "${PORTAL_BASE:-HEAD^1}" HEAD)
-  if ! grep -qE '^(portal/|platform/keycloak/realm/access\.conf$|scripts/ci/portal-check\.sh$|\.github/workflows/portal-publish\.yaml$)' <<<"$changed"; then
+  if ! grep -qE '^(portal/|platform/keycloak/realm/access\.conf$|platform/keycloak/realm/groups\.conf$|scripts/ci/portal-check\.sh$|\.github/workflows/portal-publish\.yaml$)' <<<"$changed"; then
     echo "portal: nothing the portal reads changed; skipped"
     exit 0
   fi

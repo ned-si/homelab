@@ -80,8 +80,6 @@ type fake struct {
 	// value has no series.
 	dbs map[string]float64
 
-	// Version 12: the library figures by query, the same way.
-	libs map[string]float64
 	// Version 14: the applicable vulnerabilities of our own code; nil has
 	// no series.
 	applicable *float64
@@ -115,21 +113,6 @@ func fakeDatabases() map[string]float64 {
 		"cluster:valkey_redis_instances_up:count":              3,
 		"cluster:clickhouse_instances:count":                   1,
 		"cluster:clickhouse_instances_up:count":                1,
-	}
-}
-
-// fakeLibraries are the library figures of 2026-11-30 (design.md,
-// "Collector and page (task 31)"), before the rounding down.
-func fakeLibraries() map[string]float64 {
-	return map[string]float64{
-		`max(last_over_time(plex_streams[10m]))`:                                 2,
-		`max(last_over_time(plex_library_items{type="movie"}[1h]))`:              564,
-		`max(last_over_time(plex_library_items{type="show"}[1h]))`:               91,
-		`max(last_over_time(plex_library_items{type="episode"}[1h]))`:            2739,
-		`max(last_over_time(calibre_web_books[1h]))`:                             1234,
-		`max(last_over_time(calibre_web_authors[1h]))`:                           412,
-		`max(last_over_time(audiobookshelf_items[1h]))`:                          87,
-		`floor(max(last_over_time(audiobookshelf_duration_seconds[1h])) / 3600)`: 1045,
 	}
 }
 
@@ -183,7 +166,6 @@ func newFake() *fake {
 		reported:  map[string]float64{"homelab-dashboard": 2, "homelab-site": 1},
 		failed:    map[string]float64{},
 		dbs:       fakeDatabases(),
-		libs:      fakeLibraries(),
 	}
 	f.budget = map[string]float64{}
 	for k, v := range f.avail {
@@ -289,12 +271,6 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 			return none, true
 		}
 		return one(*v), true
-	}
-	if _, ok := fakeLibraries()[query]; ok {
-		if v, ok := f.libs[query]; ok {
-			return one(v), true
-		}
-		return none, true
 	}
 	if _, ok := fakeDatabases()[query]; ok {
 		if v, ok := f.dbs[query]; ok {
@@ -844,10 +820,10 @@ func TestFailingSourceKeepsLastBlock(t *testing.T) {
 	if got, want := s.Cluster.AsOf, "2026-11-20T17:00:00+01:00"; got != want {
 		t.Errorf("cluster.as_of = %s, want the last good %s", got, want)
 	}
-	// The availability, certificates, cluster, security, supply chain and
-	// libraries blocks each failed once.
-	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 6 {
-		t.Errorf("collect_errors_total{prometheus} = %v, want 6", got)
+	// The availability, certificates, cluster, security and supply chain
+	// blocks each failed once.
+	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 5 {
+		t.Errorf("collect_errors_total{prometheus} = %v, want 5", got)
 	}
 	if got := testutil.ToFloat64(e.m.Runs.WithLabelValues("cluster", "failure")); got != 1 {
 		t.Errorf("collect_runs_total{cluster,failure} = %v, want 1", got)

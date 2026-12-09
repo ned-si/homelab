@@ -362,6 +362,14 @@ kubectl -n theater delete job plex-label-sync-manual
 `WARNING ... no match ... yet` names a labelled title the French library has
 not scanned or matched yet; the next run after its scan copies the label.
 
+`usage-exporter` counts the French libraries as mirrors: same folders as a
+library with a lower key, so they are left out of the full counts. Their
+labelled items are the filtered share's counts, which the household portal
+shows to the Keycloak subgroup `household/kids` as "available to you", next
+to the full counts ([observability.md](observability.md)). The French
+libraries must hold one label only: with two, or none, the exporter
+publishes no filtered count and the portal shows the full counts alone.
+
 Watched state and resume points need no copy. Plex stores them per account
 and per Plex GUID (table `metadata_item_settings`), not per library item, so
 a title watched or started in Movies shows the same in Films (FR), and the

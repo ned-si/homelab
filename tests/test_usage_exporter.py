@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,17 +28,30 @@ ANSWERS = {
 
 # Names the library answers hold, which must never reach /metrics or a log line.
 TITLE, AUTHOR, USER, DEVICE, LIBRARY = "Secret Film Title", "Jane Q Author", "viewer-alice", "Living Room TV", "Family Movies"
-PRIVATE = (TITLE, AUTHOR, USER, DEVICE, LIBRARY)
+SHOWS, FILMS2, ANIME, FILMS_FR, SHOWS_FR = "Family Shows", "Second Films", "Anime", "Family Movies FR", "Family Shows FR"
+LABEL = "Kid Name"
+PRIVATE = (TITLE, AUTHOR, USER, DEVICE, LIBRARY, SHOWS, FILMS2, ANIME, FILMS_FR, SHOWS_FR, LABEL, "Kid%20Name")
 TOKEN, ABS_KEY, CW_USER, CW_PASSWORD = "plex-tok-123", "abs-key-456", "usage-exporter", "cw-pass-789"
 SIZE0 = "&X-Plex-Container-Start=0&X-Plex-Container-Size=0"
+LABELLED = "&label=Kid%20Name"
+
+
+def loc(*paths: str) -> list[dict]:
+    return [{"id": i, "path": p} for i, p in enumerate(paths)]
 
 
 def library_routes() -> dict:
     return {
-        "/library/sections": {"MediaContainer": {"size": 6, "Directory": [
-            {"key": "1", "type": "movie", "agent": "tv.plex.agents.movie", "title": LIBRARY},
-            {"key": "2", "type": "show", "agent": "tv.plex.agents.series", "title": "Series"},
-            {"key": "7", "type": "movie", "agent": "tv.plex.agents.movie", "title": "Films 2"},
+        "/library/sections": {"MediaContainer": {"size": 10, "Directory": [
+            # Mirrors first: the lower key is the source, whatever the order.
+            {"key": "9", "type": "show", "agent": "tv.plex.agents.series", "title": SHOWS_FR,
+             "Location": loc("/media/tv-b", "/media/tv")},
+            {"key": "8", "type": "movie", "agent": "tv.plex.agents.movie", "title": FILMS_FR, "Location": loc("/media/movies")},
+            {"key": "1", "type": "movie", "agent": "tv.plex.agents.movie", "title": LIBRARY, "Location": loc("/media/movies")},
+            {"key": "2", "type": "show", "agent": "tv.plex.agents.series", "title": SHOWS,
+             "Location": loc("/media/tv", "/media/tv-b")},
+            {"key": "7", "type": "movie", "agent": "tv.plex.agents.movie", "title": FILMS2, "Location": loc("/media/films-2")},
+            {"key": "10", "type": "show", "agent": "tv.plex.agents.series", "title": ANIME, "Location": loc("/media/anime")},
             {"key": "3", "type": "movie", "agent": "com.plexapp.agents.none", "title": "Home Videos"},
             {"key": "6", "type": "movie", "agent": "tv.plex.agents.none", "title": "Other videos"},
             {"key": "4", "type": "photo", "agent": "com.plexapp.agents.none", "title": "Photos"},
@@ -46,6 +60,13 @@ def library_routes() -> dict:
         "/library/sections/7/all?type=1" + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 64}},
         "/library/sections/2/all?type=2" + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 91}},
         "/library/sections/2/all?type=4" + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 2739}},
+        "/library/sections/10/all?type=2" + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 12}},
+        "/library/sections/10/all?type=4" + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 300}},
+        "/library/sections/8/label": {"MediaContainer": {"size": 1, "Directory": [{"key": "55", "title": LABEL}]}},
+        "/library/sections/9/label": {"MediaContainer": {"size": 1, "Directory": [{"key": "56", "title": LABEL}]}},
+        "/library/sections/8/all?type=1" + LABELLED + SIZE0: {"MediaContainer": {"size": 0, "totalSize": 40}},
+        "/library/sections/9/all?type=2" + LABELLED: {"MediaContainer": {"size": 2, "Metadata": [
+            {"title": TITLE, "leafCount": 10}, {"title": TITLE, "leafCount": 25}]}},
         "/status/sessions": {"MediaContainer": {"size": 2, "Metadata": [
             {"title": TITLE, "User": {"title": USER}, "Player": {"title": DEVICE, "local": True}},
             {"title": TITLE, "User": {"title": USER}, "Player": {"title": DEVICE}}]}},
@@ -188,9 +209,22 @@ def test_library_sources(monkeypatch, fake, capsys):
     mod = libraries(monkeypatch, fake)
     text = mod.collect()
     m = metrics(text)
-    assert m['plex_library_items{type="movie"}'] == 564
-    assert m['plex_library_items{type="show"}'] == 91
-    assert m['plex_library_items{type="episode"}'] == 2739
+    full = {k: v for k, v in m.items() if k.startswith("plex_library_items{") and 'share="full"' in k}
+    assert full == {
+        'plex_library_items{kind="films",share="full",type="movie"}': 564,
+        'plex_library_items{kind="series",share="full",type="show"}': 91,
+        'plex_library_items{kind="series",share="full",type="episode"}': 2739,
+        'plex_library_items{kind="anime",share="full",type="show"}': 12,
+        'plex_library_items{kind="anime",share="full",type="episode"}': 300,
+    }
+    filtered = {k: v for k, v in m.items() if 'share="filtered"' in k}
+    assert filtered == {
+        'plex_library_items{kind="films",share="filtered",type="movie"}': 40,
+        'plex_library_items{kind="series",share="filtered",type="show"}': 2,
+        'plex_library_items{kind="series",share="filtered",type="episode"}': 35,
+        'plex_library_items{kind="anime",share="filtered",type="show"}': 0,
+        'plex_library_items{kind="anime",share="filtered",type="episode"}': 0,
+    }
     assert m["plex_streams"] == 2
     assert m["audiobookshelf_items"] == 15
     assert m["audiobookshelf_duration_seconds"] == 39600
@@ -204,10 +238,14 @@ def test_library_sources(monkeypatch, fake, capsys):
     assert not any(p.startswith(("/library/sections/3/", "/library/sections/4/", "/library/sections/5/",
                                  "/library/sections/6/")) for p in paths)
     assert "/api/libraries/lib_pod/stats" not in paths
-    # The only labels are source and Plex's fixed types.
-    labels = {k.split("{", 1)[1] for k in m if "{" in k}
-    assert labels <= {f'source="{s}"}}' for s in ("immich", "jellyfin", "plex", "audiobookshelf", "calibre_web")} | {
-        'type="movie"}', 'type="show"}', 'type="episode"}'}
+    # Mirrors are read for their label only.
+    assert not any(p.startswith(("/library/sections/8/all", "/library/sections/9/all")) and "label=" not in p
+                   for p in paths)
+    # The only labels are source and Plex's fixed kinds, shares and types.
+    names = {name for k in m if "{" in k for name in re.findall(r'(\w+)="', k)}
+    assert names == {"source", "kind", "share", "type"}
+    values = {v for k in m if k.startswith("plex_") and "{" in k for v in re.findall(r'="([^"]*)"', k)}
+    assert values <= {"films", "series", "anime", "full", "filtered", "movie", "show", "episode"}
     out = capsys.readouterr().out
     for name in PRIVATE:
         assert name not in text
@@ -241,8 +279,63 @@ def test_plex_sessions_failing_leaves_no_plex_series(monkeypatch, fake, capsys):
     assert [(e["source"], e["error"]) for e in errors] == [("plex", "HTTPError 500")]
 
 
+def warnings(out: str) -> list[dict]:
+    return [r for r in map(json.loads, out.splitlines()) if r["level"] == "warning"]
+
+
+@pytest.mark.parametrize("route, change", [
+    # A second label: the share filter is not known.
+    ("/library/sections/9/label", lambda a: a["MediaContainer"]["Directory"][0].update(title="Other Kid")),
+    # No label at all.
+    ("/library/sections/8/label", lambda a: a["MediaContainer"].update(Directory=[])),
+    ("/library/sections/9/label", lambda a: a["MediaContainer"].update(Directory=[{"key": "56"}])),
+    ("/library/sections/9/all?type=2" + LABELLED, lambda a: a["MediaContainer"]["Metadata"][0].pop("leafCount")),
+])
+def test_unknown_filter_publishes_full_counts_only(monkeypatch, fake, capsys, route, change):
+    if route == "/library/sections/8/label":
+        fake.routes["/library/sections/9/label"]["MediaContainer"]["Directory"] = []
+    change(fake.routes[route])
+    m = metrics(libraries(monkeypatch, fake).collect())
+    assert m['usage_source_up{source="plex"}'] == 1
+    assert m['plex_library_items{kind="films",share="full",type="movie"}'] == 564
+    assert not any('share="filtered"' in k for k in m)
+    out = capsys.readouterr().out
+    assert [(w["msg"], w["source"], w["error"]) for w in warnings(out)] == [
+        ("filtered share failed", "plex", "BadAnswer")]
+    for name in PRIVATE + ("Other Kid",):
+        assert name not in out
+
+
+def test_filtered_read_failing_keeps_the_full_counts(monkeypatch, fake, capsys):
+    fake.routes["/library/sections/8/all?type=1" + LABELLED + SIZE0] = 500
+    m = metrics(libraries(monkeypatch, fake).collect())
+    assert m['usage_source_up{source="plex"}'] == 1
+    assert m['plex_library_items{kind="series",share="full",type="show"}'] == 91
+    assert not any('share="filtered"' in k for k in m)
+    assert [w["error"] for w in warnings(capsys.readouterr().out)] == ["HTTPError 500"]
+
+
+def test_no_mirror_reads_no_label(monkeypatch, fake):
+    dirs = fake.routes["/library/sections"]["MediaContainer"]["Directory"]
+    dirs[:] = [d for d in dirs if d["key"] not in ("8", "9")]
+    m = metrics(libraries(monkeypatch, fake).collect())
+    assert m['plex_library_items{kind="films",share="full",type="movie"}'] == 564
+    assert not any('share="filtered"' in k for k in m)
+    assert not any(p.endswith("/label") or "label=" in p for p in fake.paths())
+
+
+def test_anime_libraries_from_the_environment(monkeypatch, fake):
+    m = metrics(libraries(monkeypatch, fake, PLEX_ANIME_LIBRARIES=f"Cartoons, {SHOWS}").collect())
+    assert m['plex_library_items{kind="anime",share="full",type="show"}'] == 91
+    assert m['plex_library_items{kind="series",share="full",type="show"}'] == 12
+    # The mirror takes the kind of its source.
+    assert m['plex_library_items{kind="anime",share="filtered",type="episode"}'] == 35
+    assert m['plex_library_items{kind="series",share="filtered",type="episode"}'] == 0
+
+
 @pytest.mark.parametrize("route, change", [
     ("/library/sections", lambda a: a["MediaContainer"]["Directory"][0].update(key="1/../7")),
+    ("/library/sections", lambda a: a["MediaContainer"]["Directory"][2].update(Location=[{"id": 1}])),
     ("/library/sections", lambda a: a["MediaContainer"]["Directory"][0].update(key=True)),
     ("/library/sections/2/all?type=4" + SIZE0, lambda a: a["MediaContainer"].pop("totalSize")),
     ("/library/sections/2/all?type=4" + SIZE0, lambda a: a["MediaContainer"].update(totalSize=-1)),

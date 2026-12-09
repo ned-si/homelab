@@ -178,8 +178,8 @@ func (s *Server) blocksStale() int {
 }
 
 // BlockAge is now minus as_of of the block (availability, certificates,
-// cluster, project, security or libraries) of the snapshot served, or minus the process start
-// without one, in seconds.
+// cluster, project or security) of the snapshot served, or minus the process
+// start without one, in seconds.
 func (s *Server) BlockAge(block string) float64 {
 	from := s.start
 	if h := s.current.Load(); h != nil {
@@ -189,7 +189,6 @@ func (s *Server) BlockAge(block string) float64 {
 			"cluster":      h.snap.Cluster.AsOf,
 			"project":      h.snap.Project.AsOf,
 			"security":     h.snap.Security.AsOf,
-			"libraries":    h.snap.Libraries.AsOf,
 		}[block]
 		if t, err := snapshot.ParseTime(asOf); err == nil {
 			from = t

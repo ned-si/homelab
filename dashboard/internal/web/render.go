@@ -110,9 +110,6 @@ type figures struct {
 	State        []tile
 	Databases    []tile
 	Engines      []tile
-	Libraries    block
-	Plex         []tile
-	Books        []tile
 	Security     block
 	Signals      []tile
 	SupplyChain  block
@@ -554,38 +551,6 @@ func engineTiles(l *locale, d snapshot.Databases) []tile {
 		server(chLabel, d.ClickHouseCount, d.ClickHouseUp, "db.clickhouse.note")}
 }
 
-// libraryTiles are the Plex and Books groups (design.md, "Collector and
-// page (task 31)"): counts with no status, "No data" without a read in the
-// look-back, a detail line left out without its figure.
-func libraryTiles(l *locale, lib snapshot.Libraries) (plex, books []tile) {
-	count := func(label string, n *int, one, many string) tile {
-		if n == nil {
-			return noDataTile(l, label)
-		}
-		return tile{Label: l.t(label), Value: l.one(l.thousands(*n), l.plural(*n, one, many))}
-	}
-	detail := func(t tile, n *int, one, many string) tile {
-		if n != nil && t.Word == "" {
-			t.Details = append(t.Details, l.f(l.plural(*n, one, many), l.thousands(*n)))
-		}
-		return t
-	}
-	streams := count("lib.streams", lib.Plex.Streams, "unit.stream", "unit.streams")
-	if lib.Plex.Streams != nil {
-		streams.Details = []string{l.t("lib.streams.detail")}
-	}
-	plex = []tile{
-		streams,
-		count("lib.films", lib.Plex.Films, "unit.film", "unit.films"),
-		detail(count("lib.series", lib.Plex.Series, "unit.serie", "unit.series"), lib.Plex.Episodes, "lib.episodes.one", "lib.episodes"),
-	}
-	books = []tile{
-		detail(count("lib.ebooks", lib.Books.Ebooks, "unit.book", "unit.books"), lib.Books.EbookAuthors, "lib.authors.one", "lib.authors"),
-		detail(count("lib.audiobooks", lib.Books.Audiobooks, "unit.book", "unit.books"), lib.Books.AudiobookHours, "lib.hours.one", "lib.hours"),
-	}
-	return plex, books
-}
-
 func bandTile(l *locale, t tile, b band) tile {
 	t.Status, t.Word = bandStatus(b), bandWord(l, b)
 	return t
@@ -865,7 +830,6 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		Score:     scorecardTiles(l, s.SupplyChain.Scorecard),
 		Checks:    checkTiles(l, s.SupplyChain.Scorecard, s.SupplyChain.VulnerabilitiesApplicable),
 	}
-	f.Plex, f.Books = libraryTiles(l, s.Libraries)
 	var bands []band
 	f.DORA, bands = doraTiles(l, s.Project)
 	f.DORALevel = overallTile(l, doraOverall(l, bands))
@@ -878,7 +842,6 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		{&f.Availability, s.Availability.AsOf, blockStaleAfter},
 		{&f.Certificates, s.Certificates.AsOf, blockStaleAfter},
 		{&f.Cluster, s.Cluster.AsOf, blockStaleAfter},
-		{&f.Libraries, s.Libraries.AsOf, blockStaleAfter},
 		{&f.Project, s.Project.AsOf, projectStaleAfter},
 		{&f.Security, s.Security.AsOf, blockStaleAfter},
 		{&f.SupplyChain, s.SupplyChain.AsOf, blockStaleAfter},

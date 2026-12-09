@@ -6,32 +6,43 @@ import (
 	"github.com/ned-si/homelab/portal/internal/library"
 )
 
+// filteredGroup is the groups.conf leaf (household/kids) whose members also
+// see the figures of the label-filtered Plex share, next to the full ones
+// (docs/theater.md, "French libraries"). Display only: Plex enforces the
+// share itself.
+const filteredGroup = "kids"
+
 // stat is one tile of "What's available": a library figure, and maybe a
 // second one under it. It shows only with the tile of app, so a figure
 // follows the same group filter as the app it counts.
 type stat struct {
-	app  string // the app ID whose tile it follows
-	main string // a library figure
-	sub  string // a second figure, or ""
+	app      string // the app ID whose tile it follows
+	main     string // a library figure
+	sub      string // a second figure, or ""
+	filtered bool   // the figures have a filtered-share count
 }
 
 // stats are in page order (design, "What's available"). No music: there is
 // no music library.
 var stats = []stat{
-	{app: "plex", main: library.Films},
-	{app: "plex", main: library.Series, sub: library.Episodes},
+	{app: "plex", main: library.Films, filtered: true},
+	{app: "plex", main: library.Series, sub: library.Episodes, filtered: true},
+	{app: "plex", main: library.Anime, sub: library.AnimeEpisodes, filtered: true},
 	{app: "calibre-web", main: library.Ebooks},
 	{app: "audiobookshelf", main: library.Audiobooks, sub: library.AudiobookHours},
 	{app: "immich", main: library.Photos, sub: library.Videos},
 }
 
-// statItem is one rendered stat tile.
+// statItem is one rendered stat tile. Avail and SubAvail are what the
+// filtered share holds, with their words, or "".
 type statItem struct {
-	Num, Label, SubNum, SubLabel string
+	Num, Label, SubNum, SubLabel, Avail, SubAvail string
 }
 
 // statsFor returns the stats of the shown tiles that have a value above 0.
-func statsFor(shown map[string]bool, f library.Figures, l *locale) []statItem {
+// With filtered, a stat also gets the filtered share's counts that are
+// known, 0 included.
+func statsFor(shown map[string]bool, f library.Figures, l *locale, filtered bool) []statItem {
 	var out []statItem
 	for _, s := range stats {
 		n, ok := f[s.main]
@@ -43,9 +54,26 @@ func statsFor(shown map[string]bool, f library.Figures, l *locale) []statItem {
 		if m, ok := f[s.sub]; ok && m > 0 {
 			it.SubNum, it.SubLabel = count(m, s.sub, l)
 		}
+		if filtered && s.filtered {
+			it.Avail = available(f, s.main, l)
+			if it.SubNum != "" {
+				it.SubAvail = available(f, s.sub, l)
+			}
+		}
 		out = append(out, it)
 	}
 	return out
+}
+
+// available is the filtered share's count of figure with its words, or ""
+// when it is not known.
+func available(f library.Figures, figure string, l *locale) string {
+	n, ok := f[figure+library.Filtered]
+	if !ok {
+		return ""
+	}
+	num, label := count(n, "available", l)
+	return num + " " + label
 }
 
 // count is n rounded and its label in l.
@@ -55,9 +83,10 @@ func count(n int, figure string, l *locale) (num, label string) {
 	if r != n {
 		num += "+"
 	}
-	// Only 0 differs between the languages' plural rules, and 0 never shows.
+	// Only 0 differs between the languages' plural rules: singular in
+	// French. It shows in the filtered counts only.
 	form := "other"
-	if r == 1 {
+	if r == 1 || (r == 0 && l.Code == "fr") {
 		form = "one"
 	}
 	return num, l.T["stats."+figure+"."+form]

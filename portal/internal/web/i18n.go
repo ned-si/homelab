@@ -131,6 +131,12 @@ var catalogues = map[string]catalogue{
 		"stats.series.other":          "series",
 		"stats.episodes.one":          "episode",
 		"stats.episodes.other":        "episodes",
+		"stats.anime.one":             "anime",
+		"stats.anime.other":           "anime",
+		"stats.anime_episodes.one":    "episode",
+		"stats.anime_episodes.other":  "episodes",
+		"stats.available.one":         "available to you",
+		"stats.available.other":       "available to you",
 		"stats.ebooks.one":            "e-book",
 		"stats.ebooks.other":          "e-books",
 		"stats.audiobooks.one":        "audiobook",
@@ -200,6 +206,12 @@ var catalogues = map[string]catalogue{
 		"stats.series.other":          "séries",
 		"stats.episodes.one":          "épisode",
 		"stats.episodes.other":        "épisodes",
+		"stats.anime.one":             "animé",
+		"stats.anime.other":           "animés",
+		"stats.anime_episodes.one":    "épisode",
+		"stats.anime_episodes.other":  "épisodes",
+		"stats.available.one":         "disponible pour toi",
+		"stats.available.other":       "disponibles pour toi",
 		"stats.ebooks.one":            "livre numérique",
 		"stats.ebooks.other":          "livres numériques",
 		"stats.audiobooks.one":        "livre audio",
@@ -269,6 +281,12 @@ var catalogues = map[string]catalogue{
 		"stats.series.other":          "series",
 		"stats.episodes.one":          "episodio",
 		"stats.episodes.other":        "episodios",
+		"stats.anime.one":             "anime",
+		"stats.anime.other":           "animes",
+		"stats.anime_episodes.one":    "episodio",
+		"stats.anime_episodes.other":  "episodios",
+		"stats.available.one":         "disponible para ti",
+		"stats.available.other":       "disponibles para ti",
 		"stats.ebooks.one":            "libro electrónico",
 		"stats.ebooks.other":          "libros electrónicos",
 		"stats.audiobooks.one":        "audiolibro",
@@ -335,7 +353,7 @@ func (s *Server) view(id identity, l *locale) pageData {
 		shown[t.ID] = true
 	}
 	if s.figures != nil {
-		d.Stats = statsFor(shown, s.figures(), l)
+		d.Stats = statsFor(shown, s.figures(), l, id.groups[filteredGroup])
 	}
 	for _, t := range d.Tiles {
 		k := "how." + t.ID

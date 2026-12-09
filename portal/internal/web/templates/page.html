@@ -12,7 +12,7 @@
 <h2 id="library">{{index .T "stats.heading"}}</h2>
 <ul class="stats" aria-labelledby="library">
 {{- range .Stats}}
-<li><span class="num">{{.Num}}</span> <span class="what">{{.Label}}</span>{{if .SubNum}} <span class="sub">{{.SubNum}} {{.SubLabel}}</span>{{end}}</li>
+<li><span class="num">{{.Num}}</span> <span class="what">{{.Label}}</span>{{if .Avail}} <span class="avail">{{.Avail}}</span>{{end}}{{if .SubNum}} <span class="sub">{{.SubNum}} {{.SubLabel}}{{if .SubAvail}}, {{.SubAvail}}{{end}}</span>{{end}}</li>
 {{- end}}
 </ul>
 {{- end}}

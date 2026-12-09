@@ -20,20 +20,13 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 14
+const Version = 15
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
 
 // DateLayout is the layout of availability.days.
 const DateLayout = "2006-01-02"
-
-// The bounds of the library figures (design.md, "Version 12"): above them
-// the collector clamps and counts an error.
-const (
-	MaxStreams      = 1000
-	MaxLibraryItems = 10_000_000
-)
 
 // Days is the number of daily availability values per app.
 const Days = 30
@@ -83,35 +76,6 @@ type Snapshot struct {
 	Project       Project      `json:"project"`
 	Security      Security     `json:"security"`
 	SupplyChain   SupplyChain  `json:"supply_chain"`
-	Libraries     Libraries    `json:"libraries"`
-}
-
-// Libraries is the live block of the Libraries section (design.md,
-// "Version 12"): counts summed over every library and user, numbers only,
-// so no title or name can travel in it. A nil figure had no read in its
-// look-back.
-type Libraries struct {
-	AsOf  string        `json:"as_of"`
-	Plex  PlexLibrary   `json:"plex"`
-	Books BookLibraries `json:"books"`
-}
-
-// PlexLibrary is the streams now and the films, series and episodes of
-// Plex's movie and show libraries, personal media left out.
-type PlexLibrary struct {
-	Streams  *int `json:"streams"`
-	Films    *int `json:"films"`
-	Series   *int `json:"series"`
-	Episodes *int `json:"episodes"`
-}
-
-// BookLibraries is the Calibre library's books and authors and the
-// Audiobookshelf book libraries' items and whole hours.
-type BookLibraries struct {
-	Ebooks         *int `json:"ebooks"`
-	EbookAuthors   *int `json:"ebook_authors"`
-	Audiobooks     *int `json:"audiobooks"`
-	AudiobookHours *int `json:"audiobook_hours"`
 }
 
 // Availability is the live availability block: each shown app's state, its
@@ -495,7 +459,6 @@ func (s *Snapshot) check() error {
 		{"project.as_of", s.Project.AsOf},
 		{"security.as_of", s.Security.AsOf},
 		{"supply_chain.as_of", s.SupplyChain.AsOf},
-		{"libraries.as_of", s.Libraries.AsOf},
 	}
 	if a := s.SupplyChain.Scorecard.AsOf; a != nil {
 		times = append(times, struct{ name, value string }{"supply_chain.scorecard.as_of", *a})

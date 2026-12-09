@@ -23,7 +23,7 @@ plus the `sops-age` Secret).
 | Path | Role |
 | --- | --- |
 | `platform/keycloak/realm/` | `sessions.conf`, `platform.conf`, `clients.conf`, `access.conf`, `apply.sh` |
-| `platform/keycloak/realm/groups.conf` | Subgroups of `friends` and `relatives`, one path per line: labels, no role mapping, members also in the top-level group |
+| `platform/keycloak/realm/groups.conf` | Subgroups of the audience groups (`friends`, `relatives`, `household`), one path per line: labels, no role mapping, members also in the top-level group |
 | `platform/keycloak/realm-settings.yaml` | PostSync Job `keycloak-realm-settings`: apply and read back |
 | `apps/theater/sso.yaml`, `platform/headlamp/resources/sso.yaml` | oauth2-proxy in front of apps without OIDC |
 | `platform/tailscale-operator/` | Operator chart, API proxy RBAC, ProxyClass `restricted`, Connector `home-exit` |
