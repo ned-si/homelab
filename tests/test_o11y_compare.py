@@ -929,6 +929,14 @@ measure = _script("o11y-compare-measure.py")
 GO_LIVE = "2026-12-07T10:20:00Z"
 NOW = "2026-12-11T12:30:00Z"
 RATE = 0.5
+
+
+def test_sent_counters_use_the_collector_names():
+    # otel-fanout exposes its exporter counters without the _total suffix.
+    for kind, name in (("traces", "spans"), ("logs", "log_records"), ("metrics", "metric_points")):
+        assert f"otelcol_exporter_sent_{name}{{" in measure.sent_query(kind, "otlp_http/tempo", False, "3600s")
+        assert f"otelcol_exporter_send_failed_{name}{{" in measure._hourly_query(kind, True)
+        assert "_total" not in measure.sent_query(kind, "otlp_http/tempo", False, "3600s")
 FAKE_KUBECTL = f"""#!{sys.executable}
 import json, os, sys, urllib.request
 body = json.dumps({{"argv": sys.argv[1:], "stdin": sys.stdin.read()}}).encode()

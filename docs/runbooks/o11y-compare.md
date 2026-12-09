@@ -152,7 +152,7 @@ To stop sending telemetry without removing anything: one pull request sets
 `OTEL_SDK_DISABLED: "true"` in the `env` of both Deployments,
 `apps/homelab-dashboard/web.yaml` and `apps/homelab-dashboard/collector.yaml`.
 After the sync both roles run with no-op providers and no exporter: the
-stdout log lines stay as they are, and `otelcol_exporter_sent_spans_total`
+stdout log lines stay as they are, and `otelcol_exporter_sent_spans`
 of `otel-fanout` stops growing. Revert the pull request to
 switch it back on. Removing `o11y-compare` altogether, including the
 benchmark Secret and the deletion of both `o11y-bench` service accounts:

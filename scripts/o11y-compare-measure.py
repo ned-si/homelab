@@ -261,7 +261,7 @@ class Cluster:
 # Counts.
 
 def sent_query(kind: str, exporter: str, failed: bool, rng: str) -> str:
-    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}_total"
+    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}"
     return f'sum(increase({metric}{{namespace="{NS}",exporter="{exporter}"}}[{rng}]))'
 
 
@@ -342,7 +342,7 @@ def hourly(c: Cluster, query_for, pairs: dict, start: datetime, end: datetime, f
 
 
 def _hourly_query(kind: str, failed: bool) -> str:
-    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}_total"
+    metric = f"otelcol_exporter_{'send_failed' if failed else 'sent'}_{KINDS[kind]}"
     return f'sum by (exporter) (increase({metric}{{namespace="{NS}"}}[1h]))'
 
 
