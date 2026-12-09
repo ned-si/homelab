@@ -1,0 +1,175 @@
+# Tasks: solar-surplus-charging
+
+One pull request per task, in this order unless a task says otherwise,
+each `Spec: solar-surplus-charging#<n>`, from a worktree off `origin/main`,
+merged with `scripts/pr-merge.sh` after green CI on a weekday between
+08:00 and 21:00Z. Live steps that restart Home Assistant run on a weekday
+during the day (Zurich). The operator's hands-on steps go to the
+orchestrator in one message per stage. The stage 1 message holds: the
+wall charger on the home Wi-Fi (task 4's precondition), the first flash,
+the pairing, the MQTT integration entry, evcc's admin password, and that
+with mode `off` the car charges only when the operator picks fast (today
+it charges on every plug-in). Models, the car's identifiers and
+the comparison stay in the local findings file; PRs, commits and docs use
+the glossary's terms. Requirement numbers in brackets, acceptance criteria
+as AC.
+
+## Stage 1: the board and evcc, before the grid reader
+
+- [ ] 1. Car key firmware, branch `feat/car-key-firmware`, title
+      `feat(esphome): car key board firmware and build`:
+      `esphome/car-key.yaml`, the `esp32:` block moved from
+      `esphome/common.yaml` into `esphome/solar-bridge.yaml`,
+      `esphome/ci/car-stub.yaml`, the build secrets' `.example` keys
+      (`car_key_api_key`, `car_key_ota_password`, `car_vin`,
+      `car_ble_address`, `car.yaml`, `car-listener.yaml`),
+      `scripts/esphome.sh` (board `car-key`, `--listen`, `factory --out`,
+      the new rules, `guard role` on the validated `config.out`, the
+      `ref:` check on `external_components` and
+      `esp32.framework.components` of both packages),
+      `scripts/ci/esphome-check.sh` for both boards,
+      `tests/test_esphome.py`, the car key part of
+      `docs/runbooks/esphome-devices.md`. The real values sealed with
+      `task secrets:edit`: Wi-Fi as today, new API key and OTA password,
+      the packages with the component's latest release SHA, its protocol
+      library pinned by the SHA of the tag that release's
+      `packages/board.yml` names, and `charging_amps_max: 16`; the VIN by
+      the operator. Before the merge: `esphome config solar-bridge` output
+      unchanged; `scripts/esphome.sh compile car-key --listen` and
+      `compile car-key` exit 0 on the Mac with the real secrets. After the
+      merge: the listener factory image for the operator's first flash,
+      path and SHA-256 in the stage 1 message. Check: AC 1, AC 2.
+      [1.1-1.7]
+- [ ] 2. Home Assistant reaches the board, branch `feat/car-key-egress`,
+      title `feat(home): egress to the car key board and its alert`:
+      `192.168.1.23/32` added to the existing TCP 6053 rule in
+      `70-home.yaml`, `tests/test_home_energy.py` (`car-key` in `BOARDS`
+      here and in `tests/test_esphome.py`, `binary_sensor.voiture_statut`
+      in the entity mapping, the scan for `.23` in other policies),
+      `CarKeyOffline` in
+      `home-energy.yaml` with its test, route line and runbook; `task
+      render`. After the merge and the first flash: the listener's address
+      into `car_ble_address`, `scripts/esphome.sh upload car-key` over the
+      air, the board added in Home Assistant, its entity IDs recorded for
+      task 3, then the operator's pairing. Check: AC 3, AC 4, AC 12; the
+      key's role read in the car (AC 5). [2.1, 2.4, 6.1, 6.2]
+- [ ] 3. The MQTT side of Home Assistant, branch `feat/home-evcc-mqtt`,
+      title `feat(home): state stream and command bridge for evcc`:
+      Mosquitto user `evcc` (key in `mosquitto-users`, its ACL block, a
+      generated password), the `mosquitto` policy admitting `evcc`
+      pods, `mqtt_statestream`, `automation evcc:` with
+      `apps/home/config/evcc-automations.yaml` (the bridge, current range
+      1-16 A, and the republish on Home Assistant's birth message), the
+      `mqtt:` sensors and the mode select, the `config` init container
+      copying the new file, `tests/test_evcc.py` (ACL, topics, stream and
+      republished entities, payload checks, the entity IDs of task 2);
+      `task render`. Needs the operator's MQTT
+      integration entry first (stage 1 message). Check: from the Mac,
+      `mosquitto_sub` as `evcc` on `ha-state/#` through a port-forward
+      shows the car's battery level; a publish of `car-cmd/current` with
+      `99` logs the warning and changes nothing; after a Mosquitto restart
+      the `ha-state/#` topics are back once Home Assistant reconnects.
+      [2.2, 2.3, 4.2-4.4]
+- [ ] 4. The evcc app, branch `feat/evcc-app`, title `feat(evcc): charge
+      controller app`. Precondition (stage 1 message): the operator
+      confirms the wall charger is on the home Wi-Fi, joining it through
+      its setup hotspot with the vendor's installer app if not; the agent
+      finds its address (`lan_device_present`, or ARP by the vendor's OUI)
+      and records that `curl -s -m 5 http://<addr>/api/1/vitals` returns
+      JSON with `vehicle_connected`. If it cannot join, the vehicle-only
+      charger instead (design: the wall charger). Contents: namespace
+      `evcc` (restricted), the Application and
+      the AppProject destination, `apps/evcc/` (Deployment, Service, PVC),
+      `apps/secrets/evcc-config.sops.yaml` with its `.example` and
+      rotation row, `scripts/evcc-config.sh` (`check`, `edit`,
+      `settings`),
+      `59-evcc.yaml` and the `evcc` enforcement block,
+      `ci/image-signers.yaml`, `tests/test_evcc.py` (egress, no plaintext
+      config), `docs/runbooks/car-charging.md`; stage 1 `evcc.yaml` (the
+      wall charger, the car, no site meters, loadpoint mode `off` until
+      task 9; fast mode by hand); `task
+      render`. Before the merge: `scripts/evcc-config.sh check` exits 0;
+      the image's arm64 variant confirmed by its manifest. After the
+      merge, through `kubectl port-forward`: the operator sets evcc's admin
+      password (before the route of task 5 exists), then
+      `scripts/evcc-config.sh settings 6`. Check: AC 6; through the
+      port-forward, evcc shows the car connected while plugged in; AC 8
+      (if the board's key cannot wake the car, `wakeup` comes out of the
+      vehicle and the bridge in a follow-up PR). [3.1-3.3, 3.5, 3.7, 4.1,
+      5.5]
+- [ ] 5. evcc's UI behind Keycloak, branch `feat/evcc-sso`, title
+      `feat(evcc): charge.lilalala.com behind Keycloak`: the realm lines
+      (`proxy_clients`, `clients.conf`, `access.conf`,
+      `groups_scope_clients`), `EVCC_CLIENT_SECRET` in
+      `platform/secrets/keycloak-proxy-clients.sops.yaml` and
+      `apps/secrets/evcc-sso.sops.yaml` with its rotation row,
+      `apps/evcc/sso.yaml`, `sso-alpha-config.yaml`, `httproute.yaml`,
+      `charge.lilalala.com` in `docs/pentest/scope.yaml`
+      (`in_scope.public_hostnames`; `scripts/published-hostnames.sh`
+      derives it and is not edited), no blackbox probe; `task render`.
+      Check: AC 7, AC 9. [3.6]
+- [ ] 6. Backup repository, branch `feat/evcc-backup-repo`, title
+      `feat(bootstrap): restic writer for evcc`: only `evcc = "evcc"` in
+      `restic_writers` in `bootstrap/aws-backup/main.tf` (a `restic_repos`
+      entry without its manifest fails `scripts/check-restic-repos.sh`);
+      applied by the `tofu` workflow after the merge. Check: the plan adds
+      one IAM user, its policy and access key, and changes nothing else.
+      [3.4]
+- [ ] 7. evcc backups, branch `feat/evcc-backup`, title `feat(evcc):
+      nightly backup of the evcc state`: `apps/evcc/backup.yaml`
+      (`evcc-backup`, `evcc-prune`) and `"evcc/data", #
+      apps/evcc/backup.yaml` in `restic_repos` together, the backup Jobs'
+      policy, the writer's key as an `s3-backup` document for namespace
+      `evcc` in `platform/secrets/s3-backup.sops.yaml` and its `.example`
+      (that row's date updated in `ci/secret-rotation.tsv`),
+      `restic-targets.txt`, `ci/active-cronjobs.txt`, `docs/backups.md`;
+      `task render`. After the merge, the `tofu` workflow adds the
+      lifecycle rule. Check: a manual Job from the CronJob succeeds;
+      AC 11. [3.4]
+- [ ] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
+      `docs(home): charging with evcc, stage 1`: the Charging section and
+      the generic charger and car rows in `docs/home-automation.md`,
+      `docs/networking.md`, the `README.md` Services table,
+      `techradar/entries.yaml`; `docs/runbooks/car-charging.md` lines for
+      the 16 A reset when evcc is down for long, the `evcc.db` settings and
+      a fast session ending on an evcc restart; the stage 1 checks (AC
+      3-12, AC 10 with evcc at 0 replicas and a re-plug) in the run's
+      report. [2, 3, 6]
+
+## Stage 2: surplus charging, once the grid reader and the solar bridge are in
+
+- [ ] 9. Meters and charging defaults, branch `feat/evcc-surplus`, title
+      `feat(evcc): grid and solar meters and charging defaults`: the
+      `grid` and `pv` meters, `enable` and `disable` thresholds 0 and
+      loadpoint `mode: pv` in `evcc.yaml` (design: Charging defaults),
+      `sensor.reseau_power` and `sensor.solaire_puissance` in the state
+      stream, `tests/test_evcc.py`, the defaults in
+      `docs/runbooks/car-charging.md`. After the merge: the car's charge
+      limit set to 90% through `number.voiture_charging_limit` and read
+      back; evcc's `minSoc` read as 0 and no plan in its UI. Starts only
+      when #2005 and #2006 have their entities in Home Assistant. Check:
+      AC 13 first half, AC 14. [5.1-5.4]
+- [ ] 10. Minimum current, branch `feat/evcc-min-current`, title
+      `feat(evcc): the car's measured minimum current`: with `evcc` scaled
+      to 0 and the car charging, `number.voiture_charging_amps` set in
+      Home Assistant to 5, 4, 3, 2 and 1 A, `sensor.voiture_charger_current`
+      and the wall charger's power read after 2 minutes at each, evcc
+      scaled back; the lowest held value set with `scripts/evcc-config.sh
+      settings <A>` and recorded in `docs/runbooks/car-charging.md`. The
+      bridge's range stays 1-16 A. Check: `settings` reads the value back.
+      [5.5]
+- [ ] 11. The test session, no PR unless the runbook changes: the
+      60-minute solar-only session on a sunny day, with the start time,
+      the current steps and the grid import in the report. If no day by
+      2026-12-22 gives an export of at least the floor for 60 minutes:
+      the best session achieved (at least 15 minutes following the
+      surplus, and a stop on import within the delay) in the report, and a
+      deferred issue "60-minute surplus session" (`area/home`) on the
+      board, linked from task 12. Check: AC 13. [5.6]
+- [ ] 12. Close the spec, branch `docs/close-solar-surplus-charging`:
+      fold the requirements that hold into the area spec `media-home`
+      and the decisions into `docs/home-automation.md` ("Why it is like
+      this"), tick `home-automation` task 17 with this spec's PRs,
+      repoint every link to `.kiro/specs/solar-surplus-charging`, delete
+      the directory, a closed line in the index; the PR body says
+      `Closes #2418`.
