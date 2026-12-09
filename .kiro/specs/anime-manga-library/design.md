@@ -229,9 +229,11 @@ custom_formats:
         score: 10
 ```
 
-The x264, x265 and surround blocks stay assigned to the two existing
-profiles only: anime is mostly 10-bit HEVC and stereo, and TRaSH's anime
-scoring does not penalise either. Custom formats new to Sonarr (the anime
+The x264 and surround blocks stay assigned to the two existing profiles
+only: anime is mostly stereo. The `x265 (HD)` block (-10000) also covers
+`Anime` (operator, 2026-12-09): H.264 only, because HEVC streams badly to
+the household's players, though TRaSH's anime scoring leaves it at 0 and
+many anime releases are HEVC. Custom formats new to Sonarr (the anime
 tiers, the resolutions) score 0 in `HD-Original` and `HD-Kids-FR` through
 `reset_unmatched_scores`.
 

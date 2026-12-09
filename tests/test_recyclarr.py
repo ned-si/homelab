@@ -54,6 +54,7 @@ def test_base_urls_carry_the_url_base():
 # Tier 01), the largest streaming score (default streaming-services-general)
 # and version score (v4).
 ORIGINAL_FRENCH = "10e77b96ae4770a7de645a91a53ce29a"
+X265_HD = "47435ece6b99a0b477caf360e79ba0bb"
 RESOLUTIONS = {"290078c8b266272a5cc8e251b5e2eb0b", "c99279ee27a154c2f20d1d505cc99e25"}
 TOP_TIER, STREAMING_MAX, VERSION_MAX = 1650, 75, 4
 
@@ -93,6 +94,14 @@ def test_anime_minimum_needs_a_group_tier(tmp_path):
     (p,) = [p for p in cfg["quality_profiles"] if p["name"] == "Anime"]
     resolution = max(s for t, s in anime_scores(cfg).items() if t in RESOLUTIONS)
     assert resolution + STREAMING_MAX + VERSION_MAX < p["min_format_score"]
+
+
+def test_anime_rejects_x265(tmp_path):
+    cfg = sonarr(tmp_path)
+    (p,) = [p for p in cfg["quality_profiles"] if p["name"] == "Anime"]
+    assert anime_scores(cfg)[X265_HD] == -10000
+    # x265 (HD) does not match 2160p; the profile must not allow it.
+    assert not [q for g in p["qualities"] for q in g["qualities"] if "2160p" in q]
 
 
 def test_quality_size_overrides(tmp_path):

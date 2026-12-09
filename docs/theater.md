@@ -104,11 +104,14 @@ qualifies, and they stay below a release group tier step plus the streaming
 service bonus. They also act as upgrades: a 5.1 release of the same tier
 replaces a stereo file, from public indexers only (see Indexers).
 
-`Anime` keeps none of these three blocks (anime is mostly 10-bit HEVC and
-stereo) and deviates from TRaSH in its own settings:
+In Sonarr, `Anime` also gets `x265 (HD)` at -10000: H.264 only, because HEVC
+streams badly to the household's players, though much anime is released in
+HEVC. It keeps neither bonus (anime is mostly stereo) and deviates from TRaSH
+in its own settings:
 
 | Setting | TRaSH | Here |
 |---|---|---|
+| `x265 (HD)` | 0 | -10000 |
 | `Language: Original + French` | 500 | 2000, above the highest tier (1650) |
 | Qualities | Groups by source and resolution, Remux in `Bluray 1080p` | One group `Anime`, SDTV to 1080p, no Remux, no 2160p |
 | Upgrades | Until `Bluray 1080p`, score 10000, step 1 | Until `Anime`, score 2000, step 100 |
