@@ -136,7 +136,9 @@ Assistant UI; the PR describes the rule, not the entity IDs
       surplus for an hour; evcc at 0 replicas, the car still charges; the
       key's role recorded, and from a LAN host a non-charging command is
       refused or not offered. [1.5, 4.1, 13.1, 20.1, 20.2, 20.3, 20.4,
-      20.5, 20.6]
+      20.5, 20.6] Carried out by spec
+      [solar-surplus-charging](../solar-surplus-charging/), which ticks
+      this task when it closes.
 
 ## Phase 3: cameras
 
