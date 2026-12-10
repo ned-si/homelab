@@ -209,7 +209,7 @@ job summary:
 | Component | Job | Measured by |
 |---|---|---|
 | `dashboard`, `techradar`, `drumcharts` | the job of the same name, when its change filter runs it | `go test -coverpkg=./... -coverprofile` in the check script; a package without tests counts as 0% |
-| `python`: `scripts/`, `platform/`, `apps/` | `tests`, every run | pytest under coverage.py ([`.coveragerc`](../.coveragerc)), child Python processes included (a test that replaces the environment passes its `COVERAGE_*` variables on); a file no test runs counts as 0% |
+| `python`: `scripts/`, `platform/`, `apps/`, `infrastructure/` | `tests`, every run | pytest under coverage.py ([`.coveragerc`](../.coveragerc)), child Python processes included (a test that replaces the environment passes its `COVERAGE_*` variables on); a file no test runs counts as 0% |
 
 `scripts/ci/coverage-report.sh` turns a Go profile or the coverage.py JSON
 into covered and total statements and fails the job when the figure is
