@@ -1,5 +1,5 @@
 # The metrics store of the comparison: OTLP in from otel-fanout, nothing
-# scraped, evaluated or sent (no selectors, no rules, no alerting), so it
+# scraped, evaluated or sent (no matching selector, no rules, no alerting), so it
 # never pages. The main Prometheus scrapes its /metrics for the TSDB figures.
 # Design: .kiro/specs/observability-stack-choice/design.md.
 ---
@@ -35,6 +35,11 @@ spec:
             storage: 5Gi
   enableOTLPReceiver: true
   enableRemoteWriteReceiver: false
+  # Matches nothing. With no selector at all the operator leaves the
+  # configuration unmanaged and drops the otlp settings below.
+  scrapeConfigSelector:
+    matchLabels:
+      homelab.lilalala.com/o11y-compare-scrape: none
   otlp:
     promoteResourceAttributes:
       - service.name

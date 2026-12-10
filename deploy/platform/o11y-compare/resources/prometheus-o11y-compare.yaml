@@ -44,6 +44,9 @@ spec:
       memory: 256Mi
   retention: 30d
   retentionSize: 4GB
+  scrapeConfigSelector:
+    matchLabels:
+      homelab.lilalala.com/o11y-compare-scrape: none
   securityContext:
     fsGroup: 65534
     runAsGroup: 65534
