@@ -7,7 +7,7 @@
 {{- end }}
 {{- if .Params.fallback }}
 {{- /* A stub index.fr.md (task site:fallback): the French chrome around the
-   English text (.kiro/specs/site-theme-language/design.md#blog). */}}
+   English text (docs/website.md#a-new-article). */}}
 {{- range first 1 (where .Translations "Language.Lang" "en") }}
 <p class="fallback">{{ T "fallback_note" }} <a href="{{ .RelPermalink }}" hreflang="en" lang="en-GB">{{ T "fallback_link" }}</a>.</p>
 <div lang="en-GB">

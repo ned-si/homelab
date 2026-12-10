@@ -2,12 +2,12 @@
 """site_contrast.py [dir] -- WCAG 2.2 contrast of both palettes.
 
 Reads theme-dark.css and theme-light.css (default site/assets/css/) and, in
-each theme, checks every pair of PAIRS (.kiro/specs/site-theme-language/
-design.md#contrast). Fails on a pair under its minimum, on a property used in
-a pair but missing from a file, on a property in a file but in no pair,
-when the two files do not define the same properties, and when a file holds
-anything but custom properties, its color-scheme and the rule that hides the
-link to its own theme (Requirement 1.6).
+each theme, checks every pair of PAIRS (docs/website.md#contrast). Fails on
+a pair under its minimum, on a property used in a pair but missing from a
+file, on a property in a file but in no pair, when the two files do not
+define the same properties, and when a file holds anything but custom
+properties, its color-scheme and the rule that hides the link to its own
+theme (first-party-sites Requirement 4.5).
 """
 import pathlib
 import re
@@ -53,7 +53,10 @@ def ratio(a, b):
 
 
 def shape(theme, text):
-    """Requirement 1.6: the problems with the file's rules, if any."""
+    """The problems with the file's rules, if any.
+
+    first-party-sites Requirement 4.5.
+    """
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     m = re.fullmatch(r"\s*:root\s*\{([^}]*)\}\s*\.prefs \.to-(dark|light)\s*\{\s*display:\s*none;?\s*\}\s*", text)
     if not m:

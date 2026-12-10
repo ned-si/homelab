@@ -160,7 +160,7 @@ attack surface to the homelab as possible.
 
 1. THE site SHALL load no third-party resource (fonts, scripts, images,
    embeds) and set no cookie other than the theme cookie of the
-   [site-theme-language spec](../site-theme-language/requirements.md#requirement-2-the-cookie-needs-no-consent-banner).
+   [site-theme-language spec](../first-party-sites/requirements.md#requirement-4-one-theme-and-two-languages-on-every-public-page).
    Its only JavaScript SHALL be the self-hosted
    statistics script, served from `blog.nedsi.io`; the landing page, the
    dashboard and every other page work without JavaScript.
@@ -272,7 +272,7 @@ dashboard.
    differs from it.
 3. THE navigation bar SHALL be one list of links per language, `NAV` in
    `scripts/ci/site_markup.py`
-   ([site-theme-language, Navigation](../site-theme-language/design.md#navigation));
+   ([site-theme-language, Navigation](../../../docs/website.md#navigation));
    CI SHALL fail when the navigation bar
    of a rendered public page differs from it in elements, classes,
    order, text or `href` (only `aria-current` differs, on the current
@@ -298,7 +298,7 @@ dashboard.
   operator's writing voice; reference text (the dashboard, the privacy
   page, the docs) follows the documentation standard.
 - Language: English, British spelling, and Swiss French under `/fr/`
-  ([site-theme-language](../site-theme-language/requirements.md#requirement-4-english-and-french)).
+  ([site-theme-language](../first-party-sites/requirements.md#requirement-4-one-theme-and-two-languages-on-every-public-page)).
 
 ## Acceptance criteria
 
@@ -353,7 +353,7 @@ dashboard.
   #817.
 - Comments (Hugo has none built in; readers can open a GitHub issue),
   newsletters, search. French is in
-  [site-theme-language](../site-theme-language/requirements.md#requirement-4-english-and-french).
+  [site-theme-language](../first-party-sites/requirements.md#requirement-4-one-theme-and-two-languages-on-every-public-page).
 - Household consumption, presence, cameras, doors, alarm, at any
   granularity (home-automation design, Public data).
 - Hosting off the cluster and Cloudflare's proxy: rejected for now, see
@@ -388,7 +388,7 @@ Each default holds until the operator says otherwise. Rows marked
 | Shared width | One container, `max-width: 72rem`, padding `1.5rem 1.25rem 3rem`, on every public page; the blog's text in a `44rem` column from the container's left edge ([design, Shared layout](design.md#shared-layout-task-12)) | The dashboard's grid needs 72rem; the blog keeps its reading measure; the nav and the content edge never move |
 | One definition | `site/assets/css/layout.css` with checked copies, `NAV` in `scripts/ci/site_markup.py` | Hugo, the landing ConfigMap and the Go binary cannot import one file; a byte comparison makes the copies one definition |
 | Layout check | chrome-headless-shell (the dashboard's pin) on static copies of the rendered pages, measuring with `getBoundingClientRect` at 1920x1080 and 390x844, 1 px tolerance | Deterministic, no pixel diff, no new browser or npm tree |
-| Language | English, British spelling (operator); French as in [site-theme-language](../site-theme-language/requirements.md#requirement-4-english-and-french) | Same as the repository |
+| Language | English, British spelling (operator); French as in [site-theme-language](../first-party-sites/requirements.md#requirement-4-one-theme-and-two-languages-on-every-public-page) | Same as the repository |
 | Content plan | Intro article first; then two republished articles with canonical links (operator) | Texts and reuse permission from the operator |
 | Article licence | CC BY 4.0 in `site/LICENSE`, not stated on the pages; code under the repository licence (operator, 2026-11-16) | Reuse with credit; nobody reads a licence footer |
 | Article merge | Draft PR until the operator marks it ready | His words, under his name |

@@ -45,3 +45,19 @@ needs one ([README](../README.md)).
       dashboard's "Databases and backups" group (change spec
       [dashboard-database-engines](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/dashboard-database-engines/),
       #1773, #1792, #1795). [3.3, 3.13]
+- [x] 7. A light and a dark theme and French on every `nedsi.io` page, with
+      no JavaScript and no consent banner: one palette, `/theme.css` and
+      `/set-theme/` on nginx and the dashboard, the `theme=light` cookie,
+      the contrast check, `/fr/` with `hreflang`, feeds, fallback stubs
+      and the Go catalogues, the one-link language switch (change spec
+      [site-theme-language](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/site-theme-language/),
+      #1715, #1725, #1728, #1716, #1730, #1717, #1735, #1743, #1744, #1796,
+      #1763, #1838, #1747, #1860, #1859). [4]
+- [x] 8. The household portal at `lilalala.com`: the module and its signed
+      image, the Keycloak client, the apex listeners and certificate, the
+      app behind `portal-sso`, then the operator's reviews: EN, FR, ES in
+      the path, tile illustrations, Wishlist, "What's available", "How it
+      works" (change spec
+      [household-portal](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/household-portal/),
+      #1991, #1993, #1994, #2046, #2051, #2066, #2075, #2084, #2118,
+      #2126, #2140). [5]

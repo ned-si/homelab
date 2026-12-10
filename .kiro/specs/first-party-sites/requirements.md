@@ -24,7 +24,8 @@ still on a change spec arrive when it closes. Detail:
 [docs/website.md](../../../docs/website.md),
 [docs/homelab-dashboard.md](../../../docs/homelab-dashboard.md),
 [docs/techradar.md](../../../docs/techradar.md),
-[docs/drum-charts.md](../../../docs/drum-charts.md).
+[docs/drum-charts.md](../../../docs/drum-charts.md),
+[docs/portal.md](../../../docs/portal.md).
 
 Non-goals:
 - The content of [ned-si/drum-charts](https://github.com/ned-si/drum-charts)
@@ -37,6 +38,14 @@ Non-goals:
   and every Home Assistant value but solar production; Home Assistant
   control; the library counts, which the household portal shows instead;
   SLSA Build L3 and the provenance check in Deny.
+- On the `nedsi.io` pages: a third language, machine translation,
+  translating the repository's documentation, translated slugs, redirects
+  by `Accept-Language` or IP country, and following the reader's system
+  theme when no cookie is set.
+- On the portal: any change to how an app signs a user in or decides
+  access (the portal only links); the operator tools and the download apps
+  as tiles; editing a user's groups or locale (the Keycloak consoles); a
+  signed-out page at the apex; an SLO.
 
 ## Requirements
 
@@ -325,3 +334,194 @@ anything that helps an attacker or shows who is home.
 14. EVERY string SHALL exist in English at `/` and in French at `/fr/`,
     with French number and date formats. (`TestCatalogue`,
     `TestFrenchFormats`, `TestLanguages`)
+
+### Requirement 4: One theme and two languages on every public page
+
+**User story:** As a reader, I want a light or a dark page and my
+language on every `nedsi.io` page, with the choice kept as I move between
+the sites, no JavaScript and no consent banner.
+
+#### Acceptance criteria
+
+1. WHEN a request carries no `theme=light` cookie, EVERY public page on
+   `nedsi.io`, `blog.nedsi.io`, `homelab.nedsi.io`, `techradar.nedsi.io`
+   and `charts.nedsi.io` SHALL render in the dark theme, whatever the
+   reader's system setting. (`scripts/ci/site-serve-check.sh`; the website
+   PostSync smoke; `TestThemeStylesheet` in `dashboard/internal/web/`)
+2. EVERY public page SHALL carry in `<p class="prefs">`, after the nav,
+   the language switch and then a sun linking `/set-theme/light<path>` and
+   a moon linking `/set-theme/dark<path>`, `<path>` being the page's own
+   path (a 404 page's language home), each with `rel="nofollow"`, a
+   visible focus ring, an accessible name in the page's language and a
+   `title` that says the choice is kept in a cookie; the palette SHALL hide
+   the link to the theme shown. (`scripts/ci/site_markup.py`,
+   `test_prefs_fail` in `tests/test_site_markup.py`;
+   `scripts/ci/layout-check.sh` measures `.prefs`)
+3. THE theme endpoint SHALL answer `303` with a relative `Location: <path>`
+   that starts with exactly one `/`, and `Cache-Control: no-store`; it
+   SHALL set the cookie for `light` and delete it for `dark`; any other
+   theme, or a path with a character outside `[A-Za-z0-9._~/-]`, SHALL get
+   `404` and set nothing. (`site-serve-check.sh` and the PostSync smoke:
+   `/set-theme/blue/`, `%5c`, `%0d%0a`, `//example.com/`; `TestSetTheme`)
+4. EVERY public page SHALL link `/theme.css` after its own stylesheet;
+   `/theme.css` SHALL return the light palette for `Cookie: theme=light`
+   and the dark one otherwise, with `Cache-Control: no-store` and
+   `Vary: Cookie`; the page HTML SHALL NOT depend on the theme.
+   (`site_markup.py` fails a page whose last stylesheet is not
+   `/theme.css`; the same checks; the dashboard's golden pages are one per
+   language, not per theme)
+5. THE palette files `site/assets/css/theme-dark.css` and
+   `theme-light.css` SHALL hold only custom properties, `color-scheme` and
+   the rule that hides one theme link, and no other stylesheet SHALL hold
+   a colour literal; every copy SHALL equal its source.
+   (`scripts/ci/site_contrast.py`; `site_markup.py --css`; the copy checks
+   in `scripts/ci/site-check.sh`, which do not cover the portal's copies
+   yet, #2444)
+6. THE cookie SHALL be set only in the response to the reader's click:
+   WHEN `Sec-Fetch-Site` is present and neither `same-origin`, `same-site`
+   nor `none`, or `Sec-Purpose` is present, THE endpoint SHALL answer `303`
+   with no `Set-Cookie`, and no page, stylesheet, redirect or error SHALL
+   set it. (`site-serve-check.sh` and the PostSync smoke, with
+   `Sec-Fetch-Site: cross-site` and `Sec-Purpose: prefetch`;
+   `TestSetTheme`)
+7. THE cookie SHALL be `theme=light; Domain=nedsi.io; Path=/;
+   Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`, with nothing that
+   tells one reader from another, read only to choose the palette; no log
+   line, metric or snapshot SHALL record it or the `Cookie` header.
+   (`site-serve-check.sh` checks every attribute; the nginx and Go access
+   log formats hold no header, `TestAccessLog`)
+8. THE privacy page, in both languages, SHALL describe the cookie: name,
+   value, when it is set, where it is sent, how long it lasts, what it is
+   for, why there is no banner and how to refuse or delete it; the landing
+   page SHALL not say "no cookies". (`site/content/privacy.md`,
+   `privacy.fr.md`, kept by hand; `test_landing_no_cookies_line`)
+9. IN each theme, every text colour SHALL reach 4.5:1 on every background
+   it is used on, and every non-text colour that carries meaning (status
+   accents, bars, radar rings and blips, the focus ring, the theme icons)
+   3:1 (WCAG 2.2 1.4.3, 1.4.11); a palette property in no pair SHALL fail.
+   (`site_contrast.py` in the `site` job, `tests/test_site_contrast.py`;
+   `TestContrast` in `dashboard/` and `techradar/` on their copies)
+10. ENGLISH SHALL stay at the existing URLs and French SHALL be the same
+    path under `/fr/` on every host, with no redirect by
+    `Accept-Language` and no language cookie. (`site-serve-check.sh` and
+    the PostSync smoke: `/fr/` `200` with `Cache-Control: public,
+    max-age=300`, a missing blog `/fr/` path the French 404 page)
+11. THE language switch SHALL be one link, not underlined, showing only
+    the language the page is not in ("FR" or "EN"), with `hreflang`,
+    `lang` and the language's name as its accessible name, to the same
+    page in that language. (`site_markup.py`)
+12. `<html lang>` SHALL be `en-GB` or `fr-CH`; a page with a translation
+    SHALL carry absolute `hreflang` links `en`, `fr` and `x-default` (the
+    English URL) and a canonical to its own URL, a republished article
+    keeping its canonical to the original; the nav SHALL be the list of
+    its language. (`site_markup.py`, `NAV`)
+13. THE blog SHALL publish `/index.xml` (`<language>en-gb</language>`)
+    and `/fr/index.xml` (`<language>fr-ch</language>`, French
+    translations only), each page linking the feed of its language.
+    (`site-serve-check.sh`; the PostSync smoke)
+14. AN English page SHALL have a translation, or, for an article, a
+    fallback page: the French chrome, a French note that the article is
+    only in English for now with a link to it, then the English text in
+    `lang="en-GB"`, no `hreflang`, canonical to the English article; CI
+    SHALL fail on an English page without either, a French page without
+    an English original, or a stub whose fields differ.
+    (`site_markup.py --content`, `test_fallback_page`; `hugo
+    --printI18nWarnings` fails on a missing string)
+15. THE French text SHALL be Swiss French with no em dash and "agents",
+    never "bots"; the Go pages SHALL render it from a message catalogue
+    with `fr-CH` numbers and dates (`99,96 %`), and a test SHALL fail when
+    a key is missing in one language or a value holds an em dash.
+    (`TestCatalogue` and `TestFrenchFormats` in `dashboard/`,
+    `TestCatalogue` in `techradar/` and `drumcharts/`; the text rules of
+    `site_markup.py` on French pages)
+
+### Requirement 5: The household portal
+
+**User story:** As a household member, I want one signed-in page that
+shows the apps I can open, what they hold and how they work for me, so I
+do not have to remember each address or ask.
+
+#### Acceptance criteria
+
+1. THE portal SHALL be served at `https://lilalala.com` on the shared
+   Gateway's `https-apex` listener, only through the gate `portal-sso`
+   (oauth2-proxy, Keycloak client `portal`, groups `admins`, `household`,
+   `relatives`, `friends`); its port 8080 SHALL admit only the gate and the
+   PostSync smoke Job, and `http://lilalala.com/` SHALL answer `301` to
+   HTTPS. (`apps/portal/network-policy.yaml`, enforced by
+   `90-enforcement.yaml`; the PostSync smoke; `http-redirect.yaml`)
+2. THE gate SHALL inject exactly `X-Forwarded-Groups`,
+   `X-Forwarded-Locale` and `X-Forwarded-Preferred-Username` from the
+   session, strip any inbound copy, and pass no token.
+   (`apps/portal/sso-alpha-config.yaml`; no automated check)
+3. THE portal SHALL hold no credential and keep no session; its only
+   egress SHALL be DNS and Prometheus on 9090. (`portal-egress` in
+   `infrastructure/network-policies/57-portal.yaml`,
+   `automountServiceAccountToken: false`)
+4. THE portal SHALL answer `405` with `Allow: GET, HEAD` to any other
+   method and `404` to an unknown path, and every response SHALL carry the
+   CSP without a script source, HSTS, `nosniff`, `X-Frame-Options: DENY`,
+   `Referrer-Policy`, `Permissions-Policy` and
+   `Cross-Origin-Opener-Policy`, set by the portal and by the HTTPRoute.
+   (`TestHeaders`, `internal/web/testdata/headers.golden`; the
+   `portal-publish` image smoke)
+5. THE portal SHALL accept request headers up to 32 KiB. (`TestHeaderLimit`;
+   the PostSync smoke's 8 KB cookie)
+6. THE portal SHALL read every line of `X-Forwarded-Groups`, each split on
+   commas, and show a tile only when one of the user's groups is in that
+   app's groups; with no groups it SHALL show no tile and still the FAQ.
+   (`TestParseGroups`, `TestTilesPerGroup`, `TestPages`)
+7. FOR every tile with a Keycloak client, the groups SHALL equal its
+   `access.conf` line; Plex and Wishlist (Seerr) SHALL have the fixed
+   groups `admins household relatives friends`; every other
+   `access.conf` client SHALL be in `notTiles`; no tile SHALL name or link
+   a download app; only `household`, `admins` and `HomeAssistantAdmins`
+   SHALL see Home Assistant, and nothing about it SHALL reach a page
+   without its tile. (`TestCatalogueMatchesAccessConf`,
+   `TestHomeAssistantHouseholdOnly`, `TestNoHomeAssistantText`;
+   `scripts/ci/portal-check.sh` runs when `access.conf` or `groups.conf`
+   changes)
+8. EACH tile SHALL carry an illustration drawn for the portal and served
+   by it. (`TestTileArt`)
+9. THE path SHALL decide the language: `/` English, `/fr/` French, `/es/`
+   Spanish, `/fr` and `/es` `301`; a click on the portal's own EN, FR or
+   ES link SHALL remember it in a host-only `lang` cookie; WHEN `/` is
+   opened from outside the portal, THE portal SHALL answer `302` to the
+   `lang` cookie's language, else the Keycloak locale's, when that is
+   French or Spanish. (`TestLanguagePaths`, `TestLangCookie`,
+   `TestPickLocale`)
+10. WITHOUT a theme cookie, `/theme.css` SHALL hold both palettes under
+    `prefers-color-scheme`; the theme links SHALL set a host-only
+    `theme=light` or `theme=dark` cookie on a click only.
+    (`TestThemeStylesheet`, `TestSetTheme`, the `theme-*.golden.css`)
+11. THE access log SHALL hold method, path, status, bytes and duration,
+    and no name, e-mail, group or client address. (`TestAccessLog`)
+12. "What's available" SHALL show the library counts of usage-exporter
+    from Prometheus, each only with the tile of the app it counts, as
+    counts only, rounded down to two significant digits from 100 with a
+    `+`; a failed read SHALL keep the last figures, and figures older than
+    24 h SHALL hide. (`TestStatsFollowTiles`, `TestRounded`,
+    `TestStatsMissing`, `TestRefresh`, `TestPlexQueries`)
+13. "How it works" SHALL show one entry per tile shown, in tile order,
+    with the household line for a `household` member where the app shares
+    differently, and how to use the app outside the browser.
+    (`TestHowFollowsTiles`) THE intro, the "How it works" entries, the
+    note under the tiles and the FAQ SHALL have no `max-width` of their
+    own and run the full width of `main`, as the header and the tile grid
+    do, at every breakpoint. (checked by hand at 1920 and 390 px; no
+    automated check)
+14. THE FAQ SHALL be the same fixed list for every user, each entry a
+    closed `<details>`, and name no person to ask. (`TestFAQSameForAll`,
+    the golden pages)
+15. EVERY string SHALL exist in English, French and Spanish, with no em
+    dash and no "family homelab". (`TestCatalogues`)
+16. A merge that touches `portal/` SHALL build the image for `linux/arm64`
+    and `linux/amd64` with an SBOM and provenance, smoke-test it, sign it
+    keyless and only then tag it `:main`; Renovate SHALL deploy the digest,
+    and `verify-own-images` SHALL check it in the cluster.
+    (`.github/workflows/portal-publish.yaml`; `ci/image-signers.yaml` and
+    `tests/test_security_controls.py`)
+17. THE apex SHALL be a DNS-only CNAME to `auth.lilalala.com` next to the
+    unchanged MX and TXT records, with its own Certificate `lilalala-apex`.
+    (`infrastructure/gateway/certificate-lilalala-apex.yaml`; the `dig`
+    check in [docs/portal.md](../../../docs/portal.md#the-apex))

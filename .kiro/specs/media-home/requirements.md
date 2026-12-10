@@ -15,7 +15,8 @@ Zigbee2MQTT; `paperless` holds Paperless-ngx, a private document space per perso
 `jamulus` holds the Jamulus server for playing music together live
 (Requirement 10).
 The household reaches these apps from the portal at `lilalala.com`
-(namespace `portal`, change spec [household-portal](../household-portal/)),
+(namespace `portal`, [first-party-sites](../first-party-sites/requirements.md#requirement-5-the-household-portal)
+Requirement 5, [docs/portal.md](../../../docs/portal.md)),
 which shows each person the tiles of their groups; every app keeps its own
 name.
 This spec records what they do today. Detail:

@@ -19,7 +19,7 @@ var noData = english.t("status.nodata")
 
 // TestCatalogue: both languages have the same keys, no value is empty, the
 // %s of a key match, French holds no em dash and no "bot", and every shown
-// app and signal has its name (Requirement 4.9).
+// app and signal has its name (first-party-sites Requirement 4.15).
 func TestCatalogue(t *testing.T) {
 	en, fr := catalogues["en"], catalogues["fr"]
 	if len(catalogues) != 2 {
@@ -95,7 +95,8 @@ func TestCatalogue(t *testing.T) {
 }
 
 // French numbers and dates follow fr-CH: a decimal comma, U+202F between
-// digit groups and before % and units (Requirement 4.9).
+// digit groups and before % and units (first-party-sites Requirement
+// 4.15).
 func TestFrenchFormats(t *testing.T) {
 	for v, want := range map[float64]string{99.957: "99,96\u202f%", 0.125: "0,12\u202f%", 100: "100,00\u202f%"} {
 		if got := french.percent(v); got != want {

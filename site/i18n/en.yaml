@@ -1,4 +1,4 @@
-# Every string the layouts print (.kiro/specs/site-theme-language/design.md#blog).
+# Every string the layouts print (docs/website.md#blog).
 nav_home: Home
 nav_blog: Blog
 nav_homelab: Homelab

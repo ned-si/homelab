@@ -1,5 +1,5 @@
 /* The light palette, sent as /theme.css with the theme=light cookie
-   (.kiro/specs/site-theme-language/design.md#palette). The same properties
+   (docs/website.md#palette). The same properties
    as theme-dark.css. Copies: `task site:layout-sync`. Contrast:
    scripts/ci/site_contrast.py.
    --syn-*: hugo gen chromastyles --style=github */

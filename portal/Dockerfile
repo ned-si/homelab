@@ -1,4 +1,4 @@
-# The image of the household portal (.kiro/specs/household-portal/design.md),
+# The image of the household portal (docs/portal.md),
 # a copy of dashboard/Dockerfile. Go cross-compiles, so linux/arm64 builds on
 # an amd64 runner without emulation. The builder's Go version follows go.mod
 # (scripts/ci/portal-check.sh).

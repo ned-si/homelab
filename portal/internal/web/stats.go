@@ -22,7 +22,7 @@ type stat struct {
 	filtered bool   // the figures have a filtered-share count
 }
 
-// stats are in page order (design, "What's available"). No music: there is
+// stats are in page order (docs/portal.md#whats-available). No music: there is
 // no music library.
 var stats = []stat{
 	{app: "plex", main: library.Films, filtered: true},

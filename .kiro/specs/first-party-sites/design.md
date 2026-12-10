@@ -38,14 +38,21 @@ pull request, so `main` holds the exact version of every site.
 | `apps/homelab-dashboard/`, `infrastructure/network-policies/56-homelab-dashboard.yaml` | Both Deployments, the Services, the HTTPRoute, the public key, the policies ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#kubernetes)) |
 | `platform/kube-prometheus-stack/routes/databases.yaml`, `homelab-dashboard-alerts.yaml` | The label-free database aggregates and the stale alert ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#recording-rules), [Metrics](../../../docs/homelab-dashboard.md#metrics)) |
 | `.github/workflows/dashboard-publish.yaml`, `scripts/ci/dashboard-check.sh`, `scripts/ci/dashboard-screenshots.sh`, `scripts/dashboard-dora-check.sh` | Publishing, the `dashboard` job, the screenshot step, the DORA recount ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#build-release-and-verify)) |
+| `site/assets/css/theme-dark.css`, `theme-light.css`, `syntax.css`, their copies (`task site:layout-sync`) | The palette, the syntax colours ([website.md](../../../docs/website.md#palette)) |
+| `apps/website/nginx.conf` (maps), `apps/website/theme.conf`, `dashboard/internal/web/public.go` | `/theme.css` and `/set-theme/` on every `nedsi.io` host ([website.md](../../../docs/website.md#how-the-theme-is-served)) |
+| `site/hugo.toml`, `site/i18n/`, `site/layouts/`, `scripts/site.sh`; the catalogues in `dashboard/`, `techradar/`, `drumcharts/` | English and French ([website.md](../../../docs/website.md#languages)) |
+| `scripts/ci/site_contrast.py`, `scripts/ci/site_markup.py`, `scripts/ci/site-check.sh` | Contrast, markup, translations, copies ([website.md](../../../docs/website.md#contrast)) |
+| `portal/`, `apps/portal/`, `infrastructure/network-policies/57-portal.yaml`, `infrastructure/gateway/certificate-lilalala-apex.yaml` | The household portal, its gate, policies and apex ([portal.md](../../../docs/portal.md#how-it-works)) |
+| `.github/workflows/portal-publish.yaml`, `scripts/ci/portal-check.sh` | The portal's `portal` job and publishing ([portal.md](../../../docs/portal.md#build-release-and-verify)) |
 
 ## Decisions
 
 | Decision | Where |
 | --- | --- |
 | A signed data image pinned by digest, rendered into `homelab-site`; strict validation here; same-origin MP3s for audited songs only, keyed by release tag; its own route for `media-src`; SVG pages through `<img>`; cards with first-page thumbnails; one release per chart tagged from git | [drum-charts.md, Why it is like this](../../../docs/drum-charts.md#why-it-is-like-this) |
-| One copied layout file with a byte check, the theme by cookie, the language in the path | [website.md, Why it is like this](../../../docs/website.md#why-it-is-like-this) |
+| One copied layout file with a byte check; one palette; a stylesheet that varies by cookie, not HTML; one `light` cookie on `nedsi.io` with no banner; the language in the path; fallback stubs | [website.md, Why it is like this](../../../docs/website.md#why-it-is-like-this) |
 | The dashboard as a Go app in two roles with a signed push; its own host; everything live and rolling; thresholds from the alerts; figures summed in PromQL; DORA from GitHub; SLSA Build L2 stated, verified by Kyverno | [homelab-dashboard.md, Why it is like this](../../../docs/homelab-dashboard.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#the-public-dashboard-is-a-first-party-go-app) |
+| The portal as its own module and image behind oauth2-proxy, trusting forwarded headers; the download apps absent from the catalogue; groups cross-checked with `access.conf`; counts from Prometheus; its own apex certificate and a DNS-only CNAME; no SLO | [portal.md, Why it is like this](../../../docs/portal.md#why-it-is-like-this) |
 
 ## Error handling
 
@@ -62,3 +69,6 @@ pull request, so `main` holds the exact version of every site.
 | Dashboard web role | A push fails a check | Refused, the last good snapshot kept; `homelab_dashboard_push_rejected_total{reason}`; no accepted push for 48 h pages `HomelabDashboardSnapshotStale` |
 | `dashboard-publish` | Build, smoke, provenance, signature | Nothing tagged `main`, nothing deployed; ntfy at low priority |
 | `charts-check.sh` | Any difference | `FAIL <first difference>`, exit 1; a lag until both Renovate pull requests deploy is normal ([drum-charts.md](../../../docs/drum-charts.md#when-it-lags)) |
+| Theme endpoint | Another theme, a bad path, a cross-site or prefetch request | `404`, or `303` without `Set-Cookie`; the page stays as it was ([website.md](../../../docs/website.md#how-the-theme-is-served)) |
+| Portal | No identity headers, Prometheus down, a render error | No tiles; the last figures, hidden after 24 h; `500` for that request ([portal.md](../../../docs/portal.md#error-handling)) |
+| Portal gate | Keycloak unreachable, bad config, gate down | The gate's `5xx`; crash-loop and rollback; the Gateway's `503` |

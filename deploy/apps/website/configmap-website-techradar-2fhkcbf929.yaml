@@ -759,7 +759,7 @@ data:
     }
 
     /* The nav on the left, the preferences at the top right
-       (.kiro/specs/site-theme-language/design.md#markup). */
+       (docs/website.md#markup). */
     header.site {
       display: flex;
       flex-wrap: wrap;
@@ -916,7 +916,7 @@ data:
       .legend { grid-template-columns: 1fr 1fr; }
     }
   theme-dark.css: |
-    /* The dark palette, the default (.kiro/specs/site-theme-language/design.md#palette).
+    /* The dark palette, the default (docs/website.md#palette).
        The only place a colour is written; theme-light.css has the same
        properties. Served as /theme.css when there is no theme=light cookie.
        Copies: `task site:layout-sync`. Contrast: scripts/ci/site_contrast.py.
@@ -957,7 +957,7 @@ data:
     .prefs .to-dark { display: none; }
   theme-light.css: |
     /* The light palette, sent as /theme.css with the theme=light cookie
-       (.kiro/specs/site-theme-language/design.md#palette). The same properties
+       (docs/website.md#palette). The same properties
        as theme-dark.css. Copies: `task site:layout-sync`. Contrast:
        scripts/ci/site_contrast.py.
        --syn-*: hugo gen chromastyles --style=github */
@@ -997,5 +997,5 @@ data:
     .prefs .to-light { display: none; }
 kind: ConfigMap
 metadata:
-  name: website-techradar-7g66k49mhd
+  name: website-techradar-2fhkcbf929
   namespace: website

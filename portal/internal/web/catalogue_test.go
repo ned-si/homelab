@@ -80,8 +80,8 @@ func TestHomeAssistantHouseholdOnly(t *testing.T) {
 	}
 }
 
-// TestCatalogueMatchesAccessConf holds the four rules of the design's
-// invariant: the tiles never drift from the realm.
+// TestCatalogueMatchesAccessConf holds the four rules of docs/portal.md#tiles:
+// the tiles never drift from the realm.
 func TestCatalogueMatchesAccessConf(t *testing.T) {
 	conf := readAccessConf(t)
 	fixed := map[string][]string{

@@ -570,7 +570,8 @@ itself had ended. A done spec starts to age the day it closes.
 The fix: closing a change spec folds what is still true into the area spec
 and the decisions, deletes the directory, and leaves one line in the index
 with a link to the spec at its last commit. Repo-policy fails on a `done`
-directory and on a link to a spec that is gone.
+directory and on a link to a spec that is gone. Nine pull requests folded
+the 27, and no `done` spec is left.
 
 ### Phantom runs
 

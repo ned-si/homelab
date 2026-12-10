@@ -170,7 +170,7 @@ since the wildcard listeners do not match it. `https-apex` terminates with
 the certificate `lilalala-apex` (Secret `lilalala-apex-tls`) and serves the
 household portal: HTTPRoute `portal/portal` → `portal-sso` (oauth2-proxy,
 Keycloak groups `admins`, `household`, `relatives`, `friends`) → `portal`
-([household-portal design](../.kiro/specs/household-portal/design.md)).
+([portal.md](portal.md)).
 `http-apex` is a second parent of `gateway/https-redirect`, so
 `http://lilalala.com/` answers `301` to `https://lilalala.com:443/`.
 
@@ -310,8 +310,8 @@ In `syncthing`, `apps/syncthing/network-policy.yaml` (`syncthing-gui`,
 with the app; the switch covers the other pods (backup and smoke Jobs).
 `portal` follows the same model: `apps/portal/network-policy.yaml` (`portal`,
 `portal-sso`, wave -1) admits only the gate and the smoke Job to the page,
-which trusts the forwarded identity headers; the portal pod has no egress
-beyond the switch's DNS.
+which trusts the forwarded identity headers; beyond the switch's DNS, the
+portal pod reaches only Prometheus (`portal-egress` in `57-portal.yaml`).
 
 The break-glass (delete the
 switch, then hold every merge and revert) and the flip procedure are in

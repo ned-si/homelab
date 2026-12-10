@@ -1,7 +1,7 @@
 ---
 # Build portal/ and push ghcr.io/ned-si/homelab-portal:<sha> for linux/arm64
 # and linux/amd64 with an SBOM and provenance, signed keyless, then tag the
-# signed digest :main (.kiro/specs/household-portal/design.md, a copy of
+# signed digest :main (docs/portal.md#build-release-and-verify, a copy of
 # dashboard-publish.yaml). Renovate sees the new digest of :main and opens
 # the pull request that deploys it. A failure deploys nothing; the running
 # image stays.

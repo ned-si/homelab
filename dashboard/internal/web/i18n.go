@@ -27,7 +27,7 @@ func em(s string) template.HTML {
 const site = "https://homelab.nedsi.io"
 
 // catalogue holds every string of the page in one language, keyed by name
-// (.kiro/specs/site-theme-language/design.md#dashboard).
+// (docs/website.md#dashboard).
 type catalogue map[string]string
 
 // locale is one language of the page: English at /, French at /fr/.

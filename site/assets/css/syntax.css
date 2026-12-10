@@ -1,6 +1,6 @@
 /* Code highlighting on the palette's --syn-* colours, kept by hand: hugo gen
    chromastyles writes literal colours only. The class list is chroma's
-   (.kiro/specs/site-theme-language/design.md#syntax-colours). */
+   (docs/website.md#syntax-colours). */
 
 .bg, .chroma { background-color: var(--code-bg); -webkit-text-size-adjust: none; }
 .chroma .lnlinks { outline: none; text-decoration: none; color: inherit; }

@@ -14,7 +14,7 @@ body {
 }
 
 /* The nav on the left, the preferences at the top right
-   (.kiro/specs/site-theme-language/design.md#markup). */
+   (docs/website.md#markup). */
 header.site {
   display: flex;
   flex-wrap: wrap;

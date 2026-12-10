@@ -1,5 +1,5 @@
 # The portal page on 8080, reached only through portal-sso, which forwards
-# the groups, locale and name (design.md#the-gate-and-the-forwarded-identity).
+# the groups, locale and name (docs/portal.md#the-gate-and-the-forwarded-identity).
 # No Secret, no token; egress to Prometheus only.
 ---
 apiVersion: apps/v1

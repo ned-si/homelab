@@ -1,4 +1,4 @@
-/* The dark palette, the default (.kiro/specs/site-theme-language/design.md#palette).
+/* The dark palette, the default (docs/website.md#palette).
    The only place a colour is written; theme-light.css has the same
    properties. Served as /theme.css when there is no theme=light cookie.
    Copies: `task site:layout-sync`. Contrast: scripts/ci/site_contrast.py.

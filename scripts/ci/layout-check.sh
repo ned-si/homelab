@@ -9,7 +9,7 @@
 # chrome-headless-shell at 1920x1080 and 390x844: the left edge and width of
 # body's content box, the box of `header.site > nav.site`, the x and width
 # of each nav link and, on the pages in THEMED, the box of `header.site >
-# .prefs` (the preferences, site-theme-language). Fails when a value differs
+# .prefs` (the preferences, docs/website.md#markup). Fails when a value differs
 # by more than 1 px from the landing page's at the same viewport. The French
 # landing page, blog home, About and privacy pages are compared with the
 # French landing page, because the French link texts are longer. The pages
