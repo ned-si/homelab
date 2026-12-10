@@ -280,7 +280,7 @@ func TestContrast(t *testing.T) {
 }
 
 // TestCatalogue holds both languages to the same keys, no empty string, no
-// em dash and no "bot" (site-theme-language Requirement 4.9).
+// em dash and no "bot" (first-party-sites Requirement 4.15).
 func TestCatalogue(t *testing.T) {
 	bot := regexp.MustCompile(`(?i)\bro?bots?\b`)
 	for key := range catalogue["en"] {

@@ -24,10 +24,9 @@ issue: 750          # change specs: the issue on the board
   a change spec when it needs one; the area spec takes the change's
   requirements when the change spec closes.
 
-`status: done` with a `closed:` date is left only on the change specs listed
-in `ci/specs-to-fold.txt`, closed before the fold rule (#2343). Each fold PR
-deletes some of them and their lines there; repo-policy fails on any other
-`done` spec and on a line whose spec is gone.
+No spec has `status: done`: a closed change spec is deleted, and
+repo-policy fails on any `done` spec. The 27 specs closed before the fold
+rule (#2343) were folded the same way.
 
 Not a spec: one-liners and single PRs (the PR description is the spec, the
 issue labelled `type/task`), research (`type/research`) and hands-on work by
@@ -113,14 +112,6 @@ Change specs, active:
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
 
-Change specs, done before the fold rule and waiting to be folded
-(`ci/specs-to-fold.txt`):
-
-| Spec | Created | Closed |
-| --- | --- | --- |
-| [household-portal](household-portal/) | 2026-12-01 | 2026-12-03 |
-| [site-theme-language](site-theme-language/) | 2026-11-25 | 2026-11-27 |
-
 Change specs, closed: folded and deleted; the link opens the spec at the
 last commit that had it.
 
@@ -136,6 +127,7 @@ last commit that had it.
 | [drum-charts-song-cards](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-song-cards/) | #1878 | 2026-11-27, French with drum-charts-site task 7 |
 | [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/) | #1987 | 2026-12-03, hardware in #2005 and #2006 |
 | [homelab-dashboard](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/homelab-dashboard/) | #1950 | 2026-12-01 |
+| [household-portal](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/household-portal/) | #2117 | 2026-12-03 |
 | [immich-v3-migration](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/immich-v3-migration/) | - | 2026-10-16 |
 | [import-blocked-downloads](https://github.com/ned-si/homelab/tree/e413ffa8a54e30e17bbeb8e56380ad9e0cee21cf/.kiro/specs/import-blocked-downloads/) | #2337 | 2026-12-08 |
 | [keycloak-subgroups](https://github.com/ned-si/homelab/tree/0d44060c64e0a4d6f20104ff68fa4fcdfd062937/.kiro/specs/keycloak-subgroups/) | #2133 | 2026-12-03 |
@@ -150,6 +142,7 @@ last commit that had it.
 | [qbittorrent-config-and-cleanup](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/qbittorrent-config-and-cleanup/) | #2263 | 2026-12-07 |
 | [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/) | - | 2026-10-26 |
 | [self-hosted-jamulus](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/self-hosted-jamulus/) | - | 2026-11-25, the DNS record in #1742 |
+| [site-theme-language](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/site-theme-language/) | #1662 | 2026-11-27 |
 | [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
 | [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |
 | [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/) | - | 2026-10-27 |

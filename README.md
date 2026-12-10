@@ -78,6 +78,7 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
 - The public pages: [docs/website.md](docs/website.md) (layout, themes,
   languages), [docs/homelab-dashboard.md](docs/homelab-dashboard.md),
   [docs/techradar.md](docs/techradar.md), [docs/drum-charts.md](docs/drum-charts.md).
+- The household portal at `lilalala.com`: [docs/portal.md](docs/portal.md).
 - Tests, from pre-commit to deploy-time smoke tests: [docs/testing.md](docs/testing.md).
 - Contributing, issues and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Governance, conduct and security reports: [GOVERNANCE.md](GOVERNANCE.md),
@@ -95,7 +96,7 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
 
 | Service | Purpose | Namespace | Public hostname | Keycloak SSO |
 | --- | --- | --- | --- | --- |
-| Household portal | Each person's apps and a FAQ, in their language | `portal` | `lilalala.com` | Yes (groups `admins`, `household`, `relatives`, `friends`) |
+| Household portal | Each person's apps and a FAQ, in their language ([docs/portal.md](docs/portal.md)) | `portal` | `lilalala.com` | Yes (groups `admins`, `household`, `relatives`, `friends`) |
 | Immich | Photos and videos | `immich` | `media` | Yes |
 | Plex | Media server | `theater` | `theater` | No |
 | Sonarr, Radarr, Lidarr, Prowlarr | Media management | `theater` | `theater` under `/arr/<app>` | No |

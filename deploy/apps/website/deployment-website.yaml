@@ -88,11 +88,11 @@ spec:
           sizeLimit: 64Mi
         name: tmp
       - configMap:
-          name: website-nginx-k7kht42k2d
+          name: website-nginx-67tc24485h
         name: nginx
       - configMap:
-          name: website-landing-ftk6k2d5h5
+          name: website-landing-9dd59hf922
         name: landing
       - configMap:
-          name: website-techradar-7g66k49mhd
+          name: website-techradar-2fhkcbf929
         name: techradar

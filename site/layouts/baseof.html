@@ -1,6 +1,6 @@
 <!doctype html>
 {{- /* English at today's URLs, French under /fr/
-   (.kiro/specs/site-theme-language/design.md#head-and-feeds). $other is the
+   (docs/website.md#head-and-feeds). $other is the
    same page in the other language: its translation (a fallback stub
    included), or that language's home when there is none or on a 404 page. */}}
 {{- $lang := site.Language.Lang }}
@@ -33,7 +33,7 @@
 {{- $css := slice (resources.Get "css/layout.css") (resources.Get "css/main.css") (resources.Get "css/syntax.css") | resources.Concat "css/main.css" | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
 {{- /* nginx picks /theme-dark.css or /theme-light.css from the cookie
-   (.kiro/specs/site-theme-language/design.md#nginx); /theme.css is the dark
+   (docs/website.md#nginx); /theme.css is the dark
    one, for hugo server and the layout check. */}}
 {{- range slice "dark" "light" }}{{ (resources.Get (printf "css/theme-%s.css" .) | resources.Copy (printf "theme-%s.css" .)).Publish }}{{ end }}
 {{- (resources.Get "css/theme-dark.css" | resources.Copy "theme.css").Publish }}

@@ -1,7 +1,7 @@
 // Package web serves the household portal at https://lilalala.com: one tile
 // per app the signed-in user may open, the library figures of those apps
 // and the FAQ, rendered from the identity the SSO gate forwards. It holds no
-// credential and keeps no session (.kiro/specs/household-portal/design.md).
+// credential and keeps no session (docs/portal.md).
 package web
 
 import (

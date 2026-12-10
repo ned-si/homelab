@@ -44,7 +44,7 @@ var layoutCSS []byte
 var dashboardCSS []byte
 
 // The palette copies (site/assets/css/theme-*.css), served as /theme.css by
-// the cookie (.kiro/specs/site-theme-language/design.md#go-web-role).
+// the cookie (docs/website.md#go-web-role).
 var (
 	//go:embed assets/theme-dark.css
 	themeDark []byte

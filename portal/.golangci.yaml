@@ -1,6 +1,6 @@
 ---
 # golangci-lint v2: the Google Go Style Guide as far as a linter can check it
-# (a copy of dashboard/.golangci.yaml, .kiro/specs/household-portal/design.md).
+# (a copy of dashboard/.golangci.yaml, docs/portal.md#files).
 # Any finding fails the `portal` job.
 version: "2"
 

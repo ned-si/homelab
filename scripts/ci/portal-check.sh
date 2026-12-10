@@ -1,6 +1,6 @@
 #!/bin/bash
 # portal-check.sh [--all] -- the `portal` job: the Go module in portal/
-# (.kiro/specs/household-portal/design.md), a copy of dashboard-check.sh.
+# (docs/portal.md#build-release-and-verify), a copy of dashboard-check.sh.
 #
 # go mod verify and tidy, golangci-lint (portal/.golangci.yaml), go vet,
 # govulncheck (a tool directive in go.mod), go test -race with coverage and

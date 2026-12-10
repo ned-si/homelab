@@ -10,7 +10,7 @@
 # images under site/. fallback writes the French stub of an article bundle
 # (site/content/posts/<slug>/): index.fr.md with fallback: true and the
 # English title, date and summary
-# (.kiro/specs/site-theme-language/design.md#blog).
+# (docs/website.md#a-new-article).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

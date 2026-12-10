@@ -2,7 +2,7 @@
 // from Prometheus: usage-exporter's gauges. They are counts with no title,
 // user, library or Plex label, so the portal never sees a name and holds no
 // credential of the apps
-// (.kiro/specs/household-portal/design.md#whats-available).
+// (docs/portal.md#whats-available).
 package library
 
 import (

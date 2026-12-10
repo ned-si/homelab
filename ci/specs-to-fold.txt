@@ -1,7 +1,0 @@
-# Done change specs that predate the fold rule (#2343). repo-policy spec-lifecycle
-# accepts status done only for these. Each fold PR deletes its specs' directories
-# and their lines here; the last one deletes this file. A line whose spec is gone
-# or not done fails CI.
-
-household-portal
-site-theme-language

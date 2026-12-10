@@ -3,7 +3,7 @@
 //	portal web [--addr :8080] [--metrics-addr :9464] [--prometheus-url URL]
 //	portal version
 //
-// Design: .kiro/specs/household-portal/design.md.
+// Docs: docs/portal.md.
 package main
 
 import (
@@ -65,7 +65,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // newServer has the dashboard's timeouts and a 32 KiB header limit: behind
 // the gate, a request carries the split session cookies and one header line
-// per group (design, "External input validation").
+// per group (docs/portal.md#inputs).
 func newServer(addr string, h http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,

@@ -16,14 +16,14 @@ one of them aria-current="page", and that one on the page itself or on a
 parent path of it. A page whose own URL is in NAV marks it.
 
 On the THEMED hosts every page also carries the preferences
-(site-theme-language design, Markup): one <p class="prefs"> in <header
+(docs/website.md#markup): one <p class="prefs"> in <header
 class="site"> after the nav, the sun (a.to-light) then the moon (a.to-dark),
 each to /set-theme/<theme><path> with rel="nofollow", its title, an
 aria-hidden SVG icon and its visually hidden name; <path> is the page's own
 path, or its language's home on a 404 page. /theme.css is the last
 stylesheet.
 
-On the LANGUAGES hosts (site-theme-language Requirement 4) a page under /fr/
+On the LANGUAGES hosts (first-party-sites Requirement 4) a page under /fr/
 is French, any other English: <html lang> is fr-CH or en-GB, the nav is
 NAV[lang], and the preferences hold the language switch: one <a
 class="lang"> with the other language only (FR on English pages, EN on
@@ -90,9 +90,9 @@ BANNED = {
     ABOUT[1]: EVERYWHERE + ("montre", "photo"),
 }
 SITE_HOSTS = ("nedsi.io", "blog.nedsi.io", "homelab.nedsi.io", "techradar.nedsi.io", "charts.nedsi.io")
-# The hosts whose pages carry the theme toggle (site-theme-language tasks 1-3).
+# The hosts whose pages carry the theme toggle (docs/website.md#theme).
 THEMED = ("nedsi.io", "blog.nedsi.io", "homelab.nedsi.io", "techradar.nedsi.io", "charts.nedsi.io")
-# The hosts that serve French (site-theme-language tasks 4-6, drum-charts-site task 7).
+# The hosts that serve French (docs/website.md#languages).
 LANGUAGES = ("nedsi.io", "blog.nedsi.io", "homelab.nedsi.io", "techradar.nedsi.io", "charts.nedsi.io")
 LOCALE = {"en": "en-GB", "fr": "fr-CH"}
 # The accessible name of the language switch, in its own language.
@@ -107,7 +107,7 @@ PREFS = {
         ("to-dark", "dark", "Thème sombre", "Thème sombre"),
     ],
 }
-# One list per language (site-theme-language design, Navigation).
+# One list per language (docs/website.md#navigation).
 NAV = {
     "en": [
         ("Home", "https://nedsi.io/"),
@@ -374,7 +374,7 @@ class Checker(HTMLParser):
             self.problems.append((0, f"stylesheets {self.stylesheets}, want /theme.css last"))
 
     def check_language(self):
-        """Requirement 4.2, 4.4 and 4.5 on the LANGUAGES hosts."""
+        """First-party-sites Requirement 4.11 and 4.12 on the LANGUAGES hosts."""
         if self.host not in LANGUAGES:
             if self.lang_items:
                 self.problems.append((0, "language toggle on a host that serves no French yet"))
@@ -493,7 +493,7 @@ def front_matter(path):
 
 
 def check_content(root):
-    """Requirement 4.10: translations and fallback stubs (design, Blog)."""
+    """First-party-sites Requirement 4.14: translations and fallback stubs."""
     root = pathlib.Path(root)
     problems = []
     pages = sorted(root.rglob("*.md"))

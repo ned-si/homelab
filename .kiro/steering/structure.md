@@ -40,8 +40,8 @@ Two kinds, the index and the rules in [.kiro/specs/README.md](../specs/README.md
 - Change specs: one bounded change, `active` with an issue on the board.
   Named by outcome. Temporary: closing one folds its requirements into the
   area spec and its decisions into `docs/decisions.md` (or the area's doc),
-  deletes the directory and leaves a closed line in the index. A `done`
-  directory fails CI, except those in `ci/specs-to-fold.txt`.
+  deletes the directory and leaves a closed line in the index. No `done`
+  spec is left, and repo-policy fails on any.
 - Area specs, `living`: how an area works today and its history, no open
   tasks: `platform-talos`, `gitops-delivery`, `backups-dr`,
   `observability-alerting`, `access-identity`, `media-home`, `security`,

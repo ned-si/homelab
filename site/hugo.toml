@@ -2,7 +2,7 @@
 baseURL = "https://blog.nedsi.io/"
 title = "nedsi"
 # English at today's URLs, French under /fr/
-# (.kiro/specs/site-theme-language/design.md#blog).
+# (docs/website.md#blog).
 defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = false
 disableDefaultLanguageRedirect = true

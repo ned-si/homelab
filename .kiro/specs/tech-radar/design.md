@@ -134,7 +134,7 @@ Zalando's look, without its JavaScript:
   `aria-hidden="true"` (the number and the label, which repeat the
   `<title>`) and `focusable="false"`.
 - Ring colours, Zalando's hues tuned for contrast, `--ring-*` in the
-  site's palette ([site-theme-language](../site-theme-language/design.md#palette)) and checked by the
+  site's palette ([site-theme-language](../../../docs/website.md#palette)) and checked by the
   contrast test (Requirement 2.6): Adopt green, Trial teal, Assess
   amber, Hold red; the blip number in `--blip-text` on the fill
   (4.5:1), the ring lines in `--radar-line` (3:1).
@@ -160,7 +160,7 @@ Zalando's look, without its JavaScript:
 
 `techradar.css` holds the radar's components and the legend grid, with
 no colour; the colours come from the site's palette
-([site-theme-language](../site-theme-language/design.md#palette)), served as `/theme.css`, and the layout
+([site-theme-language](../../../docs/website.md#palette)), served as `/theme.css`, and the layout
 from `layout.css`. No rule there repeats a rule of `layout.css`.
 
 ## Serving

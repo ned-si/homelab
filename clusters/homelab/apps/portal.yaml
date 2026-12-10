@@ -1,5 +1,5 @@
 # The household portal at https://lilalala.com/
-# (.kiro/specs/household-portal/design.md#files).
+# (docs/portal.md).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

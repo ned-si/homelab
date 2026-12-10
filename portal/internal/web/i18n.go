@@ -50,7 +50,7 @@ type faqEntry struct {
 }
 
 // faq is the fixed list under "How it works", the same for everyone
-// (design, "FAQ"). What is particular to an app is in its how.<ID> lines.
+// (docs/portal.md#faq). What is particular to an app is in its how.<ID> lines.
 var faq = []faqEntry{
 	{key: "signin"},
 	{key: "account", href: "https://auth.lilalala.com/realms/homelab/account/"},
@@ -71,7 +71,7 @@ const householdGroup = "household"
 // before a colon and inside « », U+202F before ; ! ?, the typographic
 // apostrophe, no em dash, as on the dashboard. The FAQ answers follow the
 // realm: the "Forgot password?" link on the sign-in page, the lockout after
-// 10 failures (design, "FAQ").
+// 10 failures (docs/portal.md#faq).
 var catalogues = map[string]catalogue{
 	"en": {
 		"title":                       "Your apps",
@@ -320,8 +320,8 @@ type pageData struct {
 }
 
 // howItem is one app's entry of "How it works": what is personal and what
-// is shared, then how to use it outside the browser (design, "The apps
-// outside the browser").
+// is shared, then how to use it outside the browser
+// (docs/portal.md#how-each-app-works).
 type howItem struct {
 	Name, Text              string
 	Apps, Href, Link, After string

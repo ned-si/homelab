@@ -203,7 +203,7 @@ spec:
           - group: gateway.networking.k8s.io
             kind: HTTPRoute
 
-    # lilalala.com, the household portal (spec household-portal), with its
+    # lilalala.com, the household portal (docs/portal.md#the-apex), with its
     # own certificate-lilalala-apex.yaml. Port 80 carries https-redirect.
     - name: http-apex
       protocol: HTTP

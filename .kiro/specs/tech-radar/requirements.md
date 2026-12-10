@@ -175,7 +175,7 @@ standard as the dashboard's Go code.
   1 MiB.
 - Language: English, British spelling, and Swiss French at `/fr/`
   (`reason_fr`, the catalogue in `i18n.go`,
-  [site-theme-language](../site-theme-language/requirements.md#requirement-4-english-and-french));
+  [site-theme-language](../first-party-sites/requirements.md#requirement-4-one-theme-and-two-languages-on-every-public-page));
   the intro in the operator's voice, the reasons in plain reference
   text; no em dashes; "agents", never "bots".
 

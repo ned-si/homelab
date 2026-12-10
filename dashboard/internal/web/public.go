@@ -179,7 +179,7 @@ var backPath = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
 
 // setTheme answers /set-theme/<light|dark><path> with a 303 to <path> and,
 // on a click, sets or deletes the theme cookie, as nginx does
-// (.kiro/specs/site-theme-language/design.md#how-the-theme-is-served).
+// (docs/website.md#how-the-theme-is-served).
 func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) {
 	theme, back, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/set-theme/"), "/")
 	back = "/" + back
@@ -219,7 +219,7 @@ func themeClick(r *http.Request) bool {
 }
 
 // servePage renders the page in l: English at /, French at /fr/
-// (.kiro/specs/site-theme-language/design.md#dashboard).
+// (docs/website.md#dashboard).
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request, l *locale) {
 	var snap *snapshot.Snapshot
 	if h := s.current.Load(); h != nil {

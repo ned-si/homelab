@@ -467,8 +467,8 @@
       minimumReleaseAge: '0 days',
     },
     {
-      // The same for the portal: portal-publish.yaml pushes :main (spec
-      // household-portal).
+      // The same for the portal: portal-publish.yaml pushes :main
+      // (docs/portal.md#build-release-and-verify).
       description: 'Deploy each new portal image at once',
       matchPackageNames: ['ghcr.io/ned-si/homelab-portal'],
       matchUpdateTypes: ['digest'],

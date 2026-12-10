@@ -6,7 +6,7 @@ import (
 )
 
 // The headers the gate injects from the Keycloak session; it strips any
-// copy a client sends (design, "The gate and the forwarded identity").
+// copy a client sends (docs/portal.md#the-gate-and-the-forwarded-identity).
 const (
 	groupsHeader = "X-Forwarded-Groups"
 	localeHeader = "X-Forwarded-Locale"

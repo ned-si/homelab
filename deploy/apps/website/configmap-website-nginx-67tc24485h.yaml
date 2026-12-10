@@ -55,7 +55,7 @@ data:
             default          nedsi.io;
         }
 
-        # The theme (.kiro/specs/site-theme-language/design.md#nginx).
+        # The theme (docs/website.md#nginx).
         map $cookie_theme $theme {
             light   light;
             default dark;
@@ -129,7 +129,7 @@ data:
             }
 
             # The French page: ConfigMap keys cannot hold a /, so it sits next to
-            # index.html (.kiro/specs/site-theme-language/design.md#nginx).
+            # index.html (docs/website.md#nginx).
             location = /fr/ {
                 try_files /index-fr.html =404;
                 add_header Cache-Control "public, max-age=300";
@@ -228,7 +228,7 @@ data:
     }
   theme.conf: |
     # The theme stylesheet and endpoint of a host
-    # (.kiro/specs/site-theme-language/design.md#nginx), included by its server
+    # (docs/website.md#nginx), included by its server
     # block; the maps are in nginx.conf. These locations replace the inherited
     # add_header lines on purpose: the HTTPRoute adds the security headers.
     location = /theme.css {
@@ -250,5 +250,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: website-nginx-k7kht42k2d
+  name: website-nginx-67tc24485h
   namespace: website

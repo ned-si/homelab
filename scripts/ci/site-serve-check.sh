@@ -4,8 +4,7 @@
 # apps/website/nginx.conf on the image's nginx, as the cluster mounts them,
 # and check the host split, the 405, every redirect's
 # Location (.kiro/specs/public-website/design.md#serving) and the theme
-# stylesheet and endpoint (.kiro/specs/site-theme-language/requirements.md,
-# Requirement 5.1).
+# stylesheet and endpoint (docs/website.md#how-the-theme-is-served).
 # Needs docker and curl.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -75,7 +74,7 @@ body() {
 }
 light="theme=light; Domain=nedsi.io; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"
 dark="theme=; Domain=nedsi.io; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
-# theme <host>: Requirement 5.1 on one host.
+# theme <host>: the theme cases (first-party-sites Requirement 4) on one host.
 theme() {
   h=$1
   check 200 - 8080 "$h" /theme.css
@@ -163,7 +162,7 @@ check 404 - 8080 blog.nedsi.io /fr/does-not-exist
 # Hugo minifies the blog: no quotes around attribute values.
 body blog.nedsi.io /fr/does-not-exist '<html lang=fr-CH>'
 body blog.nedsi.io /does-not-exist '<html lang=en-GB>'
-# French under /fr/ (site-theme-language Requirement 5.1).
+# French under /fr/ (first-party-sites Requirement 4.10).
 for p in /fr/ /fr/about/ /fr/privacy/; do
   check 200 - 8080 blog.nedsi.io "$p"
   header blog.nedsi.io "$p" cache-control "public, max-age=300"

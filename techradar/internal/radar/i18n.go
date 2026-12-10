@@ -6,7 +6,7 @@ import (
 )
 
 // Lang is one language of the page: English at /, French at /fr/
-// (.kiro/specs/site-theme-language/design.md#tech-radar).
+// (docs/website.md#tech-radar).
 type Lang struct {
 	Code   string // the catalogue key and hreflang: "en", "fr"
 	Locale string // <html lang>: "en-GB", "fr-CH"

@@ -8,7 +8,7 @@
 # copies of site/assets/css/layout.css (landing page, dashboard, tech radar)
 # and of the palette, theme-*.css, must equal their source byte for byte.
 # Both palettes pass the contrast check, and no other stylesheet holds a
-# colour (.kiro/specs/site-theme-language/design.md#palette).
+# colour (docs/website.md#palette).
 #
 # Without --all it exits 0 when SITE_BASE..HEAD (default HEAD^1, main for a
 # pull request's merge commit) touches neither site/, apps/website/, the

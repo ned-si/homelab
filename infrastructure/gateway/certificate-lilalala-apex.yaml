@@ -1,5 +1,4 @@
-# lilalala.com, the household portal (spec household-portal, Certificate for
-# the apex). Its own Certificate, so the apex does not reissue
+# lilalala.com, the household portal (docs/portal.md#the-apex). Its own Certificate, so the apex does not reissue
 # wildcard-lilalala, which every household app serves.
 ---
 apiVersion: cert-manager.io/v1

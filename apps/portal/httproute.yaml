@@ -1,7 +1,7 @@
 # https://lilalala.com/ to the gate portal-sso, never to the portal. The
 # headers are the portal's too (portal/internal/web/testdata/headers.golden),
 # so they also cover oauth2-proxy's own pages. No external-dns annotation:
-# the apex is a hand-made CNAME (design.md#dns-for-the-apex).
+# the apex is a hand-made CNAME (docs/portal.md#the-apex).
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
