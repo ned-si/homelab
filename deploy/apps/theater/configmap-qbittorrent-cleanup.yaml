@@ -21,8 +21,8 @@ data:
     RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
     PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
     WAIT_SECONDS = 120  # leaves the 30 s calls room within activeDeadlineSeconds (300)
-    REASONS = ("forced", "private", "uncategorised", "no-owner", "tagged", "private-indexer",
-               "private-unknown", "untracked", "invalid")
+    REASONS = ("protected-category", "forced", "private", "uncategorised", "no-owner", "tagged",
+               "private-indexer", "private-unknown", "untracked", "invalid")
     STARTED = ("downloading", "metaDL", "stalledDL", "checkingDL", "allocating")
     STRIKE = re.compile(r"cleanup-strike-(\d+)")
     HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}", re.I)
@@ -58,7 +58,7 @@ data:
             raise RulesError(f"rules.json: {e}")
         if not isinstance(rules, dict):
             raise RulesError("rules.json: not an object")
-        keys = set(LIMITS) | {"private_indexers", "imports", "owners"}
+        keys = set(LIMITS) | {"private_indexers", "protected_categories", "imports", "owners"}
         for k in sorted(keys ^ set(rules)):
             raise RulesError(f"rules.json: {k}: {'missing' if k in keys else 'unknown key'}")
         for k, (kind, lo, hi) in LIMITS.items():
@@ -90,6 +90,12 @@ data:
                 raise RulesError(f"{where}: key_env: {o['key_env']} not set")
             if apps.setdefault(o["app"], o) != o:
                 raise RulesError(f"{where}: differs from the other {o['app']} category")
+        cats = rules["protected_categories"]
+        if not isinstance(cats, list) or not all(isinstance(c, str) and c.strip() for c in cats):
+            raise RulesError("rules.json: protected_categories: list of category names expected")
+        for cat in cats:
+            if cat in rules["owners"]:
+                raise RulesError(f"rules.json: protected_categories: {cat} has an owner")
         return rules
 
 
@@ -122,6 +128,8 @@ data:
 
 
     def protection(t, rules):
+        if t["category"] in rules["protected_categories"]:
+            return "protected-category"
         if t["force_start"]:
             return "forced"
         if t["private"] or t["category"] == "private":
@@ -1094,6 +1102,7 @@ data:
       "stalled_strikes": 6,
       "max_removals": 10,
       "private_indexers": ["C411", "IPTorrents"],
+      "protected_categories": ["films-4k"],
       "imports": {
         "actions": true,
         "grace_minutes": 60,

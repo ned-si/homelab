@@ -93,6 +93,9 @@ def test_other_states_and_complete_torrents_are_never_candidates(cleanup, state,
 
 
 @pytest.mark.parametrize("kwargs, reason", [
+    ({"category": "films-4k"}, "protected-category"),  # no metadata after 2 h: still never touched
+    ({"category": "films-4k", "state": "stalledDL", "idle": DAY, "active": DAY}, "protected-category"),
+    ({"category": "films-4k", "state": "forcedMetaDL", "force": True}, "protected-category"),
     ({"state": "forcedMetaDL", "force": True}, "forced"),
     ({"state": "forcedDL", "force": True, "idle": DAY, "active": DAY}, "forced"),
     ({"state": "stalledDL", "private": True, "idle": DAY, "active": DAY}, "private"),
@@ -184,6 +187,10 @@ def test_rules_file_loads(cleanup, tmp_path):
     (lambda r: r.update(max_removals=51), "max_removals"),
     (lambda r: r.update(private_indexers=[]), "private_indexers"),
     (lambda r: r.update(private_indexers=[""]), "private_indexers"),
+    (lambda r: r.pop("protected_categories"), "protected_categories: missing"),
+    (lambda r: r.update(protected_categories="films-4k"), "protected_categories: list"),
+    (lambda r: r.update(protected_categories=[""]), "protected_categories: list"),
+    (lambda r: r["protected_categories"].append("movies"), "protected_categories: movies has an owner"),
     (lambda r: r.pop("owners"), "owners: missing"),
     (lambda r: r.update(extra=1), "extra: unknown key"),
     (lambda r: r.update(owners=[]), "owners"),
@@ -473,6 +480,7 @@ def test_protected_torrents_get_no_strike(fake, run):
         torrent(8, tags="cleanup-strike-2"),   # owner record from a private indexer
         torrent(9, tags="cleanup-strike-2"),   # no indexer and no metadata yet
         torrent(10, category="movies", tags="cleanup-strike-2"),  # untracked
+        torrent(11, category="films-4k", tags="cleanup-strike-2", active=DAY),
     ]
     fake.queues["sonarr"] = [queue_record(1, fake.torrents[7], "C411 (Prowlarr)"),
                              queue_record(2, fake.torrents[8], None)]
@@ -481,10 +489,10 @@ def test_protected_torrents_get_no_strike(fake, run):
     assert fake.calls_to("POST", "/api/v2/torrents/addTags") == []
     assert fake.calls_to("POST", "/api/v2/torrents/delete") == []
     assert deletes(fake, "sonarr") == deletes(fake, "radarr") == []
-    assert len(fake.torrents) == 10
+    assert len(fake.torrents) == 11
     assert all(STRIKE_PREFIX not in t["tags"] for t in fake.torrents)
-    assert ("protected 10 (forced 1, no-owner 2, private 2, private-indexer 1, private-unknown 1, "
-            "tagged 1, uncategorised 1, untracked 1)") in r.stdout
+    assert ("protected 11 (forced 1, no-owner 2, private 2, private-indexer 1, private-unknown 1, "
+            "protected-category 1, tagged 1, uncategorised 1, untracked 1)") in r.stdout
 
 
 def test_at_most_ten_removals_oldest_first(fake, run):
