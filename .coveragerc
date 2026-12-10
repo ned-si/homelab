@@ -5,6 +5,7 @@ source =
     scripts
     platform
     apps
+    infrastructure
 omit = tests/*
 # Many tests run the scripts as child processes.
 patch = subprocess

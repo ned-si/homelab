@@ -1,0 +1,27 @@
+# Expected findings of kube-system/nic-flow-control: disallow-capabilities,
+# disallow-host-namespaces, require-run-as-non-root-user.
+# Matched by namespace and name prefix, so the DaemonSet and its pods are
+# covered and nothing else in the namespace is.
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: nic-flow-control
+  namespace: kyverno
+  annotations:
+    homelab/reason: >-
+      Turns Ethernet flow control off on the node's own NIC: hostNetwork and
+      CAP_NET_ADMIN as root (infrastructure/nic-flow-control/daemonset.yaml).
+spec:
+  policyRefs:
+    - name: disallow-capabilities
+      kind: ValidatingPolicy
+    - name: disallow-host-namespaces
+      kind: ValidatingPolicy
+    - name: require-run-as-non-root-user
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: nic-flow-control
+      expression: >-
+        object.metadata.namespace == 'kube-system' &&
+        object.metadata.name.startsWith('nic-flow-control')

@@ -87,6 +87,11 @@ A fresh node boots into maintenance mode on a DHCP address, printed on the UART.
   `talosctl -n <ip> get nftableschain -o yaml`.
 - Sysctls: `kernel.panic=10`, `kernel.panic_on_oops=1`. A kernel oops reboots
   the node instead of hanging it.
+- Node label `homelab.lilalala.com/nic-flow-control=disabled`
+  (`patches/nic-flow-control-label.yaml`): the `nic-flow-control` DaemonSet
+  turns Ethernet flow control off where it is set, because Talos has no
+  setting for it ([networking.md](networking.md#flow-control)). Talos applies
+  node labels without a reboot.
 - Workload isolation: `SecurityProfileConfig workloadIsolation: false`. Talos
   1.14 turns it on for new clusters. It runs the kubelet and every pod in a
   separate PID and mount namespace, where democratic-csi cannot find the host

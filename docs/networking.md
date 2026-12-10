@@ -47,6 +47,43 @@ wanted. The address table is in the README's
   and `homelab-w-1`, in that order
   ([node-power-cycle.md](runbooks/node-power-cycle.md)).
 
+## Flow control
+
+Ethernet flow control (802.3x pause frames) is off on each node's uplink
+`end0` (driver `rk_gmac-dwmac`, PHY RTL8211F, 1 Gbit/s to the Turing Pi 2
+switch):
+
+- The `nic-flow-control` DaemonSet in `kube-system`
+  (`infrastructure/nic-flow-control/`) runs on every node labelled
+  `homelab.lilalala.com/nic-flow-control=disabled`. It does what
+  `ethtool -A end0 autoneg off rx off tx off` does, which also stops
+  advertising pause to the switch, and checks again every 60 s. A NIC reset
+  brings the advertisement back; the pod clears it once per reset. The pod
+  is Ready only while flow control is off.
+- Talos sets the label (`talos/patches/nic-flow-control-label.yaml`), so a
+  node gets it when `task talos:apply -- <node>` reaches it, without a reboot.
+- Turning it off renegotiates the link: the node is off the network for
+  about 4 s. After a boot, pause is negotiated as before until the pod runs.
+- The switch and the NAS keep their own settings. The Turing Pi 2 BMC has no
+  setting for its switch.
+
+Check a node:
+
+```sh
+talosctl -n <node-ip> dmesg | grep 'end0: Link is Up' | tail -1
+kubectl -n kube-system get pods -l app.kubernetes.io/name=nic-flow-control -o wide
+```
+
+Expected: `rk_gmac-dwmac fe1c0000.ethernet end0: Link is Up - 1Gbps/Full - flow
+control off`, and one pod `1/1 Running` per node. The pod's log has one JSON
+line per change; `"off": true` is the state wanted, and `"partner"` says
+whether the switch port advertises pause.
+
+To turn it back on for a node: remove the patch from `talos/talconfig.yaml`,
+`task talos:apply -- <node>` (Talos removes the label, the pod goes), then
+`talosctl -n <node-ip> reboot`. The kernel keeps the setting until the driver
+starts again.
+
 ## Kubernetes API VIP
 
 Talos holds `192.168.1.11:6443` itself: `vip.ip` on each control plane's
@@ -577,6 +614,18 @@ kubectl -n kube-system exec <cilium-pod-on-that-node> -c cilium-agent -- \
   renaming its ownership records. Rejected: a `--txt-prefix` ending in a dot,
   the upstream advice, which renames every ownership record and leaves all the
   existing ones unowned, so external-dns would stop updating any of them.
+- Flow control off on the nodes. With it on, a node whose NIC hangs (the
+  `rk_gmac` TX watchdog, `NETDEV WATCHDOG: transmit queue 0 timed out`) can
+  keep the switch from sending, and the stall spreads through the Turing Pi
+  switch to the NAS, the other nodes and the uplink. A node that honours
+  pause frames stops transmitting too, which is what that watchdog reports.
+  Without pause frames a full queue drops packets and TCP slows down end to
+  end. A DaemonSet because Talos 1.14 cannot set pause (its `EthernetConfig`
+  covers rings, channels, features and Wake-on-LAN only) and the kernel it
+  ships (6.18) ignores the stmmac `flow_ctrl` module parameter. The label
+  from Talos keeps the rollout node by node and covers a rebuilt node.
+  Rejected: a custom kernel or device-tree overlay, a Talos image to
+  maintain; an ethtool image, a whole distribution to patch for one ioctl.
 - Static addresses on the devices, not DHCP reservations: the router cannot
   reserve outside its pool.
 - The API VIP from Talos, not kube-vip: it is part of the machine config in

@@ -1,0 +1,32 @@
+# nic-flow-control: Ethernet flow control off on the nodes' uplinks
+# (infrastructure/nic-flow-control, docs/networking.md "Flow control").
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nic-flow-control
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+spec:
+  project: infrastructure
+  source:
+    repoURL: https://github.com/ned-si/homelab.git
+    targetRevision: main
+    path: deploy/infrastructure/nic-flow-control
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  revisionHistoryLimit: 10
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,29 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     infrastructure/kyverno-policies
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in infrastructure/kyverno-policies and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  annotations:
+    homelab/reason: 'Turns Ethernet flow control off on the node''s own NIC: hostNetwork
+      and CAP_NET_ADMIN as root (infrastructure/nic-flow-control/daemonset.yaml).'
+  name: nic-flow-control
+  namespace: kyverno
+spec:
+  matchConditions:
+  - expression: object.metadata.namespace == 'kube-system' && object.metadata.name.startsWith('nic-flow-control')
+    name: nic-flow-control
+  policyRefs:
+  - kind: ValidatingPolicy
+    name: disallow-capabilities
+  - kind: ValidatingPolicy
+    name: disallow-host-namespaces
+  - kind: ValidatingPolicy
+    name: require-run-as-non-root-user

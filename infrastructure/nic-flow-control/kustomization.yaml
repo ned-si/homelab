@@ -1,0 +1,14 @@
+# nic-flow-control: Ethernet flow control (pause frames) off on every labelled
+# node (docs/networking.md, "Flow control"). The ConfigMap's name hash rolls
+# the pods when flow_control.py changes. Tests: tests/test_nic_flow_control.py.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kube-system
+
+resources:
+  - daemonset.yaml
+
+configMapGenerator:
+  - name: nic-flow-control
+    files:
+      - flow_control.py
