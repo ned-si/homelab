@@ -28,7 +28,7 @@ spec:
           # Built by .github/workflows/site-publish.yaml; Renovate bumps the
           # digest (.kiro/specs/public-website/design.md#publishing-flow).
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-site
-          image: ghcr.io/ned-si/homelab-site:main@sha256:5f1cb1088c40d30cc68203c0bdb9ca27f5cc4ae00730ff77ba61a7bdcd4753db
+          image: ghcr.io/ned-si/homelab-site:main@sha256:5cd71c9a4a7eb731676e08488a90f83fc50f6ae8fee1d3ccbc90651ceff12e36
           # nginx directly: the image's entrypoint scripts edit /etc/nginx,
           # which is read-only here. The config is apps/website/nginx.conf.
           command: ["nginx", "-c", "/etc/nginx-site/nginx.conf", "-g", "daemon off;"]
