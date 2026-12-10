@@ -597,8 +597,13 @@ qBittorrent has no global ratio or seeding-time limit and the categories
 inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
-are queued and stop uploading. Global caps: download 40 MiB/s, upload
-10 MiB/s, 200 connections. These settings are code: `preferences.json` in
+are queued and stop uploading. Global caps: download 10 MiB/s, upload
+5 MiB/s, 150 connections, 30 per torrent. These caps are temporary: the LAN
+went down twice with qBittorrent at 40-56 MB/s on one node (2026-12-06 and
+2026-12-10), and they stay this low until Ethernet flow control is off on
+every node (#2247) and a measurement shows how much the nodes take. Until
+then only the private torrents seed; every other torrent stays stopped. These
+settings are code: `preferences.json` in
 ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
 the units of the WebUI API (`app/preferences`, bytes per second for the speed
 caps). It holds the queue and slow-torrent settings, the speed and connection
@@ -615,10 +620,11 @@ changed in the UI. Check them (read-only):
 kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   http://localhost:8080/api/v2/app/preferences | jq -r '[.queueing_enabled,
   .max_active_torrents, .max_active_downloads, .max_active_uploads,
-  .dont_count_slow_torrents, .dl_limit, .up_limit, .max_connec] | @tsv'
+  .dont_count_slow_torrents, .dl_limit, .up_limit, .max_connec,
+  .max_connec_per_torrent] | @tsv'
 ```
 
-Expected: `true 30 10 10 true 41943040 10485760 200`.
+Expected: `true 30 10 10 true 10485760 5242880 150 30`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -1100,7 +1106,10 @@ review alert, lists it.
 - Global speed and connection caps: on 2026-12-06 the unblocked queue pulled
   about 100 MB/s, and minutes later every node and the NAS dropped off the
   LAN (#2247). The caps keep qBittorrent's load on its node's NIC well below
-  that.
+  that. On 2026-12-10 the LAN went down again after 5 hours at about
+  40 MB/s and 33k packets/s on the node, inside the 40 MiB/s cap. The caps
+  went down to 10 MiB/s down, 5 MiB/s up and 150 connections (30 per torrent)
+  until #2247 turns flow control off and a measurement sets new ones.
 - qBittorrent's preferences are applied through the WebUI API by the existing
   10-minute CronJob, not written into `qBittorrent.conf` by an init container
   or set by a PostSync Job. The config file's keys changed names and units
