@@ -775,6 +775,17 @@ def test_kiro_only_specs_and_steering_tracked(tmp_path):
         "FAIL kiro-tracked: .kiro/settings/mcp.json: only .kiro/specs/ and .kiro/steering/ are tracked under .kiro/"]
 
 
+def test_generated_folded(tmp_path):
+    files = {"deploy/apps/a/configmap-a.yaml": "x\n", "ci/schemas/a.json": "{}\n"}
+    assert fails(policy(tmp_path / "bad", files=files)) == [
+        "FAIL generated-folded: ci/schemas/a.json: generated, but no linguist-generated line in .gitattributes "
+        "covers it",
+        "FAIL generated-folded: deploy/apps/a/configmap-a.yaml: generated, but no linguist-generated line in "
+        ".gitattributes covers it"]
+    attrs = {".gitattributes": "deploy/** linguist-generated\nci/schemas/** linguist-generated\n"}
+    assert fails(policy(tmp_path / "good", files={**files, **attrs})) == []
+
+
 def test_cilium_explicit_xds(tmp_path):
     bad = {"infrastructure/cilium/values.yaml": "envoy:\n  enabled: true\n"}
     good = {"infrastructure/cilium/values.yaml": "envoy:\n  enabled: true\n  # pinned\n  xdsMode: ads\nhubble: {}\n"}
@@ -1140,7 +1151,7 @@ def smoke_job(checks, curl="b"):
 
 def site_files(digest="a", checks=("expect 200 https://charts.nedsi.io/",), curl="b", page="hello\n"):
     image = f"image: {SITE_IMAGE}:main@sha256:{digest * 64}\n"
-    return {".github/workflows/site-publish.yaml": SITE_WORKFLOW,
+    return {".github/workflows/site-publish.yaml": SITE_WORKFLOW, ".gitattributes": "deploy/** linguist-generated\n",
             "apps/website/deployment.yaml": image,
             "deploy/apps/website/deployment-website.yaml": image,
             "deploy/apps/website/job-postsync-smoke.yaml": smoke_job(checks, curl),

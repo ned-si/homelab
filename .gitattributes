@@ -1,0 +1,46 @@
+# Generated files stay committed (CI checks each against its source), but
+# GitHub folds them in pull request diffs, so a review reads the source change.
+# Only build and tool output goes here: test golden files, fixtures, specs,
+# docs and hand-written YAML stay unfolded, since their diff is the change.
+# A later line overrides an earlier one; `-linguist-generated` unsets it.
+# Patterns: https://docs.github.com/en/repositories/working-with-files/managing-files/customizing-how-changed-files-appear-on-github
+# Render rule: .kiro/steering/structure.md (Rendered manifests). repo-policy
+# rule generated-folded keeps GENERATED_DIRS of scripts/ci/repo_policy.py covered.
+
+# task render (scripts/render-deploy.sh)
+deploy/** linguist-generated
+
+# task techradar:render, from techradar/entries.yaml
+apps/website/techradar/** linguist-generated
+
+# task site:layout-sync, copies of site/assets/css/
+apps/website/landing/layout.css linguist-generated
+apps/website/landing/theme-*.css linguist-generated
+dashboard/internal/web/assets/layout.css linguist-generated
+dashboard/internal/web/assets/theme-*.css linguist-generated
+drumcharts/internal/site/assets/layout.css linguist-generated
+drumcharts/internal/site/assets/theme-*.css linguist-generated
+portal/internal/web/assets/layout.css linguist-generated
+portal/internal/web/assets/theme-*.css linguist-generated
+techradar/internal/radar/assets/layout.css linguist-generated
+techradar/internal/radar/assets/theme-*.css linguist-generated
+
+# scripts/ci/gen-crd-schemas.sh
+ci/schemas/** linguist-generated
+
+# scripts/vendor-upstream.sh: upstream files at the commit in SOURCE
+policies/kyverno/upstream/** linguist-generated
+policies/kyverno/upstream/SOURCE -linguist-generated
+policies/kyverno/upstream/controls.yaml -linguist-generated
+platform/tetragon/policies/** linguist-generated
+platform/tetragon/policies/SOURCE -linguist-generated
+platform/tetragon/policies/controls.yaml -linguist-generated
+
+# scripts/o11y-dashboards-render.py, from platform/o11y-compare/bench/queries.json
+platform/o11y-compare/grafana/o11y-compare-a.json linguist-generated
+platform/o11y-compare/signoz/o11y-compare-a.json linguist-generated
+
+# Lock files written by go, tofu and uv pip compile
+go.sum linguist-generated
+.terraform.lock.hcl linguist-generated
+esphome/requirements.txt linguist-generated

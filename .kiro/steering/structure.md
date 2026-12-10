@@ -65,6 +65,10 @@ MCP servers fit together:
 - One file per object: `deploy/<layer>/<app>/<kind>-<name>.yaml`.
 - Not rendered: the `*/secrets/` directories (rendering would decrypt them)
   and upstream Helm charts, which stay versioned `chart:` sources.
+- Every generated file (`deploy/`, the tech radar, CSS copies, vendored
+  schemas and policies, lock files) is `linguist-generated` in
+  `.gitattributes`, so GitHub folds it in pull request diffs. A new
+  generator adds its output there.
 
 ## Secrets
 
