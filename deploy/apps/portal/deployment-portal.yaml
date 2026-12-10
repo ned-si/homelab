@@ -38,7 +38,7 @@ spec:
         env:
         - name: GOMEMLIMIT
           value: 51MiB
-        image: ghcr.io/ned-si/homelab-portal:main@sha256:4f16942a2d7ad1580885895c474368ba172bf72fbc5827417e33dcb83a1cb11f
+        image: ghcr.io/ned-si/homelab-portal:main@sha256:b5656bfee849f1fc2fee0b94467d088d310a48559264cce16b059784d59d96c0
         livenessProbe:
           httpGet:
             path: /healthz
