@@ -265,7 +265,7 @@ spec:
       initContainers:
         - name: seed-config
           # renovate: datasource=docker depName=ghcr.io/hotio/bazarr
-          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:45e7ce03b4d5ade5b619b966a9bc6fbbb42788db88de380c1dbb5ba43184b2b2
+          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:ee24000532e515e2b56450018ad1dac7aa25f01239f5c4024007e3135f044388
           imagePullPolicy: IfNotPresent
           command: ["sh", "/managed/seed.sh"]
           envFrom:
@@ -295,7 +295,7 @@ spec:
         - name: bazarr
           # Starts as root (s6-overlay), then drops to PUID/PGID.
           # renovate: datasource=docker depName=ghcr.io/hotio/bazarr
-          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:45e7ce03b4d5ade5b619b966a9bc6fbbb42788db88de380c1dbb5ba43184b2b2
+          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:ee24000532e515e2b56450018ad1dac7aa25f01239f5c4024007e3135f044388
           imagePullPolicy: IfNotPresent
           env:
             - name: TZ
@@ -407,7 +407,7 @@ spec:
       containers:
         - name: settings
           # renovate: datasource=docker depName=ghcr.io/hotio/bazarr
-          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:45e7ce03b4d5ade5b619b966a9bc6fbbb42788db88de380c1dbb5ba43184b2b2
+          image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:ee24000532e515e2b56450018ad1dac7aa25f01239f5c4024007e3135f044388
           imagePullPolicy: IfNotPresent
           command: ["python3", "/managed/settings.py"]
           env:
@@ -474,7 +474,7 @@ spec:
           containers:
             - name: nightly
               # renovate: datasource=docker depName=ghcr.io/hotio/bazarr
-              image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:45e7ce03b4d5ade5b619b966a9bc6fbbb42788db88de380c1dbb5ba43184b2b2
+              image: ghcr.io/hotio/bazarr:release-1.6.2@sha256:ee24000532e515e2b56450018ad1dac7aa25f01239f5c4024007e3135f044388
               imagePullPolicy: IfNotPresent
               command: ["python3", "/managed/settings.py"]
               env:
