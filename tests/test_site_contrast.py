@@ -32,7 +32,7 @@ def test_palettes_pass():
 
 
 def test_low_contrast_fails(tmp_path):
-    """First-party-sites Requirement 4.9: a light --muted of #9aa0a6 fails."""
+    """first-party-sites Requirement 4.9: a light --muted of #9aa0a6 fails."""
     edit(copy(tmp_path), "light", "--muted: #5b6065;", "--muted: #9aa0a6;")
     res = run(tmp_path)
     assert res.returncode == 1
@@ -62,7 +62,8 @@ def test_missing_file_fails(tmp_path):
 
 
 def test_rule_other_than_palette_fails(tmp_path):
-    """First-party-sites Requirement 4.5: custom properties, color-scheme and the hiding rule only."""
+    """first-party-sites Requirement 4.5: only custom properties,
+    color-scheme and the hiding rule."""
     copy(tmp_path)
     with open(tmp_path / "theme-dark.css", "a", encoding="utf-8") as f:
         f.write("body { margin: 0; }\n")

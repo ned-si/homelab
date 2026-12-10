@@ -220,7 +220,11 @@ plans and shopping lists, Paperless's household papers), a member of
 `household` gets `how.<ID>.household` instead; an `admins` member outside
 `household` gets the other line. Every line is true for its reader and
 describes no other group. With no tiles there is no block
-(`TestHowFollowsTiles`).
+(`TestHowFollowsTiles`). The intro, these entries, the note under the
+tiles and the FAQ have no `max-width` of their own: they run the full
+width of `main`, as the header and the tile grid do, at every breakpoint
+(`portal/internal/web/assets/portal.css`; checked by hand at 1920 and
+390 px).
 
 The facts behind the sharing lines:
 

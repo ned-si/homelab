@@ -25,8 +25,7 @@ issue: 750          # change specs: the issue on the board
   requirements when the change spec closes.
 
 No spec has `status: done`: a closed change spec is deleted, and
-repo-policy fails on any `done` spec. The 27 specs closed before the fold
-rule (#2343) were folded the same way.
+repo-policy fails on any `done` spec.
 
 Not a spec: one-liners and single PRs (the PR description is the spec, the
 issue labelled `type/task`), research (`type/research`) and hands-on work by

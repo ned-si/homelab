@@ -374,7 +374,7 @@ class Checker(HTMLParser):
             self.problems.append((0, f"stylesheets {self.stylesheets}, want /theme.css last"))
 
     def check_language(self):
-        """First-party-sites Requirement 4.11 and 4.12 on the LANGUAGES hosts."""
+        """first-party-sites Requirement 4.11 and 4.12 on the LANGUAGES hosts."""
         if self.host not in LANGUAGES:
             if self.lang_items:
                 self.problems.append((0, "language toggle on a host that serves no French yet"))
@@ -493,7 +493,7 @@ def front_matter(path):
 
 
 def check_content(root):
-    """First-party-sites Requirement 4.14: translations and fallback stubs."""
+    """first-party-sites Requirement 4.14: translations and fallback stubs."""
     root = pathlib.Path(root)
     problems = []
     pages = sorted(root.rglob("*.md"))

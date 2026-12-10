@@ -363,11 +363,13 @@ the sites, no JavaScript and no consent banner.
    theme, or a path with a character outside `[A-Za-z0-9._~/-]`, SHALL get
    `404` and set nothing. (`site-serve-check.sh` and the PostSync smoke:
    `/set-theme/blue/`, `%5c`, `%0d%0a`, `//example.com/`; `TestSetTheme`)
-4. `/theme.css` SHALL return the light palette for `Cookie: theme=light`
+4. EVERY public page SHALL link `/theme.css` after its own stylesheet;
+   `/theme.css` SHALL return the light palette for `Cookie: theme=light`
    and the dark one otherwise, with `Cache-Control: no-store` and
-   `Vary: Cookie`; the page HTML SHALL NOT depend on the theme. (the same
-   checks; the dashboard's golden pages are one per language, not per
-   theme)
+   `Vary: Cookie`; the page HTML SHALL NOT depend on the theme.
+   (`site_markup.py` fails a page whose last stylesheet is not
+   `/theme.css`; the same checks; the dashboard's golden pages are one per
+   language, not per theme)
 5. THE palette files `site/assets/css/theme-dark.css` and
    `theme-light.css` SHALL hold only custom properties, `color-scheme` and
    the rule that hides one theme link, and no other stylesheet SHALL hold
@@ -503,7 +505,11 @@ do not have to remember each address or ask.
 13. "How it works" SHALL show one entry per tile shown, in tile order,
     with the household line for a `household` member where the app shares
     differently, and how to use the app outside the browser.
-    (`TestHowFollowsTiles`)
+    (`TestHowFollowsTiles`) THE intro, the "How it works" entries, the
+    note under the tiles and the FAQ SHALL have no `max-width` of their
+    own and run the full width of `main`, as the header and the tile grid
+    do, at every breakpoint. (checked by hand at 1920 and 390 px; no
+    automated check)
 14. THE FAQ SHALL be the same fixed list for every user, each entry a
     closed `<details>`, and name no person to ask. (`TestFAQSameForAll`,
     the golden pages)
