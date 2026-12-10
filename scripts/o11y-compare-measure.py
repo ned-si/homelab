@@ -150,15 +150,15 @@ def check_out(path: str | None) -> Path:
 
 
 def parse_window(text: str, experiment: str, go_live: datetime, at: datetime,
-                 check: dict) -> tuple[datetime, datetime]:
+                 check: dict, min_hours: int = SOAK_H) -> tuple[datetime, datetime]:
     if not text or "/" not in text:
         raise InputError("--window: <W0>/<W1> in RFC 3339 required")
     a, b = text.split("/", 1)
     w0, w1 = parse_time(a, "--window W0"), parse_time(b, "--window W1")
     if w0 != floor_hour(w0) or w1 != floor_hour(w1):
         raise InputError("--window: W0 and W1 must be whole hours")
-    if w1 - w0 < timedelta(hours=SOAK_H):
-        raise InputError(f"--window: shorter than {SOAK_H} h")
+    if w1 - w0 < timedelta(hours=min_hours):
+        raise InputError(f"--window: shorter than {min_hours} h")
     if w1 > at - timedelta(hours=1):
         raise InputError(f"--window: W1 must be at least 1 h ago (now {iso(at)})")
     if w1 > go_live + MAX_AFTER_GO_LIVE:
@@ -284,6 +284,10 @@ def ns(t: datetime) -> int:
 SERVICE_LIST = ", ".join(f"'{s}'" for s in SERVICES)
 TRACES_WHERE = "serviceName IN ({s}) AND timestamp >= {a} AND timestamp < {b}"
 LOGS_WHERE = "scope_name = 'homelab-dashboard' AND timestamp >= {a} AND timestamp < {b}"
+# Distinct items, not rows: the SigNoz exporter retries a batch after a ClickHouse
+# timeout that had in fact been written, and stores it twice.
+TRACES_DISTINCT = "uniqExact(traceID, spanID)"
+LOGS_DISTINCT = "uniqExact(timestamp, trace_id, span_id, body)"
 
 
 def traces_where(start: datetime, end: datetime) -> str:
@@ -298,9 +302,9 @@ def store_count(c: Cluster, contender: str, signal: str, start: datetime, end: d
     """Items the store holds for [start, end) (design, the Items column)."""
     step = f"count {contender} {signal}"
     if contender == "signoz" and signal == "traces":
-        return int(c.clickhouse(step, f"SELECT count() FROM signoz_traces.signoz_index_v3 WHERE {traces_where(start, end)}")[0][0])
+        return int(c.clickhouse(step, f"SELECT {TRACES_DISTINCT} FROM signoz_traces.signoz_index_v3 WHERE {traces_where(start, end)}")[0][0])
     if contender == "signoz" and signal == "logs":
-        return int(c.clickhouse(step, f"SELECT count() FROM signoz_logs.logs_v2 WHERE {logs_where(start, end)}")[0][0])
+        return int(c.clickhouse(step, f"SELECT {LOGS_DISTINCT} FROM signoz_logs.logs_v2 WHERE {logs_where(start, end)}")[0][0])
     total = 0.0
     for a, b in chunks(start, end):
         if signal == "logs":
@@ -315,7 +319,8 @@ def store_count(c: Cluster, contender: str, signal: str, start: datetime, end: d
                 "start": int(a.timestamp()), "end": int(b.timestamp()), "step": f"{HOUR}s"})
             for s in doc.get("series") or []:
                 for p in s.get("samples") or []:
-                    if int(a.timestamp() * 1000) <= int(p.get("timestampMs", 0)) < int(b.timestamp() * 1000):
+                    # Tempo stamps each step with its end: the sample at T counts [T - 1 h, T).
+                    if int(a.timestamp() * 1000) < int(p.get("timestampMs", 0)) <= int(b.timestamp() * 1000):
                         total += float(p.get("value") or 0)
     return int(round(total))
 
@@ -612,10 +617,13 @@ def run_disk(c: Cluster, experiment: str, w0: datetime, w1: datetime, go_live_a:
                 print(f"{group}: {e}", file=sys.stderr)
                 lines[group] = {"error": str(e)}
         if "bytes" in lines.get("signoz_traces", {}):
-            lines["signoz_traces"].update(items=lines["signoz_traces"]["tables"]["signoz_index_v3"]["rows"],
-                                          item="spans")
+            spans = int(c.clickhouse("items", f"SELECT {TRACES_DISTINCT} FROM o11y_bench.signoz_index_v3")[0][0])
+            lines["signoz_traces"].update(items=spans, item="spans", duplicate_rows=(
+                lines["signoz_traces"]["tables"]["signoz_index_v3"]["rows"] - spans))
         if "bytes" in lines.get("signoz_logs", {}):
-            lines["signoz_logs"].update(items=lines["signoz_logs"]["tables"]["logs_v2"]["rows"], item="log records")
+            records = int(c.clickhouse("items", f"SELECT {LOGS_DISTINCT} FROM o11y_bench.logs_v2")[0][0])
+            lines["signoz_logs"].update(items=records, item="log records", duplicate_rows=(
+                lines["signoz_logs"]["tables"]["logs_v2"]["rows"] - records))
         if "bytes" in lines.get("signoz_metrics", {}):
             lines["signoz_metrics"].update(items=sent["signoz_points"], item="metric points sent",
                                            samples_v4_rows=lines["signoz_metrics"]["tables"]["samples_v4"]["rows"])
@@ -628,7 +636,7 @@ def run_disk(c: Cluster, experiment: str, w0: datetime, w1: datetime, go_live_a:
     finally:
         c.clickhouse("drop o11y_bench", "DROP DATABASE IF EXISTS o11y_bench")
     extra = other_sources(c)
-    spans_all = int(c.clickhouse("items", f"SELECT count() FROM signoz_traces.signoz_index_v3 WHERE serviceName IN ({SERVICE_LIST})")[0][0])
+    spans_all = int(c.clickhouse("items", f"SELECT {TRACES_DISTINCT} FROM signoz_traces.signoz_index_v3 WHERE serviceName IN ({SERVICE_LIST})")[0][0])
     held_rng = f"{int((at - go_live_a).total_seconds())}s"
     points_all = c.prom_value("sent", sent_query("metrics", "otlp_http/signoz", False, held_rng), at) or 0
     lines["signoz_traces_full"] = full_footprint(c, "signoz_traces", baseline, extra["signoz_traces"],
@@ -779,6 +787,8 @@ def parse_args(argv):
     p.add_argument("--window", help="<W0>/<W1>, RFC 3339, whole hours (--disk, --bench, --works)")
     p.add_argument("--go-live-a", help="RFC 3339: the later of the syncs of tasks 5 and 6")
     p.add_argument("--go-live-b", help="RFC 3339: the sync of task 15 (experiment B)")
+    p.add_argument("--min-hours", type=int, default=SOAK_H,
+                   help=f"shortest --window in hours (default {SOAK_H}, the spec's soak; lower only on the operator's word)")
     p.add_argument("--baseline", help="JSON with signoz_traces and signoz_metrics bytes and rows (--disk)")
     p.add_argument("--out", help="results directory, git-ignored or outside any work tree")
     return p.parse_args(argv)
@@ -803,7 +813,9 @@ def main(argv: list[str] | None = None) -> int:
             if later:
                 raise InputError(f"--disk runs Monday to Friday 08:00-19:00Z only; it may start at {later}")
         check = read_json(out / "check.json", "check.json")
-        w0, w1 = parse_window(args.window, experiment, go_live, at, check)
+        if not 1 <= args.min_hours <= SOAK_H:
+            raise InputError(f"--min-hours: between 1 and {SOAK_H}")
+        w0, w1 = parse_window(args.window, experiment, go_live, at, check, args.min_hours)
         if experiment == "b":
             check_b_window(c, w0, w1)
         if args.disk:

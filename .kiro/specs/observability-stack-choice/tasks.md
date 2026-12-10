@@ -263,3 +263,15 @@ go, not what the experiment measures.
   holds Grafana `targets` as a list. SigNoz PromQL selects the dotted
   histogram names in the quoted form (`{"<name>.bucket"}`), as its v5
   `PromQuery` documents; the import after task 7 shows the series.
+- Measurement counts (task 10). SigNoz's exporter retries a batch after a
+  ClickHouse timeout that had in fact been written, so `signoz_index_v3` and
+  `logs_v2` hold some items twice (up to 23% of one hour's spans on
+  2026-12-09, while ClickHouse inserts timed out). SigNoz's items are
+  therefore distinct items (`uniqExact(traceID, spanID)`; for logs
+  `uniqExact(timestamp, trace_id, span_id, body)`), and `--disk` gives the
+  duplicate rows apart: SigNoz's bytes per item include them, as its disk
+  does. Tempo's TraceQL metrics stamp each step with its end, so the sample
+  at `T` counts `[T - 1 h, T)`. `--min-hours` lowers the 72 h floor of
+  `--window` only on the operator's word (2026-12-10: measure on the window
+  available on 2026-12-11 08:00Z); the report names the window and what the
+  shorter soak makes less certain.

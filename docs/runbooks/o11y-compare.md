@@ -31,7 +31,9 @@ come from the benchmark Job `o11y-compare/o11y-bench`.
   `signoz_metrics.metadata`) give the growth of the shared databases.
 
 Every command below ends `--out <results>` and, in experiment B, also takes
-`--go-live-b <t>`. Exit 2 is a bad input or a guard (the message says which
+`--go-live-b <t>`. `--min-hours <n>` accepts a `--window` shorter than 72 h, only
+when the operator asks for an earlier measurement; the report then names the
+window. Exit 2 is a bad input or a guard (the message says which
 and, for a guard, when to come back); exit 1 is a failed cluster step, named
 on stderr. A rerun is safe.
 
