@@ -376,6 +376,56 @@ a title watched or started in Movies shows the same in Films (FR), and the
 other way round. Items no agent matched (`local://` GUIDs) are the exception:
 their state stays with the item it was set on.
 
+## 4K films
+
+A small, fixed set of films in 4K HDR, for the household's two adults only.
+No Radarr tracks them: they are downloaded, checked and placed by hand, and
+nothing upgrades, renames or deletes them.
+
+| Part | Value |
+|---|---|
+| Folder | `/data/media/films-4k` (Plex: `/media/films-4k`), owner uid 1000, outside every Radarr root folder |
+| Plex library | `Films 4K`: agent Plex Movie (`tv.plex.agents.movie`), scanner Plex Movie, its own folder only |
+| Shares | the server owner, and the share of the other adult account; no other share lists it |
+| qBittorrent category | `films-4k`, saved to `/data/torrents/films-4k`; protected from the [stale-download cleanup](#stale-downloads) and the [import pass](#blocked-imports) |
+
+A release qualifies when its main video stream is HEVC, 3840 wide, PQ
+(`smpte2084`, HDR10), and either has no Dolby Vision or Dolby Vision profile
+7 or 8 with an HDR10 base layer (compatibility id 6 or 1). Profile 5 has no
+HDR10 base layer and shows wrong colours on players without Dolby Vision:
+never placed. Check the finished download (Radarr's pod has `ffprobe`):
+
+```sh
+kubectl -n theater exec deploy/radarr -c radarr -- /app/bin/ffprobe -v error -select_streams v:0 \
+  -show_entries stream=codec_name,width,color_transfer:stream_side_data=dv_profile,dv_bl_signal_compatibility_id \
+  -of compact=p=0 "/data/torrents/films-4k/<release>/<file>.mkv"
+```
+
+Expected: `codec_name=hevc|width=3840|color_transfer=smpte2084`, followed,
+for Dolby Vision, by `dv_profile=7` with `dv_bl_signal_compatibility_id=6`
+or `dv_profile=8` with `dv_bl_signal_compatibility_id=1`. Anything else:
+delete the torrent with its files and pick another release.
+
+Place it by hardlink, as uid 1000 (the NFS export squashes root), in a
+folder named like Radarr's, so Plex matches by TMDB id; a longer cut adds
+` {edition-<Name>}` to the folder and the file:
+
+```sh
+kubectl -n theater exec deploy/radarr -c radarr -- s6-setuidgid hotio sh -c \
+  'mkdir -p "$1" && ln "$2" "$1/$(basename "$1").mkv" && ls -l "$1"' _ \
+  "/data/media/films-4k/<Title> (<Year>) {tmdb-<N>}" \
+  "/data/torrents/films-4k/<release>/<file>.mkv"
+```
+
+Expected: one file, link count 2. The torrent keeps seeding at no extra
+space. Plex picks the folder up within the hour
+([Plex library updates](#plex-library-updates)); scan it now with
+`GET /library/sections/<key>/refresh`. To remove a film, delete its folder
+under `/data/media/films-4k` and its torrent with its files.
+
+Check the shares with the command in [Plex `Anime` library](#plex-anime-library).
+Expected: exactly one line lists `Films 4K`, the other adult's share.
+
 ## Plex remote streams
 
 Plex transcodes in software here (the RK3588 has no hardware transcoding
@@ -829,6 +879,7 @@ Never struck or removed (the first match is the reason counted):
 
 | Reason | Rule |
 |---|---|
+| `protected-category` | a category in `protected_categories`: `films-4k` ([4K films](#4k-films)), even without metadata |
 | `forced` | force-started, which includes every private torrent (the CronJob `qbittorrent-private-seed`) |
 | `private` | flagged private by qBittorrent, or category `private` |
 | `uncategorised` | no category (the books runs' manual adds) |
@@ -930,7 +981,8 @@ reads, logs each decision with `would` and pushes its counts.
 A download counts when:
 
 - its torrent is complete, in `tv-shows` (Sonarr) or `movies` (Radarr), and
-  has no tag other than `cleanup-strike-<n>`;
+  has no tag other than `cleanup-strike-<n>` (a category in
+  `protected_categories` cannot have an owner: the rules fail to load);
 - its queue records are `completed` and `importPending`, `importBlocked` or
   `importFailed`, with a series and episode id or a film id;
 - qBittorrent's `completion_on` is over 60 minutes old (`grace_minutes`). The
@@ -1063,7 +1115,7 @@ review alert, lists it.
   settings in its own database behind a web UI, a stateful service for a few of
   its features; qbit_manage cannot blocklist a release in the app that grabbed
   it. The protections (category `private`, tags as the mark of a manual add,
-  `movies-editions`) are specific to this setup and tested in CI. The
+  `movies-editions`, `films-4k`) are specific to this setup and tested in CI. The
   thresholds count active time, so a long queue never makes a download stale,
   and the strikes give a download started again after days in the queue at
   least 50 minutes to move. Sonarr's and Radarr's own failed-download handling
@@ -1175,6 +1227,12 @@ review alert, lists it.
   Bazarr stores profiles in its database. SQLite, not CloudNativePG: the
   database holds nothing that is not rebuilt from git and from Sonarr and
   Radarr, apart from the download history.
+- The 4K films have no Radarr of their own: Radarr tracks one file per film,
+  so a 4K copy next to the 1080p one needs a second instance, with its
+  database, profiles and Seerr wiring, for a set that does not change. Their
+  qBittorrent category is listed in `protected_categories` rather than left
+  without an owner, so giving it an owner later fails the rules instead of
+  letting the cleanup remove a download placed by hand.
 - Private trackers are automatic for freeleech only: a freeleech download does
   not count against the ratio, any other automatic grab can. Without a
   freeleech filter the tracker stays manual. Public indexers carry the rest of

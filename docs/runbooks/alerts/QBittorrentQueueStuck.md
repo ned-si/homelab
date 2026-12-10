@@ -11,9 +11,9 @@ one download that is not force-started waited in `queuedDL`. The cleanup
 removes dead downloads that Sonarr, Radarr or LazyLibrarian track
 ([theater.md: Stale downloads](../../theater.md#stale-downloads)), so the
 cause is one it does not handle: dead torrents it protects (private, forced,
-tagged, uncategorised, `movies-editions`) holding the slots, the WAN down,
-`/data` full, or a stopped session. New films, episodes and books do not
-arrive meanwhile.
+tagged, uncategorised, `movies-editions`, `films-4k`) holding the slots,
+the WAN down, `/data` full, or a stopped session. New films, episodes and
+books do not arrive meanwhile.
 
 ## Confirm
 

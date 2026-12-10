@@ -241,7 +241,8 @@ def test_grace(imp, completion, due):
 
 @pytest.mark.parametrize("change", [
     lambda t: t.update(tags="keep"), lambda t: t.update(category="private"),
-    lambda t: t.update(category="movies-editions"), lambda t: t.update(progress=0.99),
+    lambda t: t.update(category="movies-editions"), lambda t: t.update(category="films-4k"),
+    lambda t: t.update(progress=0.99),
 ])
 def test_not_a_candidate(imp, change):
     t = tor()
