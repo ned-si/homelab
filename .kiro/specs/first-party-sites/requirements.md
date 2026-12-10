@@ -301,10 +301,11 @@ anything that helps an attacker or shows who is home.
 11. THE security card SHALL show the compiled signals, each one PromQL sum
     over the whole cluster with its count over the rolling 24 h and 7 days,
     its share where it has a denominator and 28 six-hour bars, and no
-    address, path, route, user, rule or alert name; a signal SHALL be
-    expected-zero or background and never `bad`. Public probes SHALL expect
-    only `2xx` or `3xx`, so our own traffic adds no `4xx`. (`TestSignalQueries`,
-    `TestSecurityRules`, `TestSparkBars`; repo-policy `public-probe-codes`)
+    address, path, route, user, rule or alert name; no text on the page
+    SHALL say "observe mode". A signal SHALL be expected-zero or background
+    and never `bad`. Public probes SHALL expect only `2xx` or `3xx`, so our
+    own traffic adds no `4xx`. (`TestSignalQueries`, `TestSecurityRules`,
+    `TestSparkBars`, `TestRollingWindows`; repo-policy `public-probe-codes`)
 12. THE Supply chain section SHALL show "Build L2" for each first-party
     image only while Kyverno has verified its provenance, and the
     repository's OpenSSF Scorecard score with every check in name order, its

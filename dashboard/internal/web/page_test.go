@@ -479,7 +479,7 @@ func TestStatTiles(t *testing.T) {
 }
 
 // Every small text about a time window says "rolling", and the page never
-// says "observe mode" (first-party-sites Requirement 3.5).
+// says "observe mode" (first-party-sites Requirements 3.5 and 3.11).
 func TestRollingWindows(t *testing.T) {
 	body := page(t, fullDaily(t))
 	contains(t, body, "rolling 30 days per app", "Project, rolling 30 days", "Gateway, rolling 5 minutes",
@@ -1138,7 +1138,8 @@ func TestSparkBars(t *testing.T) {
 	}
 }
 
-// Both rules of the security signals on each boundary (first-party-sites Requirement 3.11).
+// Both rules of the security signals on each boundary (first-party-sites
+// Requirement 3.11).
 func TestSecurityRules(t *testing.T) {
 	n := func(x int) *int { return &x }
 	for _, tc := range []struct {

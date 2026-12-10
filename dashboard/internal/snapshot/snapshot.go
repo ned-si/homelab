@@ -131,10 +131,10 @@ type Cluster struct {
 	Databases         Databases `json:"databases"`
 }
 
-// Databases sums every CloudNativePG database (docs/homelab-dashboard.md#databases):
-// numbers only, so no name can travel in it. Count is the databases seen in
-// the rolling 24 h, the <m> of every other count. A nil figure has no
-// series.
+// Databases sums every CloudNativePG database
+// (docs/homelab-dashboard.md#databases): numbers only, so no name can
+// travel in it. Count is the databases seen in the rolling 24 h, the <m> of
+// every other count. A nil figure has no series.
 type Databases struct {
 	Count                 int      `json:"count"`
 	Up                    int      `json:"up"`
