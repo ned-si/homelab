@@ -104,6 +104,22 @@ misconfigurations:
     expired_at: 2027-04-01
 
   # =========================================================================
+  # BY DESIGN -- Ethernet flow control off on the nodes
+  # =========================================================================
+  # nic-flow-control sets the pause parameters of the node's own NIC through
+  # the SIOCETHTOOL ioctl (docs/networking.md#flow-control). It adds only
+  # NET_ADMIN, runs unprivileged with a read-only root filesystem, and mounts
+  # no service account token.
+  - id: AVD-KSV-0009
+    paths:
+      - "infrastructure/nic-flow-control/daemonset.yaml"
+      - "deploy/infrastructure/nic-flow-control/daemonset-nic-flow-control.yaml"
+    statement: >-
+      hostNetwork is the control the job needs: the pause setting is on the
+      node's own NIC, which a pod network namespace does not reach.
+    expired_at: 2027-04-01
+
+  # =========================================================================
   # DEFERRED -- the fix would break the thing
   # =========================================================================
   # pods/exec on a namespaced Role: the drill execs psql into its throwaway
