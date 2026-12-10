@@ -1,4 +1,4 @@
 # The site data of charts.nedsi.io, built and signed by ned-si/drum-charts
 # (docs/drum-charts.md#the-pin). Renovate bumps the digest.
 # renovate: datasource=docker depName=ghcr.io/ned-si/drum-charts
-image: ghcr.io/ned-si/drum-charts:main@sha256:7f53048d8d2c896131ed116e43a92589d9793d1c996c341ee0cb68f448df5ce7
+image: ghcr.io/ned-si/drum-charts:main@sha256:47c01784b3cd6e988b12d0446f07b5a3f46548c5860ef4b9d122c0f72589730d
