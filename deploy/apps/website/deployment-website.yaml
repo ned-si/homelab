@@ -94,5 +94,5 @@ spec:
           name: website-landing-ftk6k2d5h5
         name: landing
       - configMap:
-          name: website-techradar-d65gh28bc4
+          name: website-techradar-7g66k49mhd
         name: techradar

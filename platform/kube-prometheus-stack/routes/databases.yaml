@@ -2,8 +2,8 @@
 # keyed by namespace and cluster (the restore tests by cluster), then
 # label-free aggregates, the only series the dashboard reads, so no name
 # leaves Prometheus. No alerts: the CNPG and backup-verify alerts page.
-# .kiro/specs/homelab-dashboard/design.md, "Recording rules (task 25)";
-# the other engines: .kiro/specs/dashboard-database-engines/design.md.
+# docs/homelab-dashboard.md#recording-rules;
+# the other engines: docs/homelab-dashboard.md#other-engines.
 # Tests: tests/prometheus/databases_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
@@ -100,7 +100,7 @@ spec:
           expr: min(cnpg_cluster:recovery_window:seconds)
 
     # The other engines, by engine, namespace and container
-    # (.kiro/specs/dashboard-database-engines/design.md). Nothing finds an
+    # (docs/homelab-dashboard.md#other-engines). Nothing finds an
     # embedded SQLite file from outside its pod, so the SQLite apps are
     # listed: the container that owns the file, its restic CronJob and, where
     # the weekly restore test requires the file, its target.

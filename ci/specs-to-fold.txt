@@ -3,7 +3,5 @@
 # and their lines here; the last one deletes this file. A line whose spec is gone
 # or not done fails CI.
 
-dashboard-database-engines
-homelab-dashboard
 household-portal
 site-theme-language

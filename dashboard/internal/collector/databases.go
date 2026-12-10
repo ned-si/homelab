@@ -8,8 +8,8 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// The database queries of version 10 (design.md, "Collector and page (task
-// 26)"): the label-free aggregates of the PrometheusRule homelab-databases,
+// The database queries (docs/homelab-dashboard.md#databases): the
+// label-free aggregates of the PrometheusRule homelab-databases,
 // so no database, namespace or pod name reaches the collector. A missing
 // rule is no error: a count reads 0, a figure null.
 var (

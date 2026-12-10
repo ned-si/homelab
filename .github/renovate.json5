@@ -448,7 +448,7 @@
     },
     {
       // The same for the dashboard: dashboard-publish.yaml pushes :main
-      // (spec homelab-dashboard, design "Renovate").
+      // (docs/homelab-dashboard.md#renovate).
       description: 'Deploy each new dashboard image at once',
       matchPackageNames: ['ghcr.io/ned-si/homelab-dashboard'],
       matchUpdateTypes: ['digest'],

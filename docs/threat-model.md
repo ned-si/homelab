@@ -53,7 +53,7 @@ that these controls meet the project's security requirements is in
   ones; Plex and Jellyfin logins are configured inside each app, not in git;
   no rate limit at the Gateway; a leaked push key lets a pod that can reach
   port 9465 publish false figures until the key is rotated
-  ([homelab-dashboard design](../.kiro/specs/homelab-dashboard/design.md#push-receiver)).
+  ([homelab-dashboard.md](homelab-dashboard.md#push-receiver)).
 - Planned: per-app access groups enforced at Keycloak.
 
 ### Internet to Syncthing (22000 TCP and UDP on `192.168.1.201`)

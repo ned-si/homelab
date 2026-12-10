@@ -5,7 +5,7 @@
 //	homelab-dashboard web
 //	homelab-dashboard version
 //
-// Design: .kiro/specs/homelab-dashboard/design.md.
+// Docs: docs/homelab-dashboard.md.
 package main
 
 import (

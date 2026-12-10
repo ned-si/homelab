@@ -32,8 +32,9 @@ func podResults(image snapshot.ShownImage, result string) string {
 
 // supplyChain reads, per first-party image, whether Kyverno verified the
 // provenance of every running Pod that has a report: nil when none has
-// one. The level is set only on that evidence (design.md, "Which SLSA
-// Build level"); no namespace or Pod name leaves this function.
+// one. The level is set only on that evidence
+// (docs/homelab-dashboard.md#which-slsa-build-level); no namespace or
+// Pod name leaves this function.
 func supplyChain(ctx context.Context, q Querier, now time.Time) (snapshot.SupplyChain, error) {
 	var s snapshot.SupplyChain
 	for _, img := range snapshot.ShownImages() {

@@ -2,15 +2,14 @@
 # ---------------------------------------------------------------------------
 # Recount the DORA figures and the rework rate of the homelab dashboard with
 # gh, for the 30 Zurich days ending at --end, by the definitions of
-# Requirement 10 in .kiro/specs/homelab-dashboard/requirements.md. It shares
-# no code with the collector, so acceptance criteria 18 and 23 compare two
-# independent counts.
+# docs/homelab-dashboard.md#dora-figures. It shares no code with the
+# collector, so the two counts are independent.
 #
 # Time to restore and rework rate also count the firings of the
 # `action: human` alerts, read from Prometheus with --prometheus <url> (a
 # port-forward). Without it only the rollbacks count, and --compare skips
 # the incident figures and the rework rate. An incident counts when it
-# started in the window and ended (Requirement 10.4).
+# started in the window and ended (docs/homelab-dashboard.md#dora-figures).
 #
 # USAGE
 #   scripts/dashboard-dora-check.sh [--end <RFC 3339>] [--prometheus <url>]

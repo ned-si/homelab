@@ -170,7 +170,7 @@ as an OCI referrer), as `dashboard-publish` already did. The inventory's
 attestation column already reads `yes` from BuildKit's attestation
 manifest and does not tell the two apart; Kyverno's `verify-own-images`
 verifies the signed one in the cluster
-([homelab-dashboard design, Provenance](../homelab-dashboard/design.md#provenance-task-20)).
+([homelab-dashboard design, Provenance](../../../docs/homelab-dashboard.md#provenance)).
 
 ## The own-image policy (task 2)
 

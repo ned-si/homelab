@@ -76,7 +76,7 @@ func (l *locale) fixed(v float64, decimals int) string {
 }
 
 // pct formats a percentage with two decimals, rounded once, half to even on
-// an exact binary tie (homelab-dashboard design.md, "Rounding"); the status
+// an exact binary tie (first-party-sites Requirement 3.8); the status
 // rules read the raw value.
 func (l *locale) pct(v float64) string {
 	return l.fixed(v, 2)

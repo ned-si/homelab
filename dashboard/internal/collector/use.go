@@ -10,9 +10,8 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// The cluster queries of version 2 (design.md, "Cadence and sources of the
-// redesign"). Each aggregates in PromQL, so no namespace, pod or volume name
-// reaches the collector.
+// The cluster queries (docs/homelab-dashboard.md#sources). Each aggregates
+// in PromQL, so no namespace, pod or volume name reaches the collector.
 const (
 	// nodeJoin names each node-exporter series by its node.
 	nodeJoin  = ` * on (instance) group_left (nodename) node_uname_info`

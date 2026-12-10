@@ -6,7 +6,7 @@ import (
 )
 
 // status is a figure's colour class; its word goes next to it on the page
-// (design.md, "Status colours").
+// (docs/homelab-dashboard.md#status-colours).
 type status string
 
 const (
@@ -108,8 +108,8 @@ func certStatus(l *locale, days *int) (status, string) {
 // below Warn, warn from Warn to Bad (both included), bad above Bad.
 type limits struct{ Warn, Bad float64 }
 
-// The thresholds of the cluster card (design.md, "Status colours"): from an
-// alert where there is one, otherwise the dashboard's defaults.
+// The thresholds of the cluster card (docs/homelab-dashboard.md#status-colours):
+// from an alert where there is one, otherwise the dashboard's defaults.
 var (
 	useLimits        = limits{80, 95}     // node and NAS CPU and memory
 	diskLimits       = limits{85, 92}     // NodeFilesystemNearlyFull, -CriticallyFull
@@ -366,8 +366,8 @@ func checkStatus(l *locale, score *int) (status, string) {
 	return scoreStatus(l, &f)
 }
 
-// The database rules (design.md, "Status colours"): each takes the
-// database count, and with none reporting nothing can be judged.
+// The database rules (docs/homelab-dashboard.md#status-colours): each takes
+// the database count, and with none reporting nothing can be judged.
 
 // databasesStatus is "Down" when a database seen in the rolling 24 h has not
 // been up in the last 10 minutes.

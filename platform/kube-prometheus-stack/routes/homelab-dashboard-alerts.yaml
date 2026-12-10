@@ -1,6 +1,6 @@
 # The public dashboard (apps/homelab-dashboard): no accepted push for 48 h.
 # Shorter stalls, failing blocks and the GitHub token are INFO on the
-# Automation dashboard (.kiro/specs/homelab-dashboard/design.md#metrics).
+# Automation dashboard (docs/homelab-dashboard.md#metrics).
 # Tests: tests/prometheus/homelab_dashboard_test.yaml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule

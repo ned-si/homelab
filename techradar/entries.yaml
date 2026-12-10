@@ -90,7 +90,7 @@ entries:
     ring: adopt
     reason: "Delivery measured from git, GitHub and alerts, live on the dashboard."
     reason_fr: "La livraison mesurée depuis git, GitHub et les alertes, en direct sur le *dashboard*."
-    link: ".kiro/specs/homelab-dashboard/"
+    link: "docs/homelab-dashboard.md#dora-figures"
   - name: Database majors fix forward
     quadrant: techniques
     ring: adopt
@@ -218,7 +218,7 @@ entries:
     ring: adopt
     reason: "SLSA v1 provenance for the own images, SLSA Build L2."
     reason_fr: "Provenance SLSA v1 pour nos images, SLSA Build L2."
-    link: ".kiro/specs/homelab-dashboard/design.md"
+    link: "docs/homelab-dashboard.md#which-slsa-build-level"
   - name: OpenSSF Scorecard
     quadrant: tools
     ring: adopt
@@ -272,7 +272,7 @@ entries:
     ring: adopt
     reason: "Screenshot and layout checks without a pixel diff."
     reason_fr: "Contrôles de captures d'écran et de mise en page sans *diff* de pixels."
-    link: ".kiro/specs/homelab-dashboard/design.md"
+    link: "docs/homelab-dashboard.md#screenshot-check"
   - name: OWASP ZAP
     quadrant: tools
     ring: adopt

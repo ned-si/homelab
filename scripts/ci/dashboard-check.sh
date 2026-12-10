@@ -1,6 +1,6 @@
 #!/bin/bash
 # dashboard-check.sh [--all] -- the `dashboard` job: the Go module in
-# dashboard/ (.kiro/specs/homelab-dashboard/design.md, "CI on pull requests").
+# dashboard/ (docs/homelab-dashboard.md#ci-on-pull-requests).
 #
 # go mod verify and tidy, golangci-lint (dashboard/.golangci.yaml), go vet,
 # govulncheck (a tool directive in go.mod), go test -race with coverage and

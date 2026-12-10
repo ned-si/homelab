@@ -18,7 +18,7 @@ import (
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
 )
 
-// The DORA figures (requirements.md, Requirement 10).
+// The DORA figures (docs/homelab-dashboard.md#dora-figures).
 const (
 	// searchCap is the most results GitHub's search returns; above it the
 	// figures would undercount, so the refresh fails instead.

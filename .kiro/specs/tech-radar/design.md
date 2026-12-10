@@ -264,7 +264,7 @@ internals are not.
 | Trunk-based with squash merges | adopt | One commit per pull request on a linear main | docs/decisions.md#squash-merge |
 | Images pinned by digest | adopt | A tag can move; a digest cannot | docs/testing.md |
 | Keyless signing and SLSA provenance | adopt | Own images signed by their workflow and checked by Kyverno | .kiro/specs/image-provenance/ |
-| DORA metrics | adopt | Delivery measured from git, GitHub and alerts, live on the dashboard | .kiro/specs/homelab-dashboard/ |
+| DORA metrics | adopt | Delivery measured from git, GitHub and alerts, live on the dashboard | docs/homelab-dashboard.md#dora-figures |
 | Database majors fix forward | adopt | A Postgres major is a one-way door: fresh backup, then forward | docs/decisions.md#database-majors-fix-forward |
 | Scheduled pentests | adopt | A scoped run against our own names and addresses, findings as issues | docs/pentest/README.md |
 | Default-deny network policies | trial | Enforced in a few namespaces; app allow-lists still in audit | #709 |
@@ -290,7 +290,7 @@ internals are not.
 | Renovate | adopt | Every dependency pinned and updated, automerged on green CI | docs/testing.md |
 | GitHub Actions | adopt | CI and publishing, every action pinned to a SHA | docs/testing.md |
 | cosign | adopt | Keyless signatures with the workflow identity | .kiro/specs/image-provenance/ |
-| GitHub artifact attestations | adopt | SLSA v1 provenance for the own images, SLSA Build L2 | .kiro/specs/homelab-dashboard/design.md |
+| GitHub artifact attestations | adopt | SLSA v1 provenance for the own images, SLSA Build L2 | docs/homelab-dashboard.md#which-slsa-build-level |
 | OpenSSF Scorecard | adopt | A weekly score of the repository's supply-chain practice | docs/assurance-case.md |
 | talhelper | adopt | The Talos machine configs rendered from one file | docs/talos.md |
 | Kustomize and Helm | adopt | Helm charts rendered through Kustomize into deploy/ | docs/architecture.md |
@@ -299,7 +299,7 @@ internals are not.
 | gitleaks | adopt | No secret reaches a commit, public repository or not | docs/testing.md |
 | pre-commit | adopt | The same checks locally on commit and push | docs/testing.md |
 | kind | adopt | A throwaway cluster in CI for a server-side dry run and a real boot | docs/testing.md |
-| chrome-headless-shell | adopt | Screenshot and layout checks without a pixel diff | .kiro/specs/homelab-dashboard/design.md |
+| chrome-headless-shell | adopt | Screenshot and layout checks without a pixel diff | docs/homelab-dashboard.md#screenshot-check |
 | OWASP ZAP | adopt | The DAST scan of the public names | docs/pentest/README.md |
 | Task | adopt | One Taskfile for render, checks and Talos operations | Taskfile.yml |
 | Kiro | adopt | The agents that write most pull requests, held to the specs | docs/spec-driven-development.md |

@@ -27,7 +27,7 @@ Application in `clusters/homelab/`, images by digest in the manifests.
 | Cloud resources | OpenTofu under `bootstrap/`, applied by the `tofu` workflow through GitHub OIDC | [bootstrap](../../docs/bootstrap.md) |
 | Secrets | SOPS with one age key, decrypted by KSOPS in Argo CD | [secrets](../../docs/secrets.md) |
 | Policy | Kyverno in CI over `deploy/` and in the cluster (baseline policies in Deny, PolicyExceptions per workload); Tetragon runtime detection in observe mode; Cilium network policies (app allow-lists in audit); kube-linter; Trivy | [testing](../../docs/testing.md) |
-| First-party code | `site/` (the Hugo blog, image `homelab-site`); `dashboard/` (the Go app `homelab-dashboard`, collector and web roles in one binary) | [homelab-dashboard design](../specs/homelab-dashboard/design.md) |
+| First-party code | `site/` (the Hugo blog, image `homelab-site`); `dashboard/` (the Go app `homelab-dashboard`, collector and web roles in one binary) | [homelab-dashboard.md](../../docs/homelab-dashboard.md) |
 
 ## Checks
 

@@ -205,7 +205,7 @@ jobs:
           push-to-registry: true
       # The provenance names this workflow on main and a GitHub-hosted runner:
       # the builder the dashboard states for SLSA Build L2
-      # (.kiro/specs/homelab-dashboard/design.md#which-slsa-build-level).
+      # (docs/homelab-dashboard.md#which-slsa-build-level).
       - name: Verify the provenance
         env:
           GH_TOKEN: ${{ github.token }}

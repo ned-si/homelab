@@ -1,4 +1,4 @@
-# homelab.nedsi.io, the public dashboard (spec homelab-dashboard, Address).
+# homelab.nedsi.io, the public dashboard (docs/homelab-dashboard.md#kubernetes).
 # Its own Certificate, so adding the name does not reissue nedsi-io.
 ---
 apiVersion: cert-manager.io/v1

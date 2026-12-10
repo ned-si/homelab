@@ -1,6 +1,6 @@
 # The collector: every minute it reads Prometheus (GitHub on a slower
 # cadence), signs the snapshot and pushes it to every web pod. No Service,
-# no Kubernetes API (.kiro/specs/homelab-dashboard/design.md#collector).
+# no Kubernetes API (docs/homelab-dashboard.md#collector).
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -103,7 +103,7 @@ spec:
             secretName: homelab-dashboard-push
             defaultMode: 0440
         # Optional: without the token the collector calls GitHub anonymously
-        # once an hour (design.md#sources).
+        # once an hour (docs/homelab-dashboard.md#sources).
         - name: github
           secret:
             secretName: homelab-dashboard-github

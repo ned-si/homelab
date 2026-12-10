@@ -85,8 +85,8 @@ type fake struct {
 	applicable *float64
 }
 
-// fakeDatabases are the aggregates of 2026-11-25 at 19:30Z (design.md,
-// "Recording rules (task 25)").
+// fakeDatabases are the aggregates of 2026-11-25 at 19:30Z
+// (docs/homelab-dashboard.md#recording-rules).
 func fakeDatabases() map[string]float64 {
 	return map[string]float64{
 		"cluster:cnpg_databases:count":                         8,

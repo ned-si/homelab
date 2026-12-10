@@ -37,8 +37,8 @@ func share(count, total *float64) *float64 {
 }
 
 // security reads every shown signal at now: the 24 h and 7 d counts, their
-// totals and shares, and the 28 six-hour buckets ending at now (design.md,
-// "Security card figures").
+// totals and shares, and the 28 six-hour buckets ending at now
+// (docs/homelab-dashboard.md#cards).
 func security(ctx context.Context, q Querier, now time.Time) (snapshot.Security, error) {
 	var s snapshot.Security
 	for _, sig := range snapshot.ShownSignals() {

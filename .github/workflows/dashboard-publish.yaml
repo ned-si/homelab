@@ -2,7 +2,7 @@
 # Build dashboard/ and push ghcr.io/ned-si/homelab-dashboard:<sha> for
 # linux/arm64 and linux/amd64 with an SBOM and provenance, signed keyless,
 # then tag the signed digest :main
-# (.kiro/specs/homelab-dashboard/design.md#publishing). Renovate sees the new
+# (docs/homelab-dashboard.md#publishing). Renovate sees the new
 # digest of :main and opens the pull request that deploys it. A failure
 # deploys nothing; the running image stays.
 name: dashboard-publish
@@ -136,7 +136,7 @@ jobs:
           push-to-registry: true
       # The provenance names this workflow on main and a GitHub-hosted runner:
       # the builder the dashboard states for SLSA Build L2
-      # (.kiro/specs/homelab-dashboard/design.md#which-slsa-build-level).
+      # (docs/homelab-dashboard.md#which-slsa-build-level).
       - name: Verify the provenance
         env:
           GH_TOKEN: ${{ github.token }}

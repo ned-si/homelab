@@ -1,7 +1,8 @@
 // Package web is the public role: it accepts signed snapshots on the
 // internal push port, keeps the last good one in memory and renders
-// https://homelab.nedsi.io/ on every request. It holds no credential and makes
-// no outbound connection (.kiro/specs/homelab-dashboard/design.md, "Web").
+// https://homelab.nedsi.io/ on every request. It holds no credential, and
+// its one outbound connection is OTLP to otel-fanout
+// (docs/homelab-dashboard.md#web).
 package web
 
 import (

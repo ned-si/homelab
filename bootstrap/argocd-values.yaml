@@ -164,7 +164,7 @@ dex:
 #
 # A sync that ends Healthy sets the commit status `argocd/<app>` on that
 # revision, which the homelab dashboard reads as the sync time for lead time
-# and time to restore (.kiro/specs/homelab-dashboard/design.md). The token
+# and time to restore (docs/homelab-dashboard.md#dora-figures). The token
 # needs "Commit statuses: write".
 notifications:
   enabled: true

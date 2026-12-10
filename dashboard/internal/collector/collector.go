@@ -1,7 +1,6 @@
 // Package collector is the backend role: it reads Prometheus, the GitHub
 // API and the Scorecard API, builds the snapshot, validates and signs it,
-// and pushes it to every web pod (.kiro/specs/homelab-dashboard/design.md,
-// "Collector").
+// and pushes it to every web pod (docs/homelab-dashboard.md#collector).
 package collector
 
 import (
