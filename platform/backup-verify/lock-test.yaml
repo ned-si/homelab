@@ -32,7 +32,7 @@ spec:
           initContainers:
             - name: test
               # renovate: datasource=docker depName=amazon/aws-cli
-              image: amazon/aws-cli:2.43.6@sha256:79f6b42c51f4a3666db5f387a68c997e68910d2f1224183381cf6f39e947bbb9
+              image: amazon/aws-cli:2.43.7@sha256:7c55c4b0a46756763006bc78766dcbcbb30f1642f26a5ec73b31af255bff12bd
               command: ["/bin/sh", "/scripts/verify-lock.sh", "test"]
               env:
                 # The verifier key only, not the rest of the Secret.
