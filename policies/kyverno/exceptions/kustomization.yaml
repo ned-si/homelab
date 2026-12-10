@@ -9,6 +9,7 @@ resources:
   - democratic-csi-node.yaml
   - grafana.yaml
   - lan-inventory.yaml
+  - nic-flow-control.yaml
   - node-exporter.yaml
   - signoz-clickhouse-operator.yaml
   - tetragon.yaml

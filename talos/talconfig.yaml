@@ -49,6 +49,8 @@ patches:
   - "@./patches/logging.yaml"
   # Metrics ports closed to the LAN outside the cluster (docs/talos.md, "Machine config").
   - "@./patches/firewall-metrics.yaml"
+  # Ethernet flow control off, through a DaemonSet that selects this label (docs/networking.md, "Flow control").
+  - "@./patches/nic-flow-control-label.yaml"
 
 controlPlane:
   patches:

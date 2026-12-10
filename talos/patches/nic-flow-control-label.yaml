@@ -1,0 +1,7 @@
+# The label the nic-flow-control DaemonSet selects (infrastructure/nic-flow-control):
+# it turns Ethernet flow control off on the node, which Talos cannot do
+# (docs/networking.md, "Flow control"). Talos sets node labels without a
+# reboot, so `task talos:apply -- <node>` rolls it out one node at a time.
+machine:
+  nodeLabels:
+    homelab.lilalala.com/nic-flow-control: disabled

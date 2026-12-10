@@ -9,6 +9,7 @@ kind: Kustomization
 #   -15  argocd            Argo CD's own release; auto-sync, no prune
 #   -10  cilium            CNI; auto-sync, no prune
 #    -5  cilium-config     LB IP pools + L2 announcement policy
+#    -5  nic-flow-control  Ethernet flow control off on the labelled nodes
 #     0  cert-manager      its CRDs must be established before issuers appear
 #     5  cert-manager-issuers
 #    10  external-dns      publishes the public hostnames
@@ -30,6 +31,7 @@ resources:
   - gateway-api.yaml
   - cilium.yaml
   - cilium-config.yaml
+  - nic-flow-control.yaml
   - cert-manager.yaml
   - cert-manager-issuers.yaml
   - external-dns.yaml
