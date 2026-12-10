@@ -20,6 +20,11 @@ spec:
         app.kubernetes.io/name: qbittorrent
     spec:
       automountServiceAccountToken: false
+      # Same node as the `.200` L2 announcement, so inbound peers keep their
+      # address (docs/networking.md#loadbalancer-ips). Not cp-2: its NIC hung
+      # under this load on 2026-12-06.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-w-1
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -120,6 +125,8 @@ kind: Service
 metadata:
   labels:
     app.kubernetes.io/name: qbittorrent
+    # Announced from the pod's node only (infrastructure/cilium/l2-announcement-policy.yaml).
+    homelab.lilalala.com/l2-node: homelab-w-1
   name: qbittorrent-seed
   namespace: theater
   annotations:

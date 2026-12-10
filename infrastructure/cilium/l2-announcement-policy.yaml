@@ -6,4 +6,26 @@ kind: CiliumL2AnnouncementPolicy
 metadata:
   name: default
 spec:
+  # Services labelled `homelab.lilalala.com/l2-node` get their own policy
+  # below; a Service matched by two policies could be announced by either.
+  serviceSelector:
+    matchExpressions:
+      - key: homelab.lilalala.com/l2-node
+        operator: DoesNotExist
+  loadBalancerIPs: true
+---
+# qBittorrent's `.200` from the node the pod is pinned to: a lease on
+# another node SNATs every inbound peer to a 10.244.x address, and
+# qBittorrent then reports `firewalled` (docs/networking.md#loadbalancer-ips).
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: qbittorrent-seed
+spec:
+  serviceSelector:
+    matchLabels:
+      homelab.lilalala.com/l2-node: homelab-w-1
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: homelab-w-1
   loadBalancerIPs: true

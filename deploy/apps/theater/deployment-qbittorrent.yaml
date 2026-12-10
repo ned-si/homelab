@@ -79,6 +79,8 @@ spec:
           name: config
         - mountPath: /data/torrents
           name: torrents
+      nodeSelector:
+        kubernetes.io/hostname: homelab-w-1
       securityContext:
         seccompProfile:
           type: RuntimeDefault

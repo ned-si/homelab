@@ -55,9 +55,9 @@ spec:
             - port: "8080"
               protocol: TCP
 
-    # Inbound peers via the `qbittorrent-peer` LoadBalancer (50000 TCP+UDP).
-    # `host`/`remote-node`: the node holding the L2 announcement may SNAT
-    # before forwarding to a pod on another node.
+    # Inbound peers via the `qbittorrent-seed` LoadBalancer (50000 TCP).
+    # `host`/`remote-node`: if the L2 announcement and the pod are ever on
+    # different nodes, the holder SNATs before forwarding.
     #
     # Intended drop (spec netpol-default-deny, decision D5): `world` to
     # qBittorrent outside these rules, port not seen live. 4 connections in

@@ -15,6 +15,7 @@ metadata:
     lbipam.cilium.io/ips: 192.168.1.200
   labels:
     app.kubernetes.io/name: qbittorrent
+    homelab.lilalala.com/l2-node: homelab-w-1
   name: qbittorrent-seed
   namespace: theater
 spec:
