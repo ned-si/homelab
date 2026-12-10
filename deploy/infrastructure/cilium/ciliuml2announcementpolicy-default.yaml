@@ -14,3 +14,7 @@ metadata:
   name: default
 spec:
   loadBalancerIPs: true
+  serviceSelector:
+    matchExpressions:
+    - key: homelab.lilalala.com/l2-node
+      operator: DoesNotExist

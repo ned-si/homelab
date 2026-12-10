@@ -81,14 +81,29 @@ because Plex advertises it to LAN clients
 ([theater](theater.md#plex-on-the-lan)); the router does not forward to it.
 
 Cilium L2 announcements answer ARP for these addresses
-(`infrastructure/cilium/l2-announcement-policy.yaml`: every node, LoadBalancer
-IPs only), one lease per Service. The address is on no node interface; the
-lease holder answers for it.
+(`infrastructure/cilium/l2-announcement-policy.yaml`, LoadBalancer IPs only),
+one lease per Service. The address is on no node interface; the lease holder
+answers for it.
 
 With `externalTrafficPolicy: Cluster` and kube-proxy replacement, any node that
-answers forwards correctly, so a holder change is not a fault. L2
-announcements do not work with `externalTrafficPolicy: Local`; no Service here
-sets it.
+answers forwards correctly, so for most Services a holder change is not a
+fault. When the holder is not the pod's node, Cilium SNATs the client to the
+holder's `10.244.x` address before it sends the connection over the tunnel.
+qBittorrent needs the real peer address (libtorrent counts only public
+sources as incoming, otherwise it reports `firewalled`), so its pod and the
+`.200` announcement are pinned to `homelab-w-1`: the `default` policy skips
+Services labelled `homelab.lilalala.com/l2-node`, and the `qbittorrent-seed`
+policy announces them from that node only. Every other Service is announced
+from any node. L2 announcements do not work with
+`externalTrafficPolicy: Local`; no Service here sets it.
+
+```sh
+kubectl -n kube-system get lease cilium-l2announce-theater.qbittorrent-seed \
+  -o jsonpath='{.spec.holderIdentity}{"\n"}'
+kubectl -n theater get pod -l app.kubernetes.io/name=qbittorrent -o wide
+```
+
+Expected: `homelab-w-1` for both.
 
 ```sh
 kubectl get svc -A --field-selector spec.type=LoadBalancer

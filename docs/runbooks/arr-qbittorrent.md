@@ -75,7 +75,11 @@ qBittorrent reports `firewalled`:
 kubectl -n theater get svc qbittorrent-seed
 ```
 
-Expected: `EXTERNAL-IP 192.168.1.200`. If it is, check the router's forward.
+Expected: `EXTERNAL-IP 192.168.1.200`. Then check that the L2 lease and the
+pod are on the same node, `homelab-w-1` (commands in
+[networking](../networking.md#loadbalancer-ips)). On different nodes, every
+inbound peer arrives from a `10.244.x` address and qBittorrent stays
+`firewalled`. If both match, check the router's forward.
 
 ## Prevention
 
