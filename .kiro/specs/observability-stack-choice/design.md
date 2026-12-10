@@ -269,9 +269,14 @@ Settings that shape the comparison, all else at the product's defaults:
   (`W1` is at least 1 h old).
 - Prometheus `o11y-compare`: `enableOTLPReceiver: true`,
   `enableRemoteWriteReceiver: false`, OTLP `promoteResourceAttributes:
-  [service.name, k8s.pod.name]`, no `serviceMonitorSelector`,
-  `podMonitorSelector`, `probeSelector`, `ruleSelector` or `alerting`: it
-  scrapes nothing, evaluates nothing, sends nothing. Label
+  [service.name, k8s.pod.name]`, a `scrapeConfigSelector` that matches
+  no object, no `serviceMonitorSelector`, `podMonitorSelector`,
+  `probeSelector`, `ruleSelector` or `alerting`: it scrapes nothing,
+  evaluates nothing, sends nothing. The selector is there because
+  operator v0.94 leaves the configuration unmanaged when every selector
+  is empty, and an unmanaged configuration has no `otlp` settings: the
+  series then carry neither `service_name` nor `k8s_pod_name` (found in
+  task 10). Label
   `homelab.lilalala.com/prometheus: o11y-compare`; its own ServiceAccount
   with no RBAC; `securityContext: {runAsNonRoot: true, runAsUser: 65534,
   runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type:

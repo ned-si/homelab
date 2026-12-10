@@ -47,9 +47,11 @@ def test_prometheus_scrapes_evaluates_and_sends_nothing():
     (prom,) = [d for d in docs("resources/prometheus.yaml") if d["kind"] == "Prometheus"]
     spec = prom["spec"]
     for k in ("alerting", "ruleSelector", "ruleNamespaceSelector", "serviceMonitorSelector",
-              "podMonitorSelector", "probeSelector", "scrapeConfigSelector", "remoteWrite",
+              "podMonitorSelector", "probeSelector", "scrapeConfigNamespaceSelector", "remoteWrite",
               "additionalScrapeConfigs", "additionalAlertManagerConfigs"):
         assert k not in spec, k
+    # The one selector matches no object; it only makes the operator manage the config (otlp settings).
+    assert spec["scrapeConfigSelector"] == {"matchLabels": {"homelab.lilalala.com/o11y-compare-scrape": "none"}}
     assert spec["enableOTLPReceiver"] is True
     assert spec["enableRemoteWriteReceiver"] is False
 
