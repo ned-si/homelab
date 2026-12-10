@@ -1014,7 +1014,7 @@ class World:
             a, b = int(p["start"]), int(p["end"])
             value = RATE * (b - a) * self.factor.get("tempo", 1)
             return 0, json.dumps({"series": [{"labels": [], "samples": [
-                {"timestampMs": str(a * 1000), "value": value}, {"timestampMs": str(b * 1000), "value": 99999}]}]})
+                {"timestampMs": str(a * 1000), "value": 99999}, {"timestampMs": str(b * 1000), "value": value}]}]})
         at = int(p["time"])
         if "increase(otelcol_exporter_" in q:
             secs = int(q.split("[")[-1].split("s]")[0])
@@ -1061,7 +1061,9 @@ class World:
         self.sql.append(sql)
         if self.fail_sql and self.fail_sql in sql:
             return 1, ""
-        if sql.startswith("SELECT count()"):
+        if sql.startswith("SELECT uniqExact") and "FROM o11y_bench." in sql:
+            return 0, "8\n"
+        if sql.startswith(("SELECT count()", "SELECT uniqExact")):
             times = [_ts(t.replace(" ", "T") + "Z") for t in re.findall(r"toDateTime64\('([^']+)'", sql)]
             nums = [int(n) / 1e9 for n in re.findall(r"timestamp [<>]=? (\d+)", sql)]
             bounds = times or nums
@@ -1206,6 +1208,22 @@ def test_window_bounds(world, capsys, window, message):
     assert message in capsys.readouterr().err
 
 
+def test_min_hours_allows_a_shorter_window_and_stays_bounded(world, capsys):
+    _check(world)
+    short = "2026-12-07T15:00:00Z/2026-12-08T15:00:00Z"
+    assert _measure(world, "--works", "--window", short) == 2
+    assert "shorter than 72 h" in capsys.readouterr().err
+    assert _measure(world, "--works", "--window", short, "--min-hours", "24") == 0
+    assert _measure(world, "--works", "--window", short, "--min-hours", "0") == 2
+    assert "--min-hours" in capsys.readouterr().err
+
+
+def test_signoz_counts_are_distinct_items(world):
+    _check(world)
+    counts = [sql for sql in world.sql if "signoz_index_v3 WHERE" in sql or "logs_v2 WHERE" in sql]
+    assert counts and all(sql.startswith("SELECT uniqExact(") for sql in counts)
+
+
 def test_window_needs_a_matching_check_json(world, capsys):
     assert _measure(world, "--works", "--window", WINDOW) == 2
     assert "check.json" in capsys.readouterr().err
@@ -1287,14 +1305,16 @@ def test_disk_figures(world):
     doc = json.loads((world.out / "disk.json").read_text())
     lines = doc["lines"]
     window_s = 72 * 3600
-    assert lines["signoz_traces"]["bytes"] == 3000 and lines["signoz_traces"]["items"] == 10
-    assert lines["signoz_traces"]["bytes_per_item"] == 300
-    assert lines["signoz_logs"]["bytes"] == 2000 and lines["signoz_logs"]["items"] == 10
+    # Items are distinct spans and records; the rows a retried insert wrote twice are counted apart.
+    assert lines["signoz_traces"]["bytes"] == 3000 and lines["signoz_traces"]["items"] == 8
+    assert lines["signoz_traces"]["duplicate_rows"] == 2 and lines["signoz_traces"]["bytes_per_item"] == 375
+    assert lines["signoz_logs"]["bytes"] == 2000 and lines["signoz_logs"]["items"] == 8
+    assert lines["signoz_logs"]["duplicate_rows"] == 2
     assert lines["signoz_metrics"]["items"] == RATE * window_s and lines["signoz_metrics"]["samples_v4_rows"] == 10
     assert lines["signoz_span_metrics"]["samples_v4_rows"] == 10 and "bytes_per_item" not in lines["signoz_span_metrics"]
     full = lines["signoz_traces_full"]
     assert (full["bytes"], full["items_held"]) == (500000 - 1800, 123456) and "invalid" not in full
-    assert full["window_bytes"] == pytest.approx((500000 - 1800) / 123456 * 10)
+    assert full["window_bytes"] == pytest.approx((500000 - 1800) / 123456 * 8)
     assert lines["shared"]["signoz_meter"]["growth_bytes"] == 500000 - 100
     assert lines["shared"]["signoz_metadata"]["growth_bytes"] is None
     assert lines["loki"]["bytes"] == 2 * window_s and lines["loki"]["items"] == RATE * window_s
