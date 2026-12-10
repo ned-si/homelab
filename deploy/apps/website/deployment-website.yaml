@@ -33,7 +33,7 @@ spec:
         - /etc/nginx-site/nginx.conf
         - -g
         - daemon off;
-        image: ghcr.io/ned-si/homelab-site:main@sha256:c5cbfd70c4b2968e13af1bcaa6e008d17a9d73b24e5739d1de2e40cbc58968fc
+        image: ghcr.io/ned-si/homelab-site:main@sha256:7653d3ecd92208a044b3b9b2eba621c13d91a7533a075b0182385d056e9a948a
         livenessProbe:
           httpGet:
             path: /
