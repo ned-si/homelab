@@ -890,9 +890,9 @@ esp-pylib==1.2.1 \
     --hash=sha256:c0854cc57b86e2745e9f7ac820d5d5e8a9f2c2d93caf12623c419b8d08d852f6 \
     --hash=sha256:fb05017676200e38dc182013c994e62d9088d377081c88562e14a2f5aaae6456
     # via esptool
-esphome==2026.11.2 \
-    --hash=sha256:0514b5c5a275b88a230c4a216271cd7b4ad2d2150a3f9c2574bb01c1903b10ed \
-    --hash=sha256:d768407c9a6f7fecbf34953f742e51ee1a381701b54f5e784c6f9c7adb880082
+esphome==2026.11.3 \
+    --hash=sha256:22b05fa8bd3d566920bb676297b8f585ba373efa82b35eafb9dec57774171f20 \
+    --hash=sha256:65eb3cb4d7a0f0908f4c080b89d5c15b2c7a7ef45e246ac3008028fb4a398a7d
     # via -r esphome/requirements.in
 esphome-glyphsets==0.2.0 \
     --hash=sha256:3875fd581f8605b5038315dac5913423474a3eb0c1cb2849d9841ad3c9e8b1e7 \
