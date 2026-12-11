@@ -22,6 +22,7 @@ configMapGenerator:
   - name: home-assistant-config
     files:
       - config/configuration.yaml
+      - config/evcc-automations.yaml
       - http-store.json=config/http-store.json
       - energy-store.json=config/energy-store.json
   - name: mosquitto-config

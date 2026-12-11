@@ -87,6 +87,38 @@ data:
           - update
           - water_heater
 
+    # The state stream for evcc (spec solar-surplus-charging): retained
+    # states under ha-state/<domain>/<object_id>/state; republished on
+    # Home Assistant's birth message (evcc-automations.yaml).
+    mqtt_statestream:
+      base_topic: ha-state
+      include:
+        entities:
+          - sensor.voiture_battery
+          - number.voiture_charging_limit
+          - number.voiture_charging_amps
+          # The charge state as IEC 61851 letters (A, B, C, E, F), evcc's status.
+          - sensor.voiture_iec_61851
+          # Stage 2: sensor.reseau_power, sensor.solaire_puissance
+
+    # The command bridge, from git like this file.
+    automation evcc: !include evcc-automations.yaml
+
+    mqtt:
+      sensor:
+        - name: Puissance de charge
+          state_topic: evcc/loadpoints/1/chargePower
+          unit_of_measurement: W
+          device_class: power
+        - name: Energie de la session
+          state_topic: evcc/loadpoints/1/sessionEnergy
+          unit_of_measurement: Wh
+          device_class: energy
+      select:
+        - name: Mode de charge
+          state_topic: evcc/loadpoints/1/mode
+          command_topic: evcc/loadpoints/1/mode/set
+          options: ["off", "pv", "minpv", "now"]
     # Edited from the UI; created empty when missing, never overwritten.
     automation: !include automations.yaml
     script: !include scripts.yaml
@@ -135,6 +167,103 @@ data:
         "device_consumption": []
       }
     }
+  evcc-automations.yaml: |
+    # The command bridge for evcc (spec solar-surplus-charging), from git: the
+    # `config` init container copies it next to configuration.yaml on every
+    # start. evcc publishes car commands to car-cmd/#; these automations turn
+    # them into actions on the car key board's entities. A payload outside the
+    # accepted values is logged and ignored. Topics and entity IDs are checked
+    # by tests/test_evcc.py.
+    - id: evcc_car_charge
+      alias: evcc, charge on or off
+      mode: queued
+      triggers:
+        - trigger: mqtt
+          topic: car-cmd/charge
+      actions:
+        - choose:
+            - conditions: "{{ trigger.payload == 'true' }}"
+              sequence:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.voiture_charger
+            - conditions: "{{ trigger.payload == 'false' }}"
+              sequence:
+                - action: switch.turn_off
+                  target:
+                    entity_id: switch.voiture_charger
+          default:
+            - action: system_log.write
+              data:
+                level: warning
+                logger: evcc_bridge
+                message: "ignored {{ trigger.topic }}: {{ trigger.payload }}"
+    # 1 A is the car's lower limit and 16 A the wall charger's rating, fixed
+    # here and not coupled to evcc's minimum.
+    - id: evcc_car_current
+      alias: evcc, charging current and wake-up
+      mode: queued
+      triggers:
+        - trigger: mqtt
+          topic: car-cmd/current
+        - trigger: mqtt
+          topic: car-cmd/wakeup
+      actions:
+        - choose:
+            - conditions: >-
+                {{ trigger.topic == 'car-cmd/current'
+                   and trigger.payload is match('^[0-9]{1,2}$')
+                   and trigger.payload | int >= 1
+                   and trigger.payload | int <= 16 }}
+              sequence:
+                - action: number.set_value
+                  target:
+                    entity_id: number.voiture_charging_amps
+                  data:
+                    value: "{{ trigger.payload | int }}"
+            - conditions: "{{ trigger.topic == 'car-cmd/wakeup' }}"
+              sequence:
+                - action: button.press
+                  target:
+                    entity_id: button.voiture_wake_up
+          default:
+            - action: system_log.write
+              data:
+                level: warning
+                logger: evcc_bridge
+                message: "ignored {{ trigger.topic }}: {{ trigger.payload }}"
+    # Mosquitto keeps no retained message across a restart (persistence false)
+    # and the stream publishes only on a change, so the streamed states are
+    # published again on Home Assistant's birth message, sent on every
+    # reconnect to the broker.
+    - id: evcc_stream_republish
+      alias: evcc, republish the state stream
+      mode: queued
+      triggers:
+        - trigger: mqtt
+          topic: homeassistant/status
+          payload: online
+      actions:
+        - action: mqtt.publish
+          data:
+            topic: ha-state/sensor/voiture_battery/state
+            payload: "{{ states('sensor.voiture_battery') }}"
+            retain: true
+        - action: mqtt.publish
+          data:
+            topic: ha-state/number/voiture_charging_limit/state
+            payload: "{{ states('number.voiture_charging_limit') }}"
+            retain: true
+        - action: mqtt.publish
+          data:
+            topic: ha-state/number/voiture_charging_amps/state
+            payload: "{{ states('number.voiture_charging_amps') }}"
+            retain: true
+        - action: mqtt.publish
+          data:
+            topic: ha-state/sensor/voiture_iec_61851/state
+            payload: "{{ states('sensor.voiture_iec_61851') }}"
+            retain: true
   http-store.json: |
     {
       "version": 2,
@@ -164,5 +293,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-87c5k7787d
+  name: home-assistant-config-5mdtd56825
   namespace: home

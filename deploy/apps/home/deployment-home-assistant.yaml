@@ -102,6 +102,7 @@ spec:
       - args:
         - |
           cp /git/configuration.yaml /config/configuration.yaml
+          cp /git/evcc-automations.yaml /config/evcc-automations.yaml
           # HTTP settings (reverse proxy, IP ban) live only in this store.
           mkdir -p /config/.storage
           cp /git/http-store.json /config/.storage/http
@@ -109,7 +110,7 @@ spec:
           for f in automations.yaml scripts.yaml scenes.yaml; do
             [ -f "/config/$f" ] || echo '[]' > "/config/$f"
           done
-          echo "ok: configuration.yaml, .storage/http and .storage/energy from git"
+          echo "ok: configuration.yaml, evcc-automations.yaml, .storage/http and .storage/energy from git"
         command:
         - /bin/sh
         - -euc
@@ -233,7 +234,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-87c5k7787d
+          name: home-assistant-config-5mdtd56825
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi

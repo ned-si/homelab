@@ -53,6 +53,7 @@ spec:
           args:
             - |
               cp /git/configuration.yaml /config/configuration.yaml
+              cp /git/evcc-automations.yaml /config/evcc-automations.yaml
               # HTTP settings (reverse proxy, IP ban) live only in this store.
               mkdir -p /config/.storage
               cp /git/http-store.json /config/.storage/http
@@ -60,7 +61,7 @@ spec:
               for f in automations.yaml scripts.yaml scenes.yaml; do
                 [ -f "/config/$f" ] || echo '[]' > "/config/$f"
               done
-              echo "ok: configuration.yaml, .storage/http and .storage/energy from git"
+              echo "ok: configuration.yaml, evcc-automations.yaml, .storage/http and .storage/energy from git"
           resources:
             requests:
               cpu: 10m
