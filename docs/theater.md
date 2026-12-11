@@ -597,13 +597,11 @@ qBittorrent has no global ratio or seeding-time limit and the categories
 inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
-are queued and stop uploading. Global caps: download 20 MiB/s, upload
-10 MiB/s, 250 connections, 40 per torrent. These caps are an estimate, not a
-measurement: the LAN went down twice with qBittorrent at 40-56 MB/s on one
-node (2026-12-06 and 2026-12-10), and Ethernet flow control is now off on
-every node ([networking.md](networking.md#flow-control)). The caps sit at
-half the load of the last outage until a stepwise measurement sets them
-(#2486). These settings are code: `preferences.json` in
+are queued and stop uploading. Global caps: download 60 MiB/s, upload
+10 MiB/s, 200 connections, 60 per torrent, set from a measurement with
+Ethernet flow control off on every node
+([networking.md](networking.md#flow-control)); the reasons are under "Why it
+is like this". These settings are code: `preferences.json` in
 ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
 the units of the WebUI API (`app/preferences`, bytes per second for the speed
 caps). It holds the queue and slow-torrent settings, the speed and connection
@@ -624,7 +622,7 @@ kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   .max_connec_per_torrent] | @tsv'
 ```
 
-Expected: `true 30 10 10 true 20971520 10485760 250 40`.
+Expected: `true 30 10 10 true 62914560 10485760 200 60`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -1203,10 +1201,15 @@ or the skip lines, exit 0.
   that. On 2026-12-10 the LAN went down again after 5 hours at about
   40 MB/s and 33k packets/s on the node, inside the 40 MiB/s cap. The caps
   went down to 10 MiB/s down, 5 MiB/s up and 150 connections (30 per torrent).
-  With flow control off on the nodes (#2247), they are 20 MiB/s down,
-  10 MiB/s up and 250 connections (40 per torrent): half the outage load,
-  without a measurement. The measurement that replaces this estimate is
-  #2486.
+  With flow control off on the nodes (#2247), the caps were raised in
+  15-minute steps on 2026-12-11: 40, 60 and 80 MiB/s with 200 connections,
+  then 80 MiB/s with 350. Through 80 MiB/s with 200 connections, no node
+  logged a transmit timeout or a link drop, and the NAS, router and Gateway
+  kept answering. Download averaged 32-34 MiB/s at every cap, with peaks
+  near 50 MiB/s: the swarms limited it, not the caps or the LAN. 350
+  connections did not raise it. The caps sit one step below the highest
+  safe one (80 MiB/s, 200 connections), with margin for weeks nobody
+  watches.
 - qBittorrent's preferences are applied through the WebUI API by the existing
   10-minute CronJob, not written into `qBittorrent.conf` by an init container
   or set by a PostSync Job. The config file's keys changed names and units

@@ -321,8 +321,8 @@ downloads replaced on their own, so that the queue never waits for days.
 4. THE managed preferences (`preferences.json` in ConfigMap
    `qbittorrent-private`, in the WebUI API's units) SHALL be: queueing on,
    at most 30 active torrents of which 10 downloads and 10 uploads; slow
-   torrents (under 2 KiB/s for 60 s) not counted; download 20971520 B/s
-   (20 MiB/s), upload 10485760 B/s (10 MiB/s), 250 connections, 40 per
+   torrents (under 2 KiB/s for 60 s) not counted; download 62914560 B/s
+   (60 MiB/s), upload 10485760 B/s (10 MiB/s), 200 connections, 60 per
    torrent; no ratio,
    seeding-time or inactive-seeding-time limit; listen port 50000 without
    UPnP; automatic torrent management for new torrents; the WebUI auth
