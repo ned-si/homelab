@@ -108,13 +108,13 @@ as AC.
       (`in_scope.public_hostnames`; `scripts/published-hostnames.sh`
       derives it and is not edited), no blackbox probe; `task render`.
       Check: AC 7, AC 9. [3.6]
-- [ ] 6. Backup repository, branch `feat/evcc-backup-repo`, title
+- [x] 6. Backup repository, branch `feat/evcc-backup-repo`, title
       `feat(bootstrap): restic writer for evcc`: only `evcc = "evcc"` in
       `restic_writers` in `bootstrap/aws-backup/main.tf` (a `restic_repos`
       entry without its manifest fails `scripts/check-restic-repos.sh`);
       applied by the `tofu` workflow after the merge. Check: the plan adds
       one IAM user, its policy and access key, and changes nothing else.
-      [3.4]
+      [3.4] (#2509)
 - [ ] 7. evcc backups, branch `feat/evcc-backup`, title `feat(evcc):
       nightly backup of the evcc state`: `apps/evcc/backup.yaml`
       (`evcc-backup`, `evcc-prune`) and `"evcc/data", #
