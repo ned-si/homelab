@@ -136,6 +136,21 @@ misconfigurations:
       rewriting the drill to connect over the Service instead.
     expired_at: 2027-03-01
 
+  # pods/exec on a namespaced Role: before a restart the qBittorrent watchdog
+  # reads the stalled process's per-thread CPU, the evidence for #2495.
+  - id: AVD-KSV-0053
+    paths:
+      - "apps/theater/qbittorrent-watchdog.yaml"
+      - "deploy/apps/theater/role-qbittorrent-watchdog.yaml"
+    statement: >-
+      Namespaced Role in theater, not cluster-wide. pods/exec is how the
+      watchdog reads /proc/*/task/*/stat in the stalled qBittorrent container
+      before it restarts it; nothing else shows which thread spins, and the
+      restart destroys the process. A Role cannot name a pod before it
+      exists. Revisit when the stall cause is proven or fixed upstream, then
+      drop the thread sample and this grant.
+    expired_at: 2027-03-01
+
   # SSE-S3 on the backup bucket. restic encrypts client-side; the CNPG objects
   # under cnpg/ do not, and barman-cloud cannot (EnterpriseDB/barman#1155). A
   # customer managed KMS key was declined (#952): accepted risk, with the
