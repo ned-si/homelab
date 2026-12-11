@@ -23,7 +23,8 @@ spec:
   replicas: 1
   serviceAccountName: prometheus-o11y-compare
   automountServiceAccountToken: false
-  retention: 30d
+  # 60 days: the parked experiment's data stays until 2027-02-07.
+  retention: 60d
   retentionSize: 4GB
   storage:
     volumeClaimTemplate:

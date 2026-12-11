@@ -18,7 +18,8 @@ metadata:
   labels:
     app.kubernetes.io/name: o11y-loadgen
 spec:
-  replicas: 1
+  # Parked until January (experiment A measured 2026-12-11).
+  replicas: 0
   revisionHistoryLimit: 3
   selector:
     matchLabels:

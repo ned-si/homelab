@@ -16,7 +16,7 @@ metadata:
   name: o11y-loadgen
   namespace: o11y-compare
 spec:
-  replicas: 1
+  replicas: 0
   revisionHistoryLimit: 3
   selector:
     matchLabels:
