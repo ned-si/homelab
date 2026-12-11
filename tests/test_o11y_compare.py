@@ -1415,3 +1415,12 @@ def test_clickhouse_tsv_fields_are_unescaped():
     # engine_full comes back as TSV with quoted paths escaped; the scratch engine needs them plain.
     assert measure.tsv_value(r"MergeTree() SETTINGS v = \'v3\'") == "MergeTree() SETTINGS v = 'v3'"
     assert measure.tsv_value(r"a\tb\\c\nd") == "a\tb\\c\nd"
+
+
+def test_disk_copies_spans_and_records_in_six_hour_chunks(world):
+    _check(world)
+    assert _measure(world, "--disk", "--window", WINDOW, "--baseline", _baseline(world)) == 0
+    inserts = [sql for sql in world.sql if sql.startswith("INSERT INTO o11y_bench.")]
+    for table in ("signoz_index_v3", "signoz_error_index_v2", "logs_v2"):
+        assert sum(f"o11y_bench.{table} SELECT" in sql for sql in inserts) == 72 // 6, table
+    assert sum("o11y_bench.samples_v4 SELECT" in sql for sql in inserts) == 1
