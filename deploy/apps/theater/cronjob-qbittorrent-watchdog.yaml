@@ -54,6 +54,7 @@ spec:
             - mountPath: /scripts
               name: scripts
               readOnly: true
+          enableServiceLinks: false
           restartPolicy: Never
           securityContext:
             runAsGroup: 1000

@@ -307,6 +307,8 @@ spec:
           restartPolicy: Never
           serviceAccountName: qbittorrent-watchdog
           automountServiceAccountToken: true
+          # The qbittorrent Service would set QBITTORRENT_PORT=tcp://... here.
+          enableServiceLinks: false
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
