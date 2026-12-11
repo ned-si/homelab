@@ -11,7 +11,7 @@
 apiVersion: v1
 data:
   watchdog.py: |
-    import calendar, json, os, ssl, sys, time, urllib.error, urllib.request
+    import base64, calendar, json, os, socket, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 
     QBT_PORT = int(os.environ.get("QBITTORRENT_PORT", "8080"))
     KUBE = os.environ.get("KUBE_API", "https://kubernetes.default.svc")
@@ -20,18 +20,26 @@ data:
     NAMESPACE, DEPLOYMENT, CONTAINER = "theater", "qbittorrent", "qbittorrent"
     SELECTOR = "app.kubernetes.io%2Fname%3Dqbittorrent"
     RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
+    # The watchdog's restarts of the last hour, on the pod template next to
+    # RESTARTED_AT, so they reach the pod and survive a restart.
+    RESTARTS = "homelab.lilalala.com/watchdog-restarts"
 
     # A download that should move: started, seeds in its swarm, data within 2 h
     # (a dead swarm's stale seed count does not count).
     ACTIVE = ("downloading", "stalledDL", "forcedDL")
     SWARM_SEEDS = 10
     RECENT_SECONDS = 7200
-    # Stalled: at least 3 such downloads, at most 10 % of them connected to a
-    # seed and under 2 MiB/s arriving, at every sample.
+    # Stalled: at least 3 such downloads and under 2 MiB/s arriving between
+    # samples. Connected seeds do not count: in the stall of 16:28Z on
+    # 2026-12-11, 10 of 11 still listed one.
     MIN_DOWNLOADS = 3
-    MAX_CONNECTED = 0.1
     MAX_RATE = 2 * 2**20
     SAMPLES, INTERVAL = 3, 120
+    # A slow but healthy session restarts at most twice an hour, then
+    # QBittorrentStallUnrecovered pages. Restarts are ~20 min apart (grace and
+    # samples), so 3 an hour would never trip.
+    MAX_RESTARTS, RESTART_WINDOW = 2, 3600
+    THREAD_GAP, EXEC_TIMEOUT = 3, 10
     GRACE_SECONDS = 900  # a fresh session is still connecting
     TIMEOUT = 30
     DRY = False
@@ -46,7 +54,8 @@ data:
 
 
     def judge(transfer, torrents, now):
-        """One sample: (verdict, downloads that should move, of them connected to a seed)."""
+        """One sample: (verdict, downloads that should move, of them connected to a seed).
+        "active" is judged by the bytes that arrive until the next sample."""
         if transfer.get("connection_status") == "disconnected":
             return "offline", 0, 0
         moving = [t for t in torrents if isinstance(t, dict) and t.get("state") in ACTIVE
@@ -56,9 +65,7 @@ data:
         connected = sum(1 for t in moving if number(t.get("num_seeds")) and t["num_seeds"] > 0)
         if len(moving) < MIN_DOWNLOADS:
             return "idle", len(moving), connected
-        if connected > MAX_CONNECTED * len(moving):
-            return "flowing", len(moving), connected
-        return "stalled", len(moving), connected
+        return "active", len(moving), connected
 
 
     def unreachable(e):
@@ -93,7 +100,9 @@ data:
             raise ValueError("transfer/info: object and torrents/info: list expected")
         verdict, downloads, connected = judge(transfer, torrents, at)
         data = transfer.get("dl_info_data")
-        return verdict, downloads, connected, data if number(data) else None, at
+        if not number(data):
+            raise ValueError("transfer/info: dl_info_data missing")
+        return verdict, downloads, connected, data, at
 
 
     def kube(method, path, body=None, ctype="application/json"):
@@ -118,24 +127,110 @@ data:
         return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
 
 
+    def restarts(value):
+        """The restart times in the RESTARTS annotation; junk is dropped."""
+        if not isinstance(value, str):
+            return []
+        return [int(t) for t in value.split(",") if t.strip().isdigit()]
+
+
     def running_pod():
-        """(start time, pod IP) of the one running qBittorrent container, Ready or not, or None."""
+        """(start time, pod IP, name, watchdog restarts) of the one running qBittorrent
+        container, Ready or not, or None."""
         pods = kube("GET", f"/api/v1/namespaces/{NAMESPACE}/pods?labelSelector={SELECTOR}")
         running = []
         for p in pods.get("items") or []:
-            if (p.get("metadata") or {}).get("deletionTimestamp"):
+            meta = p.get("metadata") or {}
+            if meta.get("deletionTimestamp"):
                 continue
             for c in (p.get("status") or {}).get("containerStatuses") or []:
                 started = ((c.get("state") or {}).get("running") or {}).get("startedAt")
                 ip = (p.get("status") or {}).get("podIP")
                 if c.get("name") == CONTAINER and isinstance(started, str) and isinstance(ip, str) and ip:
-                    running.append((parse_time(started), ip))
+                    running.append((parse_time(started), ip, meta.get("name"),
+                                    restarts((meta.get("annotations") or {}).get(RESTARTS))))
         return running[0] if len(running) == 1 else None
 
 
-    def restart(now):
+    def exec_stdout(pod, script):
+        """stdout of `sh -c script` in the qBittorrent container: the exec API over a
+        WebSocket (channel.k8s.io: first payload byte is the stream, 1 is stdout)."""
+        u = urllib.parse.urlsplit(KUBE)
+        query = urllib.parse.urlencode([("container", CONTAINER), ("stdout", "true"),
+                                        ("command", "sh"), ("command", "-c"), ("command", script)])
+        with open(os.path.join(SA_DIR, "token")) as f:
+            token = f.read().strip()
+        sock = socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)),
+                                        timeout=EXEC_TIMEOUT)
+        if u.scheme == "https":
+            ctx = ssl.create_default_context(cafile=os.path.join(SA_DIR, "ca.crt"))
+            sock = ctx.wrap_socket(sock, server_hostname=u.hostname)
+        with sock, sock.makefile("rb") as r:
+            sock.sendall((f"GET /api/v1/namespaces/{NAMESPACE}/pods/{pod}/exec?{query} HTTP/1.1\r\n"
+                          f"Host: {u.netloc}\r\nAuthorization: Bearer {token}\r\n"
+                          "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                          f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n"
+                          "Sec-WebSocket-Protocol: v4.channel.k8s.io\r\n\r\n").encode())
+            status = r.readline().split()
+            if len(status) < 2 or status[1] != b"101":
+                raise KubeError(f"exec: HTTP {status[1].decode() if len(status) > 1 else 'none'}")
+            while r.readline() not in (b"\r\n", b""):
+                pass
+            out = b""
+            while True:
+                head = r.read(2)
+                if len(head) < 2:
+                    break
+                op, n = head[0] & 0x0F, head[1] & 0x7F
+                if n >= 126:
+                    n = int.from_bytes(r.read(2 if n == 126 else 8), "big")
+                payload = r.read(n)
+                if op == 8:
+                    break
+                if op in (1, 2) and payload[:1] == b"\x01":
+                    out += payload[1:]
+            return out.decode(errors="replace")
+
+
+    def thread_cpu(text, seconds, clk=100):
+        """Busiest threads between two /proc/*/task/*/stat reads split by a `--` line:
+        [(cpu %, tid, name, state)], busiest first."""
+        def read(block):
+            got = {}
+            for line in block.splitlines():
+                left, right = line.find("("), line.rfind(")")
+                fields = line[right + 2:].split()
+                if left < 1 or right < left or len(fields) < 13 or not fields[11].isdigit() or not fields[12].isdigit():
+                    continue
+                got[line[:left].strip()] = (line[left + 1:right], fields[0], int(fields[11]) + int(fields[12]))
+            return got
+        first, _, second = text.partition("\n--\n")
+        before, after = read(first), read(second)
+        rows = [(100 * (t - before[tid][2]) / clk / seconds, tid, name, state)
+                for tid, (name, state, t) in after.items() if tid in before]
+        return sorted(rows, reverse=True)
+
+
+    def log_threads(pod):
+        """Which thread spins in a stall (docs/theater.md, "Download stalls"); never blocks the restart."""
+        read = "cat /proc/[0-9]*/task/[0-9]*/stat 2>/dev/null"
+        try:
+            rows = thread_cpu(exec_stdout(pod, f"{read}; echo --; sleep {THREAD_GAP}; {read}"),
+                              THREAD_GAP, os.sysconf("SC_CLK_TCK"))
+        except (OSError, ValueError, KubeError) as e:
+            print(f"WARNING thread sample: {e}", flush=True)
+            return
+        if not rows:
+            print("WARNING thread sample: no threads read", flush=True)
+            return
+        top = ", ".join(f"{tid} {name} {state} {cpu:.0f}%" for cpu, tid, name, state in rows[:5])
+        print(f"threads over {THREAD_GAP} s ({len(rows)}): {top}", flush=True)
+
+
+    def restart(now, history):
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
-        body = {"spec": {"template": {"metadata": {"annotations": {RESTARTED_AT: stamp}}}}}
+        marks = ",".join(str(int(t)) for t in history)
+        body = {"spec": {"template": {"metadata": {"annotations": {RESTARTED_AT: stamp, RESTARTS: marks}}}}}
         kube("PATCH", f"/apis/apps/v1/namespaces/{NAMESPACE}/deployments/{DEPLOYMENT}"
                       "?fieldManager=qbittorrent-watchdog", body, "application/strategic-merge-patch+json")
 
@@ -176,34 +271,35 @@ data:
 
 
     def watch():
-        """(stalled: True, False or None for no verdict, message)."""
+        """(stalled: True, False or None for no verdict, message, running pod or None)."""
         pod = running_pod()
         if pod is None:
-            return None, "qBittorrent not running alone: nothing to judge"
-        started, ip = pod
+            return None, "qBittorrent not running alone: nothing to judge", None
+        started, ip = pod[:2]
         up = time.time() - started
         if up < GRACE_SECONDS:
-            return None, f"up {up / 60:.0f} min: grace"
+            return None, f"up {up / 60:.0f} min: grace", pod
         prev = None
         for i in range(SAMPLES):
             if i:
                 time.sleep(INTERVAL)
             verdict, downloads, connected, data, at = sample(ip)
             rate = None
-            if prev and prev[0] is not None and data is not None:
-                if data < prev[0]:
-                    return None, "qBittorrent restarted during the check"
-                rate = (data - prev[0]) / max(at - prev[1], 1)
-                if verdict == "stalled" and rate >= MAX_RATE:
-                    verdict = "flowing"
-            prev = (data, at)
+            if data is not None:
+                if prev:
+                    if data < prev[0]:
+                        return None, "qBittorrent restarted during the check", pod
+                    rate = (data - prev[0]) / max(at - prev[1], 1)
+                prev = (data, at)
+            if verdict == "active":
+                verdict = "measuring" if rate is None else "flowing" if rate >= MAX_RATE else "stalled"
             print(f"sample {i + 1}/{SAMPLES}: {verdict}, {connected} of {downloads} downloads with a seed"
                   + ("" if rate is None else f", {rate / 2**20:.2f} MiB/s"), flush=True)
             if verdict == "down":
-                return None, "nothing listens on the qBittorrent pod: Kubernetes handles it"
-            if verdict not in ("stalled", "unresponsive"):
-                return False, verdict
-        return True, "stalled"
+                return None, "nothing listens on the qBittorrent pod: Kubernetes handles it", pod
+            if verdict not in ("stalled", "unresponsive", "measuring"):
+                return False, verdict, pod
+        return True, "stalled", pod
 
 
     def main():
@@ -213,7 +309,7 @@ data:
             return 2
         DRY = os.environ.get("DRY_RUN", "0") == "1"
         try:
-            stalled, why = watch()
+            stalled, why, pod = watch()
         except (OSError, ValueError, KubeError) as e:
             print(f"ERROR {e}")
             return 1
@@ -223,15 +319,21 @@ data:
             if DRY:
                 print("dry run: would restart qBittorrent")
                 return 0
-            try:
-                restart(now)
-                restarted = now
-                print("restarted qBittorrent", flush=True)
-            except (OSError, KubeError) as e:
-                print(f"ERROR restart: {e}")
-                code = 1
-            if not push("PUT", "qbittorrent-watchdog-event", event_text("failed" if code else "ok", now)):
-                code = 1
+            recent = [t for t in pod[3] if now - t < RESTART_WINDOW]
+            if len(recent) >= MAX_RESTARTS:
+                print(f"no restart: {len(recent)} in the last hour already, QBittorrentStallUnrecovered pages",
+                      flush=True)
+            else:
+                log_threads(pod[2])
+                try:
+                    restart(now, recent + [now])
+                    restarted = now
+                    print("restarted qBittorrent", flush=True)
+                except (OSError, KubeError) as e:
+                    print(f"ERROR restart: {e}")
+                    code = 1
+                if not push("PUT", "qbittorrent-watchdog-event", event_text("failed" if code else "ok", now)):
+                    code = 1
         if DRY:
             return code
         if not push("POST", "qbittorrent-watchdog", metrics_text(now, stalled, restarted)):

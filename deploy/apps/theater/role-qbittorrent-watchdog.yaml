@@ -21,6 +21,12 @@ rules:
   verbs:
   - list
 - apiGroups:
+  - ""
+  resources:
+  - pods/exec
+  verbs:
+  - create
+- apiGroups:
   - apps
   resourceNames:
   - qbittorrent
