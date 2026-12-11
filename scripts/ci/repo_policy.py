@@ -412,7 +412,7 @@ RESTIC_EXCLUSIVE = {"check", "forget", "prune"}
 # pod-hardening (security spec, requirement 7): probes, seccomp,
 # privilege-escalation, capabilities and non-root run in these namespaces,
 # token in every namespace the Kyverno webhooks do not exclude.
-APP_NAMESPACES = ("books", "home", "homelab-dashboard", "immich", "jamulus", "keycloak", "mealie", "paperless", "portal", "seerr", "syncthing", "theater", "website")
+APP_NAMESPACES = ("books", "evcc", "home", "homelab-dashboard", "immich", "jamulus", "keycloak", "mealie", "paperless", "portal", "seerr", "syncthing", "theater", "website")
 APPS_DIR = "clusters/homelab/apps"
 POD_GAPS = "ci/pod-hardening-gaps.txt"
 KYVERNO_SH = "scripts/ci/kyverno.sh"

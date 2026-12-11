@@ -27,6 +27,7 @@ expected output, rollback. Pages for paging alerts are in
 | [subtitles.md](subtitles.md) | Subtitles keep switching themselves off |
 | [jamulus.md](jamulus.md) | Open Jamulus to remote players and close it; check, restart, upgrade; abuse |
 | [esphome-devices.md](esphome-devices.md) | Build, flash and debug the solar bridge and the car key board; add them to Home Assistant; rotate their keys; pair the car key |
+| [car-charging.md](car-charging.md) | evcc: change its config, its settings in `evcc.db`, the supervised control test, the wall charger's address change, the MQTT password rotation |
 | [grid-reader.md](grid-reader.md) | The grid reader: its address, the egress rule, adding it to Home Assistant, its cloud switch, an address change, a meter swap |
 | [nfs-hardening.md](nfs-hardening.md) | The open gap on the media NFS export |
 | [paperless-postgres.md](paperless-postgres.md) | Moving Paperless from SQLite to PostgreSQL (an option, not done) |

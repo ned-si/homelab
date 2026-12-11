@@ -1,0 +1,123 @@
+# evcc: the charge controller and its Keycloak proxy (spec
+# solar-surplus-charging, design.md "The evcc app";
+# docs/runbooks/car-charging.md).
+---
+# ---------------------------------------------------------------------------
+# evcc
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: evcc
+  namespace: evcc
+spec:
+  description: >-
+    evcc: HTTP from its proxy only; egress to DNS, Mosquitto and the wall
+    charger's local API, nothing else.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: evcc
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # charge.lilalala.com -> evcc-sso :4180 -> evcc :7070.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: evcc-sso
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
+    # Kubelet probes.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # The state stream, its own state and the car commands. Their side:
+    # the mosquitto policy in 70-home.yaml.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: home
+            app.kubernetes.io/name: mosquitto
+      toPorts:
+        - ports:
+            - port: "1883"
+              protocol: TCP
+    # The wall charger's local API, read-only. A DHCP lease: on an address
+    # change, docs/runbooks/car-charging.md#the-wall-chargers-address-changes.
+    - toCIDR:
+        - 192.168.1.156/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    # No `world`: evcc's update check fails and logs it, which is expected.
+---
+# ---------------------------------------------------------------------------
+# The Keycloak proxy (oauth2-proxy)
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: evcc-sso
+  namespace: evcc
+spec:
+  description: >-
+    evcc-sso: HTTP from the Gateway; egress to DNS, evcc and Keycloak by its
+    public name.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: evcc-sso
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # charge.lilalala.com (the HTTPRoute) and kubelet probes.
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: evcc
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
+    # https://auth.lilalala.com resolves to the WAN address.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

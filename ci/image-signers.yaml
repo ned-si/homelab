@@ -31,6 +31,8 @@
   unsigned: no signature published (inventory 2026-11-18)
 - repository: ecr-public.aws.com/docker/library/redis
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
+- repository: evcc/evcc
+  unsigned: no signature published (inventory 2026-12-10)
 - repository: ghcr.io/advplyr/audiobookshelf
   unsigned: no signature published (inventory 2026-11-18)
 - repository: ghcr.io/alex1989hu/kubelet-serving-cert-approver

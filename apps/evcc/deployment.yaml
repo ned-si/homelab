@@ -1,0 +1,95 @@
+# evcc decides how much current the car may draw and tells the car through
+# MQTT and Home Assistant's command bridge (docs/runbooks/car-charging.md).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: evcc
+  name: evcc
+  namespace: evcc
+spec:
+  # 0 until the grid and solar meters are in (stage 2 of spec
+  # solar-surplus-charging): until then evcc must not change how the car
+  # charges. The one supervised control test: docs/runbooks/car-charging.md.
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: evcc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: evcc
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: evcc
+          # renovate: datasource=docker depName=evcc/evcc
+          image: evcc/evcc:0.320.0@sha256:71b4eacd8c1c859925d36c6b9400fa5cc93d33fb1da918dee1b72b53c1a3f8ad
+          imagePullPolicy: IfNotPresent
+          args: ["evcc", "--config", "/etc/evcc/evcc.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # evcc writes its state under $HOME as well as to `database`.
+            - name: HOME
+              value: /data
+            - name: TZ
+              value: Europe/Zurich
+          ports:
+            - name: http
+              containerPort: 7070
+              protocol: TCP
+          # evcc has no health route; the image's own HEALTHCHECK fetches /.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/evcc
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          secret:
+            secretName: evcc-config
+            items:
+              - key: evcc.yaml
+                path: evcc.yaml
+        - name: data
+          persistentVolumeClaim:
+            claimName: evcc-data
+        - name: tmp
+          emptyDir: {}

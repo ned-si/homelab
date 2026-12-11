@@ -30,6 +30,7 @@ resources:
   - 57-seerr.yaml
   - 57-portal.yaml
   - 58-jamulus.yaml
+  - 59-evcc.yaml
   - 60-syncthing.yaml
   - 70-home.yaml
   - 80-backup-verify.yaml
