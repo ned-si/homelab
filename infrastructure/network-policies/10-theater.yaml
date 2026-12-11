@@ -43,13 +43,14 @@ spec:
 
     # The *arr apps poll the WebUI API (download client); the
     # `qbittorrent-private-seed` CronJob force-starts private torrents,
-    # `qbittorrent-cleanup` removes stale downloads and `manga-ingest` reads
-    # and tags the manga torrents.
+    # `qbittorrent-cleanup` removes stale downloads, `manga-ingest` reads
+    # and tags the manga torrents and `arr-search-missing` reads the queue.
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [sonarr, radarr, lidarr, qbittorrent-private-seed, qbittorrent-cleanup, manga-ingest]
+              values: [sonarr, radarr, lidarr, qbittorrent-private-seed, qbittorrent-cleanup, manga-ingest,
+                       arr-search-missing]
       toPorts:
         - ports:
             - port: "8080"
@@ -168,14 +169,15 @@ spec:
               protocol: TCP
 
     # Recyclarr, the bazarr-settings and bazarr-nightly Jobs,
-    # arr-import-lists and qbittorrent-cleanup, by their own labels: the
-    # job-name selector would also grant the backup jobs these ports. None
-    # touches Lidarr (8686).
+    # arr-import-lists, qbittorrent-cleanup and arr-search-missing, by their
+    # own labels: the job-name selector would also grant the backup jobs
+    # these ports. None touches Lidarr (8686).
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
               operator: In
-              values: [recyclarr-sync, bazarr-settings, bazarr-nightly, arr-import-lists, qbittorrent-cleanup]
+              values: [recyclarr-sync, bazarr-settings, bazarr-nightly, arr-import-lists, qbittorrent-cleanup,
+                       arr-search-missing]
       toPorts:
         - ports:
             - port: "8989"
@@ -651,6 +653,69 @@ spec:
               protocol: TCP
     # The queue figures (QBittorrentQueueStuck). Ingress side: 80-backup-verify.yaml
     # and the NetworkPolicy in platform/backup-verify/pushgateway.yaml.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+            app.kubernetes.io/name: pushgateway
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# arr-search-missing: qBittorrent, the Sonarr and Radarr APIs, the Pushgateway.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: arr-search-missing
+  namespace: theater
+spec:
+  description: >-
+    arr-search-missing job: egress to the qBittorrent WebUI API, the Sonarr
+    and Radarr APIs and the Pushgateway. No ingress.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: arr-search-missing
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # The matching ingress rules are on `qbittorrent` and `arr-apps`.
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: qbittorrent
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: sonarr
+      toPorts:
+        - ports:
+            - port: "8989"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: radarr
+      toPorts:
+        - ports:
+            - port: "7878"
+              protocol: TCP
+    # The run's event. Ingress side: 80-backup-verify.yaml and the
+    # NetworkPolicy in platform/backup-verify/pushgateway.yaml.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: backup-verify

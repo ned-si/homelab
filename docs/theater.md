@@ -1088,6 +1088,99 @@ acted is an event on the Homelab / Automation timeline,
 [`QBittorrentImportReview`](runbooks/alerts/QBittorrentImportReview.md), a
 review alert, lists it.
 
+## Missing searches
+
+Sonarr and Radarr grab what their RSS sync sees (every 15 and 30 minutes),
+which is new releases only. Their scheduled tasks hold no search for missing
+items, and Wanted -> Missing -> Search All sends every missing item at once,
+unbounded. A missing episode or film that was not found when it was added or
+last searched stays missing until someone searches it again.
+
+The CronJob `arr-search-missing` (`apps/theater/arr-search-missing.yaml`,
+every night at 01:15 UTC) searches them again, a bounded number per night,
+through each app's command API. The bounds are `rules.json` in the same
+ConfigMap.
+
+| App | Per night | Command |
+|---|---|---|
+| Radarr | 20 films (`max_items`) | `MoviesSearch`, one film each |
+| Sonarr | 100 episodes (`max_items`) | `SeasonSearch` or `EpisodeSearch`, one season each |
+
+Order: never searched first, then the oldest `lastSearchTime`; an item
+searched in the last 24 hours (`min_hours_since_search`), in the app's queue,
+unmonitored, not aired or (Radarr) not available yet is left out. Sonarr takes
+seasons in the order of their first such episode. A season with no file yet
+whose missing episodes are all due gets one `SeasonSearch`, so packs are
+found; any other season, and an anime season of more than 50 episodes, gets
+`EpisodeSearch` on its due episodes, at most 50 per command, the same unit as
+[Anime batches](#anime-batches). A season search counts its missing episodes
+against the 100; one larger than what is left waits for the next night,
+unless it is the night's first. Each command is sent after the previous one
+ended, at most 10 minutes each and 50 minutes in all.
+
+At 100 episodes, of which at most 50 per command, a night costs Nyaa at most
+about 2 queries per anime episode per title, well inside its 3000 a day
+([Anime indexer](#anime-indexer)). C411 is never searched: Sonarr and Radarr
+have its automatic search off ([Indexers](#indexers)).
+
+The night is skipped when:
+
+| Rule | Skip when |
+|---|---|
+| queue | more than 20 qBittorrent torrents in `queuedDL` (`max_queued`) |
+| disk | used + what incomplete torrents still need + the night's estimate (20 x 10 GB + 100 x 1.5 GB, `estimate_gb`) reaches 85 % of `/data`, as Radarr's `diskspace` reports it |
+
+An app is skipped when its queue (`queue/status`) holds more than
+`max_queue` records (Radarr 20, Sonarr 200; one record per episode), or when
+every indexer with automatic search is backed off. Back-off is read from the
+app's `IndexerStatusCheck` and `IndexerLongTermStatusCheck` health checks,
+as in the anime gate. An indexer already backed off when the run starts is
+left to the app, which does not search it. One that backs off during the run,
+such as Nyaa at its daily limit, stops that app's searches for the night.
+
+Check the last run (read-only):
+
+```sh
+kubectl -n theater logs -l app.kubernetes.io/name=arr-search-missing --tail=30
+```
+
+Expected: one line per search (`search <app> <command> <target>: <n> item(s)`),
+then per app
+`<app>: missing <n>, queue <n>, searched <n> in <n> planned command(s)`, or a
+`skipped: <rule>` or `<app>: skipped, ...` line. The log names ids, never
+titles.
+
+Each run is an event on the Homelab / Automation timeline,
+`missing search: <n> episodes, <n> films` or
+`missing search skipped: <rule>` (Pushgateway group
+`arr-search-missing-event`). A failed run is `KubeJobFailed` (INFO); the Job
+retries twice, and the next night runs as usual.
+
+Dry run, read-only, from the Mac over the tailnet, as for
+[Stale downloads](#stale-downloads): it sends only `GET` requests and the
+qBittorrent login, logs each search it would send with `would`, and pushes
+nothing.
+
+```sh
+cd "$(mktemp -d)"
+for s in qbittorrent:8080 sonarr:8989 radarr:7878; do
+  kubectl -n theater port-forward "svc/${s%%:*}" "${s##*:}" > /dev/null 2>&1 &
+done
+yq '.data["search.py"] | select(. != null)' ~/repos/homelab/apps/theater/arr-search-missing.yaml > search.py
+yq '.data["rules.json"] | select(. != null)' ~/repos/homelab/apps/theater/arr-search-missing.yaml \
+  | sed -E 's#http://[a-z]+\.theater\.svc\.cluster\.local:#http://127.0.0.1:#' > rules.json
+key() { kubectl -n theater exec "deploy/$1" -c "$1" -- \
+  sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml; }
+export SONARR_API_KEY=$(key sonarr) RADARR_API_KEY=$(key radarr)
+export QBITTORRENT_USER=$(kubectl -n theater get secret lazylibrarian -o jsonpath='{.data.QBITTORRENT_USER}' | base64 -d)
+export QBITTORRENT_PASS=$(kubectl -n theater get secret lazylibrarian -o jsonpath='{.data.QBITTORRENT_PASS}' | base64 -d)
+QBITTORRENT_URL=http://127.0.0.1:8080 RULES=rules.json DRY_RUN=1 python3 search.py
+kill $(jobs -p)
+```
+
+Expected: the `would search` lines and the `dry run: <app>: ...` summaries,
+or the skip lines, exit 0.
+
 ## Why it is like this
 
 - One oauth2-proxy routing by path, not one per app or Gateway external
@@ -1246,3 +1339,11 @@ review alert, lists it.
   not count against the ratio, any other automatic grab can. Without a
   freeleech filter the tracker stays manual. Public indexers carry the rest of
   the automatic search.
+- Missing items are searched again by a CronJob of our own, not by Search All
+  on a schedule or an extra app: Search All sends every missing item at once
+  (over 10,000 episodes), which hits the indexers' limits and fills the queue
+  in one go, and a third-party searcher would be one more app with the API
+  keys. The CronJob reuses the queue and back-off rules of the anime gate and
+  the cleanup's credentials and image. It keeps no state: the apps'
+  `lastSearchTime` gives the order, so a failed or retried night repeats
+  nothing.

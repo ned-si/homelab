@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/theater
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/theater and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: arr-search-missing
+  namespace: theater
+spec:
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 3600
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: arr-search-missing
+        spec:
+          automountServiceAccountToken: false
+          containers:
+          - command:
+            - python3
+            - /scripts/search.py
+            env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: DRY_RUN
+              value: "0"
+            - name: QBITTORRENT_USER
+              valueFrom:
+                secretKeyRef:
+                  key: QBITTORRENT_USER
+                  name: lazylibrarian
+            - name: QBITTORRENT_PASS
+              valueFrom:
+                secretKeyRef:
+                  key: QBITTORRENT_PASS
+                  name: lazylibrarian
+            - name: SONARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: SONARR_API_KEY
+                  name: recyclarr-api-keys
+            - name: RADARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: RADARR_API_KEY
+                  name: recyclarr-api-keys
+            image: python:3.15.3-alpine3.25@sha256:48c53a5a356e3f955049f568808a1497e3d2fed2db1f792b6525218e3bf7d8c7
+            imagePullPolicy: IfNotPresent
+            name: search
+            resources:
+              limits:
+                memory: 256Mi
+              requests:
+                cpu: 10m
+                memory: 32Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+            volumeMounts:
+            - mountPath: /scripts
+              name: scripts
+              readOnly: true
+          restartPolicy: Never
+          securityContext:
+            runAsGroup: 1000
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+          - configMap:
+              name: arr-search-missing
+            name: scripts
+  schedule: 15 1 * * *
+  successfulJobsHistoryLimit: 1
+  suspend: false

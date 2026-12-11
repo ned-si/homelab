@@ -2,8 +2,9 @@
 # `automation:event:timestamp_seconds{source, kind, app, what, result, url}`,
 # value the event time. Sources: github-exporter (pull requests, Renovate,
 # auto-rollback, tofu, Argo CD syncs, silences), kube-state-metrics (backup
-# and restore-test Jobs), the CNPG plugin, tuppr and qbittorrent-cleanup (its
-# last run with removals, through the Pushgateway). INFO alerts are the
+# and restore-test Jobs), the CNPG plugin, tuppr, qbittorrent-cleanup (its
+# last run with removals) and arr-search-missing (its last run), both through
+# the Pushgateway. INFO alerts are the
 # annotations. Tests: tests/prometheus/automation_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1

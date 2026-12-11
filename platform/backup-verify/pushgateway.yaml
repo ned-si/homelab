@@ -152,6 +152,14 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: qbittorrent-cleanup
+        # arr-search-missing (apps/theater/arr-search-missing.yaml) pushes
+        # its run's event.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: theater
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: arr-search-missing
       ports:
         - port: http
           protocol: TCP

@@ -60,6 +60,7 @@ spec:
         - qbittorrent-private-seed
         - qbittorrent-cleanup
         - manga-ingest
+        - arr-search-missing
     toPorts:
     - ports:
       - port: "8080"
