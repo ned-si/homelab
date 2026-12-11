@@ -371,7 +371,8 @@ rules:
     verbs: ["list"]
   - apiGroups: [""]
     resources: ["pods/exec"]
-    verbs: ["create"]
+    # The exec WebSocket opens with a GET; the API server checks get and create.
+    verbs: ["get", "create"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["qbittorrent"]
