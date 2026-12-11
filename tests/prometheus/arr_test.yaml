@@ -312,7 +312,8 @@ tests:
               description: >-
                 The qbittorrent-watchdog CronJob has found qBittorrent's
                 downloads stalled at every check for an hour: downloads with
-                seeds in their swarm should move and under 2 MiB/s arrives.
+                seeds in their swarm should move, under 2 MiB/s arrives and
+                qBittorrent uses half a core or more.
                 Its restarts (at most two an hour) did not bring them back, or
                 the restart failed. The WAN, the NFS share or qBittorrent itself is the
                 cause.

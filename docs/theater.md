@@ -973,15 +973,19 @@ Expected: the series above and `push_time_seconds` under 600 seconds old.
 ## Download stalls
 
 Under heavy load (about 2,000 torrents, 40 MB/s) qBittorrent can stop
-transferring while its WebUI still answers. One of its threads uses a whole
-core, the node's traffic falls from ~40k to ~1.5k packets/s, writes to the
-share stop (no dirty pages, no I/O pressure) and torrents with 40-130 seeds
-in their swarm have none connected. The node, its NIC and the NAS stay
-healthy, and a restart clears it. The liveness probe restarts qBittorrent
-only once the WebUI stops answering, which can take long or never happen.
-The thread is most likely libtorrent's network loop spinning, a known kind
-of bug in the libtorrent 2.1 builds with Boost 1.92
-([qBittorrent #25365](https://github.com/qbittorrent/qBittorrent/issues/25365)).
+transferring while its WebUI still answers. The container then uses about
+a whole core (0.84-1.21 cores in every stall of 2026-12-11, 0.17 at most
+while downloads were slow in the week before), the node's traffic falls
+from ~40k to ~1.5k packets/s, writes to the share stop (no dirty pages, no
+I/O pressure) and torrents with 40-130 seeds in their swarm have none
+connected. Under the 20 MiB/s cap the same state can leave 2-6 MiB/s
+arriving. The node, its NIC and the NAS stay healthy, and a restart clears
+it. The liveness probe restarts qBittorrent only once the WebUI stops
+answering, which can take long or never happen. The cause is most likely a
+busy loop in the libtorrent 2.1 builds with Boost 1.92
+([qBittorrent #25365](https://github.com/qbittorrent/qBittorrent/issues/25365));
+a thread sample of the state (2026-12-11, 19:50Z) spread the core over
+about ten threads, none above 21 %.
 
 The CronJob `qbittorrent-watchdog` (`apps/theater/qbittorrent-watchdog.yaml`,
 every 5 minutes) restarts qBittorrent when its downloads stall. It reads
@@ -995,13 +999,18 @@ leave the Service (pod addresses need no WebUI login). It judges each sample:
 | `idle` | fewer than 3 downloads that should move: `downloading`, `stalledDL` or `forcedDL`, 10 or more seeds in the swarm (`num_complete`), data within 2 hours (`last_activity`) |
 | `measuring` | 3 or more of those, first sample: no bytes to compare yet |
 | `flowing` | 2 MiB/s or more arrived since the previous sample (`dl_info_data`) |
-| `stalled` | under 2 MiB/s arrived, or the API times out (30 s) |
+| `slow` | under 2 MiB/s arrived while the container used under 0.5 cores |
+| `stalled` | under 2 MiB/s arrived while the container used 0.5 cores or more (or its CPU could not be read), or the API times out (30 s) |
 
 Connected seeds (`num_seeds`) are logged but do not decide: in the stall of
 16:28Z on 2026-12-11, 10 of 11 downloads still listed a seed while under
 1 MiB/s arrived. Seeding, queued, stopped and metadata-less torrents are
 never downloads that should move, so an idle or seeding-only session is
-never restarted. A run takes up to 3 samples 2 minutes apart and stops at
+never restarted. The container's CPU comes from its cgroup (`usage_usec` in
+`/sys/fs/cgroup/cpu.stat`, read with `cat` through the exec API) at the
+first sample and after each sample under 2 MiB/s, so it covers the same
+interval as the bytes. A failed read logs `WARNING cpu read: ...` and the
+bytes alone decide. A run takes up to 3 samples 2 minutes apart and stops at
 the first that is neither measuring nor stalled. When both intervals are
 stalled, the run logs the busiest threads of the qBittorrent container
 (two reads of `/proc/*/task/*/stat` 3 seconds apart, through the exec API:
@@ -1015,8 +1024,8 @@ app stays Synced. A failed thread sample does not stop the restart.
 
 At most 2 restarts an hour: a third stall within the hour is not restarted
 (`no restart: 2 in the last hour already`), the verdict stays stalled and
-`QBittorrentStallUnrecovered` pages, so a session that is healthy but under
-2 MiB/s is not restarted in a loop. Restarts are about 20 minutes apart (the
+`QBittorrentStallUnrecovered` pages, so a stall that keeps coming back is
+not restarted in a loop. Restarts are about 20 minutes apart (the
 grace and the samples), so a budget of 3 an hour would never stop one.
 Restarts by hand do not count. A run does nothing while the qBittorrent
 container has been up for under 15 minutes, while it is not the only one
@@ -1048,7 +1057,7 @@ kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-watchdog --tail=10
 
 Expected: `qbittorrent_watchdog_stalled 0`, a last run under 600 seconds
 old, and `sample 2/3: flowing, <n> of <m> downloads with a seed, <x> MiB/s`
-(or `idle`). To stop it, set `suspend: true` on the CronJob and drop its line
+(or `idle`, or `slow, ..., <x> MiB/s, <c> cores`). To stop it, set `suspend: true` on the CronJob and drop its line
 from `ci/active-cronjobs.txt`; removing `qbittorrent-watchdog.yaml` from
 `apps/theater/kustomization.yaml` removes it with its Role.
 
@@ -1301,13 +1310,19 @@ or the skip lines, exit 0.
   the stalls of 2026-12-11 the share had nothing to write and no task waited
   on I/O, so the disk I/O mode is not the cause, and the same speed and
   connection caps held at full speed between them. The watchdog judges by
-  the bytes that arrive, not by qBittorrent's reported
-  rate, which lagged the stall by about 6 minutes, nor by CPU, which a
-  stall of another cause would not show. Connected seeds were dropped from
-  the rule on 2026-12-11: a stall kept 10 of 11 downloads listing a seed.
-  The cost is a restart of a session that is healthy but slower than
-  2 MiB/s, bounded to 2 an hour before the page. A tighter liveness probe
-  would restart only stalls that also hang the WebUI.
+  the bytes that arrive, not by qBittorrent's reported rate, which lagged
+  the stall by about 6 minutes. Connected seeds were dropped from the rule
+  on 2026-12-11: a stall kept 10 of 11 downloads listing a seed. The
+  container's CPU joined the bytes the same day (#2520), so a session that
+  is slow but healthy is not restarted: every stall that day ran at
+  0.84-1.21 cores, slow downloads in the 4 days before at 0.17 at most, and
+  any threshold from 0.2 to 0.9 cores gave the same verdicts on that day's
+  checks; 0.5 sits between the two. The cost is that a stall that leaves
+  the CPU idle is neither restarted nor paged. The busiest thread was
+  rejected as the measure (the core was spread over about ten threads), and
+  so was Prometheus as the CPU source (a new network path, and recovery
+  would depend on monitoring). A tighter liveness probe would restart only
+  stalls that also hang the WebUI.
 - qBittorrent's preferences are applied through the WebUI API by the existing
   10-minute CronJob, not written into `qBittorrent.conf` by an init container
   or set by a PostSync Job. The config file's keys changed names and units
