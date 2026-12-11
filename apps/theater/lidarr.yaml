@@ -154,7 +154,7 @@ spec:
       containers:
         - name: lidarr
           # renovate: datasource=docker depName=ghcr.io/hotio/lidarr
-          image: ghcr.io/hotio/lidarr:release-3.1.6.5079@sha256:87e17c1ae631ebb66ebaccbf364c5edded768f4cf81f885c8502627041b23a3d
+          image: ghcr.io/hotio/lidarr:release-3.1.6.5079@sha256:dadddf412342d0abcc43166f39d9cea87f746cb216fa6eb9e505dea302a72c7f
           imagePullPolicy: Always
           # Root profile: UMASK=002 and a read-write NFS mount. s6 runs as
           # root and drops to hotio (1000) with s6-setuidgid, which needs
