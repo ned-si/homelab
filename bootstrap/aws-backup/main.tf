@@ -238,6 +238,7 @@ locals {
   # namespace = top-level prefix of its restic repositories (restic_repos).
   restic_writers = {
     books      = "books"
+    evcc       = "evcc"
     home       = "home"
     immich     = "immich"
     mealie     = "mealie"
