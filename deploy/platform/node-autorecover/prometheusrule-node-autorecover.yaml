@@ -66,3 +66,22 @@ spec:
       labels:
         action: review
         severity: warning
+    - alert: NodeAutorecoverBlind
+      annotations:
+        description: For 30 minutes, node-autorecover's runs saw {{ $labels.node }}
+          Ready but could not reach its Talos API or kubelet, or could not read its
+          etcd health. Its probe, network policy, certificate or RBAC is broken, and
+          no node is power-cycled while it lasts.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverBlind.md
+        summary: node-autorecover cannot check {{ $labels.node }}, which is Ready
+      expr: |
+        (
+          max by (node) (node_autorecover_reachable{job="node-autorecover"}) == 0
+          or max by (node) (node_autorecover_etcd_ok{job="node-autorecover"}) == 0
+        )
+        and on (node) max by (node) (node_autorecover_ready{job="node-autorecover"}) == 1
+        and on () time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) < 600
+      for: 30m
+      labels:
+        action: review
+        severity: warning

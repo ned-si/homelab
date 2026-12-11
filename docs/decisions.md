@@ -791,7 +791,7 @@ when the node is NotReady for 10 minutes and answers neither its Talos API
 nor its kubelet, with at most 2 cycles per node in 24 hours (operator,
 2026-12-11). It never acts with two nodes down, a control plane whose loss
 would cost etcd its quorum, a run that cannot reach the router or the BMC, a
-tuppr upgrade in progress, a cordoned or silenced node, or a slot the BMC
+tuppr upgrade past its health checks, a cordoned or silenced node, or a slot the BMC
 reports off. A cycle that works is an event on Homelab / Automation; a spent
 budget or a node that does not come back pages `NodeAutorecoverGaveUp`, and
 `HomelabNodeDown` holds while a run handles the node. How it works and how to
@@ -806,7 +806,9 @@ NotReady seen (6 minutes, tuppr, 2026-12-09) and keep a working cycle inside
 
 - A CronJob in the cluster, every 2 minutes: each run is a new pod on a
   Ready node. A Deployment's pod on the frozen node would hang there until
-  its eviction 5 minutes later.
+  its eviction 5 minutes later. `concurrencyPolicy: Replace` with a
+  110-second deadline: a run's pod caught on the node that freezes never
+  terminates, and with `Forbid` its Job would block every later run.
 - Reachability from the run's pod by TCP (ports 50000 and 10250), next to
   the control plane's NotReady: no ICMP, so no `NET_RAW`.
 - Quorum from each other control plane's own `/readyz/etcd`, which reads its

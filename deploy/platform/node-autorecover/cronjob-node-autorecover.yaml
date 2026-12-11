@@ -16,11 +16,11 @@ metadata:
   name: node-autorecover
   namespace: system-upgrade
 spec:
-  concurrencyPolicy: Forbid
+  concurrencyPolicy: Replace
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      activeDeadlineSeconds: 300
+      activeDeadlineSeconds: 110
       backoffLimit: 0
       template:
         metadata:
@@ -78,7 +78,7 @@ spec:
           serviceAccountName: node-autorecover
           volumes:
           - configMap:
-              name: node-autorecover-94h58m2g4g
+              name: node-autorecover-b62dg4668t
             name: app
           - name: bmc
             secret:

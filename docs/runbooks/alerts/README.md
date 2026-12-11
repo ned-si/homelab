@@ -164,6 +164,7 @@ a link to their page.
 - [QBittorrentWatchdogStale](QBittorrentWatchdogStale.md): no qbittorrent-watchdog check for over an hour
 - [NodeAutorecoverStale](NodeAutorecoverStale.md): no node-autorecover run for over an hour (or its off switch is on)
 - [NodeAutorecoverBMCDown](NodeAutorecoverBMCDown.md): node-autorecover could not use the BMC for an hour
+- [NodeAutorecoverBlind](NodeAutorecoverBlind.md): node-autorecover could not check a Ready node for 30 minutes
 - [VulnEnrichmentStale](VulnEnrichmentStale.md): no KEV/EPSS enrichment in 3 days
 - [VulnScanNotRun](VulnScanNotRun.md): no completed vulnerability scan on main in 36 hours
 - [VulnScanFailed](VulnScanFailed.md): the latest vulnerability scan on main failed before it classified

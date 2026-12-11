@@ -11,7 +11,8 @@ says how it decides, how to switch it off and how to check it.
   CronJob `system-upgrade/node-autorecover`, every 2 minutes.
 - Pages: [NodeAutorecoverGaveUp](alerts/NodeAutorecoverGaveUp.md). Review:
   [NodeAutorecoverStale](alerts/NodeAutorecoverStale.md),
-  [NodeAutorecoverBMCDown](alerts/NodeAutorecoverBMCDown.md).
+  [NodeAutorecoverBMCDown](alerts/NodeAutorecoverBMCDown.md),
+  [NodeAutorecoverBlind](alerts/NodeAutorecoverBlind.md).
 - Why it is built like this: [decisions.md](../decisions.md#a-frozen-nic-is-power-cycled-automatically).
 
 ## What a run does
@@ -32,7 +33,7 @@ says how it decides, how to switch it off and how to check it.
 | The node is NotReady for 10 minutes and unreachable | Planned reboots kept nodes NotReady for 6 minutes at most (tuppr, 2026-11-24 and 2026-12-09) |
 | No other node is NotReady or unreachable | Several at once is the switch or the power (2026-10-15), not one NIC |
 | The router and the BMC answer the run | A run that is itself cut off decides nothing |
-| No tuppr upgrade is in a phase other than `Completed` or `Pending` | tuppr reboots nodes |
+| No tuppr upgrade is in a phase other than `Completed`, `Pending`, `HealthChecking` or `MaintenanceWindow` | tuppr reboots nodes in the others; in `HealthChecking` it waits for every node Ready, so it cannot move on while the frozen node is down |
 | The node is not cordoned and no silence mutes `HomelabNodeDown` for it | Planned maintenance |
 | The BMC reports the slot powered on | Someone switched it off on purpose |
 | A control plane: the other two are Ready, reachable and their API servers read etcd | etcd keeps quorum without it |
@@ -53,22 +54,29 @@ run's log (`kubectl -n system-upgrade logs job/<job>`), one line per node.
 - A node that is down but blocked by a guard (several nodes, maintenance,
   quorum, BMC or router unreachable) is not handled: `HomelabNodeDown` pages
   after 15 minutes, as before.
-- Runs that stop or a BMC they cannot use wait on the Alerts dashboard
-  (`NodeAutorecoverStale`, `NodeAutorecoverBMCDown`); after 10 minutes
-  without a run `HomelabNodeDown` no longer holds.
+- Runs that stop, a BMC they cannot use, or a Ready node they cannot
+  check (unreachable from the run's pod, or a control plane whose etcd
+  check fails) wait on the Alerts dashboard (`NodeAutorecoverStale`,
+  `NodeAutorecoverBMCDown`, [NodeAutorecoverBlind](alerts/NodeAutorecoverBlind.md));
+  after 10 minutes without a run `HomelabNodeDown` no longer holds.
 
 ## Switch it off
 
 | For | Do | Undo |
 | --- | --- | --- |
 | One node, while you work on it | `kubectl cordon <node>` | `kubectl uncordon <node>` |
-| A node or everything, up to 12 h, no git | `scripts/maintenance-silence.sh node/<node> 2h "<reason>"` or `... cluster ...` | `scripts/maintenance-silence.sh --expire <id>` |
+| A node or everything, up to 12 h, no git, best-effort | `scripts/maintenance-silence.sh node/<node> 2h "<reason>"` or `... cluster ...` | `scripts/maintenance-silence.sh --expire <id>` |
 | Everything, until further notice | A pull request that sets `DRY_RUN` to `"1"` in [`cronjob.yaml`](../../platform/node-autorecover/cronjob.yaml): the runs only log what they would do | The same with `"0"` |
 
 A dry run pushes nothing, so `NodeAutorecoverStale` lists it on the Alerts
-dashboard until it is back on. Cordon is the one switch that needs neither
-Alertmanager nor git. Silence or cordon a node before any manual work on it
-that keeps it off the network for minutes (a flash, a long debug).
+dashboard until it is back on.
+
+Cordon the node before any manual work that can keep it off the network
+for more than a few minutes: a flash, a long debug, and `task talos:apply` or
+`task talos:upgrade` on it (neither cordons: `talos:upgrade` runs with
+`--drain=false`). Cordon needs neither Alertmanager nor git. A silence is
+best-effort: when the runs cannot read Alertmanager (it ran on the node you
+work on, for example), they act as if there were none.
 
 ## Check it
 
@@ -80,7 +88,11 @@ kubectl -n system-upgrade logs -l app.kubernetes.io/name=node-autorecover --tail
 ```
 
 Expected: `checks: router ok, BMC ok, tuppr idle, silenced none`, one line
-per node ending in `: ok`, and `decision: nothing to do (all nodes healthy)`.
+per node with `Ready, reachable, power on` and ending in `: ok`, each control
+plane's line also with `etcd ok`, and
+`decision: nothing to do (all nodes healthy)`. A line ends in `: ok` even
+with `UNREACHABLE` or `etcd FAIL` on a Ready node: those mean the run cannot
+check that node ([NodeAutorecoverBlind](alerts/NodeAutorecoverBlind.md)).
 
 A dry run now, from the CronJob:
 
@@ -128,6 +140,11 @@ manual cycle).
 - It cannot tell a frozen NIC from a hung kernel; both get the same cycle.
 - It runs in the cluster: with two nodes down, or the API unreachable, it
   does nothing (by design).
+- A run's pod on the node that freezes never terminates. The CronJob uses
+  `concurrencyPolicy: Replace` and a 110-second deadline, so the next
+  schedule drops that Job and starts a fresh run.
+- A power-off the BMC refuses is not counted when the slot still reads as
+  on; the next run tries again within the budget.
 - If the Pushgateway was on the frozen node and has not moved yet,
   `HomelabNodeDown` may page during a cycle that works.
 - The BMC login can do everything the BMC can (flash, power every slot):

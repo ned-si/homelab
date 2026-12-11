@@ -80,6 +80,10 @@ def test_tuppr_busy():
     items.append({"kind": "TalosUpgrade", "metadata": {"name": "next"}, "status": {"phase": "Rebooting"}})
     items.append({"kind": "TalosUpgrade", "metadata": {"name": "new"}})
     assert ar.tuppr_busy(items) == ["TalosUpgrade/next: Rebooting", "TalosUpgrade/new: None"]
+    # Waiting on its health checks or a window, tuppr reboots nothing; Failed stays busy.
+    waiting = [{"kind": "TalosUpgrade", "metadata": {"name": n}, "status": {"phase": n}}
+               for n in ("HealthChecking", "MaintenanceWindow", "Failed")]
+    assert ar.tuppr_busy(waiting) == ["TalosUpgrade/Failed: Failed"]
 
 
 def silence(matchers, state="active"):
@@ -224,7 +228,16 @@ def test_metrics_and_event_text():
     r = run(*world(**{"homelab-w-1": 900}), cycles=[
         {"node": "homelab-w-1", "at": NOW - 80000, "phase": "on", "recovered_at": NOW - 79000},
         {"node": "homelab-w-1", "at": NOW - 40000, "phase": "on", "recovered_at": NOW - 39000}])
-    text = ar.metrics_text(NOW, checks(), r, [{"node": "homelab-w-1", "at": NOW - 40000}], SLOTS)
+    views, reach, _ = world(**{"homelab-w-1": 900})
+    reach["homelab-cp-3"] = False
+    c = checks(etcd={"homelab-cp-1": True, "homelab-cp-2": False, "homelab-cp-3": True})
+    text = ar.metrics_text(NOW, c, r, [{"node": "homelab-w-1", "at": NOW - 40000}], SLOTS, views, reach)
+    assert 'node_autorecover_ready{node="homelab-w-1"} 0' in text
+    assert 'node_autorecover_ready{node="homelab-cp-3"} 1' in text
+    assert 'node_autorecover_reachable{node="homelab-cp-3"} 0' in text
+    assert 'node_autorecover_reachable{node="homelab-cp-1"} 1' in text
+    assert 'node_autorecover_etcd_ok{node="homelab-cp-2"} 0' in text
+    assert 'node_autorecover_etcd_ok{node="homelab-w-1"}' not in text
     assert f"node_autorecover_last_run_timestamp_seconds {NOW:.0f}" in text
     assert 'node_autorecover_gave_up{node="homelab-w-1",reason="budget"} 1' in text
     assert 'node_autorecover_gave_up{node="homelab-cp-1"} 0' in text
@@ -320,13 +333,17 @@ def test_probe(monkeypatch):
 
 
 class FakeBMC:
-    def __init__(self, on=True):
-        self.calls, self.on = [], on
+    def __init__(self, on=True, off_fails=False, status_fails=False):
+        self.calls, self.on, self.off_fails, self.status_fails = [], on, off_fails, status_fails
 
     def set_power(self, slot, on):
         self.calls.append((slot, on))
+        if not on and self.off_fails:
+            raise ar.Error("BMC /api/bmc: timed out")
 
     def power(self):
+        if self.status_fails:
+            raise ar.Error("BMC /api/bmc: timed out")
         return {4: self.on}
 
 
@@ -361,6 +378,32 @@ def test_main_power_on_unconfirmed(monkeypatch):
     assert ar.main() == 1
     assert did["bmc"].calls == [(4, False)] + [(4, True)] * 3
     assert did["writes"][-1][-1]["phase"] == "off"
+
+
+def test_main_power_off_refused_is_not_a_cycle(monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "0")
+    did = fake_run(monkeypatch, *world(**{"homelab-w-1": 900}), bmc=FakeBMC(off_fails=True))
+    assert ar.main() == 1
+    assert did["bmc"].calls == [(4, False)]
+    assert did["writes"][0][-1]["phase"] == "off" and did["writes"][-1] == []
+    assert [g for _, g, _ in did["pushes"]] == ["node-autorecover"]
+
+
+def test_main_power_off_unconfirmed_powers_on(monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "0")
+    bmc = FakeBMC(off_fails=True, status_fails=True)
+    did = fake_run(monkeypatch, *world(**{"homelab-w-1": 900}), bmc=bmc)
+    assert ar.main() == 1
+    assert bmc.calls == [(4, False)] + [(4, True)] * 3
+    assert did["writes"][-1][-1]["phase"] == "off"
+
+
+def test_main_power_off_error_with_slot_off_goes_on(monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "0")
+    did = fake_run(monkeypatch, *world(**{"homelab-w-1": 900}), bmc=FakeBMC(on=False, off_fails=True))
+    assert ar.main() == 1
+    assert did["bmc"].calls == [(4, False)] + [(4, True)] * 3
+    assert 'result="pending"' in did["pushes"][0][2]
 
 
 def test_main_marks_recovery(monkeypatch):

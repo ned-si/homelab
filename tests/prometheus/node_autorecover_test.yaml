@@ -125,3 +125,55 @@ tests:
                 BMC and read the slots' power: the BMC is off the network, its
                 address or certificate changed, or its login was rotated. No node
                 is power-cycled until it can.
+
+  # cp-2 is Ready but its etcd check fails, w-1 is Ready but unreachable,
+  # cp-1 is NotReady and unreachable (a freeze, not blindness).
+  - interval: 1m
+    input_series:
+      - series: 'node_autorecover_ready{job="node-autorecover", node="homelab-cp-1"}'
+        values: '0x40'
+      - series: 'node_autorecover_reachable{job="node-autorecover", node="homelab-cp-1"}'
+        values: '0x40'
+      - series: 'node_autorecover_ready{job="node-autorecover", node="homelab-cp-2"}'
+        values: '1x40'
+      - series: 'node_autorecover_reachable{job="node-autorecover", node="homelab-cp-2"}'
+        values: '1x40'
+      - series: 'node_autorecover_etcd_ok{job="node-autorecover", node="homelab-cp-2"}'
+        values: '0x40'
+      - series: 'node_autorecover_ready{job="node-autorecover", node="homelab-w-1"}'
+        values: '1x40'
+      - series: 'node_autorecover_reachable{job="node-autorecover", node="homelab-w-1"}'
+        values: '0x40'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: NodeAutorecoverBlind
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: NodeAutorecoverBlind
+        exp_alerts:
+          - exp_labels:
+              node: homelab-cp-2
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverBlind.md
+              summary: "node-autorecover cannot check homelab-cp-2, which is Ready"
+              description: >-
+                For 30 minutes, node-autorecover's runs saw homelab-cp-2
+                Ready but could not reach its Talos API or kubelet, or could not
+                read its etcd health. Its probe, network policy, certificate or
+                RBAC is broken, and no node is power-cycled while it lasts.
+          - exp_labels:
+              node: homelab-w-1
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverBlind.md
+              summary: "node-autorecover cannot check homelab-w-1, which is Ready"
+              description: >-
+                For 30 minutes, node-autorecover's runs saw homelab-w-1
+                Ready but could not reach its Talos API or kubelet, or could not
+                read its etcd health. Its probe, network policy, certificate or
+                RBAC is broken, and no node is power-cycled while it lasts.

@@ -85,7 +85,11 @@ metadata:
 spec:
   schedule: "*/2 * * * *"
   suspend: false
-  concurrencyPolicy: Forbid
+  # A run's pod on the node that freezes never terminates, and its Job stays
+  # active: Forbid would skip every later run. The deadline below ends a
+  # healthy run before the next schedule, so Replace only ever drops such a
+  # stuck Job; the state's resourceVersion stops two runs acting at once.
+  concurrencyPolicy: Replace
   startingDeadlineSeconds: 60
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
@@ -93,7 +97,7 @@ spec:
     spec:
       # The next run, 2 minutes later, is the retry.
       backoffLimit: 0
-      activeDeadlineSeconds: 300
+      activeDeadlineSeconds: 110
       template:
         metadata:
           labels:

@@ -19,6 +19,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 KUBE = os.environ.get("KUBE_API", "https://kubernetes.default.svc")
 SA_DIR = os.environ.get("SA_DIR", "/var/run/secrets/kubernetes.io/serviceaccount")
@@ -45,9 +46,11 @@ OFF_SECONDS = 10  # docs/runbooks/node-power-cycle.md
 KEEP_SECONDS = 7 * 86400
 PROBE_PORTS = (50000, 10250)  # apid, kubelet
 PROBE_ROUNDS, PROBE_GAP, PROBE_TIMEOUT = 3, 5, 3
-TIMEOUT = 10
-# tuppr phases in which it touches no node.
-IDLE_PHASES = ("Completed", "Pending")
+# A run stays well under the CronJob's activeDeadlineSeconds (110 s).
+TIMEOUT, BMC_TIMEOUT = 5, 10
+# tuppr phases in which it touches no node. In HealthChecking it waits for
+# every node Ready, so it cannot move on while a frozen node is down.
+IDLE_PHASES = ("Completed", "Pending", "HealthChecking", "MaintenanceWindow")
 TUPPR = ("talosupgrades", "kubernetesupgrades")
 CONTROL_PLANE = "node-role.kubernetes.io/control-plane"
 
@@ -222,13 +225,27 @@ def decide(views, reach, power, checks, cycles, now):
     return {"action": action, "why": why, "nodes": nodes}
 
 
-def metrics_text(now, checks, result, cycles, slots):
+def metrics_text(now, checks, result, cycles, slots, views, reach):
     lines = [
         "# TYPE node_autorecover_last_run_timestamp_seconds gauge",
         f"node_autorecover_last_run_timestamp_seconds {now:.0f}",
         "# TYPE node_autorecover_bmc_up gauge", f"node_autorecover_bmc_up {int(checks['bmc'])}",
         "# TYPE node_autorecover_router_up gauge", f"node_autorecover_router_up {int(checks['router'])}",
     ]
+    # What the run sees, so a probe or etcd path that always fails shows
+    # (NodeAutorecoverBlind) instead of silently blocking every cycle.
+    for metric in ("ready", "reachable", "etcd_ok"):
+        lines.append(f"# TYPE node_autorecover_{metric} gauge")
+        for v in sorted(views, key=lambda x: x["name"]):
+            if metric == "ready":
+                value = v["ready"]
+            elif metric == "reachable":
+                value = reach.get(v["name"])
+            elif v["control_plane"]:
+                value = checks["etcd"].get(v["name"])
+            else:
+                continue
+            lines.append(f'node_autorecover_{metric}{{node="{v["name"]}"}} {int(bool(value))}')
     for metric in ("handling", "gave_up", "cycles", "power_cycle_timestamp_seconds"):
         lines.append(f"# TYPE node_autorecover_{metric} gauge")
         for name in sorted(slots):
@@ -312,9 +329,12 @@ def probe(views):
     for i in range(PROBE_ROUNDS):
         if i:
             time.sleep(PROBE_GAP)
-        for v in views:
-            if not reach[v["name"]]:
-                reach[v["name"]] = any(connects(v["ip"], p) for p in PROBE_PORTS)
+        todo = [v for v in views if not reach[v["name"]]]
+        # In parallel: a round takes one node's timeouts, not the sum.
+        with ThreadPoolExecutor(len(todo)) as pool:
+            answers = pool.map(lambda v: any(connects(v["ip"], p) for p in PROBE_PORTS), todo)
+            for v, ok in zip(todo, answers):
+                reach[v["name"]] = ok
         if all(reach.values()):
             break
     return reach
@@ -331,7 +351,7 @@ class BMC:
     def call(self, method, path, body=None):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
-        conn = http.client.HTTPSConnection(BMC_HOST, 443, timeout=TIMEOUT, context=ctx)
+        conn = http.client.HTTPSConnection(BMC_HOST, 443, timeout=BMC_TIMEOUT, context=ctx)
         try:
             conn.connect()
             if hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest() != BMC_FINGERPRINT:
@@ -420,6 +440,15 @@ def push(method, group, text):
         why = str(e)
     print(f"WARNING push {group}: {why}", flush=True)
     return False
+
+
+def slot_on(bmc, slot):
+    """Whether the BMC reads the slot as on; False when it cannot tell."""
+    try:
+        return bmc.power().get(slot) is True
+    except Error as e:
+        print(f"WARNING power status slot {slot}: {e}", flush=True)
+        return False
 
 
 def power_on(bmc, slot):
@@ -528,8 +557,17 @@ def main():
                 cycles.append(record)
                 cm = write_state(cm, cycles, now)
                 print(f"power-cycling {name} (slot {slot})", flush=True)
+                try:
+                    bmc.set_power(slot, False)
+                except Error as e:
+                    if slot_on(bmc, slot):
+                        # Never off: not a cycle, the next run may try again.
+                        cycles.remove(record)
+                        cm = write_state(cm, cycles, time.time())
+                        raise Error(f"{name} (slot {slot}): power-off failed, slot still on: {e}")
+                    print(f"WARNING power-off slot {slot}: {e}; slot not confirmed on, powering it on",
+                          flush=True)
                 events.append((name, "pending", now))
-                bmc.set_power(slot, False)
                 time.sleep(OFF_SECONDS)
             else:
                 record = next(c for c in cycles if c.get("node") == name and c.get("phase") == "off")
@@ -547,7 +585,7 @@ def main():
     for name, res, when in events:
         if not push("PUT", f"node-autorecover-event/node/{name}", event_text(name, res, when)):
             code = 1
-    if not push("POST", "node-autorecover", metrics_text(now, checks, result, cycles, slots)):
+    if not push("POST", "node-autorecover", metrics_text(now, checks, result, cycles, slots, views, reach)):
         code = 1
     return code
 
