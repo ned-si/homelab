@@ -44,7 +44,7 @@ Jobs or none.
    kubectl -n theater create job --from=cronjob/qbittorrent-watchdog qbittorrent-watchdog-manual --dry-run=client -o yaml \
      | yq '(.spec.template.spec.containers[0].env[] | select(.name == "DRY_RUN")).value = "1"' \
      | kubectl apply -f -
-   kubectl -n theater wait --for=condition=complete --timeout=540s job/qbittorrent-watchdog-manual
+   kubectl -n theater wait --for=condition=complete --timeout=570s job/qbittorrent-watchdog-manual
    kubectl -n theater logs job/qbittorrent-watchdog-manual
    ```
    Expected: `sample 1/3: ...` lines and a verdict, no `ERROR`. Then

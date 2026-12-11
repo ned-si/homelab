@@ -93,9 +93,9 @@ spec:
       annotations:
         description: 'The qbittorrent-watchdog CronJob has found qBittorrent''s downloads
           stalled at every check for an hour: downloads with seeds in their swarm
-          should move and under 2 MiB/s arrives. Its restarts (at most two an hour)
-          did not bring them back, or the restart failed. The WAN, the NFS share or
-          qBittorrent itself is the cause.'
+          should move, under 2 MiB/s arrives and qBittorrent uses half a core or more.
+          Its restarts (at most two an hour) did not bring them back, or the restart
+          failed. The WAN, the NFS share or qBittorrent itself is the cause.'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentStallUnrecovered.md
         summary: qBittorrent downloads have stalled for an hour despite automatic
           restarts

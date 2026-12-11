@@ -130,6 +130,10 @@ class Fake:
         self.pods = None
         self.exec_status = 101
         self.exec_out = "\n".join([stat(40, "qbittorrent-nox", 1000), "--", stat(40, "qbittorrent-nox", 1300, "R")])
+        # CPU seconds per read; with INTERVAL 0 the watchdog divides by 1 s, so this is
+        # the cores between samples. The stalls of 2026-12-11 ran at about 1.
+        self.usage = 5000.0
+        self.cpu_step = 1.0
         self.qbt_status = 200
         self.patch_status = 200
         self.delay = 0
@@ -144,6 +148,12 @@ class Fake:
             "podIP": "127.0.0.1", "conditions": [{"type": "Ready", "status": self.ready}],
             "containerStatuses": [{"name": "qbittorrent", "ready": self.ready == "True",
                                    "state": {"running": {"startedAt": started}}}]}}]}
+
+    def cpu_stat(self):
+        """/sys/fs/cgroup/cpu.stat of a cgroup v2 container."""
+        usec = int(self.usage * 1e6)
+        self.usage += self.cpu_step
+        return f"usage_usec {usec}\nuser_usec {usec - 1000}\nsystem_usec 1000\nnr_throttled 0\n"
 
 
 def pop(series):
@@ -168,12 +178,16 @@ def fake(wd, monkeypatch):
 
         def exec_reply(self):
             """The exec API's WebSocket: 101, the stdout frames, a close frame."""
+            command = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)["command"]
+            out = state.exec_out
+            if command == ["cat", "/sys/fs/cgroup/cpu.stat"]:
+                out = state.cpu_stat()
             self.send_response(state.exec_status)
             self.send_header("Upgrade", "websocket")
             self.send_header("Connection", "Upgrade")
             self.end_headers()
             if state.exec_status == 101:
-                data = b"\x01" + state.exec_out.encode()
+                data = b"\x01" + out.encode()
                 head = bytes([0x82, 126]) + len(data).to_bytes(2, "big") if len(data) > 125 else bytes([0x82, len(data)])
                 self.wfile.write(head + data + bytes([0x82, 2]) + b"\x02x" + bytes([0x88, 0]))
             self.close_connection = True
@@ -243,10 +257,12 @@ def test_stall_restarts_and_records(wd, fake, capsys):
     assert abs(wd.parse_time(stamp) - time.time()) < 5
     marks = wd.restarts(annotations["homelab.lilalala.com/watchdog-restarts"])
     assert len(marks) == 1 and abs(marks[0] - time.time()) < 5
-    (cmd,) = execs(fake)
+    *cpu, cmd = execs(fake)
+    assert [c["command"] for c in cpu] == [["cat", "/sys/fs/cgroup/cpu.stat"]] * 3
     assert cmd["container"] == ["qbittorrent"] and cmd["command"][:2] == ["sh", "-c"]
     assert "/proc/[0-9]*/task/[0-9]*/stat" in cmd["command"][2]
     out = capsys.readouterr().out
+    assert "sample 3/3: stalled, 0 of 4 downloads with a seed, 1.00 MiB/s, 1.00 cores" in out
     assert "threads over 3 s (1): 40 qbittorrent-nox R" in out
     assert out.index("threads over") < out.index("restarted qBittorrent")
     assert [p[:2] for p in fake.pushes] == [("PUT", "/metrics/job/qbittorrent-watchdog-event"),
@@ -273,7 +289,7 @@ def test_restart_budget(wd, fake, capsys):
     fake.annotations = {"homelab.lilalala.com/watchdog-restarts": f"{int(NOW - 3000)},{int(NOW - 1200)}"}
     assert wd.main() == 0
     assert not patches(fake)
-    assert not execs(fake)
+    assert [c["command"][0] for c in execs(fake)] == ["cat"] * 3
     assert [p[1] for p in fake.pushes] == ["/metrics/job/qbittorrent-watchdog"]
     got = figures(fake)
     assert got["qbittorrent_watchdog_stalled"] == "1"
@@ -289,11 +305,45 @@ def test_restart_budget_forgets_after_an_hour(wd, fake):
     assert len(marks) == 2 and marks[0] == int(NOW - 1200)
 
 
-def test_failed_thread_sample_still_restarts(wd, fake, capsys):
+def test_failed_exec_still_restarts(wd, fake, capsys):
+    """No CPU read: the bytes alone decide, as before the CPU rule; no thread sample."""
     fake.exec_status = 403
     assert wd.main() == 0
     assert len(patches(fake)) == 1
-    assert "WARNING thread sample: exec: HTTP 403" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.count("WARNING cpu read: exec: HTTP 403") == 3
+    assert "WARNING thread sample: exec: HTTP 403" in out
+
+
+def test_cpu_stat_without_usage_falls_back_to_the_bytes(wd, fake, capsys):
+    fake.cpu_stat = lambda: "nr_periods 0\n"
+    assert wd.main() == 0
+    assert len(patches(fake)) == 1
+    assert "WARNING cpu read: no usage_usec in /sys/fs/cgroup/cpu.stat" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cores, restarted", [(0.17, False), (0.49, False), (0.5, True), (1.21, True)])
+def test_low_bytes_restart_only_a_busy_container(wd, fake, capsys, cores, restarted):
+    """Slow sessions of 2026-12-07 to 12-10 used 0.17 cores at most, the stalls of 2026-12-11
+    0.84 to 1.21: a slow but idle session is left alone and pushes no stall."""
+    fake.cpu_step = cores
+    fake.transfers = [transfer(10**9), transfer(10**9 + 2**20), transfer(10**9 + 2 * 2**20)]
+    assert wd.main() == 0
+    assert len(patches(fake)) == int(restarted)
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == str(int(restarted))
+    out = capsys.readouterr().out
+    if not restarted:
+        assert f"sample 2/3: slow, 0 of 4 downloads with a seed, 1.00 MiB/s, {cores:.2f} cores" in out
+        assert sum(1 for c in fake.calls if c[1] == "/api/v2/transfer/info") == 2
+        assert not [p for p in fake.pushes if p[1] == "/metrics/job/qbittorrent-watchdog-event"]
+
+
+def test_flowing_reads_the_cpu_once(wd, fake):
+    """The CPU is read where it can decide: the first sample, not after bytes that flow."""
+    fake.torrents = [FLOWING]
+    fake.transfers = [transfer(0), transfer(10 * 2**30)]
+    assert wd.main() == 0
+    assert [c["command"] for c in execs(fake)] == [["cat", "/sys/fs/cgroup/cpu.stat"]]
 
 
 def test_stalled_pod_out_of_the_service_is_restarted(wd, fake):
@@ -449,10 +499,10 @@ def test_role_is_least_privilege():
 
 
 def test_a_run_fits_its_deadline(tmp_path):
-    """Three samples of two 30 s calls, two waits, the pod list, the thread sample, the restart
-    and two pushes."""
+    """Three samples of two 30 s calls and a CPU read, two waits, the pod list, the thread
+    sample, the restart and two pushes."""
     wd = load(tmp_path)
     job = next(d for d in DOCS if d["kind"] == "CronJob")["spec"]["jobTemplate"]["spec"]
-    worst = (wd.SAMPLES * 2 * wd.TIMEOUT + (wd.SAMPLES - 1) * wd.INTERVAL + 2 * wd.TIMEOUT + 2 * 10
-             + wd.THREAD_GAP + wd.EXEC_TIMEOUT)
+    worst = (wd.SAMPLES * (2 * wd.TIMEOUT + wd.EXEC_TIMEOUT) + (wd.SAMPLES - 1) * wd.INTERVAL
+             + 2 * wd.TIMEOUT + 2 * 10 + wd.THREAD_GAP + wd.EXEC_TIMEOUT)
     assert worst < job["activeDeadlineSeconds"]

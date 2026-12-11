@@ -2,10 +2,11 @@
 # transferring while its WebUI still answers, so the liveness probe never
 # restarts it. Every 5 minutes this CronJob reads qBittorrent's downloads;
 # when downloads should move (a swarm with seeds, moving within 2 h) but
-# under 2 MiB/s arrives in both 2-minute intervals of three samples, it logs
-# qBittorrent's per-thread CPU and restarts the Deployment, at most twice an
-# hour. Idle, seeding-only, queued and disconnected sessions are never
-# restarted, nor one up for under 15 minutes.
+# under 2 MiB/s arrives in both 2-minute intervals of three samples while
+# the container uses half a core or more, it logs qBittorrent's per-thread
+# CPU and restarts the Deployment, at most twice an hour. Idle, seeding-only,
+# queued, disconnected and slow-but-idle sessions are never restarted, nor
+# one up for under 15 minutes.
 # Each run pushes its verdict to the Pushgateway for QBittorrentStallUnrecovered
 # and QBittorrentWatchdogStale (platform/kube-prometheus-stack/routes/arr-alerts.yaml);
 # a restart is an event on the Homelab / Automation timeline. `DRY_RUN=1` only reads.
@@ -40,6 +41,11 @@ data:
     # 2026-12-11, 10 of 11 still listed one.
     MIN_DOWNLOADS = 3
     MAX_RATE = 2 * 2**20
+    # ...and the container busy (cgroup CPU over the same interval): every stall
+    # of 2026-12-11 ran at 0.84-1.21 cores, slow sessions of the week before
+    # at 0.17 at most (docs/theater.md, "Download stalls").
+    BUSY_CORES = 0.5
+    CPU_STAT = "/sys/fs/cgroup/cpu.stat"
     SAMPLES, INTERVAL = 3, 120
     # A slow but healthy session restarts at most twice an hour, then
     # QBittorrentStallUnrecovered pages. Restarts are ~20 min apart (grace and
@@ -158,12 +164,12 @@ data:
         return running[0] if len(running) == 1 else None
 
 
-    def exec_stdout(pod, script):
-        """stdout of `sh -c script` in the qBittorrent container: the exec API over a
+    def exec_stdout(pod, *command):
+        """stdout of command in the qBittorrent container: the exec API over a
         WebSocket (channel.k8s.io: first payload byte is the stream, 1 is stdout)."""
         u = urllib.parse.urlsplit(KUBE)
-        query = urllib.parse.urlencode([("container", CONTAINER), ("stdout", "true"),
-                                        ("command", "sh"), ("command", "-c"), ("command", script)])
+        query = urllib.parse.urlencode([("container", CONTAINER), ("stdout", "true")]
+                                       + [("command", c) for c in command])
         with open(os.path.join(SA_DIR, "token")) as f:
             token = f.read().strip()
         sock = socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)),
@@ -217,11 +223,27 @@ data:
         return sorted(rows, reverse=True)
 
 
+    def cpu_seconds(pod):
+        """(CPU seconds the qBittorrent container has used, when) or None: then the
+        bytes alone decide, as before the CPU rule."""
+        try:
+            text = exec_stdout(pod, "cat", CPU_STAT)
+        except (OSError, ValueError, KubeError) as e:
+            print(f"WARNING cpu read: {e}", flush=True)
+            return None
+        for line in text.splitlines():
+            key, _, value = line.partition(" ")
+            if key == "usage_usec" and value.strip().isdigit():
+                return int(value) / 1e6, time.time()
+        print(f"WARNING cpu read: no usage_usec in {CPU_STAT}", flush=True)
+        return None
+
+
     def log_threads(pod):
         """Which thread spins in a stall (docs/theater.md, "Download stalls"); never blocks the restart."""
         read = "cat /proc/[0-9]*/task/[0-9]*/stat 2>/dev/null"
         try:
-            rows = thread_cpu(exec_stdout(pod, f"{read}; echo --; sleep {THREAD_GAP}; {read}"),
+            rows = thread_cpu(exec_stdout(pod, "sh", "-c", f"{read}; echo --; sleep {THREAD_GAP}; {read}"),
                               THREAD_GAP, os.sysconf("SC_CLK_TCK"))
         except (OSError, ValueError, KubeError) as e:
             print(f"WARNING thread sample: {e}", flush=True)
@@ -285,22 +307,31 @@ data:
         up = time.time() - started
         if up < GRACE_SECONDS:
             return None, f"up {up / 60:.0f} min: grace", pod
-        prev = None
+        prev = prev_cpu = None
         for i in range(SAMPLES):
             if i:
                 time.sleep(INTERVAL)
             verdict, downloads, connected, data, at = sample(ip)
-            rate = None
+            rate = cores = None
             if data is not None:
                 if prev:
                     if data < prev[0]:
                         return None, "qBittorrent restarted during the check", pod
                     rate = (data - prev[0]) / max(at - prev[1], 1)
                 prev = (data, at)
+            # The CPU is read only where it can decide: the first sample, and
+            # after one under MAX_RATE.
+            if verdict == "active" and (rate is None or rate < MAX_RATE):
+                cpu = cpu_seconds(pod[2])
+                if cpu and prev_cpu:
+                    cores = (cpu[0] - prev_cpu[0]) / max(cpu[1] - prev_cpu[1], 1)
+                prev_cpu = cpu
             if verdict == "active":
-                verdict = "measuring" if rate is None else "flowing" if rate >= MAX_RATE else "stalled"
+                verdict = ("measuring" if rate is None else "flowing" if rate >= MAX_RATE
+                           else "slow" if cores is not None and cores < BUSY_CORES else "stalled")
             print(f"sample {i + 1}/{SAMPLES}: {verdict}, {connected} of {downloads} downloads with a seed"
-                  + ("" if rate is None else f", {rate / 2**20:.2f} MiB/s"), flush=True)
+                  + ("" if rate is None else f", {rate / 2**20:.2f} MiB/s")
+                  + ("" if cores is None else f", {cores:.2f} cores"), flush=True)
             if verdict == "down":
                 return None, "nothing listens on the qBittorrent pod: Kubernetes handles it", pod
             if verdict not in ("stalled", "unresponsive", "measuring"):
@@ -357,9 +388,9 @@ metadata:
   namespace: theater
 automountServiceAccountToken: false
 ---
-# Reads the qBittorrent pod's start time and address, samples its threads
-# before a restart (exec: Roles cannot name a pod they do not know yet),
-# restarts that one Deployment.
+# Reads the qBittorrent pod's start time, address and CPU, samples its
+# threads before a restart (exec: Roles cannot name a pod they do not know
+# yet), restarts that one Deployment.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -407,7 +438,7 @@ spec:
     spec:
       # The next run, 5 minutes later, is the retry.
       backoffLimit: 0
-      activeDeadlineSeconds: 540
+      activeDeadlineSeconds: 570
       template:
         metadata:
           labels:
