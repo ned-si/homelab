@@ -52,6 +52,9 @@ SOAK_H = 72
 MAX_AFTER_GO_LIVE = timedelta(days=13)
 GRAFANA_STORES_KEEP = timedelta(days=29)
 CHUNK_S = DAY
+# Scratch copies of spans and records go in by this many hours: one INSERT of a
+# day of spans passes the 1 GB max_memory_usage.
+COPY_CHUNK_S = 6 * HOUR
 TOLERANCE = 0.01
 VOLUME_LIMIT = 0.80
 DISK_DAYS = range(0, 5)
@@ -497,14 +500,23 @@ def clickhouse_volume(c: Cluster, at: datetime) -> float:
     return v
 
 
+def copy_chunks(where, w0: datetime, w1: datetime) -> list[str]:
+    out, t = [], w0
+    while t < w1:
+        nxt = min(t + timedelta(seconds=COPY_CHUNK_S), w1)
+        out.append(where(t, nxt))
+        t = nxt
+    return out
+
+
 def scratch_tables(experiment: str, w0: datetime, w1: datetime) -> dict:
     """Group -> [(scratch table, source table, SELECT filter)], design "ClickHouse scratch copies"."""
     s0, s1 = int(w0.timestamp()), int(w1.timestamp())
     m0, m1 = s0 * 1000, s1 * 1000
     groups = {
         "signoz_traces": [
-            ("signoz_index_v3", "signoz_traces.signoz_index_v3", traces_where(w0, w1)),
-            ("signoz_error_index_v2", "signoz_traces.signoz_error_index_v2", traces_where(w0, w1)),
+            ("signoz_index_v3", "signoz_traces.signoz_index_v3", copy_chunks(traces_where, w0, w1)),
+            ("signoz_error_index_v2", "signoz_traces.signoz_error_index_v2", copy_chunks(traces_where, w0, w1)),
             ("traces_v3_resource", "signoz_traces.traces_v3_resource",
              "fingerprint IN (SELECT DISTINCT resource_fingerprint FROM o11y_bench.signoz_index_v3) "
              f"AND seen_at_ts_bucket_start >= {s0 - 1800} AND seen_at_ts_bucket_start < {s1}"),
@@ -521,7 +533,7 @@ def scratch_tables(experiment: str, w0: datetime, w1: datetime) -> dict:
     }
     if experiment == "a":
         groups["signoz_logs"] = [
-            ("logs_v2", "signoz_logs.logs_v2", logs_where(w0, w1)),
+            ("logs_v2", "signoz_logs.logs_v2", copy_chunks(logs_where, w0, w1)),
             ("logs_v2_resource", "signoz_logs.logs_v2_resource",
              "fingerprint IN (SELECT DISTINCT resource_fingerprint FROM o11y_bench.logs_v2) "
              f"AND seen_at_ts_bucket_start >= {s0 - 1800} AND seen_at_ts_bucket_start < {s1}"),
@@ -551,14 +563,15 @@ def scratch_engine(engine: str, engine_full: str) -> str:
 
 def copy_group(c: Cluster, tables: list[tuple[str, str, str]]) -> dict:
     out = {"tables": {}, "bytes": 0, "rows": 0}
-    for scratch, source, where in tables:
+    for scratch, source, wheres in tables:
         db, name = source.split(".")
         (engine, engine_full), = c.clickhouse(f"scratch {scratch}", "SELECT engine, engine_full FROM system.tables "
                                                                     f"WHERE database = '{db}' AND name = '{name}'")
         c.clickhouse(f"scratch {scratch}", f"CREATE TABLE o11y_bench.{scratch} AS {source} "
                                            f"ENGINE = {scratch_engine(engine, engine_full)}")
-        c.clickhouse(f"scratch {scratch}", f"INSERT INTO o11y_bench.{scratch} SELECT * FROM {source} "
-                                           f"WHERE {where} SETTINGS max_memory_usage = 1000000000")
+        for where in [wheres] if isinstance(wheres, str) else wheres:
+            c.clickhouse(f"scratch {scratch}", f"INSERT INTO o11y_bench.{scratch} SELECT * FROM {source} "
+                                               f"WHERE {where} SETTINGS max_memory_usage = 1000000000")
         c.clickhouse(f"scratch {scratch}", f"OPTIMIZE TABLE o11y_bench.{scratch} FINAL")
         ((b, r),) = c.clickhouse(f"scratch {scratch}", "SELECT sum(bytes_on_disk), sum(rows) FROM system.parts "
                                                        f"WHERE database = 'o11y_bench' AND table = '{scratch}' AND active")
