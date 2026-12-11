@@ -43,6 +43,7 @@ spec:
         protocol: TCP
   - toCIDR:
     - 192.168.1.21/32
+    - 192.168.1.23/32
     toPorts:
     - ports:
       - port: "6053"

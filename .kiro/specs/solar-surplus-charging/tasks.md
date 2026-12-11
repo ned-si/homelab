@@ -40,7 +40,7 @@ as AC.
       merge: the listener factory image for the operator's first flash,
       path and SHA-256 in the stage 1 message. Check: AC 1, AC 2.
       [1.1-1.7] (#2497)
-- [ ] 2. Home Assistant reaches the board, branch `feat/car-key-egress`,
+- [x] 2. Home Assistant reaches the board, branch `feat/car-key-egress`,
       title `feat(home): egress to the car key board and its alert`:
       `192.168.1.23/32` added to the existing TCP 6053 rule in
       `70-home.yaml`, `tests/test_home_energy.py` (`car-key` in `BOARDS`
@@ -52,7 +52,7 @@ as AC.
       into `car_ble_address`, `scripts/esphome.sh upload car-key` over the
       air, the board added in Home Assistant, its entity IDs recorded for
       task 3, then the operator's pairing. Check: AC 3, AC 4, AC 12; the
-      key's role read in the car (AC 5). [2.1, 2.4, 6.1, 6.2]
+      key's role read in the car (AC 5). [2.1, 2.4, 6.1, 6.2] (#2506)
 - [ ] 3. The MQTT side of Home Assistant, branch `feat/home-evcc-mqtt`,
       title `feat(home): state stream and command bridge for evcc`:
       Mosquitto user `evcc` (key in `mosquitto-users`, its ACL block, a

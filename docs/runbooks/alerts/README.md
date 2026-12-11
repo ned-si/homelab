@@ -213,6 +213,7 @@ a link to their page.
 
 - [EnergyReaderDown](EnergyReaderDown.md): an energy reader has been offline in Home Assistant for 1 hour
 - [EnergyReadingsMissing](EnergyReadingsMissing.md): an energy reader is online but its readings stopped
+- [CarKeyOffline](CarKeyOffline.md): the car key board has been offline in Home Assistant for 1 hour
 
 ## Chart rules that page
 

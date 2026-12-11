@@ -37,6 +37,36 @@ tests:
         alertname: EnergyReadingsMissing
         exp_alerts: []
 
+  # The car key board offline, its status sensor still available: offline
+  # after 1 hour, and no energy reader alert.
+  - interval: 1m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.voiture_statut"}'
+        values: '0x90'
+      - series: 'hass_entity_available{entity="binary_sensor.voiture_statut"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: CarKeyOffline
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: CarKeyOffline
+        exp_alerts:
+          - exp_labels:
+              entity: binary_sensor.voiture_statut
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CarKeyOffline.md
+              summary: "The car key board has been offline in Home Assistant for 1 hour"
+              description: >-
+                Home Assistant has no connection to the car key board (192.168.1.23).
+                Charging commands no longer reach the car: solar charging can neither
+                start, stop nor follow the surplus until it is back.
+      - eval_time: 60m
+        alertname: EnergyReaderDown
+        exp_alerts: []
+
   # The grid reader unreachable from 30 min: every entity unavailable, the
   # power series dropped. Down after 1 hour, no readings alert.
   - interval: 1m

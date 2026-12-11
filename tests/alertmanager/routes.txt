@@ -99,6 +99,7 @@ null alertname=NASScrubOverdue severity=warning pool=homelab
 null alertname=PaperlessIngestSlow severity=warning
 null alertname=JamulusDown severity=warning target=192.168.1.202:41124
 null alertname=EnergyReaderDown severity=warning reader=solar
+null alertname=CarKeyOffline severity=warning
 null alertname=EnergyReadingsMissing severity=warning reader=grid
 null alertname=VulnScanFindings severity=warning workflow=vuln-scan
 null alertname=VulnScanFailed severity=warning workflow=vuln-scan
