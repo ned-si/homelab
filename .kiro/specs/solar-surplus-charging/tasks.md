@@ -53,7 +53,7 @@ as AC.
       air, the board added in Home Assistant, its entity IDs recorded for
       task 3, then the operator's pairing. Check: AC 3, AC 4, AC 12; the
       key's role read in the car (AC 5). [2.1, 2.4, 6.1, 6.2] (#2506)
-- [ ] 3. The MQTT side of Home Assistant, branch `feat/home-evcc-mqtt`,
+- [x] 3. The MQTT side of Home Assistant, branch `feat/home-evcc-mqtt`,
       title `feat(home): state stream and command bridge for evcc`:
       Mosquitto user `evcc` (key in `mosquitto-users`, its ACL block, a
       generated password), the `mosquitto` policy admitting `evcc`
@@ -69,7 +69,7 @@ as AC.
       shows the car's battery level; a publish of `car-cmd/current` with
       `99` logs the warning and changes nothing; after a Mosquitto restart
       the `ha-state/#` topics are back once Home Assistant reconnects.
-      [2.2, 2.3, 4.2-4.4]
+      [2.2, 2.3, 4.2-4.4] (#2511)
 - [ ] 4. The evcc app, branch `feat/evcc-app`, title `feat(evcc): charge
       controller app`. Precondition (stage 1 message): the operator
       confirms the wall charger is on the home Wi-Fi, joining it through
