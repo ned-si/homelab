@@ -95,9 +95,10 @@ bridge and the board. Then evcc goes back to 0 replicas.
    ```
 
    On the first visit, open `http://127.0.0.1:7070` and set the admin
-   password. Do this before the public route exists, so that nobody else
-   sets it first. Then, in the first terminal:
-   `scripts/evcc-config.sh settings 6`.
+   password. Do this right after the scale-up, before anyone uses the
+   public route, so that nobody else sets it first. Then, in the first
+   terminal: `scripts/evcc-config.sh settings 6`. Expected: it reads back
+   6 and 16.
 4. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
    Within a minute, Home Assistant shows `switch.voiture_charger` on,
    `number.voiture_charging_amps` at 16, and the car charging.
