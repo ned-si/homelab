@@ -597,12 +597,11 @@ qBittorrent has no global ratio or seeding-time limit and the categories
 inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
-are queued and stop uploading. Global caps: download 20 MiB/s, upload
-10 MiB/s, 200 connections, 60 per torrent. The download cap was lowered from
-60 MiB/s after a node dropped off the LAN under it (#2514), with Ethernet
-flow control already off on every node
-([networking.md](networking.md#flow-control)); the reasons are under "Why it
-is like this". These settings are code: `preferences.json` in
+are queued and stop uploading. Global caps: download 10 MiB/s, upload
+5 MiB/s, 150 connections, 30 per torrent, the values of 2026-12-10, under
+which qBittorrent did not stall (#2522), with Ethernet flow control off on
+every node ([networking.md](networking.md#flow-control)); the reasons are
+under "Why it is like this". These settings are code: `preferences.json` in
 ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
 the units of the WebUI API (`app/preferences`, bytes per second for the speed
 caps). It holds the queue and slow-torrent settings, the speed and connection
@@ -623,7 +622,7 @@ kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   .max_connec_per_torrent] | @tsv'
 ```
 
-Expected: `true 30 10 10 true 20971520 10485760 200 60`.
+Expected: `true 30 10 10 true 10485760 5242880 150 30`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -978,7 +977,7 @@ a whole core (0.84-1.21 cores in every stall of 2026-12-11, 0.17 at most
 while downloads were slow in the week before), the node's traffic falls
 from ~40k to ~1.5k packets/s, writes to the share stop (no dirty pages, no
 I/O pressure) and torrents with 40-130 seeds in their swarm have none
-connected. Under the 20 MiB/s cap the same state can leave 2-6 MiB/s
+connected. Under a 20 MiB/s cap the same state left 2-6 MiB/s
 arriving. The node, its NIC and the NAS stay healthy, and a restart clears
 it. The liveness probe restarts qBittorrent only once the WebUI stops
 answering, which can take long or never happen. The cause is most likely a
@@ -1305,11 +1304,16 @@ or the skip lines, exit 0.
   minutes at 35-46 MiB/s and 35-46k packets/s on the node: the 15-minute
   steps were too short to show it. The download cap went down to 20 MiB/s
   (#2514), about half the packet rate of every drop so far, for weeks nobody
-  watches.
-- Download stalls are restarted by a watchdog, not fixed by a setting. In
-  the stalls of 2026-12-11 the share had nothing to write and no task waited
-  on I/O, so the disk I/O mode is not the cause, and the same speed and
-  connection caps held at full speed between them. The watchdog judges by
+  watches. Under these higher caps qBittorrent stalled (below) minutes after
+  every restart, also with the public seeds stopped. Back at the 2026-12-10
+  values (10 MiB/s down, 5 MiB/s up, 150 connections, 30 per torrent) it ran
+  30 minutes at the cap at 0.2-0.5 cores without a stall (#2522), so those
+  are the caps again. Which of the four values matters is not known.
+- Download stalls are restarted by a watchdog; no setting is proven to fix
+  them. In the stalls of 2026-12-11 the share had nothing to write and no
+  task waited on I/O, so the disk I/O mode is not the cause. The same caps
+  held at full speed between them, and the 2026-12-10 caps stopped them
+  recurring (above). The watchdog judges by
   the bytes that arrive, not by qBittorrent's reported rate, which lagged
   the stall by about 6 minutes. Connected seeds were dropped from the rule
   on 2026-12-11: a stall kept 10 of 11 downloads listing a seed. The

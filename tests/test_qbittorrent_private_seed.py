@@ -177,9 +177,9 @@ def test_drift_on_two_keys_is_set_in_one_call(script):
     live = dict(MANAGED, max_connec=201, dl_limit=0)
     r, srv = run_against(script, prefs=live)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert set_prefs_calls(srv) == [{"max_connec": 200, "dl_limit": 20971520}]
-    assert "set max_connec 201 -> 200" in r.stdout
-    assert "set dl_limit 0 -> 20971520" in r.stdout
+    assert set_prefs_calls(srv) == [{"max_connec": 150, "dl_limit": 10485760}]
+    assert "set max_connec 201 -> 150" in r.stdout
+    assert "set dl_limit 0 -> 10485760" in r.stdout
     assert f"preferences ok ({len(MANAGED)} managed, 2 changed)" in r.stdout
     assert srv.store == MANAGED
 
