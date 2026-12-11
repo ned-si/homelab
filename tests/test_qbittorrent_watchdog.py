@@ -110,6 +110,7 @@ class Fake:
         self.transfers = [transfer()]
         self.torrents = [STALLED]
         self.started = NOW - 3600
+        self.ready = "True"
         self.pods = None
         self.qbt_status = 200
         self.patch_status = 200
@@ -121,8 +122,10 @@ class Fake:
         if self.pods is not None:
             return self.pods
         started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.started))
-        return {"items": [{"metadata": {"name": "qbittorrent-x"}, "status": {"containerStatuses": [
-            {"name": "qbittorrent", "state": {"running": {"startedAt": started}}}]}}]}
+        return {"items": [{"metadata": {"name": "qbittorrent-x"}, "status": {
+            "podIP": "127.0.0.1", "conditions": [{"type": "Ready", "status": self.ready}],
+            "containerStatuses": [{"name": "qbittorrent", "ready": self.ready == "True",
+                                   "state": {"running": {"startedAt": started}}}]}}]}
 
 
 def pop(series):
@@ -175,8 +178,9 @@ def fake(wd, monkeypatch):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_port}"
-    for name in ("QBT", "KUBE", "PUSHGATEWAY"):
+    for name in ("KUBE", "PUSHGATEWAY"):
         monkeypatch.setattr(wd, name, url)
+    monkeypatch.setattr(wd, "QBT_PORT", srv.server_port)
     yield state
     srv.shutdown()
 
@@ -208,6 +212,15 @@ def test_stall_restarts_and_records(wd, fake):
     assert got["qbittorrent_watchdog_stalled"] == "1"
     assert got["qbittorrent_watchdog_restart_timestamp_seconds"] == got["qbittorrent_watchdog_last_run_timestamp_seconds"]
     assert sum(1 for c in fake.calls if c[1] == "/api/v2/transfer/info") == 3
+
+
+def test_stalled_pod_out_of_the_service_is_restarted(wd, fake):
+    """Stall 2 of 2026-12-11: the pod was NotReady (out of the Service) and its WebUI still answered."""
+    fake.ready = "False"
+    assert wd.main() == 0
+    assert len(patches(fake)) == 1
+    assert sum(1 for c in fake.calls if c[1] == "/api/v2/transfer/info") == 3
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == "1"
 
 
 def test_flowing_stops_at_the_first_sample(wd, fake):
@@ -259,6 +272,8 @@ def test_fresh_session_is_in_grace(wd, fake):
         {"name": "qbittorrent", "state": {"running": {"startedAt": "2026-12-11T10:00:00Z"}}}]}}]},
     {"items": [{"status": {"containerStatuses": [{"name": "qbittorrent", "state": {"waiting": {}}}]}}]},
     {"items": [{"status": {"containerStatuses": [
+        {"name": "qbittorrent", "state": {"running": {"startedAt": "2026-12-11T10:00:00Z"}}}]}}]},
+    {"items": [{"status": {"podIP": "127.0.0.1", "containerStatuses": [
         {"name": "qbittorrent", "state": {"running": {"startedAt": "2026-12-11T10:00:00Z"}}}]}}] * 2},
 ])
 def test_not_one_running_container_is_not_judged(wd, fake, pods):
@@ -268,11 +283,11 @@ def test_not_one_running_container_is_not_judged(wd, fake, pods):
     assert "qbittorrent_watchdog_stalled" not in figures(fake)
 
 
-def test_refused_connections_are_left_to_kubernetes(wd, fake, monkeypatch):
+def test_nothing_listening_on_the_pod_is_left_to_kubernetes(wd, fake, monkeypatch):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         closed = s.getsockname()[1]
-    monkeypatch.setattr(wd, "QBT", f"http://127.0.0.1:{closed}")
+    monkeypatch.setattr(wd, "QBT_PORT", closed)
     assert wd.main() == 0
     assert not patches(fake)
     assert "qbittorrent_watchdog_stalled" not in figures(fake)

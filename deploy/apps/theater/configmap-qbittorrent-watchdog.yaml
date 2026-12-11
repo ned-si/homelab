@@ -13,7 +13,7 @@ data:
   watchdog.py: |
     import calendar, json, os, ssl, sys, time, urllib.error, urllib.request
 
-    QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
+    QBT_PORT = int(os.environ.get("QBITTORRENT_PORT", "8080"))
     KUBE = os.environ.get("KUBE_API", "https://kubernetes.default.svc")
     SA_DIR = os.environ.get("SA_DIR", "/var/run/secrets/kubernetes.io/serviceaccount")
     PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
@@ -71,18 +71,19 @@ data:
         return None
 
 
-    def qbt(path):
-        # Pod addresses bypass the WebUI login (qbittorrent-private.yaml).
-        with urllib.request.urlopen(f"{QBT}/api/v2/{path}", timeout=TIMEOUT) as r:
+    def qbt(ip, path):
+        # The pod, not the Service: a stalled pod can be NotReady and out of
+        # the Service. Pod addresses bypass the WebUI login (qbittorrent-private.yaml).
+        with urllib.request.urlopen(f"http://{ip}:{QBT_PORT}/api/v2/{path}", timeout=TIMEOUT) as r:
             return json.loads(r.read().decode())
 
 
-    def sample():
+    def sample(ip):
         """(verdict, downloads, connected, session bytes or None, when)."""
         at = time.time()
         try:
-            transfer = qbt("transfer/info")
-            torrents = qbt("torrents/info?filter=downloading")
+            transfer = qbt(ip, "transfer/info")
+            torrents = qbt(ip, "torrents/info?filter=downloading")
         except OSError as e:
             kind = unreachable(e)
             if kind is None:
@@ -117,8 +118,8 @@ data:
         return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
 
 
-    def started_at():
-        """When the one running qBittorrent container started, or None."""
+    def running_pod():
+        """(start time, pod IP) of the one running qBittorrent container, Ready or not, or None."""
         pods = kube("GET", f"/api/v1/namespaces/{NAMESPACE}/pods?labelSelector={SELECTOR}")
         running = []
         for p in pods.get("items") or []:
@@ -126,8 +127,9 @@ data:
                 continue
             for c in (p.get("status") or {}).get("containerStatuses") or []:
                 started = ((c.get("state") or {}).get("running") or {}).get("startedAt")
-                if c.get("name") == CONTAINER and isinstance(started, str):
-                    running.append(parse_time(started))
+                ip = (p.get("status") or {}).get("podIP")
+                if c.get("name") == CONTAINER and isinstance(started, str) and isinstance(ip, str) and ip:
+                    running.append((parse_time(started), ip))
         return running[0] if len(running) == 1 else None
 
 
@@ -175,9 +177,10 @@ data:
 
     def watch():
         """(stalled: True, False or None for no verdict, message)."""
-        started = started_at()
-        if started is None:
+        pod = running_pod()
+        if pod is None:
             return None, "qBittorrent not running alone: nothing to judge"
+        started, ip = pod
         up = time.time() - started
         if up < GRACE_SECONDS:
             return None, f"up {up / 60:.0f} min: grace"
@@ -185,7 +188,7 @@ data:
         for i in range(SAMPLES):
             if i:
                 time.sleep(INTERVAL)
-            verdict, downloads, connected, data, at = sample()
+            verdict, downloads, connected, data, at = sample(ip)
             rate = None
             if prev and prev[0] is not None and data is not None:
                 if data < prev[0]:
@@ -197,7 +200,7 @@ data:
             print(f"sample {i + 1}/{SAMPLES}: {verdict}, {connected} of {downloads} downloads with a seed"
                   + ("" if rate is None else f", {rate / 2**20:.2f} MiB/s"), flush=True)
             if verdict == "down":
-                return None, "qBittorrent refuses connections: Kubernetes handles it"
+                return None, "nothing listens on the qBittorrent pod: Kubernetes handles it"
             if verdict not in ("stalled", "unresponsive"):
                 return False, verdict
         return True, "stalled"

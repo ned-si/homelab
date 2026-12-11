@@ -984,8 +984,9 @@ of bug in the libtorrent 2.1 builds with Boost 1.92
 
 The CronJob `qbittorrent-watchdog` (`apps/theater/qbittorrent-watchdog.yaml`,
 every 5 minutes) restarts qBittorrent when its downloads stall. It reads
-`transfer/info` and `torrents/info?filter=downloading` (pod addresses need
-no WebUI login) and judges each sample:
+`transfer/info` and `torrents/info?filter=downloading` on the pod's address,
+not the Service, because a stalled pod can fail its readiness probe and
+leave the Service (pod addresses need no WebUI login). It judges each sample:
 
 | Verdict | When |
 |---|---|
@@ -1002,8 +1003,8 @@ not stalled. Three stalled samples patch the Deployment's
 on `qbittorrent` only, and listing pods); Argo CD applies server-side and
 does not own that field, so the app stays Synced. A run does nothing while
 the qBittorrent container has been up for under 15 minutes, while it is not
-the only one running, or while it refuses connections (Kubernetes is
-restarting it). A stall is restarted within about 10 minutes of the
+the only one running, or while nothing listens on the pod's address
+(Kubernetes is restarting it). A stall is restarted within about 10 minutes of the
 downloads losing their seeds, 25 if it starts during the 15 minutes after a
 restart.
 
