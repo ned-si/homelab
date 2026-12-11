@@ -459,9 +459,9 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      # A retry repeats nothing: searched items are no longer due
-      # (min_hours_since_search).
-      backoffLimit: 2
+      # No retry: a new pod gets a fresh per-night budget, so retries
+      # would multiply the bound. The next night is the retry.
+      backoffLimit: 0
       activeDeadlineSeconds: 3600
       template:
         metadata:

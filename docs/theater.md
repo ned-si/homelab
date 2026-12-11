@@ -1154,7 +1154,8 @@ Each run is an event on the Homelab / Automation timeline,
 `missing search: <n> episodes, <n> films` or
 `missing search skipped: <rule>` (Pushgateway group
 `arr-search-missing-event`). A failed run is `KubeJobFailed` (INFO); the Job
-retries twice, and the next night runs as usual.
+does not retry (a retry would get a fresh budget and exceed the night's
+bound), and the next night runs as usual.
 
 Dry run, read-only, from the Mac over the tailnet, as for
 [Stale downloads](#stale-downloads): it sends only `GET` requests and the
@@ -1345,5 +1346,6 @@ or the skip lines, exit 0.
   in one go, and a third-party searcher would be one more app with the API
   keys. The CronJob reuses the queue and back-off rules of the anime gate and
   the cleanup's credentials and image. It keeps no state: the apps'
-  `lastSearchTime` gives the order, so a failed or retried night repeats
-  nothing.
+  `lastSearchTime` gives the order, so a failed night repeats nothing.
+  The Job never retries: each pod has its own budget, so a retry would
+  search the next batch and exceed the per-night bound.
