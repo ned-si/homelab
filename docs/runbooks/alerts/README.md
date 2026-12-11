@@ -69,6 +69,7 @@ that application's failing conditions and resources.
 - [PodStuckNotRunningLongTerm](PodStuckNotRunningLongTerm.md): a container unable to start for 6 hours
 - [PodSecurityEnforceDenied](PodSecurityEnforceDenied.md): Pod Security admission rejected more than 5 Pods in 30 minutes
 - [KyvernoDenied](KyvernoDenied.md): one Kyverno policy in Deny rejected more than 5 requests in 30 minutes
+- [QBittorrentStallUnrecovered](QBittorrentStallUnrecovered.md): qBittorrent's downloads stalled at every watchdog check for an hour, restarts included
 - [TalosConfigDrift](TalosConfigDrift.md): a node runs a machine config main does not render
 - [NASiSCSITargetOpen](NASiSCSITargetOpen.md): a NAS iSCSI target open to more than the four nodes for an hour
 - [TalosUpgradeStuck](TalosUpgradeStuck.md): a tuppr Talos upgrade broken partway (a node stuck mid-upgrade, a failed Job, a node back on the old version, a run hung)
@@ -159,6 +160,7 @@ a link to their page.
 - [CNPGBackupMetricsMissing](CNPGBackupMetricsMissing.md): a Postgres instance without the backup sidecar
 - [TalosDriftCheckStale](TalosDriftCheckStale.md): no Talos drift check in 2 days
 - [QBittorrentCleanupStale](QBittorrentCleanupStale.md): no complete stale-download cleanup run for over an hour
+- [QBittorrentWatchdogStale](QBittorrentWatchdogStale.md): no qbittorrent-watchdog check for over an hour
 - [VulnEnrichmentStale](VulnEnrichmentStale.md): no KEV/EPSS enrichment in 3 days
 - [VulnScanNotRun](VulnScanNotRun.md): no completed vulnerability scan on main in 36 hours
 - [VulnScanFailed](VulnScanFailed.md): the latest vulnerability scan on main failed before it classified

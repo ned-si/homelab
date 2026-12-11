@@ -12,6 +12,7 @@ flowchart LR
   LL --> QB
   QS[qbittorrent-private-seed, 10 min: private seeds, preferences] --> QB
   QC[qbittorrent-cleanup, 10 min: stale downloads, blocked imports] --> QB & SR & LL
+  QW[qbittorrent-watchdog, 5 min: restarts a stalled session] --> QB
   QC -->|queue figures| PG[(Pushgateway)]
   SM[arr-search-missing, nightly: bounded missing searches] --> SR
   SM -->|run event| PG
@@ -35,6 +36,7 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `apps/theater/arr-import-lists.yaml` | PostSync `arr-import-lists` (Plex Watchlist) |
 | `apps/theater/qbittorrent.yaml`, `qbittorrent-private.yaml` | qBittorrent on `192.168.1.200`, the private-seed CronJob, which also applies the managed preferences (`preferences.json`) |
 | `apps/theater/qbittorrent-cleanup.yaml` | CronJob `qbittorrent-cleanup`: strikes and removes stale downloads through the app that grabbed them; its import pass (`imports.py`) imports, rejects, clears or leaves complete downloads Sonarr and Radarr did not import; pushes the queue and import figures |
+| `apps/theater/qbittorrent-watchdog.yaml` | CronJob `qbittorrent-watchdog`: restarts qBittorrent when downloads with seeds in their swarm have none connected and almost nothing arrives, in three samples over 4 minutes; never an idle, seeding-only or fresh session ([theater.md](../../../docs/theater.md#download-stalls)) |
 | `apps/theater/arr-search-missing.yaml` | CronJob `arr-search-missing`: each night a bounded search for missing episodes and films, never-searched and oldest-searched first; skips on a long queue, the disk rule or indexer back-off; pushes its run event |
 | `apps/theater/sso.yaml`, `httproute.yaml` | `theater-sso` and the path routing on `theater.lilalala.com` |
 | `apps/theater/{plex,jellyfin}.yaml` | Players, off SSO |
@@ -47,7 +49,7 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `scripts/paperless-import.py` | One-off import of existing files from the Mac, as the editor |
 | `platform/backup-verify/restore-paperless.yaml` | Monthly restore of the export into a throwaway Paperless |
 | `scripts/check-indexers.sh` | Read-only indexer policy check against Prowlarr |
-| `platform/kube-prometheus-stack/routes/arr-alerts.yaml` | `ArrIndexersFailing`, `QBittorrentQueueStuck`, `QBittorrentCleanupStale`, `QBittorrentImportReview` |
+| `platform/kube-prometheus-stack/routes/arr-alerts.yaml` | `ArrIndexersFailing`, `QBittorrentQueueStuck`, `QBittorrentCleanupStale`, `QBittorrentImportReview`, `QBittorrentStallUnrecovered`, `QBittorrentWatchdogStale` |
 | `platform/kube-prometheus-stack/routes/paperless-alerts.yaml` | `PaperlessIngestFailing`, `PaperlessIngestSlow` |
 | `platform/kube-prometheus-stack/routes/home-energy.yaml` | `EnergyReaderDown`, `EnergyReadingsMissing`, the two solar recording rules |
 | `platform/kube-prometheus-stack/routes/jamulus-alerts.yaml` | `JamulusDown` |
@@ -128,6 +130,7 @@ PostSync Job `bazarr-settings` (`MODE=sync`) and the CronJob `bazarr-nightly`
 | A missing episode or film was not found when searched | `arr-search-missing` searches it again on a later night; a failed run is `KubeJobFailed` (INFO) and the next night runs |
 | `qbittorrent-cleanup` keeps failing | `QBittorrentCleanupStale` (review) after 1 h 30 |
 | A complete download the apps cannot import | the import pass imports it by ids, or rejects and searches again, or clears it; one it leaves for a person for 24 h: `QBittorrentImportReview` (review) |
+| qBittorrent stops transferring with its WebUI up | `qbittorrent-watchdog` restarts it (Automation timeline event); stalled at every check for 1 h: `QBittorrentStallUnrecovered` (page); the watchdog not running: `QBittorrentWatchdogStale` (review) |
 | Keycloak down | theater apps: port-forward and the local form login; Home Assistant: `?skip_oidc_redirect=true` |
 | A PostSync settings Job fails | the `theater` sync fails; auto-rollback applies ([gitops-delivery](../gitops-delivery/design.md)) |
 | `bazarr-nightly` fails | `KubeJobFailed` (INFO); the next night retries; coverage stays flat on the Usage dashboard |

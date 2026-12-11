@@ -44,6 +44,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: arr-search-missing
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: theater
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: qbittorrent-watchdog
     ports:
     - port: http
       protocol: TCP

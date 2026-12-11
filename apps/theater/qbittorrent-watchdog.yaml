@@ -1,0 +1,342 @@
+# Download stalls (docs/theater.md, "Download stalls"). qBittorrent can stop
+# transferring while its WebUI still answers, so the liveness probe never
+# restarts it. Every 5 minutes this CronJob reads qBittorrent's downloads;
+# when downloads that should move (a swarm with seeds, moving within 2 h)
+# have no seed connected and almost no bytes arrive in three samples over
+# 4 minutes, it restarts the Deployment. Idle, seeding-only, queued and
+# disconnected sessions are never restarted, nor one up for under 15 minutes.
+# Each run pushes its verdict to the Pushgateway for QBittorrentStallUnrecovered
+# and QBittorrentWatchdogStale (platform/kube-prometheus-stack/routes/arr-alerts.yaml);
+# a restart is an event on the Homelab / Automation timeline. `DRY_RUN=1` only reads.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qbittorrent-watchdog
+  namespace: theater
+data:
+  watchdog.py: |
+    import calendar, json, os, ssl, sys, time, urllib.error, urllib.request
+
+    QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
+    KUBE = os.environ.get("KUBE_API", "https://kubernetes.default.svc")
+    SA_DIR = os.environ.get("SA_DIR", "/var/run/secrets/kubernetes.io/serviceaccount")
+    PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
+    NAMESPACE, DEPLOYMENT, CONTAINER = "theater", "qbittorrent", "qbittorrent"
+    SELECTOR = "app.kubernetes.io%2Fname%3Dqbittorrent"
+    RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
+
+    # A download that should move: started, seeds in its swarm, data within 2 h
+    # (a dead swarm's stale seed count does not count).
+    ACTIVE = ("downloading", "stalledDL", "forcedDL")
+    SWARM_SEEDS = 10
+    RECENT_SECONDS = 7200
+    # Stalled: at least 3 such downloads, at most 10 % of them connected to a
+    # seed and under 2 MiB/s arriving, at every sample.
+    MIN_DOWNLOADS = 3
+    MAX_CONNECTED = 0.1
+    MAX_RATE = 2 * 2**20
+    SAMPLES, INTERVAL = 3, 120
+    GRACE_SECONDS = 900  # a fresh session is still connecting
+    TIMEOUT = 30
+    DRY = False
+
+
+    class KubeError(Exception):
+        pass
+
+
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+    def judge(transfer, torrents, now):
+        """One sample: (verdict, downloads that should move, of them connected to a seed)."""
+        if transfer.get("connection_status") == "disconnected":
+            return "offline", 0, 0
+        moving = [t for t in torrents if isinstance(t, dict) and t.get("state") in ACTIVE
+                  and number(t.get("progress")) and t["progress"] < 1
+                  and number(t.get("num_complete")) and t["num_complete"] >= SWARM_SEEDS
+                  and number(t.get("last_activity")) and now - t["last_activity"] <= RECENT_SECONDS]
+        connected = sum(1 for t in moving if number(t.get("num_seeds")) and t["num_seeds"] > 0)
+        if len(moving) < MIN_DOWNLOADS:
+            return "idle", len(moving), connected
+        if connected > MAX_CONNECTED * len(moving):
+            return "flowing", len(moving), connected
+        return "stalled", len(moving), connected
+
+
+    def unreachable(e):
+        """"down" (nothing listens: Kubernetes handles it), "unresponsive" (timeout) or None."""
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, ConnectionRefusedError):
+            return "down"
+        if isinstance(reason, TimeoutError):
+            return "unresponsive"
+        return None
+
+
+    def qbt(path):
+        # Pod addresses bypass the WebUI login (qbittorrent-private.yaml).
+        with urllib.request.urlopen(f"{QBT}/api/v2/{path}", timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode())
+
+
+    def sample():
+        """(verdict, downloads, connected, session bytes or None, when)."""
+        at = time.time()
+        try:
+            transfer = qbt("transfer/info")
+            torrents = qbt("torrents/info?filter=downloading")
+        except OSError as e:
+            kind = unreachable(e)
+            if kind is None:
+                raise
+            return kind, 0, 0, None, at
+        if not isinstance(transfer, dict) or not isinstance(torrents, list):
+            raise ValueError("transfer/info: object and torrents/info: list expected")
+        verdict, downloads, connected = judge(transfer, torrents, at)
+        data = transfer.get("dl_info_data")
+        return verdict, downloads, connected, data if number(data) else None, at
+
+
+    def kube(method, path, body=None, ctype="application/json"):
+        with open(os.path.join(SA_DIR, "token")) as f:
+            token = f.read().strip()
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        data = None
+        if body is not None:
+            data, headers["Content-Type"] = json.dumps(body).encode(), ctype
+        ctx = None
+        if KUBE.startswith("https://"):
+            ctx = ssl.create_default_context(cafile=os.path.join(SA_DIR, "ca.crt"))
+        req = urllib.request.Request(KUBE + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            raise KubeError(f"{method} {path.split('?')[0]}: HTTP {e.code}")
+
+
+    def parse_time(s):
+        return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+    def started_at():
+        """When the one running qBittorrent container started, or None."""
+        pods = kube("GET", f"/api/v1/namespaces/{NAMESPACE}/pods?labelSelector={SELECTOR}")
+        running = []
+        for p in pods.get("items") or []:
+            if (p.get("metadata") or {}).get("deletionTimestamp"):
+                continue
+            for c in (p.get("status") or {}).get("containerStatuses") or []:
+                started = ((c.get("state") or {}).get("running") or {}).get("startedAt")
+                if c.get("name") == CONTAINER and isinstance(started, str):
+                    running.append(parse_time(started))
+        return running[0] if len(running) == 1 else None
+
+
+    def restart(now):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+        body = {"spec": {"template": {"metadata": {"annotations": {RESTARTED_AT: stamp}}}}}
+        kube("PATCH", f"/apis/apps/v1/namespaces/{NAMESPACE}/deployments/{DEPLOYMENT}"
+                      "?fieldManager=qbittorrent-watchdog", body, "application/strategic-merge-patch+json")
+
+
+    def metrics_text(now, stalled=None, restarted=None):
+        """The run's figures. POST keeps the names not sent: a run without a
+        verdict keeps `stalled`, one without a restart keeps its time."""
+        lines = ["# TYPE qbittorrent_watchdog_last_run_timestamp_seconds gauge",
+                 f"qbittorrent_watchdog_last_run_timestamp_seconds {now:.0f}"]
+        if stalled is not None:
+            lines += ["# TYPE qbittorrent_watchdog_stalled gauge", f"qbittorrent_watchdog_stalled {int(stalled)}"]
+        if restarted is not None:
+            lines += ["# TYPE qbittorrent_watchdog_restart_timestamp_seconds gauge",
+                      f"qbittorrent_watchdog_restart_timestamp_seconds {restarted:.0f}"]
+        return "\n".join(lines) + "\n"
+
+
+    def event_text(result, when):
+        """The Homelab / Automation timeline event of a restart."""
+        return ("# TYPE automation_event_timestamp_seconds gauge\n"
+                f'automation_event_timestamp_seconds{{source="qbittorrent-watchdog",kind="restart",app="theater",'
+                f'what="qBittorrent restarted: downloads stalled",result="{result}",url="/d/homelab-automation"}} '
+                f"{when:.0f}\n")
+
+
+    def push(method, group, text):
+        req = urllib.request.Request(f"{PUSHGATEWAY}/metrics/job/{group}", data=text.encode(), method=method,
+                                     headers={"Content-Type": "text/plain; version=0.0.4"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                if 200 <= r.status < 300:
+                    return True
+                why = f"HTTP {r.status}"
+        except OSError as e:
+            why = str(e)
+        print(f"WARNING push {group}: {why}", flush=True)
+        return False
+
+
+    def watch():
+        """(stalled: True, False or None for no verdict, message)."""
+        started = started_at()
+        if started is None:
+            return None, "qBittorrent not running alone: nothing to judge"
+        up = time.time() - started
+        if up < GRACE_SECONDS:
+            return None, f"up {up / 60:.0f} min: grace"
+        prev = None
+        for i in range(SAMPLES):
+            if i:
+                time.sleep(INTERVAL)
+            verdict, downloads, connected, data, at = sample()
+            rate = None
+            if prev and prev[0] is not None and data is not None:
+                if data < prev[0]:
+                    return None, "qBittorrent restarted during the check"
+                rate = (data - prev[0]) / max(at - prev[1], 1)
+                if verdict == "stalled" and rate >= MAX_RATE:
+                    verdict = "flowing"
+            prev = (data, at)
+            print(f"sample {i + 1}/{SAMPLES}: {verdict}, {connected} of {downloads} downloads with a seed"
+                  + ("" if rate is None else f", {rate / 2**20:.2f} MiB/s"), flush=True)
+            if verdict == "down":
+                return None, "qBittorrent refuses connections: Kubernetes handles it"
+            if verdict not in ("stalled", "unresponsive"):
+                return False, verdict
+        return True, "stalled"
+
+
+    def main():
+        global DRY
+        if os.environ.get("DRY_RUN", "0") not in ("0", "1"):
+            print("ERROR DRY_RUN: 0 or 1 expected")
+            return 2
+        DRY = os.environ.get("DRY_RUN", "0") == "1"
+        try:
+            stalled, why = watch()
+        except (OSError, ValueError, KubeError) as e:
+            print(f"ERROR {e}")
+            return 1
+        print(why, flush=True)
+        now, code, restarted = time.time(), 0, None
+        if stalled:
+            if DRY:
+                print("dry run: would restart qBittorrent")
+                return 0
+            try:
+                restart(now)
+                restarted = now
+                print("restarted qBittorrent", flush=True)
+            except (OSError, KubeError) as e:
+                print(f"ERROR restart: {e}")
+                code = 1
+            if not push("PUT", "qbittorrent-watchdog-event", event_text("failed" if code else "ok", now)):
+                code = 1
+        if DRY:
+            return code
+        if not push("POST", "qbittorrent-watchdog", metrics_text(now, stalled, restarted)):
+            code = 1
+        return code
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: qbittorrent-watchdog
+  namespace: theater
+automountServiceAccountToken: false
+---
+# Reads the qBittorrent pod's start time and restarts that one Deployment.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: qbittorrent-watchdog
+  namespace: theater
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["qbittorrent"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: qbittorrent-watchdog
+  namespace: theater
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: qbittorrent-watchdog
+subjects:
+  - kind: ServiceAccount
+    name: qbittorrent-watchdog
+    namespace: theater
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: qbittorrent-watchdog
+  namespace: theater
+spec:
+  suspend: false
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # The next run, 5 minutes later, is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 540
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: qbittorrent-watchdog
+        spec:
+          restartPolicy: Never
+          serviceAccountName: qbittorrent-watchdog
+          automountServiceAccountToken: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: watchdog
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:48c53a5a356e3f955049f568808a1497e3d2fed2db1f792b6525218e3bf7d8c7
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/watchdog.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: DRY_RUN
+                  value: "0"
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: qbittorrent-watchdog

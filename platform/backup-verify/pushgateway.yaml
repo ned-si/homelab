@@ -160,6 +160,14 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: arr-search-missing
+        # qbittorrent-watchdog (apps/theater/qbittorrent-watchdog.yaml)
+        # pushes its verdict and restart events.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: theater
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: qbittorrent-watchdog
       ports:
         - port: http
           protocol: TCP

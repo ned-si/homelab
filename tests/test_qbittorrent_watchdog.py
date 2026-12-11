@@ -1,0 +1,344 @@
+"""apps/theater/qbittorrent-watchdog.yaml: the download-stall watchdog.
+Unit tests import watchdog.py from the ConfigMap. Integration tests run main() against one fake
+server that answers as qBittorrent, the Kubernetes API and the Pushgateway and records every call.
+The stall test reproduces the stall of 2026-12-11 (issue #2495).
+"""
+import http.server
+import importlib.util
+import json
+import socket
+import subprocess
+import threading
+import time
+import pytest
+from conftest import REPO
+
+MANIFEST = REPO / "apps/theater/qbittorrent-watchdog.yaml"
+NOW = time.time()
+
+
+def docs():
+    out = subprocess.run(["yq", "-o=json", "-I=0", ".", str(MANIFEST)],
+                         capture_output=True, text=True, check=True).stdout
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+DOCS = docs()
+SOURCE = next(d for d in DOCS if d["kind"] == "ConfigMap")["data"]["watchdog.py"]
+
+
+def load(tmp_path):
+    path = tmp_path / "watchdog.py"
+    path.write_text(SOURCE)
+    spec = importlib.util.spec_from_file_location("watchdog", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture
+def wd(tmp_path, monkeypatch):
+    mod = load(tmp_path)
+    sa = tmp_path / "sa"
+    sa.mkdir()
+    (sa / "token").write_text("fake-token\n")
+    monkeypatch.setattr(mod, "SA_DIR", str(sa))
+    monkeypatch.setattr(mod, "INTERVAL", 0)
+    monkeypatch.delenv("DRY_RUN", raising=False)
+    return mod
+
+
+def torrent(state="downloading", swarm=50, seeds=0, active=60, progress=0.5):
+    return {"state": state, "num_complete": swarm, "num_seeds": seeds, "progress": progress,
+            "last_activity": int(NOW - active)}
+
+
+# Today's stall: the downloads of healthy swarms, none connected to a seed.
+STALLED = [torrent(swarm=130), torrent(swarm=99), torrent("forcedDL", swarm=67), torrent("stalledDL", swarm=40)]
+# The same downloads 5 minutes after the restart (live sample of 2026-12-11).
+FLOWING = [torrent(swarm=130, seeds=9), torrent(swarm=99, seeds=8), torrent("forcedDL", swarm=67, seeds=9),
+           torrent("stalledDL", swarm=40)]
+
+
+def transfer(data=10**9, status="connected"):
+    return {"connection_status": status, "dl_info_data": data, "dl_info_speed": 0}
+
+
+# judge(): one sample.
+
+def test_stall_of_2026_12_11(wd):
+    assert wd.judge(transfer(), STALLED, NOW) == ("stalled", 4, 0)
+
+
+def test_downloads_with_seeds_flow(wd):
+    assert wd.judge(transfer(), FLOWING, NOW) == ("flowing", 4, 3)
+
+
+def test_one_seeded_download_in_ten_is_still_stalled(wd):
+    torrents = [torrent() for _ in range(9)] + [torrent(seeds=1)]
+    assert wd.judge(transfer(), torrents, NOW)[0] == "stalled"
+    assert wd.judge(transfer(), torrents + [torrent(seeds=2)], NOW)[0] == "flowing"
+
+
+@pytest.mark.parametrize("excluded", [
+    torrent("queuedDL"), torrent("stoppedDL"), torrent("metaDL"), torrent("uploading", progress=1),
+    torrent("stalledUP", progress=1), torrent("forcedUP", progress=1), torrent(progress=1),
+    torrent(swarm=9), torrent(swarm=-1), torrent(active=7300), {"state": "downloading"}, "junk",
+])
+def test_never_a_download_that_should_move(wd, excluded):
+    """Seeding, queued, stopped, metadata-less, dead or malformed: an idle session."""
+    assert wd.judge(transfer(), [torrent(), torrent(), excluded], NOW) == ("idle", 2, 0)
+
+
+def test_seeding_only_is_idle(wd):
+    torrents = [torrent("stalledUP", progress=1) for _ in range(50)] + [torrent("queuedDL") for _ in range(200)]
+    assert wd.judge(transfer(), torrents, NOW) == ("idle", 0, 0)
+
+
+def test_disconnected_is_offline(wd):
+    assert wd.judge(transfer(status="disconnected"), STALLED, NOW)[0] == "offline"
+
+
+def test_parse_time(wd):
+    assert wd.parse_time("2026-12-11T13:58:36Z") == 1796997516
+
+
+# main() against the fake server.
+
+class Fake:
+    def __init__(self):
+        self.transfers = [transfer()]
+        self.torrents = [STALLED]
+        self.started = NOW - 3600
+        self.pods = None
+        self.qbt_status = 200
+        self.patch_status = 200
+        self.delay = 0
+        self.calls = []
+        self.pushes = []
+
+    def pods_json(self):
+        if self.pods is not None:
+            return self.pods
+        started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.started))
+        return {"items": [{"metadata": {"name": "qbittorrent-x"}, "status": {"containerStatuses": [
+            {"name": "qbittorrent", "state": {"running": {"startedAt": started}}}]}}]}
+
+
+def pop(series):
+    return series.pop(0) if len(series) > 1 else series[0]
+
+
+@pytest.fixture
+def fake(wd, monkeypatch):
+    state = Fake()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, body=None):
+            data = json.dumps(body).encode() if body is not None else b""
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            state.calls.append(("GET", self.path, self.headers.get("Authorization")))
+            if self.path.startswith("/api/v2/"):
+                time.sleep(state.delay)
+                if state.qbt_status != 200:
+                    return self.reply(state.qbt_status)
+                if self.path == "/api/v2/transfer/info":
+                    return self.reply(200, pop(state.transfers))
+                if self.path == "/api/v2/torrents/info?filter=downloading":
+                    return self.reply(200, pop(state.torrents))
+            if self.path == "/api/v1/namespaces/theater/pods?labelSelector=app.kubernetes.io%2Fname%3Dqbittorrent":
+                return self.reply(200, state.pods_json())
+            self.reply(404)
+
+        def do_PATCH(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            state.calls.append(("PATCH", self.path, self.headers.get("Authorization"),
+                                self.headers.get("Content-Type"), body))
+            self.reply(state.patch_status, {})
+
+        def push(self):
+            text = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            state.pushes.append((self.command, self.path, text))
+            self.reply(200)
+
+        do_PUT = do_POST = push
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}"
+    for name in ("QBT", "KUBE", "PUSHGATEWAY"):
+        monkeypatch.setattr(wd, name, url)
+    yield state
+    srv.shutdown()
+
+
+def patches(fake):
+    return [c for c in fake.calls if c[0] == "PATCH"]
+
+
+def figures(fake):
+    return {line.split()[0]: line.split()[1] for _, path, text in fake.pushes
+            if path == "/metrics/job/qbittorrent-watchdog" for line in text.splitlines() if not line.startswith("#")}
+
+
+def test_stall_restarts_and_records(wd, fake):
+    """The stall of 2026-12-11: three stalled samples restart the Deployment."""
+    fake.transfers = [transfer(10**9), transfer(10**9 + 2**20), transfer(10**9 + 2 * 2**20)]
+    assert wd.main() == 0
+    (patch,) = patches(fake)
+    assert patch[1] == "/apis/apps/v1/namespaces/theater/deployments/qbittorrent?fieldManager=qbittorrent-watchdog"
+    assert patch[2] == "Bearer fake-token"
+    assert patch[3] == "application/strategic-merge-patch+json"
+    stamp = patch[4]["spec"]["template"]["metadata"]["annotations"]["kubectl.kubernetes.io/restartedAt"]
+    assert abs(wd.parse_time(stamp) - time.time()) < 5
+    assert [p[:2] for p in fake.pushes] == [("PUT", "/metrics/job/qbittorrent-watchdog-event"),
+                                            ("POST", "/metrics/job/qbittorrent-watchdog")]
+    assert ('source="qbittorrent-watchdog",kind="restart",app="theater",'
+            'what="qBittorrent restarted: downloads stalled",result="ok"') in fake.pushes[0][2]
+    got = figures(fake)
+    assert got["qbittorrent_watchdog_stalled"] == "1"
+    assert got["qbittorrent_watchdog_restart_timestamp_seconds"] == got["qbittorrent_watchdog_last_run_timestamp_seconds"]
+    assert sum(1 for c in fake.calls if c[1] == "/api/v2/transfer/info") == 3
+
+
+def test_flowing_stops_at_the_first_sample(wd, fake):
+    fake.torrents = [FLOWING]
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert sum(1 for c in fake.calls if c[1] == "/api/v2/transfer/info") == 1
+    got = figures(fake)
+    assert got["qbittorrent_watchdog_stalled"] == "0"
+    assert "qbittorrent_watchdog_restart_timestamp_seconds" not in got
+    assert [p[1] for p in fake.pushes] == ["/metrics/job/qbittorrent-watchdog"]
+
+
+def test_bytes_arriving_are_no_stall(wd, fake):
+    """No seed counted, but 2 MiB/s or more arrived: the counts lag, the data does not."""
+    fake.transfers = [transfer(0), transfer(10 * 2**30)]
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == "0"
+
+
+def test_stall_that_clears_in_the_last_sample(wd, fake):
+    fake.torrents = [STALLED, STALLED, FLOWING]
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == "0"
+
+
+def test_seeding_only_session_is_left_alone(wd, fake):
+    fake.torrents = [[torrent("stalledUP", progress=1)] * 20 + [torrent("queuedDL")] * 100]
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == "0"
+
+
+def test_fresh_session_is_in_grace(wd, fake):
+    fake.started = NOW - 300
+    assert wd.main() == 0
+    assert not [c for c in fake.calls if c[1].startswith("/api/v2/")]
+    assert not patches(fake)
+    got = figures(fake)
+    assert "qbittorrent_watchdog_stalled" not in got
+    assert "qbittorrent_watchdog_last_run_timestamp_seconds" in got
+
+
+@pytest.mark.parametrize("pods", [
+    {"items": []},
+    {"items": [{"metadata": {"deletionTimestamp": "x"}, "status": {"containerStatuses": [
+        {"name": "qbittorrent", "state": {"running": {"startedAt": "2026-12-11T10:00:00Z"}}}]}}]},
+    {"items": [{"status": {"containerStatuses": [{"name": "qbittorrent", "state": {"waiting": {}}}]}}]},
+    {"items": [{"status": {"containerStatuses": [
+        {"name": "qbittorrent", "state": {"running": {"startedAt": "2026-12-11T10:00:00Z"}}}]}}] * 2},
+])
+def test_not_one_running_container_is_not_judged(wd, fake, pods):
+    fake.pods = pods
+    assert wd.main() == 0
+    assert not [c for c in fake.calls if c[1].startswith("/api/v2/")]
+    assert "qbittorrent_watchdog_stalled" not in figures(fake)
+
+
+def test_refused_connections_are_left_to_kubernetes(wd, fake, monkeypatch):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        closed = s.getsockname()[1]
+    monkeypatch.setattr(wd, "QBT", f"http://127.0.0.1:{closed}")
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert "qbittorrent_watchdog_stalled" not in figures(fake)
+
+
+def test_unresponsive_webui_is_restarted(wd, fake, monkeypatch):
+    monkeypatch.setattr(wd, "TIMEOUT", 0.2)
+    fake.delay = 0.5
+    assert wd.main() == 0
+    assert len(patches(fake)) == 1
+    assert figures(fake)["qbittorrent_watchdog_stalled"] == "1"
+
+
+def test_session_restarted_during_the_check(wd, fake):
+    fake.transfers = [transfer(10**9), transfer(10**3)]
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert "qbittorrent_watchdog_stalled" not in figures(fake)
+
+
+def test_failed_restart_fails_the_run_and_stays_stalled(wd, fake):
+    fake.patch_status = 403
+    assert wd.main() == 1
+    assert len(patches(fake)) == 1
+    assert 'result="failed"' in fake.pushes[0][2]
+    got = figures(fake)
+    assert got["qbittorrent_watchdog_stalled"] == "1"
+    assert "qbittorrent_watchdog_restart_timestamp_seconds" not in got
+
+
+def test_webui_error_fails_without_a_push(wd, fake):
+    fake.qbt_status = 403
+    assert wd.main() == 1
+    assert not patches(fake)
+    assert not fake.pushes
+
+
+def test_dry_run_only_reads(wd, fake, monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "1")
+    assert wd.main() == 0
+    assert not patches(fake)
+    assert not fake.pushes
+
+
+def test_bad_dry_run(wd, monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "yes")
+    assert wd.main() == 2
+
+
+# The manifest.
+
+def test_role_is_least_privilege():
+    role = next(d for d in DOCS if d["kind"] == "Role")
+    assert role["rules"] == [
+        {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
+        {"apiGroups": ["apps"], "resources": ["deployments"], "resourceNames": ["qbittorrent"], "verbs": ["patch"]},
+    ]
+    sa = next(d for d in DOCS if d["kind"] == "ServiceAccount")
+    assert sa["automountServiceAccountToken"] is False
+    pod = next(d for d in DOCS if d["kind"] == "CronJob")["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == "qbittorrent-watchdog"
+
+
+def test_a_run_fits_its_deadline(tmp_path):
+    """Three samples of two 30 s calls, two waits, the pod list, the restart and two pushes."""
+    wd = load(tmp_path)
+    job = next(d for d in DOCS if d["kind"] == "CronJob")["spec"]["jobTemplate"]["spec"]
+    worst = wd.SAMPLES * 2 * wd.TIMEOUT + (wd.SAMPLES - 1) * wd.INTERVAL + 2 * wd.TIMEOUT + 2 * 10
+    assert worst < job["activeDeadlineSeconds"]

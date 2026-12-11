@@ -32,6 +32,7 @@ home/home-assistant-backup
 home/home-prune
 theater/qbittorrent-private-seed
 theater/qbittorrent-cleanup
+theater/qbittorrent-watchdog
 theater/bazarr-nightly
 theater/plex-label-sync
 theater/manga-ingest
