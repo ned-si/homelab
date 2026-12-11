@@ -78,7 +78,7 @@ spec:
           serviceAccountName: node-autorecover
           volumes:
           - configMap:
-              name: node-autorecover-b62dg4668t
+              name: node-autorecover-4297b7hb5c
             name: app
           - name: bmc
             secret:

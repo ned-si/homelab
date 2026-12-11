@@ -387,6 +387,27 @@ def test_main_power_off_refused_is_not_a_cycle(monkeypatch):
     assert did["bmc"].calls == [(4, False)]
     assert did["writes"][0][-1]["phase"] == "off" and did["writes"][-1] == []
     assert [g for _, g, _ in did["pushes"]] == ["node-autorecover"]
+    assert 'node_autorecover_handling{node="homelab-w-1"} 0' in did["pushes"][0][2]
+
+
+def test_main_state_write_fails_releases_hold(monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "0")
+    did = fake_run(monkeypatch, *world(**{"homelab-w-1": 900}))
+
+    def fail(cm, cy, now):
+        raise ar.Error("PUT configmaps/node-autorecover-state: HTTP 403")
+
+    monkeypatch.setattr(ar, "write_state", fail)
+    assert ar.main() == 1
+    assert did["bmc"].calls == []
+    assert 'node_autorecover_handling{node="homelab-w-1"} 0' in did["pushes"][-1][2]
+
+
+def test_main_power_on_unconfirmed_keeps_hold(monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "0")
+    did = fake_run(monkeypatch, *world(**{"homelab-w-1": 900}), bmc=FakeBMC(on=False))
+    assert ar.main() == 1
+    assert 'node_autorecover_handling{node="homelab-w-1"} 1' in did["pushes"][-1][2]
 
 
 def test_main_power_off_unconfirmed_powers_on(monkeypatch):

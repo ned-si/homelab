@@ -532,7 +532,7 @@ def main():
             print(f"dry run: would {result['action'][0]} {result['action'][1]}", flush=True)
         return 0
 
-    code, events = 0, []
+    code, events, recorded = 0, [], False
     try:
         changed = False
         for c in cycles:
@@ -556,12 +556,14 @@ def main():
                 record = {"node": name, "slot": slot, "at": now, "phase": "off"}
                 cycles.append(record)
                 cm = write_state(cm, cycles, now)
+                recorded = True
                 print(f"power-cycling {name} (slot {slot})", flush=True)
                 try:
                     bmc.set_power(slot, False)
                 except Error as e:
                     if slot_on(bmc, slot):
                         # Never off: not a cycle, the next run may try again.
+                        recorded = False
                         cycles.remove(record)
                         cm = write_state(cm, cycles, time.time())
                         raise Error(f"{name} (slot {slot}): power-off failed, slot still on: {e}")
@@ -581,6 +583,9 @@ def main():
     except Error as e:
         print(f"ERROR {e}", flush=True)
         code = 1
+        if result["action"] and result["action"][0] == "cycle" and not recorded:
+            # No cycle on record: release the HomelabNodeDown hold so a repeating failure pages.
+            result["nodes"][result["action"][1]]["handling"] = 0
 
     for name, res, when in events:
         if not push("PUT", f"node-autorecover-event/node/{name}", event_text(name, res, when)):

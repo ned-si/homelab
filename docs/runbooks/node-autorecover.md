@@ -144,7 +144,9 @@ manual cycle).
   `concurrencyPolicy: Replace` and a 110-second deadline, so the next
   schedule drops that Job and starts a fresh run.
 - A power-off the BMC refuses is not counted when the slot still reads as
-  on; the next run tries again within the budget.
+  on; the next run tries again within the budget. That run, like one whose
+  state write fails before the power-off, releases the `HomelabNodeDown`
+  hold, so a failure that repeats pages after 15 minutes.
 - If the Pushgateway was on the frozen node and has not moved yet,
   `HomelabNodeDown` may page during a cycle that works.
 - The BMC login can do everything the BMC can (flash, power every slot):
