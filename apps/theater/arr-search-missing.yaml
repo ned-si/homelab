@@ -1,0 +1,531 @@
+# Missing searches (docs/theater.md, "Missing searches"). Sonarr and Radarr
+# only grab what their RSS sync sees; nothing searches a missing episode or
+# film again on its own. Each night this CronJob sends a bounded number of
+# searches through their command API, never-searched and oldest-searched
+# items first. It skips the night while qBittorrent's queue is long or the
+# share would pass 85 %, skips an app whose own queue is long or whose
+# indexers are all backed off, and stops an app when a new back-off appears.
+# `DRY_RUN=1` only reads.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arr-search-missing
+  namespace: theater
+data:
+  # The per-night bounds. A season search counts its missing episodes.
+  # estimate_gb per item feeds the disk rule with what a night could grab.
+  rules.json: |
+    {
+      "max_queued": 20,
+      "disk_path": "/data",
+      "disk_percent": 85,
+      "min_hours_since_search": 24,
+      "season_max_episodes": 50,
+      "command_timeout_minutes": 10,
+      "run_minutes": 50,
+      "apps": {
+        "radarr": {
+          "url": "http://radarr.theater.svc.cluster.local:7878/arr/radarr/api/v3", "key_env": "RADARR_API_KEY",
+          "max_items": 20, "max_queue": 20, "estimate_gb": 10
+        },
+        "sonarr": {
+          "url": "http://sonarr.theater.svc.cluster.local:8989/arr/sonarr/api/v3", "key_env": "SONARR_API_KEY",
+          "max_items": 100, "max_queue": 200, "estimate_gb": 1.5
+        }
+      }
+    }
+  search.py: |
+    import datetime as dt, http.cookiejar, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+
+    START = time.monotonic()
+    QBT = os.environ.get("QBITTORRENT_URL", "http://qbittorrent.theater.svc.cluster.local:8080")
+    RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
+    PUSHGATEWAY = os.environ.get("PUSHGATEWAY", "http://pushgateway.backup-verify.svc:9091")
+    LIMITS = {"max_queued": ("int", 0, 200), "disk_percent": ("int", 50, 95),
+              "min_hours_since_search": ("number", 0, 720), "season_max_episodes": ("int", 1, 200),
+              "command_timeout_minutes": ("int", 1, 60), "run_minutes": ("int", 1, 55)}
+    APP_LIMITS = {"max_items": ("int", 1, 500), "max_queue": ("int", 0, 5000), "estimate_gb": ("number", 0.1, 100)}
+    APPS = ("radarr", "sonarr")  # the order they run in
+    # The apps' back-off shows as these health checks, the indexer names after the last ": ".
+    BACK_OFF_CHECKS = ("IndexerStatusCheck", "IndexerLongTermStatusCheck")
+    COMMAND_ENDED = ("completed", "failed", "aborted", "cancelled", "orphaned")
+    DRY = False
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+    class RulesError(Exception):
+        pass
+
+
+    class AppError(Exception):
+        pass
+
+
+    def integer(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
+
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+    def check_limits(obj, limits, where):
+        for k, (kind, lo, hi) in limits.items():
+            v = obj[k]
+            if not (integer(v) if kind == "int" else number(v)) or not lo <= v <= hi:
+                raise RulesError(f"{where}{k}: {kind} {lo}-{hi} expected")
+
+
+    def load_rules(path, env):
+        try:
+            with open(path) as f:
+                rules = json.load(f)
+        except (OSError, ValueError) as e:
+            raise RulesError(f"rules.json: {e}")
+        if not isinstance(rules, dict):
+            raise RulesError("rules.json: not an object")
+        keys = set(LIMITS) | {"disk_path", "apps"}
+        for k in sorted(keys ^ set(rules)):
+            raise RulesError(f"rules.json: {k}: {'missing' if k in keys else 'unknown key'}")
+        check_limits(rules, LIMITS, "rules.json: ")
+        if not isinstance(rules["disk_path"], str) or not rules["disk_path"].startswith("/"):
+            raise RulesError("rules.json: disk_path: absolute path expected")
+        apps = rules["apps"]
+        if not isinstance(apps, dict) or not apps or set(apps) - set(APPS):
+            raise RulesError(f"rules.json: apps: {' and/or '.join(APPS)} expected")
+        for app, a in apps.items():
+            where = f"rules.json: apps.{app}."
+            if not isinstance(a, dict) or set(a) != set(APP_LIMITS) | {"url", "key_env"}:
+                raise RulesError(f"{where[:-1]}: url, key_env, {', '.join(APP_LIMITS)} expected")
+            check_limits(a, APP_LIMITS, where)
+            if not isinstance(a["url"], str) or not a["url"].startswith(("http://", "https://")):
+                raise RulesError(f"{where}url: http:// or https:// expected")
+            if not isinstance(a["key_env"], str) or not env.get(a["key_env"]):
+                raise RulesError(f"{where}key_env: {a['key_env']} not set")
+        return rules
+
+
+    def parse_time(value):
+        """An *arr timestamp as epoch seconds; None when absent or unreadable."""
+        if not isinstance(value, str):
+            return None
+        try:
+            # .NET writes up to 7 fractional digits; fromisoformat takes 6.
+            t = dt.datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", value.replace("Z", "+00:00")))
+        except ValueError:
+            return None
+        return (t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)).timestamp()
+
+
+    def search_order(records):
+        """Never searched first, then the oldest search; the id breaks ties."""
+        return sorted(records, key=lambda r: (parse_time(r.get("lastSearchTime")) is not None,
+                                              parse_time(r.get("lastSearchTime")) or 0, r["id"]))
+
+
+    def due(r, now, hours):
+        t = parse_time(r.get("lastSearchTime"))
+        return t is None or now - t >= hours * 3600
+
+
+    def valid_episode(e):
+        return isinstance(e, dict) and all(integer(e.get(k)) for k in ("id", "seriesId", "seasonNumber"))
+
+
+    def valid_movie(m):
+        return isinstance(m, dict) and integer(m.get("id")) and isinstance(m.get("isAvailable"), bool)
+
+
+    def files_in_season(series, season):
+        for s in series.get("seasons") or []:
+            if isinstance(s, dict) and s.get("seasonNumber") == season:
+                n = (s.get("statistics") or {}).get("episodeFileCount")
+                return n if integer(n) else None
+        return None
+
+
+    def sonarr_plan(episodes, series, queued, rules, budget, now):
+        """[(command, episodes covered)]: seasons in the order of their oldest-searched episode.
+
+        A season with no file yet whose every missing episode is due gets one SeasonSearch
+        (packs); anime above season_max_episodes and every other season get EpisodeSearch on
+        their due episodes, at most season_max_episodes per command. A season search larger
+        than what is left waits for the next night, unless it is the night's first.
+        """
+        by_id = {s["id"]: s for s in series if isinstance(s, dict) and integer(s.get("id"))}
+        missing = {}
+        for e in episodes:
+            key = (e["seriesId"], e["seasonNumber"])
+            missing[key] = missing.get(key, 0) + 1
+        groups = {}
+        for e in search_order(episodes):
+            if e["id"] not in queued and due(e, now, rules["min_hours_since_search"]):
+                groups.setdefault((e["seriesId"], e["seasonNumber"]), []).append(e)
+        plan, left, cap = [], budget, rules["season_max_episodes"]
+        for (sid, season), group in groups.items():
+            if left <= 0:
+                break
+            s = by_id.get(sid, {})
+            anime = s.get("seriesType") == "anime"
+            whole = (len(group) >= 2 and len(group) == missing[(sid, season)]
+                     and files_in_season(s, season) == 0 and not (anime and len(group) > cap))
+            if whole:
+                if len(group) > left and plan:
+                    break
+                plan.append(({"name": "SeasonSearch", "seriesId": sid, "seasonNumber": season}, len(group)))
+                left -= len(group)
+            else:
+                ids = [e["id"] for e in group]
+                while ids and left > 0:
+                    chunk, ids = ids[:min(left, cap)], ids[min(left, cap):]
+                    plan.append(({"name": "EpisodeSearch", "episodeIds": chunk}, len(chunk)))
+                    left -= len(chunk)
+        return plan
+
+
+    def radarr_plan(movies, queued, rules, budget, now):
+        """[(command, 1)]: available films, never-searched and oldest-searched first."""
+        ms = [m for m in search_order(movies) if m["isAvailable"] and m["id"] not in queued
+              and due(m, now, rules["min_hours_since_search"])]
+        return [({"name": "MoviesSearch", "movieIds": [m["id"]]}, 1) for m in ms[:budget]]
+
+
+    def backed_off(health, names):
+        """The indexer names the back-off checks list. A message that names none of the
+        known indexers (a changed wording) counts for all of them."""
+        out = set()
+        for check in health:
+            if isinstance(check, dict) and check.get("source") in BACK_OFF_CHECKS:
+                listed = set((check.get("message") or "").rpartition(": ")[2].split(", "))
+                out |= (listed & names) or set(names)
+        return out
+
+
+    def night_gate(torrents, disk, estimate, rules):
+        """None, or why the whole night is skipped."""
+        queued = sum(1 for t in torrents if isinstance(t, dict) and t.get("state") == "queuedDL")
+        if queued > rules["max_queued"]:
+            return f"qBittorrent queue {queued} > {rules['max_queued']}"
+        left = sum(t.get("amount_left") or 0 for t in torrents
+                   if isinstance(t, dict) and number(t.get("amount_left")) and number(t.get("progress"))
+                   and t["progress"] < 1)
+        used = disk["totalSpace"] - disk["freeSpace"]
+        pct = (used + left + estimate) * 100 / disk["totalSpace"]
+        if pct >= rules["disk_percent"]:
+            return f"disk {pct:.0f} % with what is downloading and tonight's estimate >= {rules['disk_percent']} %"
+        return None
+
+
+    def call(method, url, form=None, body=None, headers=None, timeout=30):
+        if DRY and method != "GET" and not url.endswith("/api/v2/auth/login"):
+            raise RuntimeError(f"dry run sent {method}")
+        headers = dict(headers or {})
+        data = None
+        if form is not None:
+            data = urllib.parse.urlencode(form).encode()
+        elif body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with opener.open(req, timeout=timeout) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+
+    class Arr:
+        def __init__(self, app, conf, key):
+            self.app, self.url, self.key = app, conf["url"].rstrip("/"), key
+
+        def request(self, method, path, body=None, ok=(200,), timeout=60):
+            status, text = call(method, self.url + path, body=body, headers={"X-Api-Key": self.key}, timeout=timeout)
+            if status not in ok:
+                raise AppError(f"{self.app} {path.split('?')[0]}: HTTP {status}")
+            try:
+                return json.loads(text)
+            except ValueError:
+                raise AppError(f"{self.app} {path.split('?')[0]}: not JSON")
+
+        def get(self, path, kind=list):
+            v = self.request("GET", path)
+            if not isinstance(v, kind):
+                raise AppError(f"{self.app} {path.split('?')[0]}: {kind.__name__} expected")
+            return v
+
+        def pages(self, path, limit=50):
+            out, page = [], 1
+            sep = "&" if "?" in path else "?"
+            while True:
+                q = self.get(f"{path}{sep}page={page}&pageSize=1000", dict)
+                if not isinstance(q.get("records"), list) or not integer(q.get("totalRecords")):
+                    raise AppError(f"{self.app} {path.split('?')[0]}: records and totalRecords expected")
+                out += q["records"]
+                if not q["records"] or len(out) >= q["totalRecords"] or page >= limit:
+                    return out
+                page += 1
+
+        def command(self, body):
+            c = self.request("POST", "/command", body=body, ok=(200, 201))
+            if not isinstance(c, dict) or not integer(c.get("id")):
+                raise AppError(f"{self.app} /command: id expected")
+            return c["id"]
+
+        def wait(self, cid, timeout):
+            """The command's end state, or None when it is still running at the timeout."""
+            end = time.monotonic() + timeout
+            while True:
+                c = self.get(f"/command/{cid}", dict)
+                if c.get("status") in COMMAND_ENDED:
+                    return c["status"]
+                if time.monotonic() >= end:
+                    return None
+                time.sleep(5)
+
+
+    def run_app(name, arr, rules, now, error):
+        """Missing items the app's searches covered tonight (0 when skipped)."""
+        conf = rules["apps"][name]
+        status = arr.get("/queue/status", dict)
+        if not integer(status.get("totalCount")):
+            raise AppError(f"{name} /queue/status: totalCount expected")
+        if status["totalCount"] > conf["max_queue"]:
+            print(f"{name}: skipped, queue {status['totalCount']} > {conf['max_queue']}", flush=True)
+            return 0
+        auto = {i["name"] for i in arr.get("/indexer")
+                if isinstance(i, dict) and isinstance(i.get("name"), str) and i.get("enableAutomaticSearch")}
+        before = backed_off(arr.get("/health"), auto)
+        if not auto - before:
+            print(f"{name}: skipped, no indexer with automatic search that is not backed off", flush=True)
+            return 0
+        records = arr.pages("/wanted/missing?monitored=true")
+        valid = valid_episode if name == "sonarr" else valid_movie
+        items = [r for r in records if valid(r)]
+        if len(items) < len(records):
+            print(f"WARNING {name}: {len(records) - len(items)} invalid missing record(s) left out", flush=True)
+        field = "episodeId" if name == "sonarr" else "movieId"
+        queued = {r.get(field) for r in arr.pages("/queue") if isinstance(r, dict)}
+        if name == "sonarr":
+            plan = sonarr_plan(items, arr.get("/series"), queued, rules, conf["max_items"], now)
+        else:
+            plan = radarr_plan(items, queued, rules, conf["max_items"], now)
+        would = "would " if DRY else ""
+        covered = 0
+        for body, n in plan:
+            if time.monotonic() - START >= rules["run_minutes"] * 60:
+                print(f"{name}: stopped, run time {rules['run_minutes']} min reached", flush=True)
+                break
+            new = backed_off(arr.get("/health"), auto) - before
+            if new:
+                print(f"{name}: stopped, indexer back-off: {', '.join(sorted(new))}", flush=True)
+                break
+            target = (f"series {body['seriesId']} season {body['seasonNumber']}" if "seriesId" in body
+                      else f"{'episodes' if 'episodeIds' in body else 'movie'} "
+                           f"{' '.join(map(str, body.get('episodeIds') or body.get('movieIds')))}")
+            print(f"{would}search {name} {body['name']} {target}: {n} item(s)", flush=True)
+            if DRY:
+                covered += n
+                continue
+            state = arr.wait(arr.command(body), rules["command_timeout_minutes"] * 60)
+            if state is None:
+                print(f"{name}: stopped, {body['name']} still running after "
+                      f"{rules['command_timeout_minutes']} min", flush=True)
+                covered += n
+                break
+            if state != "completed":
+                error(f"{name} {body['name']}: {state}")
+                break
+            covered += n
+        print(f"{'dry run: ' if DRY else ''}{name}: missing {len(items)}, queue {status['totalCount']}, "
+              f"searched {covered} in {len(plan)} planned command(s)", flush=True)
+        return covered
+
+
+    def event_text(what, result, when):
+        """The Homelab / Automation timeline event of the run, no title."""
+        return ("# TYPE automation_event_timestamp_seconds gauge\n"
+                f'automation_event_timestamp_seconds{{source="arr-search-missing",kind="search",app="theater",'
+                f'what="{what}",result="{result}",url="/d/homelab-automation"}} {when:.0f}\n')
+
+
+    def push(text):
+        req = urllib.request.Request(f"{PUSHGATEWAY}/metrics/job/arr-search-missing-event", data=text.encode(),
+                                     method="PUT", headers={"Content-Type": "text/plain; version=0.0.4"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                if 200 <= r.status < 300:
+                    return True
+                why = f"HTTP {r.status}"
+        except OSError as e:
+            why = str(e)
+        print(f"WARNING push: {why}", flush=True)
+        return False
+
+
+    def qbittorrent():
+        """qBittorrent's torrents, after the WebUI login the *arr apps use."""
+        status, body = call("POST", f"{QBT}/api/v2/auth/login", headers={"Referer": QBT},
+                            form={"username": os.environ["QBITTORRENT_USER"],
+                                  "password": os.environ["QBITTORRENT_PASS"]})
+        # qBittorrent 5.2 answers 204 with the session cookie; older ones 200 "Ok.".
+        if not (status == 204 or (status == 200 and body.strip() == "Ok.")):
+            raise AppError(f"qBittorrent login: HTTP {status}")
+        status, text = call("GET", f"{QBT}/api/v2/torrents/info", timeout=60)
+        if status != 200:
+            raise AppError(f"qBittorrent torrents/info: HTTP {status}")
+        torrents = json.loads(text)
+        if not isinstance(torrents, list):
+            raise AppError("qBittorrent torrents/info: list expected")
+        return torrents
+
+
+    def main():
+        global DRY
+        if os.environ.get("DRY_RUN", "0") not in ("0", "1"):
+            print("ERROR DRY_RUN: 0 or 1 expected")
+            return 2
+        DRY = os.environ.get("DRY_RUN", "0") == "1"
+        try:
+            rules = load_rules(RULES_FILE, os.environ)
+        except RulesError as e:
+            print(f"ERROR {e}")
+            return 2
+        if not (os.environ.get("QBITTORRENT_USER") and os.environ.get("QBITTORRENT_PASS")):
+            print("ERROR QBITTORRENT_USER and QBITTORRENT_PASS required")
+            return 2
+        apps = {n: Arr(n, rules["apps"][n], os.environ[rules["apps"][n]["key_env"]]) for n in APPS if n in rules["apps"]}
+        errors = []
+
+        def error(msg):
+            print(f"ERROR {msg}", flush=True)
+            errors.append(msg)
+
+        covered = {}
+        skip = None
+        try:
+            torrents = qbittorrent()
+            disk = None
+            for arr in apps.values():
+                disk = next((d for d in arr.get("/diskspace") if isinstance(d, dict)
+                             and d.get("path") == rules["disk_path"] and number(d.get("totalSpace"))
+                             and d["totalSpace"] > 0 and number(d.get("freeSpace"))), None)
+                if disk:
+                    break
+            if not disk:
+                raise AppError(f"no app reports the space of {rules['disk_path']}")
+            estimate = sum(a["max_items"] * a["estimate_gb"] * 1e9 for a in rules["apps"].values())
+            skip = night_gate(torrents, disk, estimate, rules)
+        except (OSError, ValueError, AppError) as e:
+            error(str(e))
+        if skip:
+            print(f"skipped: {skip}", flush=True)
+        elif not errors:
+            now = time.time()
+            for name, arr in apps.items():
+                try:
+                    covered[name] = run_app(name, arr, rules, now, error)
+                except (OSError, ValueError, AppError) as e:
+                    error(str(e))
+        if DRY:
+            return 1 if errors else 0
+        if skip:
+            what = f"missing search skipped: {skip}"
+        else:
+            what = (f"missing search: {covered.get('sonarr', 0)} episodes, "
+                    f"{covered.get('radarr', 0)} films")
+        code = 1 if errors else 0
+        if not push(event_text(what, "failed" if code else "ok", time.time())):
+            code = 1
+        return code
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: arr-search-missing
+  namespace: theater
+spec:
+  suspend: false
+  # Night in Zurich, before the theater backups (03:40Z) and after the CNPG
+  # base backups (00:30-01:00Z).
+  schedule: "15 1 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No retry: a new pod gets a fresh per-night budget, so retries
+      # would multiply the bound. The next night is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: arr-search-missing
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: search
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:48c53a5a356e3f955049f568808a1497e3d2fed2db1f792b6525218e3bf7d8c7
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/search.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: DRY_RUN
+                  value: "0"
+                # The qBittorrent WebUI login the *arr apps use
+                # (apps/secrets/lazylibrarian.sops.yaml).
+                - name: QBITTORRENT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: lazylibrarian
+                      key: QBITTORRENT_USER
+                - name: QBITTORRENT_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: lazylibrarian
+                      key: QBITTORRENT_PASS
+                # apps/secrets/recyclarr-api-keys.sops.yaml
+                - name: SONARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: recyclarr-api-keys
+                      key: SONARR_API_KEY
+                - name: RADARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: recyclarr-api-keys
+                      key: RADARR_API_KEY
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: arr-search-missing

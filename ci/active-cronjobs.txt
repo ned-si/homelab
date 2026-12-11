@@ -35,6 +35,7 @@ theater/qbittorrent-cleanup
 theater/bazarr-nightly
 theater/plex-label-sync
 theater/manga-ingest
+theater/arr-search-missing
 backup-verify/backup-verify-files
 backup-verify/backup-verify-postgres
 backup-verify/backup-verify-paperless

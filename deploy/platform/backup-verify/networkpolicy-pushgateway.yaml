@@ -38,6 +38,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: qbittorrent-cleanup
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: theater
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: arr-search-missing
     ports:
     - port: http
       protocol: TCP

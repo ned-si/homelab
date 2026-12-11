@@ -12,6 +12,8 @@ resources:
   - qbittorrent-private.yaml
   # Removes stale downloads through the app that grabbed them (docs/theater.md).
   - qbittorrent-cleanup.yaml
+  # Nightly bounded search for missing episodes and films (docs/theater.md).
+  - arr-search-missing.yaml
   - recyclarr.yaml
   # Plex Watchlist import lists in Sonarr and Radarr (docs/theater.md).
   - arr-import-lists.yaml

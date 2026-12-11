@@ -121,6 +121,7 @@ spec:
         - bazarr-nightly
         - arr-import-lists
         - qbittorrent-cleanup
+        - arr-search-missing
     toPorts:
     - ports:
       - port: "8989"

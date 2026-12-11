@@ -13,6 +13,8 @@ flowchart LR
   QS[qbittorrent-private-seed, 10 min: private seeds, preferences] --> QB
   QC[qbittorrent-cleanup, 10 min: stale downloads, blocked imports] --> QB & SR & LL
   QC -->|queue figures| PG[(Pushgateway)]
+  SM[arr-search-missing, nightly: bounded missing searches] --> SR
+  SM -->|run event| PG
   BZ[Bazarr: EN+FR, ES for orig-es, forced FR for kids-fr] --> NFS
   NFS --> PX[Plex] & JF[Jellyfin]
   NFS --> ABS[Audiobookshelf] & CWA[Calibre-Web Automated]
@@ -33,6 +35,7 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `apps/theater/arr-import-lists.yaml` | PostSync `arr-import-lists` (Plex Watchlist) |
 | `apps/theater/qbittorrent.yaml`, `qbittorrent-private.yaml` | qBittorrent on `192.168.1.200`, the private-seed CronJob, which also applies the managed preferences (`preferences.json`) |
 | `apps/theater/qbittorrent-cleanup.yaml` | CronJob `qbittorrent-cleanup`: strikes and removes stale downloads through the app that grabbed them; its import pass (`imports.py`) imports, rejects, clears or leaves complete downloads Sonarr and Radarr did not import; pushes the queue and import figures |
+| `apps/theater/arr-search-missing.yaml` | CronJob `arr-search-missing`: each night a bounded search for missing episodes and films, never-searched and oldest-searched first; skips on a long queue, the disk rule or indexer back-off; pushes its run event |
 | `apps/theater/sso.yaml`, `httproute.yaml` | `theater-sso` and the path routing on `theater.lilalala.com` |
 | `apps/theater/{plex,jellyfin}.yaml` | Players, off SSO |
 | `apps/theater/lazylibrarian.yaml`, `apps/books/` | Book acquisition and the two book apps |
@@ -122,6 +125,7 @@ PostSync Job `bazarr-settings` (`MODE=sync`) and the CronJob `bazarr-nightly`
 | Indexers fail for 6 h (login, cookie, locked account) | `ArrIndexersFailing` pages |
 | A managed qBittorrent preference does not take | `qbittorrent-private-seed` fails naming the key; `KubeJobFailed` (INFO) |
 | Dead downloads hold the queue | `qbittorrent-cleanup` removes them, the owner searches again; still nothing downloaded for 12 h: `QBittorrentQueueStuck` (review) |
+| A missing episode or film was not found when searched | `arr-search-missing` searches it again on a later night; a failed run is `KubeJobFailed` (INFO) and the next night runs |
 | `qbittorrent-cleanup` keeps failing | `QBittorrentCleanupStale` (review) after 1 h 30 |
 | A complete download the apps cannot import | the import pass imports it by ids, or rejects and searches again, or clears it; one it leaves for a person for 24 h: `QBittorrentImportReview` (review) |
 | Keycloak down | theater apps: port-forward and the local form login; Home Assistant: `?skip_oidc_redirect=true` |
