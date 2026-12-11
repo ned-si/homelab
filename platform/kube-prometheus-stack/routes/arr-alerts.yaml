@@ -103,8 +103,9 @@ spec:
               it may not reject, or an unknown rejection. The job's log names
               it with its download id, owner and reason.
         # Every watchdog verdict for an hour was a stall, or the grace after
-        # its restart: three restarts did not bring the downloads back, or
-        # the restart itself fails. One restart that works sends nothing.
+        # its restart: the restarts (at most two an hour) did not bring the
+        # downloads back, or the restart itself fails. One restart that works
+        # sends nothing.
         - alert: QBittorrentStallUnrecovered
           expr: |
             min(min_over_time(qbittorrent_watchdog_stalled{job="qbittorrent-watchdog"}[1h])) == 1
@@ -120,9 +121,9 @@ spec:
             description: >-
               The qbittorrent-watchdog CronJob has found qBittorrent's
               downloads stalled at every check for an hour: downloads with
-              seeds in their swarm have no seed connected and almost nothing
-              arrives. Its restarts did not bring them back, or the restart
-              failed. The WAN, the NFS share or qBittorrent itself is the
+              seeds in their swarm should move and under 2 MiB/s arrives.
+              Its restarts (at most two an hour) did not bring them back, or
+              the restart failed. The WAN, the NFS share or qBittorrent itself is the
               cause.
         - alert: QBittorrentWatchdogStale
           expr: |
