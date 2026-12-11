@@ -12,6 +12,11 @@ HOME = REPO / "apps" / "home" / "config"
 CONFIG = HOME / "configuration.yaml"
 AUTOMATIONS = HOME / "evcc-automations.yaml"
 ACL = HOME / "mosquitto" / "acl"
+SEALED = REPO / "apps" / "secrets" / "evcc-config.sops.yaml"
+EXAMPLE = REPO / "apps" / "secrets" / "evcc-config.sops.yaml.example"
+POLICY = REPO / "infrastructure" / "network-policies" / "59-evcc.yaml"
+DNS = {"io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns"}
+MOSQUITTO = {"io.kubernetes.pod.namespace": "home", "app.kubernetes.io/name": "mosquitto"}
 # The car key board's entities as Home Assistant names them (device
 # `Voiture`); the predicted IDs until the live device is added.
 ENTITIES = {
@@ -182,3 +187,50 @@ def test_automations_are_included():
     cfg = config()
     assert cfg["automation evcc"] == "!include evcc-automations.yaml"
     assert cfg["automation"] == "!include automations.yaml"
+
+
+def example() -> dict:
+    (secret,) = yaml.safe_load_all(EXAMPLE.read_text())
+    return yaml.safe_load(secret["stringData"]["evcc.yaml"])
+
+
+def mqtt_topics(node) -> list[str]:
+    if isinstance(node, dict):
+        own = [node["topic"]] if node.get("source") == "mqtt" else []
+        return own + [t for v in node.values() for t in mqtt_topics(v)]
+    if isinstance(node, list):
+        return [t for v in node for t in mqtt_topics(v)]
+    return []
+
+
+def test_example_topics_are_known():
+    cfg = example()
+    assert cfg["mqtt"]["topic"] == "evcc"
+    assert cfg["mqtt"]["user"] == "evcc"
+    topics = mqtt_topics(cfg["vehicles"])
+    assert topics and set(topics) <= set(TOPICS)
+    assert set(topics) >= {f"ha-state/{e.replace('.', '/')}/state" for e in STREAMED}
+
+
+def test_no_plaintext_evcc_config():
+    """evcc.yaml is sealed; only its placeholder template is readable."""
+    holders = {p for p in (REPO / "apps").rglob("*") if p.is_file() and "loadpoints:" in p.read_text(errors="ignore")}
+    assert holders == {EXAMPLE}
+    (secret,) = yaml.safe_load_all(SEALED.read_text())
+    assert secret["stringData"]["evcc.yaml"].startswith("ENC[")
+    assert "<" in example()["mqtt"]["password"]
+
+
+def test_evcc_egress_is_dns_mosquitto_and_the_wall_charger():
+    (evcc,) = [d for d in yaml.safe_load_all(POLICY.read_text()) if d["metadata"]["name"] == "evcc"]
+    egress = evcc["spec"]["egress"]
+    endpoints = [r["toEndpoints"][0]["matchLabels"] for r in egress if "toEndpoints" in r]
+    assert endpoints == [DNS, MOSQUITTO]
+    (mq,) = [r for r in egress if r.get("toEndpoints", [{}])[0].get("matchLabels") == MOSQUITTO]
+    assert mq["toPorts"] == [{"ports": [{"port": "1883", "protocol": "TCP"}]}]
+    cidrs = [r for r in egress if "toCIDR" in r]
+    (charger,) = cidrs
+    (cidr,) = charger["toCIDR"]
+    assert cidr.startswith("192.168.1.") and cidr.endswith("/32")
+    assert charger["toPorts"] == [{"ports": [{"port": "80", "protocol": "TCP"}]}]
+    assert all(set(r) <= {"toEndpoints", "toCIDR", "toPorts"} for r in egress)
