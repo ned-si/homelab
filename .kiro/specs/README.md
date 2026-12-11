@@ -107,7 +107,7 @@ Change specs, active:
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | task 1: the open facts, then experiment A (tasks 2-10) and the operator's go on experiment B (task 11) |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
-| [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 1 (tasks 4-5, 7-8): evcc, its UI and backups; then stage 2 (tasks 9-12) once the grid reader and the solar bridge are in |
+| [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 1 (tasks 5, 7-8): evcc's UI and backups, the stage 1 docs; then stage 2 (tasks 9-12) once the grid reader and the solar bridge are in |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
 

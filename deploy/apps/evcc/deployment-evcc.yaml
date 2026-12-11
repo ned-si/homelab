@@ -1,0 +1,100 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/evcc
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/evcc and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: evcc
+  name: evcc
+  namespace: evcc
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: evcc
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: evcc
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - evcc
+        - --config
+        - /etc/evcc/evcc.yaml
+        env:
+        - name: HOME
+          value: /data
+        - name: TZ
+          value: Europe/Zurich
+        image: evcc/evcc:0.320.0@sha256:71b4eacd8c1c859925d36c6b9400fa5cc93d33fb1da918dee1b72b53c1a3f8ad
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 5
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+        name: evcc
+        ports:
+        - containerPort: 7070
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 20m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /etc/evcc
+          name: config
+          readOnly: true
+        - mountPath: /data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - name: config
+        secret:
+          items:
+          - key: evcc.yaml
+            path: evcc.yaml
+          secretName: evcc-config
+      - name: data
+        persistentVolumeClaim:
+          claimName: evcc-data
+      - emptyDir: {}
+        name: tmp

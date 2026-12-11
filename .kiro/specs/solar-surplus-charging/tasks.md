@@ -70,7 +70,7 @@ as AC.
       `99` logs the warning and changes nothing; after a Mosquitto restart
       the `ha-state/#` topics are back once Home Assistant reconnects.
       [2.2, 2.3, 4.2-4.4] (#2511)
-- [ ] 4. The evcc app, branch `feat/evcc-app`, title `feat(evcc): charge
+- [x] 4. The evcc app, branch `feat/evcc-app`, title `feat(evcc): charge
       controller app`. Precondition (stage 1 message): the operator
       confirms the wall charger is on the home Wi-Fi, joining it through
       its setup hotspot with the vendor's installer app if not; the agent
@@ -96,7 +96,7 @@ as AC.
       port-forward, evcc shows the car connected while plugged in; AC 8
       (if the board's key cannot wake the car, `wakeup` comes out of the
       vehicle and the bridge in a follow-up PR). [3.1-3.3, 3.5, 3.7, 4.1,
-      5.5]
+      5.5] (#2525)
 - [ ] 5. evcc's UI behind Keycloak, branch `feat/evcc-sso`, title
       `feat(evcc): charge.lilalala.com behind Keycloak`: the realm lines
       (`proxy_clients`, `clients.conf`, `access.conf`,

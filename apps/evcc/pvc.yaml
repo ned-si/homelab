@@ -1,0 +1,17 @@
+# evcc.db: sessions, the UI password and the two settings evcc keeps out of
+# its config file (docs/runbooks/car-charging.md#settings-in-evccdb).
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: evcc-data
+  namespace: evcc
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: iscsi-retain
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
