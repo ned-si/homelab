@@ -61,6 +61,7 @@ spec:
         - qbittorrent-cleanup
         - manga-ingest
         - arr-search-missing
+        - qbittorrent-watchdog
     toPorts:
     - ports:
       - port: "8080"

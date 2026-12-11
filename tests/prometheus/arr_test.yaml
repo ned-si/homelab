@@ -285,3 +285,112 @@ tests:
       - eval_time: 1480m
         alertname: QBittorrentImportReview
         exp_alerts: []
+
+  # QBittorrentStallUnrecovered: the watchdog finds a stall from minute 10
+  # and its restarts never clear it; it fires once every verdict of the
+  # last hour is a stall (minute 69), 5 minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_watchdog_stalled{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0x9 1x120'
+      - series: 'qbittorrent_watchdog_last_run_timestamp_seconds{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0+60x130'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: QBittorrentStallUnrecovered
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: QBittorrentStallUnrecovered
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: human
+              namespace: theater
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentStallUnrecovered.md
+              summary: "qBittorrent downloads have stalled for an hour despite automatic restarts"
+              description: >-
+                The qbittorrent-watchdog CronJob has found qBittorrent's
+                downloads stalled at every check for an hour: downloads with
+                seeds in their swarm have no seed connected and almost nothing
+                arrives. Its restarts did not bring them back, or the restart
+                failed. The WAN, the NFS share or qBittorrent itself is the
+                cause.
+      - eval_time: 80m
+        alertname: QBittorrentWatchdogStale
+        exp_alerts: []
+
+  # Restarts that work: two stalls of 30 minutes, each followed by a
+  # flowing verdict, never page.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_watchdog_stalled{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0x9 1x30 0x4 1x30 0x60'
+      - series: 'qbittorrent_watchdog_last_run_timestamp_seconds{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0+60x135'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: QBittorrentStallUnrecovered
+        exp_alerts: []
+      - eval_time: 130m
+        alertname: QBittorrentStallUnrecovered
+        exp_alerts: []
+
+  # The watchdog stopped at minute 0 with a stall: its verdict is not
+  # current, so QBittorrentWatchdogStale speaks instead.
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_watchdog_stalled{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '1x100'
+      - series: 'qbittorrent_watchdog_last_run_timestamp_seconds{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0x100'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: QBittorrentStallUnrecovered
+        exp_alerts: []
+
+  # QBittorrentWatchdogStale: runs until minute 60, then none; it fires
+  # 30 minutes after the last run is 30 minutes old (minute 120).
+  - interval: 1m
+    input_series:
+      - series: 'qbittorrent_watchdog_last_run_timestamp_seconds{job="qbittorrent-watchdog", namespace="backup-verify"}'
+        values: '0+60x60 3600x100'
+    alert_rule_test:
+      - eval_time: 115m
+        alertname: QBittorrentWatchdogStale
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: QBittorrentWatchdogStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations: &watchdog-stale
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/QBittorrentWatchdogStale.md
+              summary: "No qbittorrent-watchdog run for over an hour"
+              description: >-
+                The CronJob theater/qbittorrent-watchdog has not finished a
+                check for over an hour: it is suspended or not scheduled, its
+                runs fail (qBittorrent answers with an error, the Kubernetes
+                API refuses its Role), or its push to the Pushgateway is
+                refused. A download stall is not restarted meanwhile.
+
+  # No run ever pushed: fires after 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'push_time_seconds{job="qbittorrent-cleanup", namespace="backup-verify"}'
+        values: '0+60x100'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: QBittorrentWatchdogStale
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: QBittorrentWatchdogStale
+        exp_alerts:
+          - exp_labels:
+              job: qbittorrent-watchdog
+              severity: warning
+              action: review
+              namespace: theater
+            exp_annotations: *watchdog-stale

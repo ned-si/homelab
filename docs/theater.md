@@ -969,6 +969,73 @@ q '{job="qbittorrent-cleanup"}'
 
 Expected: the series above and `push_time_seconds` under 600 seconds old.
 
+## Download stalls
+
+Under heavy load (about 2,000 torrents, 40 MB/s) qBittorrent can stop
+transferring while its WebUI still answers. One of its threads uses a whole
+core, the node's traffic falls from ~40k to ~1.5k packets/s, writes to the
+share stop (no dirty pages, no I/O pressure) and torrents with 40-130 seeds
+in their swarm have none connected. The node, its NIC and the NAS stay
+healthy, and a restart clears it. The liveness probe restarts qBittorrent
+only once the WebUI stops answering, which can take long or never happen.
+The thread is most likely libtorrent's network loop spinning, a known kind
+of bug in the libtorrent 2.1 builds with Boost 1.92
+([qBittorrent #25365](https://github.com/qbittorrent/qBittorrent/issues/25365)).
+
+The CronJob `qbittorrent-watchdog` (`apps/theater/qbittorrent-watchdog.yaml`,
+every 5 minutes) restarts qBittorrent when its downloads stall. It reads
+`transfer/info` and `torrents/info?filter=downloading` on the pod's address,
+not the Service, because a stalled pod can fail its readiness probe and
+leave the Service (pod addresses need no WebUI login). It judges each sample:
+
+| Verdict | When |
+|---|---|
+| `offline` | `connection_status` is `disconnected` |
+| `idle` | fewer than 3 downloads that should move: `downloading`, `stalledDL` or `forcedDL`, 10 or more seeds in the swarm (`num_complete`), data within 2 hours (`last_activity`) |
+| `flowing` | more than 10 % of those have a seed connected (`num_seeds`), or 2 MiB/s or more arrived since the previous sample (`dl_info_data`) |
+| `stalled` | otherwise, or the API times out (30 s) |
+
+Seeding, queued, stopped and metadata-less torrents are never downloads
+that should move, so an idle or seeding-only session is never restarted.
+A run takes up to 3 samples 2 minutes apart and stops at the first that is
+not stalled. Three stalled samples patch the Deployment's
+`kubectl.kubernetes.io/restartedAt` annotation (the Role allows that patch
+on `qbittorrent` only, and listing pods); Argo CD applies server-side and
+does not own that field, so the app stays Synced. A run does nothing while
+the qBittorrent container has been up for under 15 minutes, while it is not
+the only one running, or while nothing listens on the pod's address
+(Kubernetes is restarting it). A stall is restarted within about 10 minutes of the
+downloads losing their seeds, 25 if it starts during the 15 minutes after a
+restart.
+
+Each run pushes to the Pushgateway in `backup-verify` (group
+`qbittorrent-watchdog`): its end time
+(`qbittorrent_watchdog_last_run_timestamp_seconds`), its verdict
+(`qbittorrent_watchdog_stalled`, 1 or 0; a run in grace or without a
+verdict keeps the previous one) and the last restart
+(`qbittorrent_watchdog_restart_timestamp_seconds`). A restart is an event on
+the Homelab / Automation timeline, `qBittorrent restarted: downloads
+stalled`, and notifies nobody ([sre.md](sre.md#paging)):
+
+| Alert | When |
+|---|---|
+| [`QBittorrentStallUnrecovered`](runbooks/alerts/QBittorrentStallUnrecovered.md) (page) | every verdict for 1 hour is a stall, the grace after a restart included: three restarts did not help, or the restart fails |
+| [`QBittorrentWatchdogStale`](runbooks/alerts/QBittorrentWatchdogStale.md) (review) | no run pushed for 30 minutes, then 30 minutes |
+
+Check it (read-only, `q` from
+[Before you start](runbooks/alerts/README.md#before-you-start)):
+
+```sh
+q '{job="qbittorrent-watchdog"}'
+kubectl -n theater logs -l app.kubernetes.io/name=qbittorrent-watchdog --tail=10
+```
+
+Expected: `qbittorrent_watchdog_stalled 0`, a last run under 600 seconds
+old, and `sample 1/3: flowing, <n> of <m> downloads with a seed` (or
+`idle`). To stop it, set `suspend: true` on the CronJob and drop its line
+from `ci/active-cronjobs.txt`; removing `qbittorrent-watchdog.yaml` from
+`apps/theater/kustomization.yaml` removes it with its Role.
+
 ## Blocked imports
 
 Sonarr and Radarr import a finished download when its files match the grab.
@@ -1210,6 +1277,14 @@ or the skip lines, exit 0.
   connections did not raise it. The caps sit one step below the highest
   safe one (80 MiB/s, 200 connections), with margin for weeks nobody
   watches.
+- Download stalls are restarted by a watchdog, not fixed by a setting. In
+  the stalls of 2026-12-11 the share had nothing to write and no task waited
+  on I/O, so the disk I/O mode is not the cause, and the same speed and
+  connection caps held at full speed between them. The watchdog judges by
+  connected seeds and the bytes that arrive, not by qBittorrent's reported
+  rate, which lagged the stall by about 6 minutes, nor by CPU, which a
+  stall of another cause would not show. A tighter liveness probe would
+  restart only stalls that also hang the WebUI.
 - qBittorrent's preferences are applied through the WebUI API by the existing
   10-minute CronJob, not written into `qBittorrent.conf` by an init container
   or set by a PostSync Job. The config file's keys changed names and units
