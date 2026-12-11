@@ -35,7 +35,7 @@ spec:
       valueFiles:
       - $values/platform/o11y-compare/values-loki.yaml
     repoURL: https://grafana-community.github.io/helm-charts
-    targetRevision: 21.6.5
+    targetRevision: 22.0.1
   - chart: tempo
     helm:
       releaseName: tempo
