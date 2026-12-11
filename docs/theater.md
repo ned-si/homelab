@@ -597,9 +597,10 @@ qBittorrent has no global ratio or seeding-time limit and the categories
 inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
-are queued and stop uploading. Global caps: download 60 MiB/s, upload
-10 MiB/s, 200 connections, 60 per torrent, set from a measurement with
-Ethernet flow control off on every node
+are queued and stop uploading. Global caps: download 20 MiB/s, upload
+10 MiB/s, 200 connections, 60 per torrent. The download cap was lowered from
+60 MiB/s after a node dropped off the LAN under it (#2514), with Ethernet
+flow control already off on every node
 ([networking.md](networking.md#flow-control)); the reasons are under "Why it
 is like this". These settings are code: `preferences.json` in
 ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
@@ -622,7 +623,7 @@ kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   .max_connec_per_torrent] | @tsv'
 ```
 
-Expected: `true 30 10 10 true 62914560 10485760 200 60`.
+Expected: `true 30 10 10 true 20971520 10485760 200 60`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -1289,8 +1290,12 @@ or the skip lines, exit 0.
   logged a transmit timeout or a link drop, and the NAS, router and Gateway
   kept answering. Download averaged 32-34 MiB/s at every cap, with peaks
   near 50 MiB/s: the swarms limited it, not the caps or the LAN. 350
-  connections did not raise it. The caps sit one step below the highest
-  safe one (80 MiB/s, 200 connections), with margin for weeks nobody
+  connections did not raise it. The caps were set one step below the
+  highest safe one, 60 MiB/s with 200 connections. Later that day
+  homelab-w-1 dropped off the LAN again (no ping, no Talos API) after 36
+  minutes at 35-46 MiB/s and 35-46k packets/s on the node: the 15-minute
+  steps were too short to show it. The download cap went down to 20 MiB/s
+  (#2514), about half the packet rate of every drop so far, for weeks nobody
   watches.
 - Download stalls are restarted by a watchdog, not fixed by a setting. In
   the stalls of 2026-12-11 the share had nothing to write and no task waited
