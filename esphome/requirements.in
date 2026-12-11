@@ -1,3 +1,3 @@
 # ESPHome for the energy boards (scripts/esphome.sh), locked with hashes in
 # requirements.txt; Renovate (pip-compile) reruns the command in its header.
-esphome==2026.11.2
+esphome==2026.11.3
