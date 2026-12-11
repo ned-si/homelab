@@ -1409,3 +1409,9 @@ def test_kubectl_failure_names_the_step(world, monkeypatch, capsys):
     monkeypatch.setenv("O11Y_MEASURE_KUBECTL", str(world.out / "no-such-kubectl"))
     assert _measure(world, "--check") == 1
     assert "error: step sent logs: kubectl failed" in capsys.readouterr().err
+
+
+def test_clickhouse_tsv_fields_are_unescaped():
+    # engine_full comes back as TSV with quoted paths escaped; the scratch engine needs them plain.
+    assert measure.tsv_value(r"MergeTree() SETTINGS v = \'v3\'") == "MergeTree() SETTINGS v = 'v3'"
+    assert measure.tsv_value(r"a\tb\\c\nd") == "a\tb\\c\nd"

@@ -255,7 +255,15 @@ class Cluster:
         if lines[-1] == "":
             lines.pop()
         # An empty line is a row with one empty value (an empty service.name counts).
-        return [line.split("\t") for line in lines]
+        return [[tsv_value(v) for v in line.split("\t")] for line in lines]
+
+
+TSV_ESCAPES = {"t": "\t", "n": "\n", "r": "\r", "0": "\0", "b": "\b", "f": "\f", "\\": "\\", "'": "'"}
+
+
+def tsv_value(v: str) -> str:
+    """One TSV field as ClickHouse wrote it, unescaped (engine_full quotes its paths as \\')."""
+    return re.sub(r"\\(.)", lambda m: TSV_ESCAPES.get(m[1], m[0]), v)
 
 
 # Counts.
