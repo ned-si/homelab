@@ -111,7 +111,18 @@ bridge and the board. Then evcc goes back to 0 replicas.
    the maximum with `scripts/evcc-config.sh settings 6`.
 7. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
    Expected: `switch.voiture_charger` goes off and the car stops charging.
-8. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
+8. First backup, while the evcc pod runs (the Job follows it to its node):
+
+   ```sh
+   kubectl -n evcc create job --from=cronjob/evcc-backup evcc-backup-first
+   kubectl -n evcc wait --for=condition=complete job/evcc-backup-first --timeout=600s
+   kubectl -n evcc logs job/evcc-backup-first | grep evcc.db
+   kubectl -n evcc delete job evcc-backup-first
+   ```
+
+   Expected: `job.batch/evcc-backup-first condition met`, and the log
+   lists `/data/evcc.db` in the snapshot.
+9. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
    Argo CD:
 
    ```sh
@@ -120,10 +131,10 @@ bridge and the board. Then evcc goes back to 0 replicas.
    ```
 
    Expected: in Argo CD, `evcc` is `Synced` and `Healthy`, with 0 pods.
-9. The car stays stopped. To charge as before, turn `switch.voiture_charger`
+10. The car stays stopped. To charge as before, turn `switch.voiture_charger`
    on in Home Assistant, or unplug the car and plug it back in.
 
-If a step fails, go straight to step 8.
+If a step fails, go straight to step 9.
 
 ## The wall charger's address changes
 

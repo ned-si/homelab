@@ -161,3 +161,42 @@ spec:
         - ports:
             - port: "4180"
               protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# The backup Jobs (apps/evcc/backup.yaml)
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: backup-jobs
+  namespace: evcc
+spec:
+  description: >-
+    The evcc restic CronJobs: DNS and S3 on 443. The backup reads the volume,
+    so it talks to nothing else.
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [evcc-backup, evcc-prune]
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # RESTIC_REPOSITORY s3:https://s3.eu-central-1.amazonaws.com/...
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

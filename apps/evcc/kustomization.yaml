@@ -11,6 +11,7 @@ resources:
   - service.yaml
   - sso.yaml
   - httproute.yaml
+  - backup.yaml
 
 # oauth2-proxy config of evcc-sso (sso.yaml). The name hash makes a change
 # here a new ConfigMap, which rolls the Deployment.
