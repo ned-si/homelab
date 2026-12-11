@@ -35,8 +35,19 @@ spec:
               fires. Check `kubectl get nodes` and
               `talosctl -n <node IP> dmesg`.
 
+        # Holds while a fresh node-autorecover run handles the node (it pages
+        # NodeAutorecoverGaveUp itself when it gives up), so a power-cycle
+        # that works pages nobody (platform/node-autorecover/rules.yaml).
         - alert: HomelabNodeDown
-          expr: max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
+          expr: |
+            max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
+            unless on (node) (
+              (
+                max by (node) (node_autorecover_handling{job="node-autorecover"}) == 1
+                or max by (node) (node_autorecover_gave_up{job="node-autorecover"}) == 1
+              )
+              and on () time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) < 600
+            )
           for: 15m
           labels:
             severity: critical

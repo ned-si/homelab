@@ -1,0 +1,163 @@
+# Every 2 minutes, autorecover.py checks the four nodes and power-cycles the
+# one that is NotReady and unreachable for 10 minutes, through the BMC API.
+# The guards, the budget and the off switches: docs/runbooks/node-autorecover.md.
+#
+# A CronJob, not a Deployment: each run is a new pod on a Ready node, while
+# a Deployment's pod on the dead node would hang there for 5 minutes.
+# `DRY_RUN: "1"` is the off switch in git: the runs only log what they would do.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: node-autorecover
+  labels:
+    app.kubernetes.io/name: node-autorecover
+automountServiceAccountToken: false
+---
+# The budget: the power-cycles of the last days, written by the runs. Argo CD
+# owns the object, not its data (clusters/homelab/platform/node-autorecover.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-autorecover-state
+  labels:
+    app.kubernetes.io/name: node-autorecover
+---
+# Reads and writes its own state only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: node-autorecover
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["node-autorecover-state"]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: node-autorecover
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: node-autorecover
+subjects:
+  - kind: ServiceAccount
+    name: node-autorecover
+    namespace: system-upgrade
+---
+# Nodes (Ready, cordon, address), tuppr's upgrades (maintenance), and each
+# control plane's etcd health. Read only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-autorecover
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+  - apiGroups: ["tuppr.home-operations.com"]
+    resources: ["talosupgrades", "kubernetesupgrades"]
+    verbs: ["list"]
+  - nonResourceURLs: ["/readyz/etcd"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: node-autorecover
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: node-autorecover
+subjects:
+  - kind: ServiceAccount
+    name: node-autorecover
+    namespace: system-upgrade
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: node-autorecover
+  labels:
+    app.kubernetes.io/name: node-autorecover
+spec:
+  schedule: "*/2 * * * *"
+  suspend: false
+  # A run's pod on the node that freezes never terminates, and its Job stays
+  # active: Forbid would skip every later run. The deadline below ends a
+  # healthy run before the next schedule, so Replace only ever drops such a
+  # stuck Job; the state's resourceVersion stops two runs acting at once.
+  concurrencyPolicy: Replace
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # The next run, 2 minutes later, is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 110
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: node-autorecover
+        spec:
+          restartPolicy: Never
+          serviceAccountName: node-autorecover
+          automountServiceAccountToken: true
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: autorecover
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:b46dfd4fb463bacd6f036b9d3aa7022cd407eefcee67e238ae25d8ce5817b4e3
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-u", "/app/autorecover.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: DRY_RUN
+                  value: "0"
+                # The BMC's DHCP address on the router (no mDNS in pods).
+                - name: BMC_HOST
+                  value: 192.168.1.194
+                # SHA-256 of its self-signed certificate (firmware 2.3.4):
+                # openssl s_client -connect 192.168.1.194:443 </dev/null | openssl x509 -noout -fingerprint -sha256
+                - name: BMC_FINGERPRINT
+                  value: EA:BA:E6:4B:9E:62:60:F3:13:2F:47:A2:04:7E:08:A1:6D:94:CD:49:57:B2:C0:0E:A3:6E:C4:31:BA:64:FA:2A
+                - name: SLOTS
+                  value: homelab-cp-1=1,homelab-cp-2=2,homelab-cp-3=3,homelab-w-1=4
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: bmc
+                  mountPath: /var/run/secrets/bmc
+                  readOnly: true
+          volumes:
+            - name: app
+              configMap:
+                name: node-autorecover
+            # The BMC login (platform/secrets/node-autorecover-bmc.sops.yaml).
+            - name: bmc
+              secret:
+                secretName: node-autorecover-bmc
+                defaultMode: 0440

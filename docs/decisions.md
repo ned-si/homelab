@@ -783,3 +783,48 @@ in place with GitHub OIDC. Rejected: a Cloudflare Worker (a second cloud with
 its own deploy path), GitHub Actions schedules (most scheduled runs of this
 repository are dropped, #2095) and third-party uptime services (a new account
 and one more party that could notify).
+
+## A frozen NIC is power-cycled automatically
+
+The CronJob `system-upgrade/node-autorecover` power-cycles a node's BMC slot
+when the node is NotReady for 10 minutes and answers neither its Talos API
+nor its kubelet, with at most 2 cycles per node in 24 hours (operator,
+2026-12-11). It never acts with two nodes down, a control plane whose loss
+would cost etcd its quorum, a run that cannot reach the router or the BMC, a
+tuppr upgrade past its health checks, a cordoned or silenced node, or a slot the BMC
+reports off. A cycle that works is an event on Homelab / Automation; a spent
+budget or a node that does not come back pages `NodeAutorecoverGaveUp`, and
+`HomelabNodeDown` holds while a run handles the node. How it works and how to
+switch it off: [node-autorecover.md](runbooks/node-autorecover.md).
+
+Why: an RK1 whose `rk_gmac` NIC freezes keeps its kernel running, so Talos's
+panic reboot never fires, and each time (2026-12-06, 12-10, 12-11) a power
+cycle of that slot alone had it Ready within 3 minutes. The household waited
+for a person each time. The 10 minutes are above the longest planned
+NotReady seen (6 minutes, tuppr, 2026-12-09) and keep a working cycle inside
+`HomelabNodeDown`'s 15.
+
+- A CronJob in the cluster, every 2 minutes: each run is a new pod on a
+  Ready node. A Deployment's pod on the frozen node would hang there until
+  its eviction 5 minutes later. `concurrencyPolicy: Replace` with a
+  110-second deadline: a run's pod caught on the node that freezes never
+  terminates, and with `Forbid` its Job would block every later run.
+- Reachability from the run's pod by TCP (ports 50000 and 10250), next to
+  the control plane's NotReady: no ICMP, so no `NET_RAW`.
+- Quorum from each other control plane's own `/readyz/etcd`, which reads its
+  local etcd member: no Talos API role and no Prometheus, which may be on
+  the frozen node.
+- The budget in a ConfigMap Argo CD creates and does not diff, written with
+  its `resourceVersion`: the Role names that one object, and two runs
+  cannot both act.
+- The BMC certificate is self-signed and expired, so the run pins its
+  SHA-256 and checks it before it sends the login.
+
+Rejected: Talos's own watchdog timer (it reboots a node whose kernel stops
+feeding it, and this kernel keeps running); a DaemonSet that reboots its own
+node (nothing on a node without network can be told the node is unreachable,
+and it would need host privileges); the runs on the Mac or the NAS (off when
+the operator is away, and a second place holding the BMC login); a
+dedicated BMC account (the BMC API has no roles, so it would hold the same
+power); Prometheus as the detector (the frozen node may be the one it runs
+on, and its iSCSI volume follows the node).

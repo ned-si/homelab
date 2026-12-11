@@ -28,7 +28,7 @@ Expected: the same `age1...` public key three times, and nothing else.
 | Directory | Files (`*.sops.yaml`) | Application |
 | --- | --- | --- |
 | `infrastructure/secrets/` | `cloudflare-cert-manager`, `cloudflare-external-dns`, `democratic-csi-iscsi` | `secrets-infrastructure` (wave -25) |
-| `platform/secrets/` | `keycloak-admin`, `grafana-oidc`, `grafana-admin`, `s3-backup`, `alertmanager-notify`, `argocd-notifications`, `argocd-oidc`, `cnpg-backup-s3`, `usage-exporter`, `aws-exporter`, `outside-probe`, `keycloak-proxy-clients`, `tailscale-operator`, `headlamp-sso`, `hubble-sso`, `keycloak-automation`, `keycloak-pentest`, `keycloak-smtp`, `signoz-sso`, `syncthing-sso`, `paperless-export` | `secrets-platform` (wave -25) |
+| `platform/secrets/` | `keycloak-admin`, `grafana-oidc`, `grafana-admin`, `s3-backup`, `alertmanager-notify`, `argocd-notifications`, `argocd-oidc`, `cnpg-backup-s3`, `usage-exporter`, `aws-exporter`, `outside-probe`, `keycloak-proxy-clients`, `tailscale-operator`, `headlamp-sso`, `hubble-sso`, `keycloak-automation`, `keycloak-pentest`, `keycloak-smtp`, `signoz-sso`, `syncthing-sso`, `paperless-export`, `node-autorecover-bmc` | `secrets-platform` (wave -25) |
 | `apps/secrets/` | `immich-config`, `mealie-oidc`, `mealie-households`, `paperless-secrets`, `paperless-automation`, `paperless-canary`, `paperless-export`, `paperless-config`, `plex-claim`, `recyclarr-api-keys`, `theater-sso`, `homelab-dashboard-push`, `homelab-dashboard-github`, `seerr` | `secrets-apps` (wave -25) |
 | `esphome/secrets/` | `esphome` (build secrets of the solar bridge, decrypted only by `scripts/esphome.sh`) | none, not applied |
 

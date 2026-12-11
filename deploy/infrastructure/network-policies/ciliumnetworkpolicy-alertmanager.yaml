@@ -14,7 +14,8 @@ metadata:
   name: alertmanager
   namespace: monitoring
 spec:
-  description: 'Alertmanager: notifications to ntfy.sh and the healthchecks.io heartbeat.'
+  description: 'Alertmanager: notifications to ntfy.sh and the healthchecks.io heartbeat;
+    node-autorecover reads the silences.'
   egress:
   - toEntities:
     - world
@@ -28,3 +29,12 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: alertmanager
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: node-autorecover
+        io.kubernetes.pod.namespace: system-upgrade
+    toPorts:
+    - ports:
+      - port: "9093"
+        protocol: TCP

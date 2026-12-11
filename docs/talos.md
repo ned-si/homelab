@@ -130,6 +130,10 @@ order, one at a time, and stops at the first failure.
 | `task talos:upgrade-k8s [-- <node>]` | `talosctl upgrade-k8s --to <kubernetesVersion>` through one control plane (default cp-1) |
 | `task talos:etcd-snapshot [-- <ip>]` | Saves `~/homelab-backups/etcd/talos-<utc>.db` (default node cp-3) |
 
+Cordon a node before `task talos:apply` or `task talos:upgrade` on it, and
+uncordon it once it is Ready: neither task cordons, and node-autorecover
+power-cycles a node NotReady and unreachable for 10 minutes
+([node-autorecover.md](runbooks/node-autorecover.md#switch-it-off)).
 `task talos:genconfig` prints a talhelper warning that `v1.14.2` "might not be
 compatible": talhelper 3.1.17 predates Talos 1.14.0. CI validates the output
 with talosctl v1.14.2. The last line is

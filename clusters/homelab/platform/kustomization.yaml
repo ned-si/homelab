@@ -21,6 +21,7 @@ resources:
   - backup-verify.yaml
   - vuln-enrich.yaml
   - talos-drift.yaml
+  - node-autorecover.yaml
   - tailscale-operator.yaml
   - headlamp.yaml
   - vector.yaml

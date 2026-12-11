@@ -1,0 +1,40 @@
+# node-autorecover: power-cycles one node whose network died, through the
+# BMC, and its alerts (platform/node-autorecover).
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-autorecover
+  namespace: argo
+  annotations:
+    # After kube-prometheus-stack (10): the PrometheusRule CRD.
+    argocd.argoproj.io/sync-wave: "21"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/ned-si/homelab.git
+    targetRevision: main
+    path: deploy/platform/node-autorecover
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: system-upgrade
+  revisionHistoryLimit: 10
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  ignoreDifferences:
+    # The runs write the power-cycle history; a sync must not erase the budget.
+    - kind: ConfigMap
+      name: node-autorecover-state
+      jsonPointers:
+        - /data

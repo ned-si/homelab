@@ -9,6 +9,12 @@ Node `node` has not been Ready for 15 minutes and did not come back on its
 own (a Talos upgrade reboot takes about 5). Its pods and iSCSI volumes are
 down until it returns or the pods move.
 
+`node-autorecover` did not handle it: this alert holds while a run
+power-cycles the node, and `NodeAutorecoverGaveUp` pages instead when it
+gives up. So a guard stopped it (another node down, maintenance, etcd
+quorum, the BMC or the router unreachable) or its runs stopped; the last
+run's log says which ([node-autorecover.md](../node-autorecover.md)).
+
 | Node | IP | BMC slot |
 | --- | --- | --- |
 | `homelab-cp-1` | `192.168.1.247` | 1 |

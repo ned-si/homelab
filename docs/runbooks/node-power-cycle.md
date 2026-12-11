@@ -14,10 +14,13 @@ power-cycled.
   UI can power slots but is not needed.
 - Precondition: the other two control planes are up (etcd keeps quorum while
   one member is reset).
+- A node whose network froze is power-cycled automatically after 10 minutes
+  ([node-autorecover.md](node-autorecover.md)); this page is for when it
+  gave up or a guard stopped it.
 
 ## BMC and slots
 
-The BMC (firmware 2.0.5) answers at `https://turingpi.local`. Its address
+The BMC (firmware 2.3.4) answers at `https://turingpi.local`. Its address
 comes from the router's DHCP pool, so use the mDNS name. Slots are numbered 1
 to 4:
 
