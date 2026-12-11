@@ -228,7 +228,7 @@ from local interfaces only:
   the rows of its 5 s poll; the dashboard reads the per-tariff counters.
 - Egress: `toCIDR` rules in `home-assistant`
   (`infrastructure/network-policies/70-home.yaml`): TCP 6053 to the solar
-  bridge; TCP 80 and 443 to the grid reader once its address is reserved
+  bridge and the car key board; TCP 80 and 443 to the grid reader once its address is reserved
   (#2006). Home Assistant connects out, and nothing on the LAN connects
   in ([Reaching the boards](#reaching-the-boards-from-the-cluster)).
 - Alerts, both `action: review`:
@@ -289,26 +289,28 @@ grid totals and the per-phase entities would add 17,280 each.
 
 ### Reaching the boards from the cluster
 
-Home Assistant connects out to each reader; nothing on the LAN connects
+Home Assistant connects out to each device; nothing on the LAN connects
 in. The pod's traffic leaves with its node's address, which is on the
-readers' subnet, so they need no route back. The `toCIDR` rules in
+devices' subnet, so they need no route back. The `toCIDR` rules in
 `home-assistant`'s egress (`infrastructure/network-policies/70-home.yaml`):
 
-| Reader | Rule | In git |
+| Device | Rule | In git |
 | --- | --- | --- |
-| Solar bridge | `192.168.1.21/32`, TCP 6053 (native API) | yes |
+| Solar bridge, car key board | one rule, `192.168.1.21/32` and `192.168.1.23/32`, TCP 6053 (native API) | yes |
 | Grid reader | its reserved `/32`, TCP 80 (local API v1) and 443 (v2) | with the reserved address, in #2006 |
 
 Until the grid reader's rule lands, Home Assistant reaches it on 443
 through the `world:443` rule, which also matches LAN hosts (#2007).
-`tests/test_home_energy.py` requires the 6053 rule to match the solar
-bridge's address in its firmware and allows at most one other `toCIDR`
-rule, a `/32` on 80 and 443. No ingress rule, no LoadBalancer and no
-Mosquitto change.
+`tests/test_home_energy.py` requires the 6053 rule to match the boards'
+addresses in their firmware, allows at most one other `toCIDR` rule, a
+`/32` on 80 and 443, and fails if any other Cilium policy under
+`infrastructure/network-policies/` or `apps/` names `192.168.1.23`. No
+ingress rule and no LoadBalancer.
 
-Addresses: `192.168.1.21` is in the device range `.21`-`.49`, outside the
-router's DHCP pool (`.50`-`.199`), and set in the firmware's
-`wifi.manual_ip` with gateway `0.0.0.0` and no DNS server. The grid reader
+Addresses: `192.168.1.21` and `192.168.1.23` are in the device range
+`.21`-`.49`, outside the router's DHCP pool (`.50`-`.199`), and set in
+each firmware's `wifi.manual_ip` with gateway `0.0.0.0` and no DNS
+server. The grid reader
 has no static address setting and the router cannot reserve outside its
 pool, so it gets a DHCP reservation inside the pool. An address change
 shows as `EnergyReaderDown{reader="grid"}`; the runbook moves the rule and

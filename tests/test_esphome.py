@@ -29,10 +29,9 @@ SCRIPT = REPO / "scripts" / "esphome.sh"
 STUB = ESPHOME / "ci" / "inverter-stub.yaml"
 CAR_STUB = ESPHOME / "ci" / "car-stub.yaml"
 STUBS = {"inverter.yaml": STUB, "car.yaml": CAR_STUB}
-# The boards Home Assistant reaches (tests/test_home_energy.py).
-BOARDS = {"solar-bridge": "192.168.1.21"}
-# Every board with firmware in esphome/.
-FIRMWARE_BOARDS = {"solar-bridge": "192.168.1.21", "car-key": "192.168.1.23"}
+# Every board with firmware in esphome/, all reached by Home Assistant
+# (tests/test_home_energy.py).
+BOARDS = {"solar-bridge": "192.168.1.21", "car-key": "192.168.1.23"}
 FORBIDDEN = {"mqtt", "http_request", "web_server", "captive_portal", "dashboard_import"}
 WRITES = {"button", "switch", "number", "select"}
 
@@ -71,7 +70,7 @@ def components(docs: list[dict]) -> set[str]:
     return {k for d in docs for k in d}
 
 
-@pytest.mark.parametrize("board", FIRMWARE_BOARDS)
+@pytest.mark.parametrize("board", BOARDS)
 def test_no_outbound_client_or_ui(board):
     docs = parts(board)
     assert not components(docs) & FORBIDDEN
@@ -92,7 +91,7 @@ def test_solar_bridge_only_reads():
     assert not components(parts("solar-bridge")) & WRITES
 
 
-@pytest.mark.parametrize("board", FIRMWARE_BOARDS)
+@pytest.mark.parametrize("board", BOARDS)
 def test_api_and_ota_secrets(board):
     doc = load(ESPHOME / f"{board}.yaml")
     key = doc["api"]["encryption"]["key"]
@@ -100,7 +99,7 @@ def test_api_and_ota_secrets(board):
     assert doc["ota"] and all(isinstance(o["password"], Secret) for o in doc["ota"])
 
 
-@pytest.mark.parametrize("board,address", FIRMWARE_BOARDS.items())
+@pytest.mark.parametrize("board,address", BOARDS.items())
 def test_fixed_address_without_route_or_dns(board, address):
     assert load(ESPHOME / f"{board}.yaml")["substitutions"]["address"] == address
     ip = ipaddress.ip_address(address)
@@ -111,8 +110,7 @@ def test_fixed_address_without_route_or_dns(board, address):
 
 
 def test_addresses_are_unique():
-    assert len(set(FIRMWARE_BOARDS.values())) == len(FIRMWARE_BOARDS)
-    assert BOARDS.items() <= FIRMWARE_BOARDS.items()
+    assert len(set(BOARDS.values())) == len(BOARDS)
 
 
 def test_no_external_components_in_git():
@@ -234,7 +232,7 @@ def run(env: dict, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([str(SCRIPT), *args], env=env, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("board", FIRMWARE_BOARDS)
+@pytest.mark.parametrize("board", BOARDS)
 def test_stub_config_needs_no_sops(env, board):
     e, tmpdir, log = env
     r = run(e, "config", board)

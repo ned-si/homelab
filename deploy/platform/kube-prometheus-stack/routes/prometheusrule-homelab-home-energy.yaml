@@ -84,3 +84,15 @@ spec:
         action: review
         reader: grid
         severity: warning
+    - alert: CarKeyOffline
+      annotations:
+        description: 'Home Assistant has no connection to the car key board (192.168.1.23).
+          Charging commands no longer reach the car: solar charging can neither start,
+          stop nor follow the surplus until it is back.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CarKeyOffline.md
+        summary: The car key board has been offline in Home Assistant for 1 hour
+      expr: hass_binary_sensor_state{entity="binary_sensor.voiture_statut"} == 0
+      for: 1h
+      labels:
+        action: review
+        severity: warning

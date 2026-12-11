@@ -2,7 +2,7 @@
 
 One mapping of (device, entity name) to entity ID, derived the way Home
 Assistant derives it (lowercase, accents dropped, other characters to
-`_`): the solar bridge's from its firmware, the grid reader's from its core
+`_`): the boards' from their firmware, the grid reader's from its core
 integration after the rename to `Réseau`. The store and the rules cannot
 drift from what the readers publish
 (docs/home-automation.md#entities).
@@ -32,6 +32,9 @@ FIRMWARE = {
     ("Solaire", "Signal Bluetooth"): "sensor.solaire_signal_bluetooth",
     ("Solaire", "Statut"): "binary_sensor.solaire_statut",
     ("Solaire", "Signal Wi-Fi"): "sensor.solaire_signal_wi_fi",
+    # The car key board: only common.yaml's entities are in git.
+    ("Voiture", "Statut"): "binary_sensor.voiture_statut",
+    ("Voiture", "Signal Wi-Fi"): "sensor.voiture_signal_wi_fi",
 }
 # The grid reader's core integration names its entities in English.
 READER = {
@@ -148,6 +151,31 @@ def test_policy_allows_exactly_the_readers():
         assert r["toCIDR"][0] not in addresses
         assert r["toPorts"] == [{"ports": [{"port": "80", "protocol": "TCP"},
                                            {"port": "443", "protocol": "TCP"}]}]
+
+
+CAR_KEY = re.compile(r"192\.168\.1\.23(?![0-9])")
+
+
+def policies() -> list[tuple[str, dict]]:
+    """Every Cilium policy document in the sources, with its file."""
+    out = []
+    for root in (REPO / "infrastructure" / "network-policies", REPO / "apps"):
+        for path in sorted(root.rglob("*.yaml")):
+            if "CiliumNetworkPolicy" not in path.read_text():
+                continue
+            docs = subprocess.run(["yq", "-o=json", "-I=0", ".", str(path)], check=True,
+                                  capture_output=True, text=True).stdout
+            out += [(str(path.relative_to(REPO)), d) for d in map(json.loads, docs.splitlines())
+                    if d and d.get("kind") in ("CiliumNetworkPolicy", "CiliumClusterwideNetworkPolicy")]
+    return out
+
+
+def test_only_home_assistant_reaches_the_car_key():
+    """The board's API key is the control; the allow-lists stay at one policy."""
+    found = policies()
+    assert len(found) > 20
+    naming = {(f, d["metadata"]["name"]) for f, d in found if CAR_KEY.search(json.dumps(d))}
+    assert naming == {("infrastructure/network-policies/70-home.yaml", "home-assistant")}
 
 
 RULE = REPO / "deploy" / "platform" / "kube-prometheus-stack" / "routes" / "prometheusrule-homelab-home-energy.yaml"

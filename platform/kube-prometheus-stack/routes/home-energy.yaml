@@ -1,8 +1,8 @@
-# The energy readers: the solar bridge (esphome/) and the grid reader
-# (docs/runbooks/grid-reader.md), read through Home Assistant's
-# /api/prometheus. Review only: the house runs the same with a reader off, so
-# nothing pages (docs/sre.md). Every expression needs a reader's status
-# series, so all stay silent before a reader is added.
+# The energy readers, the solar bridge (esphome/) and the grid reader
+# (docs/runbooks/grid-reader.md), and the car key board (esphome/), read
+# through Home Assistant's /api/prometheus. Review only: the house runs the
+# same with a board off, so nothing pages (docs/sre.md). Every expression
+# needs a board's status series, so all stay silent before it is added.
 # The two solar recording rules are the only house values the public
 # dashboard may read; no rule reads a grid entity (media-home Requirement 5).
 # Tests: tests/prometheus/home_energy_test.yaml.
@@ -94,3 +94,18 @@ spec:
               The grid reader answers Home Assistant, but no meter reading came
               through for 1 hour: the interface is off, the reader sits loose in
               the meter's socket, or the utility changed the format.
+        # Charging commands reach the car only through this board, so an
+        # offline board silently ends solar charging.
+        - alert: CarKeyOffline
+          expr: hass_binary_sensor_state{entity="binary_sensor.voiture_statut"} == 0
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CarKeyOffline.md
+            summary: "The car key board has been offline in Home Assistant for 1 hour"
+            description: >-
+              Home Assistant has no connection to the car key board (192.168.1.23).
+              Charging commands no longer reach the car: solar charging can neither
+              start, stop nor follow the surplus until it is back.
