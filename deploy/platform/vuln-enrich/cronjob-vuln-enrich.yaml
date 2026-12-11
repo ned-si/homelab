@@ -38,8 +38,9 @@ spec:
               value: 192.168.1.254:80/tcp 192.168.1.254:443/tcp 192.168.1.201:22000/tcp
                 192.168.1.201:22000/udp 192.168.1.200:50000/tcp 192.168.1.202:41124/udp
             - name: PROXY_UPSTREAMS
-              value: headlamp/headlamp-sso=headlamp/headlamp hubble/hubble-sso=kube-system/hubble-ui
-                portal/portal-sso=portal/portal signoz/signoz-sso=signoz/signoz syncthing/syncthing-sso=syncthing/syncthing-dashboard
+              value: evcc/evcc-sso=evcc/evcc headlamp/headlamp-sso=headlamp/headlamp
+                hubble/hubble-sso=kube-system/hubble-ui portal/portal-sso=portal/portal
+                signoz/signoz-sso=signoz/signoz syncthing/syncthing-sso=syncthing/syncthing-dashboard
                 theater/theater-sso=theater/bazarr theater/theater-sso=theater/lazylibrarian
                 theater/theater-sso=theater/lidarr theater/theater-sso=theater/prowlarr
                 theater/theater-sso=theater/qbittorrent theater/theater-sso=theater/radarr
