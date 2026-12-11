@@ -50,6 +50,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: qbittorrent-watchdog
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: system-upgrade
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: node-autorecover
     ports:
     - port: http
       protocol: TCP

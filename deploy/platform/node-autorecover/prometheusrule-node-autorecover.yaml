@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/node-autorecover
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/node-autorecover and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    release: kube-prometheus-stack
+  name: node-autorecover
+  namespace: system-upgrade
+spec:
+  groups:
+  - name: node.autorecover
+    rules:
+    - alert: NodeAutorecoverGaveUp
+      annotations:
+        description: '{{ $labels.node }} is NotReady and node-autorecover will not
+          power-cycle it again: `budget` means 2 power-cycles in 24 hours already,
+          `not-recovered` that it did not come back within 10 minutes of one, `power-on-failed`
+          that the BMC did not confirm the power-on. Read the serial console, then
+          follow docs/runbooks/node-power-cycle.md.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverGaveUp.md
+        summary: '{{ $labels.node }} is down and node-autorecover gave up ({{ $labels.reason
+          }})'
+      expr: |
+        max by (node, reason) (node_autorecover_gave_up{job="node-autorecover"}) == 1
+        and on () time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) < 600
+      for: 2m
+      labels:
+        action: human
+        severity: critical
+    - alert: NodeAutorecoverStale
+      annotations:
+        description: 'The CronJob system-upgrade/node-autorecover has not finished
+          a run for over an hour: it is in dry run (the off switch), its runs fail,
+          or its push to the Pushgateway is refused. A node whose network dies is
+          not power-cycled meanwhile; HomelabNodeDown still pages.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverStale.md
+        summary: No node-autorecover run for over an hour
+      expr: |
+        time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) > 1800
+        or absent(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"})
+      for: 30m
+      labels:
+        action: review
+        severity: warning
+    - alert: NodeAutorecoverBMCDown
+      annotations:
+        description: 'For an hour, node-autorecover could not log in to the Turing
+          Pi BMC and read the slots'' power: the BMC is off the network, its address
+          or certificate changed, or its login was rotated. No node is power-cycled
+          until it can.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverBMCDown.md
+        summary: node-autorecover cannot use the BMC
+      expr: |
+        max(node_autorecover_bmc_up{job="node-autorecover"}) == 0
+        and on () time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) < 600
+      for: 1h
+      labels:
+        action: review
+        severity: warning

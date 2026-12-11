@@ -92,8 +92,8 @@ metadata:
 spec:
   description: >-
     The Pushgateway: pushes from this namespace, talos-drift,
-    qbittorrent-cleanup, arr-search-missing and qbittorrent-watchdog,
-    scrapes from monitoring.
+    qbittorrent-cleanup, arr-search-missing, qbittorrent-watchdog and
+    node-autorecover, scrapes from monitoring.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: pushgateway
@@ -119,6 +119,9 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: theater
             app.kubernetes.io/name: qbittorrent-watchdog
+        - matchLabels:
+            io.kubernetes.pod.namespace: system-upgrade
+            app.kubernetes.io/name: node-autorecover
       toPorts:
         - ports:
             - port: "9091"

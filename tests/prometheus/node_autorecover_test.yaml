@@ -1,0 +1,127 @@
+# promtool unit tests for platform/node-autorecover/rules.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - node-autorecover.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # w-1's budget is spent at minute 5; the runs keep pushing.
+  - interval: 1m
+    input_series:
+      - series: 'node_autorecover_gave_up{job="node-autorecover", node="homelab-w-1", reason="budget"}'
+        values: '0x4 1x20'
+      - series: 'node_autorecover_gave_up{job="node-autorecover", node="homelab-cp-1"}'
+        values: '0x24'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0+60x24'
+      - series: 'node_autorecover_bmc_up{job="node-autorecover"}'
+        values: '1x24'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NodeAutorecoverGaveUp
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: NodeAutorecoverGaveUp
+        exp_alerts:
+          - exp_labels:
+              node: homelab-w-1
+              reason: budget
+              severity: critical
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverGaveUp.md
+              summary: "homelab-w-1 is down and node-autorecover gave up (budget)"
+              description: >-
+                homelab-w-1 is NotReady and node-autorecover will not
+                power-cycle it again: `budget` means 2 power-cycles in 24 hours
+                already, `not-recovered` that it did not come back within 10
+                minutes of one, `power-on-failed` that the BMC did not confirm
+                the power-on. Read the serial console, then follow
+                docs/runbooks/node-power-cycle.md.
+      - eval_time: 8m
+        alertname: NodeAutorecoverStale
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: NodeAutorecoverBMCDown
+        exp_alerts: []
+
+  # A gave-up flag left by runs that stopped: no page from it, the stale
+  # alert after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'node_autorecover_gave_up{job="node-autorecover", node="homelab-w-1", reason="not-recovered"}'
+        values: '1x70'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NodeAutorecoverGaveUp
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: NodeAutorecoverStale
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: NodeAutorecoverStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverStale.md
+              summary: "No node-autorecover run for over an hour"
+              description: >-
+                The CronJob system-upgrade/node-autorecover has not finished a
+                run for over an hour: it is in dry run (the off switch), its runs
+                fail, or its push to the Pushgateway is refused. A node whose
+                network dies is not power-cycled meanwhile; HomelabNodeDown
+                still pages.
+
+  # Never pushed at all.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="pushgateway"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 32m
+        alertname: NodeAutorecoverStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              job: node-autorecover
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverStale.md
+              summary: "No node-autorecover run for over an hour"
+              description: >-
+                The CronJob system-upgrade/node-autorecover has not finished a
+                run for over an hour: it is in dry run (the off switch), its runs
+                fail, or its push to the Pushgateway is refused. A node whose
+                network dies is not power-cycled meanwhile; HomelabNodeDown
+                still pages.
+
+  # The BMC refuses the runs for an hour.
+  - interval: 1m
+    input_series:
+      - series: 'node_autorecover_bmc_up{job="node-autorecover"}'
+        values: '0x70'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0+60x70'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: NodeAutorecoverBMCDown
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: NodeAutorecoverBMCDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NodeAutorecoverBMCDown.md
+              summary: "node-autorecover cannot use the BMC"
+              description: >-
+                For an hour, node-autorecover could not log in to the Turing Pi
+                BMC and read the slots' power: the BMC is off the network, its
+                address or certificate changed, or its login was rotated. No node
+                is power-cycled until it can.

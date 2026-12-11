@@ -65,6 +65,51 @@ tests:
                 `talosctl -n <node IP> dmesg`, then power-cycle it from the
                 BMC (docs/runbooks/node-power-cycle.md).
 
+  # w-1's NIC froze at minute 10: node-autorecover handles it from minute 11
+  # and gives up at minute 30, which pages NodeAutorecoverGaveUp instead.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{node="homelab-w-1", condition="Ready", status="true"}'
+        values: '1x9 0x40'
+      - series: 'node_autorecover_handling{job="node-autorecover", node="homelab-w-1"}'
+        values: '0x10 1x19 0x20'
+      - series: 'node_autorecover_gave_up{job="node-autorecover", node="homelab-w-1", reason="not-recovered"}'
+        values: '0x29 1x20'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0+60x49'
+    alert_rule_test:
+      - eval_time: 26m
+        alertname: HomelabNodeDown
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: HomelabNodeDown
+        exp_alerts: []
+
+  # cp-2 is handled, but the runs stopped at minute 0: HomelabNodeDown pages.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{node="homelab-cp-2", condition="Ready", status="true"}'
+        values: '1x9 0x30'
+      - series: 'node_autorecover_handling{job="node-autorecover", node="homelab-cp-2"}'
+        values: '0x10 1x29'
+      - series: 'node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}'
+        values: '0x39'
+    alert_rule_test:
+      - eval_time: 26m
+        alertname: HomelabNodeDown
+        exp_alerts:
+          - exp_labels:
+              node: homelab-cp-2
+              severity: critical
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/HomelabNodeDown.md
+              summary: Node homelab-cp-2 has been NotReady for 15 minutes
+              description: >-
+                homelab-cp-2 did not come back on its own. Check
+                `talosctl -n <node IP> dmesg`, then power-cycle it from the
+                BMC (docs/runbooks/node-power-cycle.md).
+
   # The iSCSI port drops at minute 5; another internal target is not the NAS.
   - interval: 1m
     input_series:

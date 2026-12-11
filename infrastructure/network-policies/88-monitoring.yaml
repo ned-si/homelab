@@ -107,13 +107,24 @@ metadata:
   namespace: monitoring
 spec:
   description: >-
-    Alertmanager: notifications to ntfy.sh and the healthchecks.io heartbeat.
+    Alertmanager: notifications to ntfy.sh and the healthchecks.io heartbeat;
+    node-autorecover reads the silences.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: alertmanager
   enableDefaultDeny:
     ingress: false
     egress: false
+  ingress:
+    # platform/node-autorecover: a silenced node is in maintenance.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: system-upgrade
+            app.kubernetes.io/name: node-autorecover
+      toPorts:
+        - ports:
+            - port: "9093"
+              protocol: TCP
   egress:
     # platform/kube-prometheus-stack/values.yaml -- receivers `heartbeat`,
     # `ntfy`, `ntfy-urgent`, `ntfy-guard`: HTTPS webhooks, URLs in the

@@ -37,8 +37,15 @@ spec:
           -n <node IP> dmesg`, then power-cycle it from the BMC (docs/runbooks/node-power-cycle.md).'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/HomelabNodeDown.md
         summary: Node {{ $labels.node }} has been NotReady for 15 minutes
-      expr: max by (node) (kube_node_status_condition{condition="Ready", status="true"})
-        == 0
+      expr: |
+        max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
+        unless on (node) (
+          (
+            max by (node) (node_autorecover_handling{job="node-autorecover"}) == 1
+            or max by (node) (node_autorecover_gave_up{job="node-autorecover"}) == 1
+          )
+          and on () time() - max(node_autorecover_last_run_timestamp_seconds{job="node-autorecover"}) < 600
+        )
       for: 15m
       labels:
         action: human

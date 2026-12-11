@@ -3,8 +3,9 @@
 # value the event time. Sources: github-exporter (pull requests, Renovate,
 # auto-rollback, tofu, Argo CD syncs, silences), kube-state-metrics (backup
 # and restore-test Jobs), the CNPG plugin, tuppr, qbittorrent-cleanup (its
-# last run with removals), arr-search-missing (its last run) and
-# qbittorrent-watchdog (its last restart), through the Pushgateway. INFO
+# last run with removals), arr-search-missing (its last run),
+# qbittorrent-watchdog (its last restart) and node-autorecover (each
+# node's last power-cycle), through the Pushgateway. INFO
 # alerts are the
 # annotations. Tests: tests/prometheus/automation_test.yaml.
 ---

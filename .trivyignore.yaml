@@ -78,6 +78,19 @@ misconfigurations:
       No credential is present in the ConfigMap.
     expired_at: 2027-03-01
 
+  # node-autorecover's autorecover.py reads its service-account token and the
+  # BMC login from mounted files at run time and keeps the BMC session token
+  # in memory (`self.token`); the ConfigMap holds the code.
+  - id: AVD-KSV-0109
+    paths:
+      - "deploy/platform/node-autorecover/configmap-node-autorecover-*.yaml"
+    statement: >-
+      False positive, verified by grep. The flagged text is the Python that
+      reads the service-account token and the BMC login from their mounted
+      files and holds the BMC session token in a variable. No credential is
+      present in the ConfigMap.
+    expired_at: 2027-03-01
+
   # =========================================================================
   # BY DESIGN -- the LAN inventory's ARP scan
   # =========================================================================

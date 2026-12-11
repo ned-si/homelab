@@ -1,0 +1,17 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/node-autorecover
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/node-autorecover and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/name: node-autorecover
+  name: node-autorecover-state
+  namespace: system-upgrade

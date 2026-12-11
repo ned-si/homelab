@@ -1,0 +1,83 @@
+# node-autorecover (platform/node-autorecover): what its runs reach. From
+# autorecover.py; checked by its dry run on 2026-12-11. Enforced both ways
+# from the start, for these pods only: the `node-autorecover` block in
+# ./90-enforcement.yaml. Ingress: none; the namespace's
+# platform-ingress (87-platform-ingress.yaml) applies.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: node-autorecover
+  namespace: system-upgrade
+spec:
+  description: >-
+    node-autorecover runs: the API servers, every node's Talos API and kubelet
+    port (the reachability probe), the router's DNS port (its own uplink), the
+    BMC's HTTPS API, Alertmanager (silences) and the Pushgateway.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: node-autorecover
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # Nodes, tuppr, its ConfigMap through the Service; /readyz/etcd on each
+    # control plane's own API server.
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    # The probe: a TCP connect to apid and the kubelet of every node. A
+    # control plane's address carries the kube-apiserver identity too.
+    - toEntities:
+        - host
+        - remote-node
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "50000"
+              protocol: TCP
+            - port: "10250"
+              protocol: TCP
+    # The router (ROUTER): a run that cannot reach it does nothing.
+    - toCIDR:
+        - 192.168.1.1/32
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: TCP
+    # The Turing Pi 2 BMC (BMC_HOST).
+    - toCIDR:
+        - 192.168.1.194/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: alertmanager
+      toPorts:
+        - ports:
+            - port: "9093"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+            app.kubernetes.io/name: pushgateway
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP
