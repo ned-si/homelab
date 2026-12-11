@@ -40,7 +40,7 @@ spec:
           value: "1000"
         - name: UMASK
           value: "002"
-        image: ghcr.io/linuxserver/lazylibrarian:6329e8c3-ls418@sha256:5b939bffbb76cbbb0dba0cf686d6393893ca5b6a2239f64a565b18c2e4b4a883
+        image: ghcr.io/linuxserver/lazylibrarian:156467e9-ls419@sha256:b0a7f0cab169209cd158b241cb2b94964501551a99e0abd1de10816167bffccc
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 5
@@ -93,7 +93,7 @@ spec:
         envFrom:
         - secretRef:
             name: lazylibrarian
-        image: ghcr.io/linuxserver/lazylibrarian:6329e8c3-ls418@sha256:5b939bffbb76cbbb0dba0cf686d6393893ca5b6a2239f64a565b18c2e4b4a883
+        image: ghcr.io/linuxserver/lazylibrarian:156467e9-ls419@sha256:b0a7f0cab169209cd158b241cb2b94964501551a99e0abd1de10816167bffccc
         imagePullPolicy: IfNotPresent
         name: apply-config
         resources:
