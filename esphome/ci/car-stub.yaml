@@ -1,0 +1,4 @@
+# Stands in for the car package (build secrets, key car.yaml) in CI and the
+# tests: no entities and no vendor component. The car key's entities come
+# from the component's code; common.yaml already defines the status sensor.
+substitutions: {}

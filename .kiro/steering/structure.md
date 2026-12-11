@@ -16,7 +16,7 @@ inclusion: always
 | `techradar/` | The tech radar: `entries.yaml` and the Go generator that renders `apps/website/techradar/` |
 | `drumcharts/` | The drum charts site: the pinned data image in `source.yaml` and the Go generator that `site-publish` runs into the `homelab-site` image |
 | `jamulus/` | The Jamulus server image: `Dockerfile` on the upstream signed .deb, the upstream release key, `jamulus-ping` |
-| `esphome/` | The solar bridge's ESPHome firmware, the hash-pinned ESPHome lock, the encrypted build secrets; built and flashed from the Mac by `scripts/esphome.sh` |
+| `esphome/` | The ESPHome firmware of the solar bridge and the car key board, the hash-pinned ESPHome lock, the encrypted build secrets; built and flashed from the Mac by `scripts/esphome.sh` |
 | `*/secrets/` | SOPS-encrypted Secrets for that layer, with a `.example` template each |
 | `components/` | Kustomize Components shared by apps (`postsync-smoke`, `presync-backup`) |
 | `deploy/` | Rendered manifests Argo CD reads. Build output |

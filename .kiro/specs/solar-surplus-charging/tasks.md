@@ -16,7 +16,7 @@ as AC.
 
 ## Stage 1: the board and evcc, before the grid reader
 
-- [ ] 1. Car key firmware, branch `feat/car-key-firmware`, title
+- [x] 1. Car key firmware, branch `feat/car-key-firmware`, title
       `feat(esphome): car key board firmware and build`:
       `esphome/car-key.yaml`, the `esp32:` block moved from
       `esphome/common.yaml` into `esphome/solar-bridge.yaml`,
@@ -39,7 +39,7 @@ as AC.
       `compile car-key` exit 0 on the Mac with the real secrets. After the
       merge: the listener factory image for the operator's first flash,
       path and SHA-256 in the stage 1 message. Check: AC 1, AC 2.
-      [1.1-1.7]
+      [1.1-1.7] (#2497)
 - [ ] 2. Home Assistant reaches the board, branch `feat/car-key-egress`,
       title `feat(home): egress to the car key board and its alert`:
       `192.168.1.23/32` added to the existing TCP 6053 rule in

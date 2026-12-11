@@ -1,8 +1,13 @@
-# ESPHome devices: the solar bridge
+# ESPHome devices: the solar bridge and the car key board
 
-Build, flash and debug the ESPHome energy board: the solar bridge
-(`solar-bridge`, `192.168.1.21`, Home Assistant device `Solaire`) reads the
-solar inverter over classic Bluetooth. What it publishes and why:
+Build, flash and debug the ESPHome boards:
+
+| Board | Address | Home Assistant device | Does |
+| --- | --- | --- | --- |
+| `solar-bridge` | `192.168.1.21` | `Solaire` | Reads the solar inverter over classic Bluetooth |
+| `car-key` | `192.168.1.23` | `Voiture` | Holds the car's Bluetooth key with the charging-only role ([The car key board](#the-car-key-board)) |
+
+What the solar bridge publishes and why:
 [home-automation.md](../home-automation.md#energy). The grid reader is a
 ready-made device with its own firmware: [grid-reader.md](grid-reader.md).
 
@@ -23,21 +28,22 @@ toolchain into `~/.platformio` (several minutes, once).
 ## Build
 
 ```sh
-scripts/esphome.sh config solar-bridge
-scripts/esphome.sh compile solar-bridge
+scripts/esphome.sh config <board>
+scripts/esphome.sh compile <board>
 ```
 
-Expected: `config ok: solar-bridge`, then ESPHome's `Successfully compiled
+Expected: `config ok: <board>`, then ESPHome's `Successfully compiled
 program.` and exit 0. `secret <key>: still a placeholder` and exit 1 mean
 the build secrets lack a value; fill it with
 `task secrets:edit -- esphome/secrets/esphome.sops.yaml` (the key name is in
 the message). `config` replaces a placeholder with a stub value and says so,
 so the configuration can be checked before the values exist.
 
-- `ESPHOME_STUB=secrets scripts/esphome.sh compile solar-bridge` builds with
-  generated secrets and the real inverter package: a check that the
-  inverter component still compiles, without the Wi-Fi or inverter values.
-- `ESPHOME_STUB=1` (CI) uses `esphome/ci/inverter-stub.yaml` and needs no
+- `ESPHOME_STUB=secrets scripts/esphome.sh compile <board>` builds with
+  generated secrets and the board's real package: a check that its
+  component still compiles, without the Wi-Fi or device values.
+- `ESPHOME_STUB=1` (CI) uses the board's stub package
+  (`esphome/ci/inverter-stub.yaml`, `esphome/ci/car-stub.yaml`) and needs no
   age key. Neither stub mode can upload, show logs or copy a key (exit 2).
 - `guard entities` (exit 1): the inverter package's entity names differ
   from the stub's, which the energy store and the alerts rely on. Fix the
@@ -45,6 +51,9 @@ so the configuration can be checked before the values exist.
   store and `tests/test_home_energy.py` together.
 
 ## First flash, over USB
+
+The solar bridge; the car key board's first flash goes through a browser
+([below](#first-flash-in-a-browser)).
 
 1. Before the first flash of a board, check that its address is free:
 
@@ -81,7 +90,7 @@ so the configuration can be checked before the values exist.
 After the first flash, every change goes over Wi-Fi:
 
 ```sh
-scripts/esphome.sh upload solar-bridge
+scripts/esphome.sh upload <board>
 ```
 
 Expected: `OTA successful`. A board runs the firmware of its last flash:
@@ -144,7 +153,9 @@ configuration it uploads, so a new one goes on over USB. Set it with
 [First flash](#first-flash-over-usb).
 
 Then set the date of the `esphome/secrets/esphome.sops.yaml` row in
-`ci/secret-rotation.tsv` and commit both files.
+`ci/secret-rotation.tsv` and commit both files. The car key board's
+Bluetooth key is not a build secret: [Rotating or removing the car
+key](#rotating-or-removing-the-car-key).
 
 ## Updating the inverter component
 
@@ -176,3 +187,116 @@ integration installed by the `custom-components` init container, a fixed
 address with a `toCIDR` rule on the vendor's UDP port, and the new entity
 IDs in the energy store, the rules and `tests/test_home_energy.py`.
 Until then, the solar bridge stays.
+
+## The car key board
+
+The board talks to the car over Bluetooth with a community component and
+its protocol library, both pinned by full commit SHA in the encrypted car
+package (build secrets, key `car.yaml`). The car only accepts the board once
+it is paired as a key, with the charging-only role: start and stop
+charging, the current and the charge limit, no doors and no driving.
+`scripts/esphome.sh` fails the build (`guard role`, exit 1) unless the
+validated configuration sets exactly that role.
+
+Build secrets of the board: `car_key_api_key`, `car_key_ota_password`,
+`car_vin` (the car's VIN) and `car_ble_address` (the car's Bluetooth
+address, logged by the listener). A second package, `car-listener.yaml`,
+holds only the listener: `--listen` builds it in place of `car.yaml`, and
+then `car_ble_address` may still be a placeholder.
+
+### First flash, in a browser
+
+The Mac cannot flash over USB, so the first image goes through a home PC.
+
+1. Check that the address is free: `ping -c 3 192.168.1.23`. Expected:
+   `100.0% packet loss`.
+2. On the Mac, build the listener's full flash image:
+
+   ```sh
+   scripts/esphome.sh factory car-key --listen --out ~/car-key-listener.factory.bin
+   ```
+
+   Expected: `factory image: <path>` and `sha256: <64 hex>`. The image
+   holds the Wi-Fi password and the board's keys: the script writes it with
+   mode 600, refuses an existing file and any path inside the repository
+   (exit 2).
+3. Copy the file to the NAS share `bits_and_pieces` (the household
+   machines sign in as `nedsi`).
+4. On the home PC, in Chrome or Edge: open `https://web.esphome.io`,
+   plug the board in by USB, Connect, pick its serial port, Install, choose
+   the file. Expected: the install completes. If it cannot connect, hold
+   the board's BOOT button while plugging it in.
+5. Delete the file from the share and from the Mac:
+   `rm ~/car-key-listener.factory.bin`.
+6. Power the board where the car parks. It joins the Wi-Fi at `192.168.1.23`:
+   `ping -c 3 192.168.1.23` answers. `LANNewDeviceSeen` fires once for it
+   (review, expected).
+
+### The listener
+
+With the car parked near the board:
+
+```sh
+scripts/esphome.sh logs car-key --listen
+```
+
+Expected, within a minute: a line from the listener with the car's
+Bluetooth address (`XX:XX:XX:XX:XX:XX`) next to the advertisement that
+matches the VIN. `Ctrl-C` stops it. Nothing after a few minutes: move the
+car closer, or wake it (open a door), and check that `car_vin` is right.
+
+Write the address as `car_ble_address` (uppercase hex) with
+`task secrets:edit -- esphome/secrets/esphome.sops.yaml`, then flash the
+real firmware over the air:
+
+```sh
+scripts/esphome.sh upload car-key
+```
+
+Expected: `config ok: car-key` (the role guard passed), then `OTA
+successful`. Commit the sealed file.
+
+### Adding the board to Home Assistant
+
+As in [Adding a board to Home Assistant](#adding-a-board-to-home-assistant),
+with `scripts/esphome.sh key car-key`, host `192.168.1.23` and device
+`Voiture`. Check: `binary_sensor.voiture_statut` is 1.
+
+### Pairing
+
+In the car, with the board powered and in range:
+
+1. In Home Assistant, device `Voiture`: press the `Pair BLE Key` button.
+2. In the car: tap the key card on the console's card reader and confirm
+   the new key on the screen.
+3. In the car's key list: a new key appears. Rename it (the board's name)
+   and read its role: it must be the charging-only role. Any other role:
+   remove the key at once (below) and check `guard role`.
+
+Expected: the board's `Pairing Required` entity turns off and its car
+entities (battery, charging current, charge limit) fill in.
+
+### Rotating or removing the car key
+
+- Remove: delete the board's key in the car's key list. The car rejects
+  the board at once. Do this first when the board is lost, stolen or
+  misbehaves.
+- Rotate: press the board's `Regenerate key` button in Home Assistant,
+  remove the old key in the car's key list, then pair again
+  ([Pairing](#pairing)).
+- The board's API key and OTA password rotate as any board's
+  ([Rotating a board's keys](#rotating-a-boards-keys)).
+
+### Updating the car key component
+
+The component publishes releases; Renovate cannot see the encrypted pin.
+
+1. Read the component's latest release and its commit SHA, then the
+   protocol library's tag that the release's `packages/board.yml` names and
+   that tag's commit SHA.
+2. `task secrets:edit -- esphome/secrets/esphome.sops.yaml`: put both
+   40-hex SHAs as the `ref:` values in `car.yaml` and `car-listener.yaml`.
+3. `ESPHOME_STUB=secrets scripts/esphome.sh compile car-key`: exit 0.
+4. `scripts/esphome.sh upload car-key`, then watch
+   `scripts/esphome.sh logs car-key` until the car's entities update.
+5. Commit the sealed file. Rollback: the previous SHAs, compile and upload.
