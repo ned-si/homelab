@@ -117,6 +117,18 @@ that `curl -s -m 5 http://<addr>/api/1/vitals` returns JSON with
 evcc's vehicle-only charger, at the cost above (no status and no power
 while Bluetooth is down), and no wall charger rule in evcc's egress.
 
+Outcome of task 4: the wall charger joined the home Wi-Fi on 2026-12-11
+and answers `/api/1/vitals` at `192.168.1.156` (a DHCP lease in the
+pool), so stage 1 ships the primary design: the wall charger's template
+with that host, and its `/32` on TCP 80 in `59-evcc.yaml`. evcc `0.320`
+refuses a `custom` vehicle that sets `chargeenable` and `maxcurrent` but
+no `status`, so the vehicle also reads `status` from `ha-state/sensor/voiture_iec_61851/state`, the
+board's IEC 61851 sensor (letters A, B, C, E, F), which joins the state
+stream and the republish. The board creates that sensor disabled; it is
+enabled in Home Assistant before evcc first runs. The loadpoint's
+status comes from the wall charger; an address change is in the
+[runbook](../../../docs/runbooks/car-charging.md#the-wall-chargers-address-changes).
+
 ### Configuration in one encrypted file
 
 evcc's whole `evcc.yaml` is the key `evcc.yaml` of the SOPS Secret
@@ -415,7 +427,11 @@ generator entries; an `s3-backup` document for namespace `evcc` in
 `platform/secrets/s3-backup.sops.yaml` (Backups); `ci/image-signers.yaml` (`evcc/evcc`,
 `unsigned: no signature published` unless the check finds one).
 
-- Deployment `evcc`, one replica, `strategy: Recreate` (one RWO volume),
+- Deployment `evcc`, `strategy: Recreate` (one RWO volume). Stage 1
+  ships `replicas: 0`: until the
+  meters are in, evcc must not change how the car charges, and with mode
+  `off` it would stop every charge. The runbook's supervised control test
+  scales it to 1 by hand, then back to 0. Task 9 sets one replica.
   image `evcc/evcc:0.320.0@sha256:71b4eacd8c1c859925d36c6b9400fa5cc93d33fb1da918dee1b72b53c1a3f8ad`
   with a Renovate comment, args `evcc --config /etc/evcc/evcc.yaml`;
   `runAsUser: 65532`, `fsGroup: 65532`, `readOnlyRootFilesystem: true`, all
@@ -431,7 +447,7 @@ generator entries; an `s3-backup` document for namespace `evcc` in
   ```yaml
   network: {schema: https, host: charge.lilalala.com, port: 7070}
   interval: 30s
-  database: /data/evcc.db
+  database: {type: sqlite, dsn: /data/evcc.db}   # a map in 0.320
   mqtt:
     broker: mosquitto.home.svc.cluster.local:1883
     topic: evcc
@@ -440,7 +456,7 @@ generator entries; an `s3-backup` document for namespace `evcc` in
   chargers:
     - name: wall
       type: template
-      template: <the wall charger's template>
+      template: <the wall charger's>
       host: <its address>
   vehicles:
     - name: car
@@ -448,6 +464,7 @@ generator entries; an `s3-backup` document for namespace `evcc` in
       title: Voiture
       capacity: <kWh>
       soc: {source: mqtt, topic: ha-state/sensor/voiture_battery/state}
+      status: {source: mqtt, topic: ha-state/sensor/voiture_iec_61851/state}
       limitsoc: {source: mqtt, topic: ha-state/number/voiture_charging_limit/state}
       getmaxcurrent: {source: mqtt, topic: ha-state/number/voiture_charging_amps/state}
       chargeenable: {source: mqtt, topic: car-cmd/charge, payload: "${chargeenable}"}
@@ -475,12 +492,13 @@ generator entries; an `s3-backup` document for namespace `evcc` in
   `enable` and `disable` thresholds, and the charging defaults below.
 - evcc's UI asks for an admin password at the first visit. Once the route
   is live, any `household` member who opens it first could set it, so the
-  operator sets it in task 4 through `kubectl port-forward`, before the
-  route exists, and keeps it in his password manager (stored hashed in
-  `evcc.db`).
+  operator sets it through `kubectl port-forward` at the start of the
+  supervised control test (evcc's first run, at 0 replicas until then),
+  before anyone opens the route, and keeps it in his password manager
+  (stored hashed in `evcc.db`).
 - `infrastructure/network-policies/59-evcc.yaml`: `evcc` ingress from
   `evcc-sso` on 7070 and from the backup Job (none: the Job reads the
-  volume); egress to DNS, `mosquitto` in `home` on 1883 and the wall
+  volume); egress to DNS, `mosquitto` in `home` on 1883, and the wall
   charger's `/32` on 80; no `world`, so evcc's update check fails and logs
   a warning, which is expected (no template in use needs the internet).
   `evcc-sso`: ingress from the Gateway
@@ -531,9 +549,20 @@ lifecycle rule. `apps/evcc/backup.yaml` copies
 to evcc's node, RWO volume), tag `evcc-data`, then `evcc-prune` monthly.
 `evcc.db` is a live SQLite file and the image has no `sqlite3`, so the
 snapshot is best effort, as Grafana's is; a damaged copy loses session
-history, not charging. `platform/backup-verify/scripts/restic-targets.txt`
-gains `evcc-data|s3:evcc/data|evcc-data|/data/evcc.db`;
-`ci/active-cronjobs.txt` gains both jobs.
+history, not charging.
+
+Stage 1 ships both CronJobs suspended and lists them in
+`ci/non-backup-cronjobs.txt`: at 0 replicas, `evcc-backup`'s pod affinity
+has no evcc pod to follow, and `evcc-prune` would find no repository,
+since only `evcc-backup` runs `restic init`. The supervised control test
+runs one backup Job by hand, which creates the repository. Task 9, with
+evcc at one replica, sets `suspend: false` on both, moves them to
+`ci/active-cronjobs.txt`, adds the `slo:backup_target:info` record
+`{kind: restic, namespace: evcc, cronjob: evcc-backup}` to
+`platform/kube-prometheus-stack/routes/backup-slo-targets.yaml` and the
+line `evcc-data|s3:evcc/data|evcc-data|/data/evcc.db` to
+`platform/backup-verify/scripts/restic-targets.txt` (the weekly verify
+would fail without a snapshot before), and updates `docs/backups.md`.
 
 ## Charging defaults
 
@@ -602,6 +631,7 @@ range stays 1-16 A.
 | `car_key_api_key`, `car_key_ota_password` | car-key | base64 of 32 bytes; 32 hex | exit 1 |
 | `ref:` in `car.yaml`, `car-listener.yaml` | yes | 40 hex | exit 1 |
 | `role:` in `car.yaml` | yes, at least once | exactly `CHARGING_MANAGER` | exit 1, `guard role` |
+| `role:` in `car-listener.yaml` | never | none | exit 1, `guard role` |
 | `factory --out` | with `factory` | a new file outside the repository | exit 2 |
 | `car-cmd/charge` payload | yes | `true` or `false` | ignored, warning |
 | `car-cmd/current` payload | yes | integer, 1 to 16 | ignored, warning |

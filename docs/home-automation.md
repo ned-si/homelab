@@ -10,6 +10,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
 | Energy readers | Solar bridge: ESPHome, `192.168.1.21`, firmware in `esphome/`; grid reader: a ready-made P1 reader, its reserved address | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
+| Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, charging-only role, for evcc ([Charging](#charging)) |
 
 ```mermaid
 flowchart LR
@@ -17,10 +18,12 @@ flowchart LR
   ha --> pg[(home-assistant-postgresql)]
   ha <--> mq[Mosquitto] <--> z2m[Zigbee2MQTT]
   z2m -- "TCP 20108" --> pi[Raspberry Pi .20, ser2net] -- USB --> coord[Zigbee coordinator]
-  ha -- LAN --> lan[Hue bridge, Wall Connector, cameras, ESPHome proxy]
+  ha -- LAN --> lan[Lights bridge, cameras, Bluetooth proxy]
   ha -- "ESPHome API, TCP 6053" --> sb[Solar bridge .21] -- classic Bluetooth --> inv[Solar inverter]
+  ha -- "ESPHome API, TCP 6053" --> ck[Car key board .23] -- Bluetooth --> car[Car]
+  evcc[evcc] <-- "MQTT: evcc/#, car-cmd/#, ha-state/#" --> mq
   ha -- "local API, TCP 443 or 80" --> gr[Grid reader] -- DSMR P1 --> meter[Utility smart meter]
-  ha -- internet --> cloud[Honeywell, hOn, Tesla Fleet API]
+  ha -- internet --> cloud[Thermostat and appliance clouds]
   prom[Prometheus] -- /api/prometheus --> ha
 ```
 
@@ -169,8 +172,8 @@ removes the Pi but costs a new device.
 | Video doorbell (to buy) | ONVIF/RTSP, or the vendor's local integration | Local | Buy a model with local RTSP/ONVIF; avoid cloud-only doorbells |
 | Geberit AquaClean | Bluetooth LE, community integration | Local | An ESP32 near the toilet running ESPHome `bluetooth_proxy`, added by IP; the AquaClean protocol needs a community (HACS) integration, check its state before relying on it |
 | Fridge (hOn app) | hOn, community (HACS) integration | Cloud | hOn account login; no local API |
-| Tesla Wall Connector (Gen 3) | Tesla Wall Connector | Local | Fixed IP on the connector, add by IP; read-only (power, energy, vehicle connected) |
-| Tesla car | Tesla Fleet | Cloud | Fleet API app registration (developer.tesla.com) with a public key on a domain; or Teslemetry as a paid relay |
+| EV charger | Local API, read-only, through evcc | Local | On the home Wi-Fi, a DHCP lease (`192.168.1.156`); evcc reads its status and power ([runbooks/car-charging.md](runbooks/car-charging.md#the-wall-chargers-address-changes)) |
+| Car | Bluetooth key board, local | Local | [Charging](#charging); the board in [runbooks/esphome-devices.md](runbooks/esphome-devices.md#the-car-key-board) |
 | Solar inverter | ESPHome, through the solar bridge (classic Bluetooth) | Local | [Energy](#energy); hardware and go-live in #2005 |
 | Utility smart meter | The grid reader's core integration (a ready-made P1 reader on the DSMR P1 customer interface) | Local | [Energy](#energy); the interface is on (plain DSMR); hardware and go-live in #2006 |
 
@@ -448,6 +451,69 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | The Energy dashboard is git | The `config` init container's overwrite on every start |
 | Consumption is never public | No grid recording rule (`tests/test_home_energy.py`); the homelab-dashboard collector's allow-list |
 
+## Charging
+
+evcc (namespace `evcc`, `apps/evcc/`, UI at https://charge.lilalala.com
+behind Keycloak, groups `admins` and `household`) decides how much current
+the car may draw. The wall charger has no control interface, so evcc
+commands the car.
+
+```mermaid
+flowchart LR
+  evcc[evcc] -- "car-cmd/charge, current, wakeup" --> mq[Mosquitto]
+  mq --> bridge[Command bridge in Home Assistant] -- "switch, number, button" --> ck[Car key board .23] -- Bluetooth --> car[Car]
+  car --> ck --> ha[Home Assistant] -- "state stream ha-state/#" --> mq --> evcc
+  evcc -- "HTTP 80, read-only" --> wc[Wall charger .156]
+```
+
+- The car key board is an ESP32-S3 running ESPHome with a community
+  component for the car's Bluetooth key protocol. Its key has the car's
+  charging-only role: start and stop, current, charge limit, wake; no
+  lock, unlock or drive. `guard role` in `scripts/esphome.sh` refuses any
+  other role. Home Assistant is its only client, over the encrypted
+  native API; an offline board raises `CarKeyOffline` (review).
+- The command bridge (`apps/home/config/evcc-automations.yaml`) turns
+  `car-cmd/charge` (`true` or `false`) into `switch.voiture_charger`,
+  `car-cmd/current` (an integer from 1 to 16) into
+  `number.voiture_charging_amps` and `car-cmd/wakeup` into
+  `button.voiture_wake_up`. Any other payload is ignored with a warning in
+  the Home Assistant log.
+- The state stream (`mqtt_statestream`) publishes, retained, the car's
+  battery level, charge limit, current and charge state
+  (`sensor.voiture_iec_61851`, evcc's status) under
+  `ha-state/<domain>/<object_id>/state`. Mosquitto keeps no retained
+  message across a restart, so Home Assistant republishes them on every
+  reconnect to the broker. evcc's own state comes back as the MQTT
+  sensors `Puissance de charge` and `Energie de la session` and the
+  select `Mode de charge`.
+- Only `homeassistant` and `evcc` may publish to `car-cmd/#` (the
+  Mosquitto ACL). evcc's egress is DNS, Mosquitto and the wall charger's
+  local API (TCP 80), which it only reads.
+- Configuration: the whole `evcc.yaml` is sealed in
+  `apps/secrets/evcc-config.sops.yaml`; the minimum and maximum current
+  are the only settings in `evcc.db`. Both in
+  [runbooks/car-charging.md](runbooks/car-charging.md).
+
+Charging defaults, today (stage 1, before the grid reader and the solar
+bridge feed evcc):
+
+| Setting | Value |
+| --- | --- |
+| evcc | `replicas: 0`: it changes nothing about how the car charges, except during the runbook's supervised control test |
+| Loadpoint mode | `off`; fast (`now`) by hand only |
+| Charger | the wall charger's local API, read-only: the car's connection, power and session energy |
+| Charge limit | the car's own, kept by the car without evcc |
+| Minimum and maximum current | 6 A and 16 A, in `evcc.db` |
+
+Stage 2 adds the grid and solar meters from the state stream and sets the
+default mode to solar only (`pv`). The wall charger charges on three
+phases, so the floor at 6 A is about 4.1 kW.
+
+`evcc-data` (the volume holding `evcc.db`) has the restic CronJobs
+`evcc-backup` and `evcc-prune`, both suspended while evcc runs at 0
+replicas; the supervised control test runs one backup by hand
+([backups.md](backups.md)).
+
 ## Backups
 
 - Recorder: WAL archiving and a daily base backup to S3 (Barman Cloud plugin,
@@ -511,3 +577,23 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
   utility did not say which register is high tariff.
 - The energy alerts are review only: the house has power whatever the
   readers do, and days of delay cost nothing a person can act on now.
+- The car's Bluetooth key on an ESPHome board with a community component,
+  not a stand-alone firmware or a Linux proxy: it shares the solar
+  bridge's build path (pinned SHA in the build secrets, fixed address
+  without gateway, encrypted native API) and pairs with the charging-only
+  role. Rejected: a stand-alone firmware with an evcc-compatible HTTP API
+  (DHCP only, needs the internet, no authentication on its API, one
+  maintainer); a fork of the component (the upstream owns the protocol
+  library); a Linux Bluetooth proxy (a host in the garage the household
+  does not own).
+- evcc commands the car over MQTT and a command bridge in Home Assistant,
+  not through evcc's Home Assistant template: that template keeps a Home
+  Assistant refresh token, which can call any service in the house, and
+  needs a path into Home Assistant. The board's web server was rejected
+  too: a LAN-facing HTTP UI with plain-text basic auth.
+- Meters reach evcc through the state stream, not evcc's own grid reader
+  template: one path for both meters, no second poller and no second
+  egress rule when the reader's address changes.
+- evcc carries no SLO and no portal tile: the car charges without it, and
+  the operator is its only user. It stays at 0 replicas until the meters
+  are in, so it cannot change how the car charges before then.

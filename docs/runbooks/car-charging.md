@@ -69,12 +69,40 @@ do not match.
 The admin password of evcc's UI is in `evcc.db` too, stored hashed, and
 kept in the operator's password manager.
 
+After a restore of `evcc.db` (the restic repository `evcc/data`,
+[backups.md](../backups.md#how-to-restore)), run
+`scripts/evcc-config.sh settings 6` again with evcc running, and check
+that the admin password still works.
+
+## Fast mode and evcc restarts
+
+Fast mode (`now`) is set at runtime, in evcc's UI or with the select
+`Mode de charge` in Home Assistant. evcc applies the loadpoint's `mode`
+from `evcc.yaml` when it starts and when the car is unplugged, so an evcc
+restart (an image bump by Renovate, a pod moved to another node) ends a
+fast session. Pick fast again after the restart.
+
+## evcc down for long
+
+The car keeps the last current evcc set, and a charge that evcc stopped
+resumes only on a re-plug. If evcc is down for more than a day, or will be:
+
+1. In Home Assistant, set `number.voiture_charging_amps` to 16.
+2. Turn `switch.voiture_charger` on, or unplug the car and plug it back
+   in.
+
+Expected: `sensor.voiture_charger_current` near 16 A within two minutes.
+The car then charges as it did before evcc, up to its own charge limit.
+
 ## Supervised control test
 
 This is a one-off check in stage 1, done while the operator is at home.
 The car must be plugged in and the car key board paired. It proves that
+the pod runs hardened, that the UI answers behind Keycloak, that wake,
 start, stop and the current reach the car through Mosquitto, the command
-bridge and the board. Then evcc goes back to 0 replicas.
+bridge and the board, that Home Assistant sets evcc's mode, that the car
+charges with evcc stopped, and that the backup runs. Then evcc goes back
+to 0 replicas.
 
 1. In Home Assistant, check that `sensor.voiture_iec_61851` is enabled
    (the board creates it disabled) and shows `B` or `C`.
@@ -97,44 +125,91 @@ bridge and the board. Then evcc goes back to 0 replicas.
    On the first visit, open `http://127.0.0.1:7070` and set the admin
    password. Do this right after the scale-up, before anyone uses the
    public route, so that nobody else sets it first. Then, in the first
-   terminal: `scripts/evcc-config.sh settings 6`. Expected: it reads back
-   6 and 16.
-4. The public route: open `https://charge.lilalala.com/` in a private
-   window. Expected: Keycloak's sign-in; a member of `household` or
-   `admins` then sees evcc's UI; an account in neither group is refused.
-5. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
+   terminal: `scripts/evcc-config.sh settings 6`. Expected:
+   `evcc-config: minCurrent=6 maxCurrent=16`.
+4. The pod runs as non-root with a read-only root filesystem:
+
+   ```sh
+   kubectl -n evcc get pod -l app.kubernetes.io/name=evcc \
+     -o jsonpath='{.items[0].spec.securityContext.runAsUser} {.items[0].spec.containers[0].securityContext.readOnlyRootFilesystem}{"\n"}'
+   ```
+
+   Expected: `65532 true`.
+5. The public UI: a member of `household` signs in at
+   https://charge.lilalala.com. Expected: Keycloak's sign-in, then
+   evcc's UI with the loadpoint and the car shown connected (the wall
+   charger's status). An account in neither `household` nor `admins` is
+   refused.
+6. Wake: leave the car untouched until it sleeps (the car's own app, or
+   `scripts/esphome.sh logs car-key`, shows it asleep). In Home
+   Assistant, press `button.voiture_wake_up`. Expected: within a minute
+   the car is awake and `sensor.voiture_battery` shows a fresh value.
+7. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
    Within a minute, Home Assistant shows `switch.voiture_charger` on,
    `number.voiture_charging_amps` at 16, and the car charging.
-6. Current: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/maxcurrent/10`.
-   Expected: `number.voiture_charging_amps` goes to 10, and
+8. Current: in evcc's UI at `http://127.0.0.1:7070`, lower the
+   loadpoint's maximum current to 8 A, or
+   `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/maxcurrent/8`.
+   Expected: `number.voiture_charging_amps` goes to 8, and
    `sensor.voiture_charger_current` follows within two minutes. Restore
-   the maximum with `scripts/evcc-config.sh settings 6`.
-7. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
-   Expected: `switch.voiture_charger` goes off and the car stops charging.
-8. First backup, while the evcc pod runs (the Job follows it to its node):
+   the maximum with `scripts/evcc-config.sh settings 6`. Expected:
+   `evcc-config: minCurrent=6 maxCurrent=16`.
+9. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
+   Expected: within 60 s, `switch.voiture_charger` goes off and the car
+   stops charging.
+10. Mode from Home Assistant: set the select `Mode de charge` to `now`.
+    Expected: evcc's UI shows fast mode, and the car charges again within
+    a minute.
+11. evcc stopped while charging: with the car charging in fast mode, stop
+    evcc:
 
-   ```sh
-   kubectl -n evcc create job --from=cronjob/evcc-backup evcc-backup-first
-   kubectl -n evcc wait --for=condition=complete job/evcc-backup-first --timeout=600s
-   kubectl -n evcc logs job/evcc-backup-first | grep evcc.db
-   kubectl -n evcc delete job evcc-backup-first
-   ```
+    ```sh
+    kubectl -n evcc scale deploy/evcc --replicas=0
+    ```
 
-   Expected: `job.batch/evcc-backup-first condition met`, and the log
-   lists `/data/evcc.db` in the snapshot.
-9. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
-   Argo CD:
+    Expected: 5 minutes later, `sensor.voiture_charger_current` is still
+    above 0. Unplug the car and plug it back in, with evcc still at 0.
+    Expected: the car charges (`sensor.voiture_charger_power` above 0, or
+    `sensor.voiture_charger_current` near 16 A, in Home Assistant).
+    Then start evcc again:
 
-   ```sh
-   kubectl -n evcc scale deploy/evcc --replicas=0
-   kubectl -n argo annotate application evcc argocd.argoproj.io/skip-reconcile-
-   ```
+    ```sh
+    kubectl -n evcc scale deploy/evcc --replicas=1
+    kubectl -n evcc rollout status deploy/evcc --timeout=120s
+    ```
 
-   Expected: in Argo CD, `evcc` is `Synced` and `Healthy`, with 0 pods.
-10. The car stays stopped. To charge as before, turn `switch.voiture_charger`
-   on in Home Assistant, or unplug the car and plug it back in.
+    The port-forward ended with the old pod: start it again in the second
+    terminal. Expected: evcc starts in mode `off` (from `evcc.yaml`) and
+    stops the charge within 60 s, so it controls the car again.
+12. Backup: the sealed `s3-backup` Secret for namespace `evcc` must exist
+    (task 7 of the spec). `evcc-backup` is suspended, but a Job created
+    from it runs, on evcc's node, and its first run creates the
+    repository:
 
-If a step fails, go straight to step 9.
+    ```sh
+    kubectl -n evcc create job evcc-backup-manual --from=cronjob/evcc-backup
+    kubectl -n evcc wait --for=condition=complete job/evcc-backup-manual --timeout=15m
+    kubectl -n evcc logs job/evcc-backup-manual | tail -1
+    kubectl -n evcc delete job evcc-backup-manual
+    ```
+
+    Expected: `job.batch/evcc-backup-manual condition met`, then
+    `PASS: evcc.db in the snapshot`. `backup-verify` does not restore
+    `evcc/data` until its `restic-targets.txt` line lands with task 9;
+    note that in the report.
+13. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
+    Argo CD:
+
+    ```sh
+    kubectl -n evcc scale deploy/evcc --replicas=0
+    kubectl -n argo annotate application evcc argocd.argoproj.io/skip-reconcile-
+    ```
+
+    Expected: in Argo CD, `evcc` is `Synced` and `Healthy`, with 0 pods.
+14. The car stays stopped. To charge as before, turn `switch.voiture_charger`
+    on in Home Assistant, or unplug the car and plug it back in.
+
+If a step fails, go straight to step 13.
 
 ## The wall charger's address changes
 

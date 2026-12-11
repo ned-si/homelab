@@ -4,7 +4,7 @@
 # characters), reason_fr (the reason in Swiss French, the same rules),
 # optional link (#<issue> or a repository path) and moved (up, down, new).
 # After a change: task techradar:render.
-updated: 2026-12-09
+updated: 2026-12-11
 entries:
   # Techniques
   - name: GitOps, main is production
@@ -485,6 +485,13 @@ entries:
     reason: "Firmware as code for the energy boards: a local encrypted API to Home Assistant, no cloud."
     reason_fr: "Le *firmware* des boîtiers d'énergie en code : une API locale chiffrée vers Home Assistant, sans cloud."
     link: "docs/home-automation.md#energy"
+    moved: new
+  - name: evcc
+    quadrant: platform
+    ring: assess
+    reason: "Charges the car from the solar surplus, local only: MQTT to Home Assistant, a Bluetooth key with the charging-only role."
+    reason_fr: "Charge la voiture avec le surplus solaire, tout en local : MQTT vers Home Assistant, une clé Bluetooth limitée à la charge."
+    link: "docs/home-automation.md#charging"
     moved: new
   - name: healthchecks.io
     quadrant: platform
