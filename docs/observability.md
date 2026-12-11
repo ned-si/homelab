@@ -487,9 +487,9 @@ its store here, so both stacks hold the same data.
 | Component | Source | Holds | Storage |
 | --- | --- | --- | --- |
 | `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/signoz`, `otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`) | none |
-| `loki` | chart `loki` (grafana-community), monolithic, `values-loki.yaml` | logs, 30 days, no results cache | 5 GiB `iscsi`; WAL in memory |
-| `tempo` | chart `tempo` (grafana-community), monolithic, `values-tempo.yaml` | traces, 30 days, no metrics generator | 5 GiB `iscsi`; WAL and live-store blocks in memory |
-| `prometheus-o11y-compare` | Prometheus `o11y-compare`, `platform/o11y-compare/resources/prometheus.yaml` | OTLP metrics, 30 days or 4 GB; scrapes nothing, no rules, no Alertmanager | 5 GiB `iscsi` |
+| `loki` | chart `loki` (grafana-community), monolithic, `values-loki.yaml` | logs, 60 days, no results cache | 5 GiB `iscsi`; WAL in memory |
+| `tempo` | chart `tempo` (grafana-community), monolithic, `values-tempo.yaml` | traces, 60 days, no metrics generator | 5 GiB `iscsi`; WAL and live-store blocks in memory |
+| `prometheus-o11y-compare` | Prometheus `o11y-compare`, `platform/o11y-compare/resources/prometheus.yaml` | OTLP metrics, 60 days or 4 GB; scrapes nothing, no rules, no Alertmanager | 5 GiB `iscsi` |
 
 The volumes are disposable telemetry, like ClickHouse's: not backed up. The
 three stores prefer ClickHouse's node, so query times compare on the same
@@ -498,6 +498,13 @@ hardware. Network policies are enforced from the start
 Renovate holds every chart and image in the experiment's files
 (`no-automerge`, branches `renovate/o11y-compare-*`) while the experiment
 runs.
+
+Parked since 2026-12-11 until January: `o11y-loadgen` runs no replica and
+both `homelab-dashboard` roles set `OTEL_SDK_DISABLED=true`, so no new data
+arrives. The stores keep 60 days, so experiment A's data (from 2026-12-09)
+stays until 2027-02-07. SigNoz keeps its own retention: its copy of the
+experiment's spans and logs expires after 15 days, its metrics after 30.
+To resume, revert the parking pull request.
 
 In Grafana, the data sources `o11y-loki`, `o11y-tempo` (trace to logs by
 trace ID) and `o11y-prom` read the stores; Explore and the Logs, Traces and

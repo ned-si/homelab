@@ -42,7 +42,7 @@ spec:
     requests:
       cpu: 50m
       memory: 256Mi
-  retention: 30d
+  retention: 60d
   retentionSize: 4GB
   scrapeConfigSelector:
     matchLabels:
