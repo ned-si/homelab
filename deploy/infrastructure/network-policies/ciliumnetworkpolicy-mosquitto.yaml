@@ -14,7 +14,7 @@ metadata:
   name: mosquitto
   namespace: home
 spec:
-  description: 'Mosquitto: MQTT from Home Assistant and Zigbee2MQTT only.'
+  description: 'Mosquitto: MQTT from Home Assistant, Zigbee2MQTT and evcc only.'
   enableDefaultDeny:
     egress: false
     ingress: false
@@ -29,6 +29,14 @@ spec:
         values:
         - home-assistant
         - zigbee2mqtt
+    toPorts:
+    - ports:
+      - port: "1883"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: evcc
+        io.kubernetes.pod.namespace: evcc
     toPorts:
     - ports:
       - port: "1883"

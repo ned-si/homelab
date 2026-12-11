@@ -22,6 +22,12 @@ data:
     user zigbee2mqtt
     topic readwrite zigbee2mqtt/#
     topic readwrite homeassistant/#
+    # evcc: its own tree, the car commands for the command bridge, and the
+    # state stream.
+    user evcc
+    topic readwrite evcc/#
+    topic write car-cmd/#
+    topic read ha-state/#
   mosquitto.conf: |
     # Mosquitto broker configuration, from git (apps/home/config/mosquitto/).
     listener 1883
@@ -43,5 +49,5 @@ data:
     log_timestamp_format %Y-%m-%dT%H:%M:%S
 kind: ConfigMap
 metadata:
-  name: mosquitto-config-c856t8hkk8
+  name: mosquitto-config-fm7tg75fb7
   namespace: home

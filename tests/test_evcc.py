@@ -1,0 +1,184 @@
+"""evcc, the command bridge and the state stream agree on topics and entities.
+One list of MQTT topics and one set of the car key board's entity IDs; the
+Mosquitto ACL, Home Assistant's stream, MQTT entities and automations are
+checked against them, so the files of two apps cannot drift apart
+(.kiro/specs/solar-surplus-charging/design.md#invariants).
+"""
+from __future__ import annotations
+import re
+import yaml
+from conftest import REPO
+HOME = REPO / "apps" / "home" / "config"
+CONFIG = HOME / "configuration.yaml"
+AUTOMATIONS = HOME / "evcc-automations.yaml"
+ACL = HOME / "mosquitto" / "acl"
+# The car key board's entities as Home Assistant names them (device
+# `Voiture`); the predicted IDs until the live device is added.
+ENTITIES = {
+    "switch.voiture_charger",
+    "number.voiture_charging_amps",
+    "number.voiture_charging_limit",
+    "button.voiture_wake_up",
+    "sensor.voiture_battery",
+    # Disabled by default in Home Assistant: enabled once for the stream.
+    "sensor.voiture_iec_61851",
+}
+STREAMED = [
+    "sensor.voiture_battery",
+    "number.voiture_charging_limit",
+    "number.voiture_charging_amps",
+    "sensor.voiture_iec_61851",
+]
+TOPICS = [
+    "evcc/loadpoints/1/chargePower",
+    "evcc/loadpoints/1/sessionEnergy",
+    "evcc/loadpoints/1/mode",
+    "evcc/loadpoints/1/mode/set",
+    "car-cmd/charge",
+    "car-cmd/current",
+    "car-cmd/wakeup",
+    *(f"ha-state/{e.replace('.', '/')}/state" for e in STREAMED),
+]
+# Home Assistant's birth message, sent on every reconnect to the broker.
+BIRTH = "homeassistant/status"
+EVCC_ACL = ["readwrite evcc/#", "write car-cmd/#", "read ha-state/#"]
+BOARD_ENTITY = re.compile(r"\b(?:switch|number|button|sensor|binary_sensor)\.voiture_[a-z0-9_]+")
+
+
+class Loader(yaml.SafeLoader):
+    """Home Assistant's tags: !include <file>, !env_var <name>, !secret <key>."""
+
+
+for tag in ("!include", "!env_var", "!secret"):
+    Loader.add_constructor(tag, lambda loader, node: f"{node.tag} {loader.construct_scalar(node)}")
+
+
+def config() -> dict:
+    return yaml.load(CONFIG.read_text(), Loader=Loader)
+
+
+def automations() -> dict[str, dict]:
+    return {a["id"]: a for a in yaml.safe_load(AUTOMATIONS.read_text())}
+
+
+def acl() -> dict[str, list[str]]:
+    blocks: dict[str, list[str]] = {}
+    user = None
+    for line in ACL.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("user "):
+            user = line.split()[1]
+            blocks[user] = []
+        elif line.startswith("topic "):
+            blocks[user].append(line.removeprefix("topic "))
+    return blocks
+
+
+def matches(pattern: str, topic: str) -> bool:
+    """Mosquitto's wildcards: `+` one level, `#` the rest."""
+    p, t = pattern.split("/"), topic.split("/")
+    for i, part in enumerate(p):
+        if part == "#":
+            return True
+        if i >= len(t) or part not in ("+", t[i]):
+            return False
+    return len(p) == len(t)
+
+
+def triggers(automation: dict) -> list[dict]:
+    return automation["triggers"]
+
+
+def choices(automation: dict) -> list[dict]:
+    (choose,) = [a["choose"] for a in automation["actions"] if "choose" in a]
+    return choose
+
+
+def test_evcc_acl_block():
+    assert acl()["evcc"] == EVCC_ACL
+
+
+def test_only_home_assistant_and_evcc_command_the_car():
+    for topic in ("car-cmd/charge", "car-cmd/current", "car-cmd/wakeup"):
+        writers = {
+            user
+            for user, rules in acl().items()
+            for rule in rules
+            if rule.split()[0] in ("write", "readwrite") and matches(rule.split()[1], topic)
+        }
+        assert writers == {"homeassistant", "evcc"}, topic
+
+
+def test_evcc_reaches_every_topic_it_uses():
+    rules = acl()["evcc"]
+    for topic in TOPICS:
+        assert any(matches(r.split()[1], topic) for r in rules), topic
+
+
+def test_stream_publishes_the_streamed_entities():
+    stream = config()["mqtt_statestream"]
+    assert stream["base_topic"] == "ha-state"
+    assert stream["include"]["entities"] == STREAMED
+
+
+def test_republish_equals_the_stream():
+    (auto,) = [a for a in automations().values() if any(t.get("topic") == BIRTH for t in triggers(a))]
+    assert triggers(auto) == [{"trigger": "mqtt", "topic": BIRTH, "payload": "online"}]
+    published = []
+    for action in auto["actions"]:
+        assert action["action"] == "mqtt.publish"
+        data = action["data"]
+        assert data["retain"] is True
+        (entity,) = re.findall(r"states\('([^']+)'\)", data["payload"])
+        assert data["topic"] == f"ha-state/{entity.replace('.', '/')}/state"
+        published.append(entity)
+    assert published == STREAMED
+
+
+def test_trigger_topics_are_known():
+    topics = {t["topic"] for a in automations().values() for t in triggers(a)}
+    assert topics - {BIRTH} <= set(TOPICS)
+    assert {"car-cmd/charge", "car-cmd/current", "car-cmd/wakeup"} <= topics
+
+
+def test_mqtt_entity_topics_are_known():
+    mqtt = config()["mqtt"]
+    for entity in mqtt["sensor"] + mqtt["select"]:
+        for key in ("state_topic", "command_topic"):
+            if key in entity:
+                assert entity[key] in TOPICS, entity[key]
+
+
+def test_mode_select_options():
+    (select,) = config()["mqtt"]["select"]
+    assert select["options"] == ["off", "pv", "minpv", "now"]
+
+
+def test_command_bridge_checks_payloads():
+    autos = automations()
+    for auto in autos.values():
+        assert auto["mode"] == "queued"
+    charge = [c["conditions"] for c in choices(autos["evcc_car_charge"])]
+    assert charge == ["{{ trigger.payload == 'true' }}", "{{ trigger.payload == 'false' }}"]
+    current = choices(autos["evcc_car_current"])[0]["conditions"]
+    assert "trigger.topic == 'car-cmd/current'" in current
+    assert "is match('^[0-9]{1,2}$')" in current
+    assert "| int >= 1" in current and "| int <= 16" in current
+    for name in ("evcc_car_charge", "evcc_car_current"):
+        (default,) = [a["default"] for a in autos[name]["actions"] if "choose" in a]
+        assert default[0]["action"] == "system_log.write"
+        assert default[0]["data"]["level"] == "warning"
+        assert "trigger.topic" in default[0]["data"]["message"]
+        assert "trigger.payload" in default[0]["data"]["message"]
+
+
+def test_board_entities_come_from_one_list():
+    used = set(BOARD_ENTITY.findall(AUTOMATIONS.read_text())) | set(STREAMED)
+    assert used <= ENTITIES
+    assert set(STREAMED) <= ENTITIES
+
+
+def test_automations_are_included():
+    cfg = config()
+    assert cfg["automation evcc"] == "!include evcc-automations.yaml"
+    assert cfg["automation"] == "!include automations.yaml"

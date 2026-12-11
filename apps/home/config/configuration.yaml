@@ -74,6 +74,38 @@ prometheus:
       - update
       - water_heater
 
+# The state stream for evcc (spec solar-surplus-charging): retained
+# states under ha-state/<domain>/<object_id>/state; republished on
+# Home Assistant's birth message (evcc-automations.yaml).
+mqtt_statestream:
+  base_topic: ha-state
+  include:
+    entities:
+      - sensor.voiture_battery
+      - number.voiture_charging_limit
+      - number.voiture_charging_amps
+      # The charge state as IEC 61851 letters (A, B, C, E, F), evcc's status.
+      - sensor.voiture_iec_61851
+      # Stage 2: sensor.reseau_power, sensor.solaire_puissance
+
+# The command bridge, from git like this file.
+automation evcc: !include evcc-automations.yaml
+
+mqtt:
+  sensor:
+    - name: Puissance de charge
+      state_topic: evcc/loadpoints/1/chargePower
+      unit_of_measurement: W
+      device_class: power
+    - name: Energie de la session
+      state_topic: evcc/loadpoints/1/sessionEnergy
+      unit_of_measurement: Wh
+      device_class: energy
+  select:
+    - name: Mode de charge
+      state_topic: evcc/loadpoints/1/mode
+      command_topic: evcc/loadpoints/1/mode/set
+      options: ["off", "pv", "minpv", "now"]
 # Edited from the UI; created empty when missing, never overwritten.
 automation: !include automations.yaml
 script: !include scripts.yaml

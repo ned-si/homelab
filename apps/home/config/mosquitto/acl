@@ -9,3 +9,9 @@ topic readwrite #
 user zigbee2mqtt
 topic readwrite zigbee2mqtt/#
 topic readwrite homeassistant/#
+# evcc: its own tree, the car commands for the command bridge, and the
+# state stream.
+user evcc
+topic readwrite evcc/#
+topic write car-cmd/#
+topic read ha-state/#
