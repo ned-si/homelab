@@ -439,7 +439,7 @@ def test_role_is_least_privilege():
     role = next(d for d in DOCS if d["kind"] == "Role")
     assert role["rules"] == [
         {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
-        {"apiGroups": [""], "resources": ["pods/exec"], "verbs": ["create"]},
+        {"apiGroups": [""], "resources": ["pods/exec"], "verbs": ["get", "create"]},
         {"apiGroups": ["apps"], "resources": ["deployments"], "resourceNames": ["qbittorrent"], "verbs": ["patch"]},
     ]
     sa = next(d for d in DOCS if d["kind"] == "ServiceAccount")
