@@ -352,20 +352,24 @@ both alerts route to `null` (`tests/alertmanager/routes.txt`).
 | Path | Holds |
 | --- | --- |
 | `esphome/common.yaml` | Shared settings: no web UI, no fallback hotspot, no mDNS, no internet client |
-| `esphome/solar-bridge.yaml` | The solar bridge; the inverter package comes from the build secrets |
+| `esphome/solar-bridge.yaml` | The solar bridge (original ESP32); the inverter package comes from the build secrets |
+| `esphome/car-key.yaml` | The car key board (ESP32-S3); the car package comes from the build secrets |
 | `esphome/ci/inverter-stub.yaml` | Stands in for the inverter package in CI and the tests: the same entity names, units and classes, no vendor component |
+| `esphome/ci/car-stub.yaml` | Stands in for the car package in CI and the tests: no entities, no vendor component |
 | `esphome/requirements.in`, `requirements.txt`, `overrides.txt` | ESPHome, locked with hashes; Renovate (`pip-compile`) reruns the lock's header command |
-| `esphome/secrets/esphome.sops.yaml` | The build secrets: the board's ESPHome `secrets.yaml` and the inverter package (`inverter.yaml`), never applied to the cluster; `.example` beside it |
+| `esphome/secrets/esphome.sops.yaml` | The build secrets, never applied to the cluster; `.example` beside it. Keys: the boards' ESPHome `secrets.yaml`, the inverter package (`inverter.yaml`), the car package (`car.yaml`) and the listener package (`car-listener.yaml`) |
 
-The inverter package names the vendor (its community component and its
-YAML keys), so it is one encrypted value in the build secrets, pinned by
-full commit SHA, and written to disk only inside the build script's
-temporary directory. No YAML file under `esphome/` outside `secrets/` has
-an `external_components` key.
+The packages name the vendors (their community components and YAML
+keys), so each is one encrypted value in the build secrets, its code
+pinned by full commit SHA, and written to disk only inside the build
+script's temporary directory. No YAML file under `esphome/` outside
+`secrets/` has an `external_components` key. The listener package scans
+for the car's Bluetooth address before the car package can be built; it
+holds no key.
 
 #### Build script
 
-`scripts/esphome.sh <command> solar-bridge [--device <port|address>]`:
+`scripts/esphome.sh <command> <solar-bridge|car-key> [--device <port|address>] [--listen] [--out <file>]`:
 
 | Command | Does |
 | --- | --- |
@@ -374,6 +378,11 @@ an `external_components` key.
 | `upload` | `compile`, then flashes: USB with `--device /dev/cu.<port>`, otherwise OTA to the board's address |
 | `logs` | Streams the board's log over the native API |
 | `key` | Copies the board's API key to the clipboard, printing only `copied the <board> API key` |
+| `factory` | `compile`, then copies the full flash image (for the first flash in a browser) to `--out <file>`: a new file, mode 600, outside the repository and the main checkout, because it holds the Wi-Fi password and the board's keys; prints its SHA-256 |
+
+`--listen` (`car-key` only) builds the listener package in place of the
+car package. A relative `--out` is taken from the directory the script
+was run in.
 
 1. Tools: `yq`, and `uv` or `python3` 3.11 or later; `sops` only when it
    decrypts; `pbcopy` only for `key`. Missing: exit 2 naming the tool.
@@ -385,18 +394,27 @@ an `external_components` key.
    with secrets survives.
 4. The build secrets decrypted into it. `ESPHOME_STUB=1` (CI, tests)
    skips SOPS, generates values in the right formats and uses the stub;
-   `ESPHOME_STUB=secrets` generates the secrets but decrypts the real
-   inverter package. `upload`, `logs` and `key` refuse either stub mode
+   `ESPHOME_STUB=secrets` generates the secrets but decrypts the board's
+   real package. `upload`, `logs` and `key` refuse either stub mode
    (exit 2).
 5. Every secret is checked: Wi-Fi name 1-32 bytes, password 8-63
    characters, the API key base64 of 32 bytes, the OTA password 32 hex
-   characters, the inverter's Bluetooth address and password, a 40-hex
-   `ref:` in the inverter package. A `<placeholder>` fails `compile`,
-   `upload` and `logs`; `config` replaces it with a stub value and says so.
-   Errors name the key, never the value.
-6. `esphome config`, then two guards on its output: the solar bridge
+   characters; for the solar bridge the inverter's Bluetooth address and
+   password, for the car key board the VIN (17 characters, no I, O or Q)
+   and the car's Bluetooth address. Each board checks only its own keys
+   and the Wi-Fi. Every `ref:` of `external_components` and, in the car
+   packages, of `esp32.framework.components` is a 40-hex commit SHA. A
+   `<placeholder>` fails `compile`, `upload`, `logs` and `factory`;
+   `config` replaces it with a stub value and says so. With `--listen`,
+   the car's Bluetooth address may still be a placeholder. Errors name
+   the key, never the value.
+6. `esphome config`, then the guards on its output. The solar bridge
    defines no `button`, `switch`, `number` or `select` (`guard read-only`),
-   and its entity names equal the stub's (`guard entities`). Either: exit 1.
+   and its entity names equal the stub's (`guard entities`). On the car
+   key board every `role` is `CHARGING_MANAGER`, and a configuration with
+   no `role` fails, because ESPHome then shows the full driver role as
+   the default; the listener must have no `role` at all (`guard role`).
+   Any failure: exit 1.
 7. The command itself.
 
 #### CI
@@ -404,21 +422,23 @@ an `external_components` key.
 `scripts/ci/esphome-check.sh`, the `ci` job `esphome`, writes
 `checked=false` and exits 0 unless the change touches `esphome/`,
 `scripts/esphome.sh` or the check itself; otherwise it runs
-`ESPHOME_STUB=1 scripts/esphome.sh config solar-bridge`, with no age key.
+`ESPHOME_STUB=1 scripts/esphome.sh config <board>` for `solar-bridge` and
+`car-key`, with no age key (`--all` runs both whatever changed).
 `esphome config` does not compile, so CI needs no toolchain; compiling
 happens on the Mac before each flash. An ESPHome update from Renovate
 automerges on a green `ci` and changes no board until someone runs
-`upload`. The inverter component's SHA is inside the build secrets,
-invisible to Renovate
-([runbook](runbooks/esphome-devices.md#updating-the-inverter-component)).
+`upload`. The components' SHAs are inside the build secrets, invisible
+to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-component),
+[car key](runbooks/esphome-devices.md#updating-the-car-key-component)).
 
 ### Invariants
 
 | Invariant | Enforced by |
 | --- | --- |
-| No device brand, model, count or room in git | The encrypted inverter package; `tests/test_esphome.py` (no `external_components` key under `esphome/`) |
+| No device brand, model, count or room in git | The encrypted packages; `tests/test_esphome.py` (no `external_components` key under `esphome/`) |
 | The solar bridge only reads the inverter | No `button`, `switch`, `number` or `select`: `tests/test_esphome.py` on the committed files, `guard read-only` on the decrypted package |
-| The solar bridge makes no outbound connection and offers no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server (`tests/test_esphome.py`) |
+| The car key has the charging-only role | `guard role` on the decrypted package: every `role` is `CHARGING_MANAGER`, none in the listener (`tests/test_esphome.py` tests the guard) |
+| The boards make no outbound connection and offer no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server (`tests/test_esphome.py`) |
 | Board access needs a secret | The native API encryption key and the OTA password, from `!secret` (`tests/test_esphome.py`) |
 | Only Home Assistant reaches the readers from the cluster | The `home-assistant` policy (`tests/test_home_energy.py`); no other `home` pod has such a rule |
 | The grid reader sends no readings out | Its `Cloud connection` switch off (#2006) |

@@ -1,6 +1,7 @@
 #!/bin/bash
-# esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]
-# Validates, builds and flashes the solar bridge's firmware from esphome/
+# esphome.sh <config|compile|upload|logs|key|factory> <solar-bridge|car-key>
+#            [--device <port|address>] [--listen] [--out <file>]
+# Validates, builds and flashes the boards' firmware from esphome/
 # (docs/runbooks/esphome-devices.md, docs/home-automation.md#build-script).
 #
 #   config   validate the board's configuration and run the guards
@@ -8,22 +9,28 @@
 #   upload   compile, then flash: USB with --device /dev/cu.<port>, else OTA
 #   logs     stream the board's log over the native API
 #   key      copy the board's API key to the clipboard
+#   factory  compile, then copy the full flash image to --out <file> (mode
+#            600, a new file outside the repository: it holds the secrets)
+#
+# --listen (car-key only) builds the listener package in place of the car
+# package, before the car's Bluetooth address is known.
 #
 # The build secrets are decrypted into a private temporary directory that is
-# always removed. ESPHOME_STUB=1 (CI, tests) uses generated secrets and
-# esphome/ci/inverter-stub.yaml, without sops; ESPHOME_STUB=secrets generates
-# the secrets but decrypts the real inverter package. Neither can upload,
+# always removed. ESPHOME_STUB=1 (CI, tests) uses generated secrets and the
+# board's stub package from esphome/ci/, without sops; ESPHOME_STUB=secrets
+# generates the secrets but decrypts the real package. Neither can upload,
 # show logs or copy a key.
 #
 # Exit codes: 0 ok, 1 failure, 2 usage or missing tool, 130 interrupted.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+caller=$(pwd)
 cd "$root"
 secrets_file=esphome/secrets/esphome.sops.yaml
 stub=${ESPHOME_STUB:-}
 
 usage() {
-  echo "usage: scripts/esphome.sh <config|compile|upload|logs|key> solar-bridge [--device <port|address>]" >&2
+  echo "usage: scripts/esphome.sh <config|compile|upload|logs|key|factory> <solar-bridge|car-key> [--device <port|address>] [--listen] [--out <file>]" >&2
   exit 2
 }
 fail() { echo "esphome: $*" >&2; exit 1; }
@@ -31,15 +38,19 @@ fail() { echo "esphome: $*" >&2; exit 1; }
 [ $# -ge 2 ] || usage
 cmd=$1 board=$2
 shift 2
-device=""
+device="" listen="" out=""
 while [ $# -gt 0 ]; do
   case $1 in
     --device) [ $# -ge 2 ] || usage; device=$2; shift 2 ;;
+    --listen) listen=1; shift ;;
+    --out) [ $# -ge 2 ] && [ -n "$2" ] || usage; out=$2; shift 2 ;;
     *) usage ;;
   esac
 done
-case $cmd in config | compile | upload | logs | key) ;; *) usage ;; esac
-case $board in solar-bridge) ;; *) usage ;; esac
+case $cmd in config | compile | upload | logs | key | factory) ;; *) usage ;; esac
+case $board in solar-bridge | car-key) ;; *) usage ;; esac
+[ -z "$listen" ] || [ "$board" = car-key ] || usage
+if [ "$cmd" = factory ]; then [ -n "$out" ] || usage; elif [ -n "$out" ]; then usage; fi
 case $stub in "" | 1 | secrets) ;; *) echo "ESPHOME_STUB must be 1 or secrets" >&2; exit 2 ;; esac
 if [ -n "$stub" ]; then
   case $cmd in upload | logs | key) echo "$cmd refuses to run with ESPHOME_STUB=$stub" >&2; exit 2 ;; esac
@@ -51,6 +62,20 @@ if [ -n "$device" ]; then
   elif ! [[ $device =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
     echo "--device takes /dev/cu.<port> or an IPv4 address" >&2
     exit 2
+  fi
+fi
+# The factory image holds the Wi-Fi password and the board's keys: never a
+# path git could pick up, in this checkout or the main one of a worktree.
+if [ -n "$out" ]; then
+  # Relative to where the operator ran the script, not the repository.
+  case $out in /*) ;; *) out=$caller/$out ;; esac
+  if [ -e "$out" ] || [ -L "$out" ]; then echo "--out: $out exists" >&2; exit 2; fi
+  out_dir=$(cd "$(dirname "$out")" 2>/dev/null && pwd -P) || { echo "--out: no such directory: $(dirname "$out")" >&2; exit 2; }
+  out=$out_dir/$(basename "$out")
+  inside() { case $out in "$1"/*) echo "--out must be outside the repository ($1)" >&2; exit 2 ;; esac; }
+  inside "$(pwd -P)"
+  if command -v git >/dev/null 2>&1 && common=$(git rev-parse --git-common-dir 2>/dev/null); then
+    inside "$(cd "$common/.." && pwd -P)"
   fi
 fi
 
@@ -110,20 +135,26 @@ else
   . scripts/lib/sops-age.sh && sops_age_env || exit 1
   decrypt secrets.yaml "$work/secrets.yaml"
 fi
+# The board's package: always written as $work/<package>, the name its board
+# file includes.
+case $board in
+  solar-bridge) package=inverter.yaml sealed=inverter.yaml stub_package=esphome/ci/inverter-stub.yaml ;;
+  car-key) package=car.yaml sealed=car${listen:+-listener}.yaml stub_package=esphome/ci/car-stub.yaml ;;
+esac
 if [ "$stub" = 1 ]; then
-  cp esphome/ci/inverter-stub.yaml "$work/inverter.yaml"
+  cp "$stub_package" "$work/$package"
 else
   # shellcheck source=scripts/lib/sops-age.sh
   [ -n "${SOPS_AGE_KEY_FILE:-}${SOPS_AGE_KEY:-}" ] || { . scripts/lib/sops-age.sh && sops_age_env || exit 1; }
-  decrypt inverter.yaml "$work/inverter.yaml"
+  decrypt "$sealed" "$work/$package"
 fi
 
 # 5. Validation (docs/home-automation.md#build-script). Prints key names, never values.
 yq -o=json '.' "$work/secrets.yaml" >"$work/secrets.json"
-"${py[@]}" - "$work/secrets.json" "$board" "$cmd" "${stub:+stub}" <<'PY' || exit 1
+"${py[@]}" - "$work/secrets.json" "$board" "$cmd" "${stub:+stub}" "${listen:+listen}" <<'PY' || exit 1
 import base64, binascii, json, re, secrets, sys
 
-path, board, cmd, mode = sys.argv[1:5]
+path, board, cmd, mode, listen = sys.argv[1:6]
 data = json.load(open(path))
 placeholder = re.compile(r"^<.*>$", re.S)
 
@@ -139,27 +170,44 @@ def hex32(v):
     return re.fullmatch(r"[0-9a-fA-F]{32}", v) is not None
 
 
+def mac(v):
+    return re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", v) is not None
+
+
+VIN = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789"
 rules = {
     "wifi_ssid": (lambda v: 1 <= len(v.encode()) <= 32, "1-32 bytes"),
     "wifi_password": (lambda v: 8 <= len(v) <= 63, "8-63 characters"),
     "solar_bridge_api_key": (b64_32, "base64 of exactly 32 bytes"),
     "solar_bridge_ota_password": (hex32, "32 hex characters"),
-    "inverter_bluetooth_address": (
-        lambda v: re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", v) is not None,
-        "XX:XX:XX:XX:XX:XX in uppercase hex"),
+    "inverter_bluetooth_address": (mac, "XX:XX:XX:XX:XX:XX in uppercase hex"),
     "inverter_password": (lambda v: 1 <= len(v) <= 12, "1-12 characters"),
+    "car_key_api_key": (b64_32, "base64 of exactly 32 bytes"),
+    "car_key_ota_password": (hex32, "32 hex characters"),
+    "car_vin": (lambda v: re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", v) is not None,
+                "17 characters A-H J-N P R-Z 0-9"),
+    "car_ble_address": (mac, "XX:XX:XX:XX:XX:XX in uppercase hex"),
 }
+mac_gen = lambda: ":".join(f"{b:02X}" for b in secrets.token_bytes(6))
 generate = {
     "wifi_ssid": lambda: "stub-" + secrets.token_hex(4),
     "wifi_password": lambda: secrets.token_hex(16),
     "solar_bridge_api_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
     "solar_bridge_ota_password": lambda: secrets.token_hex(16),
-    "inverter_bluetooth_address": lambda: ":".join(f"{b:02X}" for b in secrets.token_bytes(6)),
+    "inverter_bluetooth_address": mac_gen,
     "inverter_password": lambda: secrets.token_hex(4),
+    "car_key_api_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
+    "car_key_ota_password": lambda: secrets.token_hex(16),
+    "car_vin": lambda: "".join(secrets.choice(VIN) for _ in range(17)),
+    "car_ble_address": mac_gen,
 }
 
-keys = ["wifi_ssid", "wifi_password", "solar_bridge_api_key", "solar_bridge_ota_password",
-        "inverter_bluetooth_address", "inverter_password"]
+# Each board validates only its own keys plus the Wi-Fi.
+keys = ["wifi_ssid", "wifi_password"] + {
+    "solar-bridge": ["solar_bridge_api_key", "solar_bridge_ota_password",
+                     "inverter_bluetooth_address", "inverter_password"],
+    "car-key": ["car_key_api_key", "car_key_ota_password", "car_vin", "car_ble_address"],
+}[board]
 if cmd == "key":
     keys = [board.replace("-", "_") + "_api_key"]
 
@@ -171,6 +219,10 @@ for k in keys:
         continue
     v = "" if data[k] is None else str(data[k])
     if placeholder.match(v):
+        # The listener runs before the car's address is known.
+        if k == "car_ble_address" and listen:
+            data[k] = generate[k]()
+            continue
         if mode == "stub" or cmd == "config":
             data[k] = generate[k]()
             if mode != "stub":
@@ -192,11 +244,17 @@ PY
 # JSON is YAML: ESPHome reads it as its secrets.yaml.
 mv "$work/secrets.json" "$work/secrets.yaml"
 
+# Code from outside the repository only by full commit SHA.
+hex40() { [ -n "$1" ] && ! grep -qvE '^[0-9a-f]{40}$' <<<"$1"; }
 if [ "$board" = solar-bridge ] && [ "$stub" != 1 ]; then
   refs=$(yq '[.external_components[] | .source.ref // ""] | .[]' "$work/inverter.yaml" 2>/dev/null || true)
-  if [ -z "$refs" ] || grep -qvE '^[0-9a-f]{40}$' <<<"$refs"; then
-    fail "secret inverter.yaml: external_components needs a 40-hex ref"
-  fi
+  hex40 "$refs" || fail "secret inverter.yaml: external_components needs a 40-hex ref"
+fi
+if [ "$board" = car-key ] && [ "$stub" != 1 ]; then
+  refs=$(yq '[(.external_components // [])[] | .source.ref // ""] | .[]' "$work/car.yaml" 2>/dev/null || true)
+  hex40 "$refs" || fail "secret $sealed: external_components needs a 40-hex ref"
+  refs=$(yq '[(.esp32.framework.components // [])[] | .ref // ""] | .[]' "$work/car.yaml" 2>/dev/null || true)
+  hex40 "$refs" || fail "secret $sealed: esp32.framework.components needs a 40-hex ref"
 fi
 
 if [ "$cmd" = key ]; then
@@ -207,7 +265,7 @@ fi
 
 # 6. Validate the configuration. ESPHome masks !secret values in its output.
 config() { # <dir> <out>
-  cp esphome/common.yaml esphome/solar-bridge.yaml "$1/"
+  cp esphome/common.yaml "esphome/$board.yaml" "$1/"
   if ! "$esphome" config "$1/$board.yaml" >"$2" 2>"$2.err"; then
     cat "$2" "$2.err" >&2
     fail "esphome config failed for $board"
@@ -233,6 +291,20 @@ if [ "$board" = solar-bridge ]; then
     fi
   fi
 fi
+# The key's role is fixed when the car accepts it. ESPHome's validated output
+# shows the default (the full driver role) when the key is absent. The
+# listener must hold no key at all.
+if [ "$board" = car-key ] && [ "$stub" != 1 ]; then
+  roles=$(yq '[.. | select(tag == "!!map" and has("role")) | .role] | .[]' "$work/config.out")
+  if [ -n "$listen" ]; then
+    [ -z "$roles" ] || fail "guard role: the listener package defines a key ($(tr '\n' ' ' <<<"$roles"))"
+  else
+    [ -n "$roles" ] || fail "guard role: no role in the validated configuration"
+    if grep -qvx CHARGING_MANAGER <<<"$roles"; then
+      fail "guard role: $(tr '\n' ' ' <<<"$roles")is not CHARGING_MANAGER"
+    fi
+  fi
+fi
 echo "config ok: $board"
 
 # 8. The command.
@@ -245,4 +317,18 @@ case $cmd in
     "$esphome" upload "$work/$board.yaml" --device "${device:-$address}"
     ;;
   logs) "$esphome" logs "$work/$board.yaml" --device "${device:-$address}" ;;
+  factory)
+    "$esphome" compile "$work/$board.yaml"
+    image=$(find "$work/.esphome/build/$board" -name firmware.factory.bin -type f 2>/dev/null)
+    [ -n "$image" ] && [[ $image != *$'\n'* ]] || fail "factory: no single firmware.factory.bin in the build"
+    (umask 077 && set -o noclobber && cat "$image" >"$out") || fail "factory: cannot write $out"
+    chmod 600 "$out"
+    if command -v sha256sum >/dev/null 2>&1; then
+      sum=$(sha256sum "$out" | cut -d' ' -f1)
+    else
+      sum=$(shasum -a 256 "$out" | cut -d' ' -f1)
+    fi
+    echo "factory image: $out"
+    echo "sha256: $sum"
+    ;;
 esac

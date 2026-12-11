@@ -198,7 +198,7 @@ The project is two repositories, both active:
 | [`ci/`](ci) | Helm CLI release list, vendored CRD schemas, pinned CI Python requirements |
 | [`techradar/`](techradar) | The tech radar's entries and Go generator; the page it renders is in `apps/website/techradar/` ([docs/techradar.md](docs/techradar.md)) |
 | [`drumcharts/`](drumcharts) | The Go generator of `charts.nedsi.io` and the pin of its data, `source.yaml`; `site-publish` renders it into the `homelab-site` image ([docs/drum-charts.md](docs/drum-charts.md)) |
-| [`esphome/`](esphome) | The solar bridge's ESPHome firmware, the hash-pinned ESPHome lock and the encrypted build secrets; built and flashed from the Mac by `scripts/esphome.sh` ([runbook](docs/runbooks/esphome-devices.md)) |
+| [`esphome/`](esphome) | The boards' ESPHome firmware, the hash-pinned ESPHome lock and the encrypted build secrets; built and flashed from the Mac by `scripts/esphome.sh` ([runbook](docs/runbooks/esphome-devices.md)) |
 | [`scripts/`](scripts) | CI entry points (`scripts/ci/`), read-only cluster smoke suite (`smoke.sh`), guarded merge (`pr-merge.sh`), Trivy gate |
 | [`tests/`](tests) | pytest and bash tests for the scripts |
 | [`docs/`](docs) | Architecture, networking, bootstrap, backups, secrets, observability, decisions, runbooks, [roadmap](docs/roadmap.md) |

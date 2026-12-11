@@ -1,14 +1,10 @@
-# Shared by the energy boards (docs/home-automation.md#energy). No web UI,
-# no fallback hotspot, no mDNS, no internet client: Home Assistant connects
-# to the native API by address. !secret values come from the build secrets.
+# Shared by the boards (docs/home-automation.md#energy); each board file sets
+# its own esp32 block. No web UI, no fallback hotspot, no mDNS, no internet
+# client: Home Assistant connects to the native API by address. !secret
+# values come from the build secrets.
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
 
 wifi:
   ssid: !secret wifi_ssid

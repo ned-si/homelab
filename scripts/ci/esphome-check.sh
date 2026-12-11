@@ -1,6 +1,6 @@
 #!/bin/bash
-# esphome-check.sh [--all] -- the `esphome` job: `esphome config` for the
-# solar bridge with generated secrets and the inverter stub
+# esphome-check.sh [--all] -- the `esphome` job: `esphome config` for each
+# board with generated secrets and its stub package from esphome/ci/
 # (docs/home-automation.md#ci). Needs no age key.
 #
 # Without --all it writes checked=false to $GITHUB_OUTPUT and exits 0 when
@@ -20,4 +20,6 @@ if [ "${1:-}" != "--all" ]; then
   fi
 fi
 output true
-ESPHOME_STUB=1 scripts/esphome.sh config solar-bridge
+for board in solar-bridge car-key; do
+  ESPHOME_STUB=1 scripts/esphome.sh config "$board"
+done

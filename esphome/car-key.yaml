@@ -1,0 +1,30 @@
+# The car key board: holds the car's Bluetooth key with the charging-only
+# role (docs/home-automation.md#charging). The key component and its car
+# settings are in the build secrets (key car.yaml).
+substitutions:
+  name: car-key
+  friendly_name: Voiture
+  address: 192.168.1.23
+
+packages:
+  common: !include common.yaml
+  car: !include car.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+api:
+  encryption:
+    key: !secret car_key_api_key
+
+ota:
+  - platform: esphome
+    password: !secret car_key_ota_password

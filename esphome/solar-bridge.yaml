@@ -10,6 +10,11 @@ packages:
   common: !include common.yaml
   inverter: !include inverter.yaml
 
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
 api:
   encryption:
     key: !secret solar_bridge_api_key
