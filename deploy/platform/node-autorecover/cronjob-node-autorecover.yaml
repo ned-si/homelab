@@ -44,7 +44,7 @@ spec:
               value: EA:BA:E6:4B:9E:62:60:F3:13:2F:47:A2:04:7E:08:A1:6D:94:CD:49:57:B2:C0:0E:A3:6E:C4:31:BA:64:FA:2A
             - name: SLOTS
               value: homelab-cp-1=1,homelab-cp-2=2,homelab-cp-3=3,homelab-w-1=4
-            image: python:3.15.3-alpine3.25@sha256:b46dfd4fb463bacd6f036b9d3aa7022cd407eefcee67e238ae25d8ce5817b4e3
+            image: python:3.15.3-alpine3.25@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732
             imagePullPolicy: IfNotPresent
             name: autorecover
             resources:
