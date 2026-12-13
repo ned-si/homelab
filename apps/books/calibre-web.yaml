@@ -158,7 +158,9 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 10Gi
+      # CWA keeps a copy of each file it fixes on import
+      # (processed_books/fixed_originals); a manga tome is ~0.9 GB.
+      storage: 20Gi
 ---
 apiVersion: v1
 kind: Service
