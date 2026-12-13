@@ -101,7 +101,10 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 10Gi
+      # Jellyfin will not start with under 2 GiB free in /config/data.
+      # The PV in infrastructure/iscsi-volumes/ follows once the resizer has
+      # grown the zvol: a PV already at the new size makes it skip the zvol.
+      storage: 20Gi
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
