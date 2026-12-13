@@ -18,7 +18,7 @@ spec:
   accessModes:
   - ReadWriteOnce
   capacity:
-    storage: 10Gi
+    storage: 20Gi
   claimRef:
     name: jellyfin-config
     namespace: theater
