@@ -61,6 +61,10 @@ data:
     PROBE_ROUNDS, PROBE_GAP, PROBE_TIMEOUT = 3, 5, 3
     # A run stays well under the CronJob's activeDeadlineSeconds (110 s).
     TIMEOUT, BMC_TIMEOUT = 5, 10
+    # An API server answers 429 while it re-initialises a CRD's storage and
+    # times out under a slow etcd (cp-3, 2026-12-13): a GET gets one more try.
+    RETRY_GETS, RETRY_GAP = 1, 2
+    RETRYABLE = re.compile(r"HTTP (429|5\d\d)$|timed out")
     # tuppr phases in which it touches no node. In HealthChecking it waits for
     # every node Ready, so it cannot move on while a frozen node is down.
     IDLE_PHASES = ("Completed", "Pending", "HealthChecking", "MaintenanceWindow")
@@ -309,7 +313,13 @@ data:
 
 
     def kube(path, method="GET", body=None):
-        return http_json(KUBE + path, method, body)
+        for attempt in range(RETRY_GETS + 1):
+            try:
+                return http_json(KUBE + path, method, body)
+            except Error as e:
+                if method != "GET" or attempt == RETRY_GETS or not RETRYABLE.search(str(e)):
+                    raise
+                time.sleep(RETRY_GAP)
 
 
     def etcd_reads(views):
@@ -612,5 +622,5 @@ data:
         sys.exit(main())
 kind: ConfigMap
 metadata:
-  name: node-autorecover-4297b7hb5c
+  name: node-autorecover-ckgd99gm89
   namespace: system-upgrade

@@ -305,6 +305,38 @@ def test_state_read_write(api):
         ar.read_state(False)
 
 
+def test_kube_retries_a_get_once(monkeypatch):
+    calls = []
+    def fake(url, method="GET", body=None, **kw):
+        calls.append(method)
+        if len(calls) == 1 or "always" in url:
+            raise ar.Error(f"{method} {url}: HTTP 429")
+        if "missing" in url:
+            raise ar.Error(f"{method} {url}: HTTP 404")
+        return {"ok": True}
+    monkeypatch.setattr(ar, "http_json", fake)
+    monkeypatch.setattr(ar, "RETRY_GAP", 0)
+    assert ar.kube("/x") == {"ok": True} and calls == ["GET", "GET"]
+    calls[:] = ["first"]
+    with pytest.raises(ar.Error, match="HTTP 429"):
+        ar.kube("/always")
+    assert len(calls) == 3
+    calls[:] = ["first"]
+    with pytest.raises(ar.Error, match="HTTP 404"):
+        ar.kube("/missing")
+    assert len(calls) == 2
+    calls.clear()
+    with pytest.raises(ar.Error, match="HTTP 429"):
+        ar.kube("/x", "PUT", {})
+    assert calls == ["PUT"]
+    calls[:] = ["first"]
+    def slow(url, method="GET", body=None, **kw):
+        calls.append(method)
+        if len(calls) == 2:
+            raise ar.Error(f"{method} {url}: The read operation timed out")
+        return {"ok": True}
+    monkeypatch.setattr(ar, "http_json", slow)
+    assert ar.kube("/y") == {"ok": True} and len(calls) == 3
 def test_push_and_etcd(api, monkeypatch):
     Api.routes[("POST", "/metrics/job/node-autorecover")] = (200, "")
     assert ar.push("POST", "node-autorecover", "x 1\n")
