@@ -136,7 +136,7 @@ as AC.
       the lifecycle rule. Check: the supervised control test's manual Job
       succeeds and creates the repository; AC 11 first half (the
       `backup-verify` restore waits for task 9). [3.4] (#2584)
-- [ ] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
+- [x] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
       `docs(home): charging with evcc, stage 1`: the Charging section and
       the generic charger and car rows in `docs/home-automation.md`,
       `docs/networking.md`, the `README.md` Services table,
@@ -145,7 +145,7 @@ as AC.
       a fast session ending on an evcc restart; the stage 1 checks (AC
       3-12, AC 10 with evcc at 0 replicas and a re-plug) in the run's
       report, run through the supervised control test of
-      `docs/runbooks/car-charging.md` (AC 8 to 11). [2, 3, 6]
+      `docs/runbooks/car-charging.md` (AC 8 to 11). [2, 3, 6] (#2591)
 
 ## Stage 2: surplus charging, once the grid reader and the solar bridge are in
 
