@@ -87,6 +87,11 @@ A fresh node boots into maintenance mode on a DHCP address, printed on the UART.
   `talosctl -n <ip> get nftableschain -o yaml`.
 - Sysctls: `kernel.panic=10`, `kernel.panic_on_oops=1`. A kernel oops reboots
   the node instead of hanging it.
+- Memory sysctls: `vm.lowmem_reserve_ratio="32 32 32 0 0"`,
+  `vm.min_free_kbytes=262144`, `vm.watermark_scale_factor=100`. The NIC
+  can reach only the first 4 GB and refills its RX ring with atomic DMA32
+  allocations; a failed refill stops receive until a power cycle (#2560).
+  Check a node with `talosctl -n <ip> read /proc/zoneinfo | grep protection`.
 - Node label `homelab.lilalala.com/nic-flow-control=disabled`
   (`patches/nic-flow-control-label.yaml`): the `nic-flow-control` DaemonSet
   turns Ethernet flow control off where it is set, because Talos has no
