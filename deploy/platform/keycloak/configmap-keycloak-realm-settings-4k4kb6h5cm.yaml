@@ -47,6 +47,7 @@ data:
     mealie=admins household relatives friends
     paperless=admins household relatives friends
     portal=admins household relatives friends
+    evcc=admins household
   apply.sh: |
     #!/bin/bash
     # Apply sessions.conf, platform.conf, clients.conf, access.conf and
@@ -1422,6 +1423,10 @@ data:
     # oauth2-proxy in front of the household portal (apps/portal/sso.yaml).
     portal.redirectUris=https://lilalala.com/oauth2/callback
     portal.webOrigins=https://lilalala.com
+
+    # oauth2-proxy in front of evcc (apps/evcc/sso.yaml).
+    evcc.redirectUris=https://charge.lilalala.com/oauth2/callback
+    evcc.webOrigins=https://charge.lilalala.com
   groups.conf: |
     # Subgroups of the `homelab` realm, applied by apply.sh after access.conf.
     # One path per line, parents first. A subgroup is a label: it gets no role
@@ -1545,13 +1550,13 @@ data:
     # group, and sets the client secret from the environment variable
     # <CLIENT_ID>_CLIENT_SECRET (upper case, `-` as `_`). Group members stay in
     # the admin console. Redirect URIs are in clients.conf.
-    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins portal:household
+    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins portal:household evcc:household
 
     # The access.conf clients that receive the groups claim (client scope
     # `groups` as a default scope), space-separated. apply.sh reads the scopes of
     # every access.conf client and fails unless exactly these have it, as a
     # default scope; it never changes them.
-    groups_scope_clients=argocd grafana-oauth headlamp home-assistant hubble portal signoz syncthing theater-sso
+    groups_scope_clients=argocd evcc grafana-oauth headlamp home-assistant hubble portal signoz syncthing theater-sso
 
     # The pentest test user and its setup client (docs/pentest/README.md, Setup
     # credentials). apply.sh creates pentest_user and keeps it disabled between
@@ -1635,5 +1640,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-dm8bft5t88
+  name: keycloak-realm-settings-4k4kb6h5cm
   namespace: keycloak

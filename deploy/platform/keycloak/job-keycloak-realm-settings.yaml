@@ -48,6 +48,12 @@ spec:
               key: THEATER_SSO_CLIENT_SECRET
               name: keycloak-proxy-clients
               optional: true
+        - name: EVCC_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: EVCC_CLIENT_SECRET
+              name: keycloak-proxy-clients
+              optional: true
         - name: HEADLAMP_CLIENT_SECRET
           valueFrom:
             secretKeyRef:
@@ -131,7 +137,7 @@ spec:
           type: RuntimeDefault
       volumes:
       - configMap:
-          name: keycloak-realm-settings-dm8bft5t88
+          name: keycloak-realm-settings-4k4kb6h5cm
         name: realm
       - emptyDir: {}
         name: tmp

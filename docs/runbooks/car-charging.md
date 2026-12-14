@@ -99,16 +99,19 @@ bridge and the board. Then evcc goes back to 0 replicas.
    public route, so that nobody else sets it first. Then, in the first
    terminal: `scripts/evcc-config.sh settings 6`. Expected: it reads back
    6 and 16.
-4. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
+4. The public route: open `https://charge.lilalala.com/` in a private
+   window. Expected: Keycloak's sign-in; a member of `household` or
+   `admins` then sees evcc's UI; an account in neither group is refused.
+5. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
    Within a minute, Home Assistant shows `switch.voiture_charger` on,
    `number.voiture_charging_amps` at 16, and the car charging.
-5. Current: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/maxcurrent/10`.
+6. Current: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/maxcurrent/10`.
    Expected: `number.voiture_charging_amps` goes to 10, and
    `sensor.voiture_charger_current` follows within two minutes. Restore
    the maximum with `scripts/evcc-config.sh settings 6`.
-6. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
+7. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
    Expected: `switch.voiture_charger` goes off and the car stops charging.
-7. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
+8. Stop the port-forward (Ctrl-C), put evcc back to 0 and hand it back to
    Argo CD:
 
    ```sh
@@ -117,10 +120,10 @@ bridge and the board. Then evcc goes back to 0 replicas.
    ```
 
    Expected: in Argo CD, `evcc` is `Synced` and `Healthy`, with 0 pods.
-8. The car stays stopped. To charge as before, turn `switch.voiture_charger`
+9. The car stays stopped. To charge as before, turn `switch.voiture_charger`
    on in Home Assistant, or unplug the car and plug it back in.
 
-If a step fails, go straight to step 7.
+If a step fails, go straight to step 8.
 
 ## The wall charger's address changes
 

@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/evcc
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/evcc and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: sso-proxy
+    app.kubernetes.io/name: evcc-sso
+  name: evcc-sso
+  namespace: evcc
+spec:
+  ports:
+  - name: http
+    port: 4180
+    protocol: TCP
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: evcc-sso
+  type: ClusterIP

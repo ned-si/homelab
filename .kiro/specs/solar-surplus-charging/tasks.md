@@ -97,7 +97,7 @@ as AC.
       (if the board's key cannot wake the car, `wakeup` comes out of the
       vehicle and the bridge in a follow-up PR). [3.1-3.3, 3.5, 3.7, 4.1,
       5.5] (#2525)
-- [ ] 5. evcc's UI behind Keycloak, branch `feat/evcc-sso`, title
+- [x] 5. evcc's UI behind Keycloak, branch `feat/evcc-sso`, title
       `feat(evcc): charge.lilalala.com behind Keycloak`: the realm lines
       (`proxy_clients`, `clients.conf`, `access.conf`,
       `groups_scope_clients`), `EVCC_CLIENT_SECRET` in
@@ -107,7 +107,7 @@ as AC.
       `charge.lilalala.com` in `docs/pentest/scope.yaml`
       (`in_scope.public_hostnames`; `scripts/published-hostnames.sh`
       derives it and is not edited), no blackbox probe; `task render`.
-      Check: AC 7, AC 9. [3.6]
+      Check: AC 7, AC 9. [3.6] (#2575)
 - [x] 6. Backup repository, branch `feat/evcc-backup-repo`, title
       `feat(bootstrap): restic writer for evcc`: only `evcc = "evcc"` in
       `restic_writers` in `bootstrap/aws-backup/main.tf` (a `restic_repos`

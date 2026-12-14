@@ -92,6 +92,7 @@ spec:
                 # (tests/test_vuln_enrich.py checks).
                 - name: PROXY_UPSTREAMS
                   value: >-
+                    evcc/evcc-sso=evcc/evcc
                     headlamp/headlamp-sso=headlamp/headlamp
                     hubble/hubble-sso=kube-system/hubble-ui
                     portal/portal-sso=portal/portal
