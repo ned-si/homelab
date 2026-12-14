@@ -86,6 +86,10 @@ spec:
         - mountPath: /podcasts
           name: library
           subPath: books/podcasts
+        - mountPath: /ebooks
+          name: library
+          readOnly: true
+          subPath: books/ebooks
       securityContext:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch

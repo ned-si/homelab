@@ -4,7 +4,9 @@
 # Volumes:
 #   audiobookshelf-config (iSCSI)  /config (SQLite database) and /metadata
 #                                  (covers, cache, its own daily backups)
-#   NFS share (inline, like theater) /audiobooks and /podcasts, the libraries
+#   NFS share (inline, like theater) /audiobooks and /podcasts, the libraries;
+#                                  /ebooks, the Calibre library, read-only
+#                                  (Calibre-Web Automated owns it)
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -91,6 +93,10 @@ spec:
             - name: library
               mountPath: /podcasts
               subPath: books/podcasts
+            - name: library
+              mountPath: /ebooks
+              subPath: books/ebooks
+              readOnly: true
       volumes:
         - name: config
           persistentVolumeClaim:
