@@ -177,6 +177,7 @@ linear trend) and the alerts are in PrometheusRule `homelab-nas`
 | `NASPoolNearlyFull`, `NASPoolCriticallyFull` | a pool over 80% / 90% used | `warning` / `critical` |
 | `NASPoolFillingUp` | full within 30 days at the 7-day trend, for 6h | `warning` |
 | `NASScrubOverdue` | no finished scrub for 40 days | `warning` |
+| `NASRebooted` | the NAS uptime went back to zero in the last 24h | `warning` |
 | `NASExporterFailing` | API calls failing for 15m while the NAS ports answer | `warning` |
 | `NASExporterAbsent` | no `truenas_up` for 15m | `warning` |
 | `NASiSCSITargetOpen` | an iSCSI target open to more than the four nodes for 1h | `warning` |

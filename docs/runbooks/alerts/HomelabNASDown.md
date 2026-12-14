@@ -65,6 +65,44 @@ kubectl --request-timeout=10s get --raw \
 
 Expected: `192.168.1.228:443 1`, `192.168.1.228:2049 1`, `192.168.1.228:3260 1`.
 
+## Find out why
+
+Once the NAS answers, read its previous boot's journal over SSH as `root`.
+The only key `root` accepts is democratic-csi's, in Secret
+`democratic-csi/iscsi-democratic-csi-driver-config` (`driver-config-file.yaml`,
+`sshConnection.privateKey`). The NAS host key comes from its API, over TLS
+checked against the NAS CA, so the Mac's `known_hosts` is not needed. From
+the repository root:
+
+```sh
+umask 077
+kubectl -n democratic-csi get secret iscsi-democratic-csi-driver-config \
+  -o jsonpath='{.data.driver-config-file\.yaml}' | base64 -d > /tmp/nas-dc.yaml
+yq -r '.sshConnection.privateKey' /tmp/nas-dc.yaml > /tmp/nas.key
+printf 'Authorization: Bearer %s\n' "$(yq -r '.httpConnection.apiKey' /tmp/nas-dc.yaml)" > /tmp/nas.hdr
+curl -sS -m 20 --cacert platform/truenas-exporter/nas-ca.crt -H @/tmp/nas.hdr \
+  https://192.168.1.228/api/v2.0/ssh \
+  | jq -r '.host_ed25519_key_pub | @base64d' | sed 's/^/192.168.1.228 /' > /tmp/nas.known_hosts
+rm -f /tmp/nas-dc.yaml /tmp/nas.hdr
+nas() { ssh -i /tmp/nas.key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 \
+  -o UserKnownHostsFile=/tmp/nas.known_hosts root@192.168.1.228 "$@"; }
+nas journalctl --list-boots --no-pager | tail -2
+nas journalctl -b -1 -n 3 --no-pager -o short-iso --utc
+nas "journalctl -b 0 -k --no-pager -o short-iso --utc | grep 'Machine Check:'"
+nas "journalctl -b -1 --no-pager | grep -E 'systemd-shutdown|reboot: (Restarting|Power down)'"
+rm -f /tmp/nas.key /tmp/nas.known_hosts
+```
+
+Expected: two boots, the last lines of the previous one, then:
+
+| What the last two commands show | Meaning |
+| --- | --- |
+| `Bank 27: faa000000000080b` and `Bank 5: bea0000000000108`, no shutdown line | The CPU reset the NAS after a machine check (#2544). The journal stops on ordinary lines. A reset that lasts less than 10 minutes fires only [NASRebooted](NASRebooted.md). |
+| A `systemd-shutdown` or `reboot:` line | A clean reboot or shutdown: check the TrueNAS audit log for who asked. |
+| Neither | Power loss or a hang ended by the power button. |
+
+NAS times in `--list-boots` are in its time zone, `America/Los_Angeles`.
+
 ## Links
 
 - [cold-start.md: NAS first, alone](../cold-start.md#step-2-nas-first-alone)

@@ -135,6 +135,21 @@ spec:
               TrueNAS scrubs every 35 days by default. Check the scrub task under
               Tasks -> Scrub Tasks.
 
+        - alert: NASRebooted
+          # Machine-check resets come back in about a minute, under
+          # HomelabNASDown's 10 (#2544). Listed for a day after each one.
+          expr: resets(truenas_uptime_seconds[1d]) > 0
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASRebooted.md
+            summary: "NAS reboots in the last 24 hours: {{ $value }}"
+            description: >-
+              Its uptime went back to zero. Read the previous boot's journal
+              to tell a machine-check reset from a clean reboot or a power
+              loss.
+
         - alert: NASExporterFailing
           # Quiet while HomelabNASUnreachable fires: the NAS itself is down.
           expr: |
