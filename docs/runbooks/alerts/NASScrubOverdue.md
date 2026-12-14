@@ -23,6 +23,10 @@ or a scrub that was cancelled or never finished.
 
 ## Fix
 
+Until the BIOS work on #2544, the scrub task of `homelab` is disabled on
+purpose (two of the NAS's machine-check resets came during a scrub):
+leave this alert listed and do not start a scrub.
+
 1. Re-enable or recreate the scrub task (threshold 35 days).
 2. Start one now in the Shell: `zpool scrub <pool>`. It takes hours on
    `homelab` and slows the pool; start it in the evening.
