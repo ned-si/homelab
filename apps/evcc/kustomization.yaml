@@ -18,3 +18,14 @@ configMapGenerator:
   - name: evcc-sso
     files:
       - alpha-config.yaml=sso-alpha-config.yaml
+# After every sync: the proxy answers. evcc itself runs at 0 replicas in
+# stage 1, so the hook checks evcc-sso, not evcc.
+components:
+  - ../../components/postsync-smoke
+patches:
+  - target: { kind: Job, name: postsync-smoke }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - http://evcc-sso:4180/ping
