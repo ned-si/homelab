@@ -57,8 +57,15 @@ prometheus-node-exporter:
       memory: 32Mi
     limits:
       memory: 128Mi
+  # ethtool and zoneinfo: the RK1 NIC RX freeze, its MMC counters on end0 and
+  # the DMA zone its RX buffers come from (docs/networking.md, "RX-stall
+  # watchdog").
   extraArgs:
     - --collector.textfile.directory=/run/textfile
+    - --collector.ethtool
+    - --collector.ethtool.device-include=^end0$
+    - --collector.ethtool.metrics-include=^(rx_pkt_n|mmc_rx_framecount_gb|mmc_rx_fifo_overflow|rx_process_stopped_irq|fatal_bus_error_irq)$
+    - --collector.zoneinfo
   sidecarVolumeMount:
     - name: textfile
       mountPath: /run/textfile

@@ -80,7 +80,7 @@ spec:
       terminationGracePeriodSeconds: 5
       volumes:
       - configMap:
-          name: nic-flow-control-dkm9544g72
+          name: nic-flow-control-6t98kh2cf7
         name: script
   updateStrategy:
     rollingUpdate:

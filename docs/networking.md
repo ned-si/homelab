@@ -84,6 +84,42 @@ To turn it back on for a node: remove the patch from `talos/talconfig.yaml`,
 `talosctl -n <node-ip> reboot`. The kernel keeps the setting until the driver
 starts again.
 
+## RX-stall watchdog
+
+The RK1's GMAC (stmmac) can stop receiving for good while it still
+transmits: when an RX buffer refill fails in the 4 GB DMA zone, the ring runs
+dry and no RX interrupt comes again. No TX watchdog fires, so the driver never
+resets itself (the freezes of 2026-12-06, 12-10 and 12-11, #2247).
+
+The same `nic-flow-control` pod watches `end0` every 5 s:
+
+- Trigger: `rx_packets` flat for 30 s while `tx_packets` rises and the
+  carrier is up.
+- Action: one JSON log line `"event": "rx-stall"` with every `ethtool -S`
+  counter and the DMA zone of `/proc/zoneinfo`, then the link down and up.
+  `stmmac_open` refills the ring with an allocation that can wait; the node
+  is off the network for about 4 s, and Talos re-adds its routes. A line
+  `"event": "bounced"` follows, with `"ok"`.
+- Limit: one bounce per 10 min per pod. A stall within that window is logged
+  once (`"bounce": false`); a node that stays cut off is power-cycled by
+  node-autorecover ([runbook](runbooks/node-autorecover.md)).
+
+Bounce one node by hand (same limit), then read the pod's log:
+
+```sh
+pod=$(kubectl -n kube-system get pods -l app.kubernetes.io/name=nic-flow-control \
+  --field-selector spec.nodeName=<node> -o name)
+kubectl -n kube-system exec "$pod" -- kill -USR1 1
+kubectl -n kube-system logs "$pod" --since=2m
+```
+
+node-exporter reads the counters that tell the mechanism apart: ethtool on
+`end0` (`node_ethtool_received_pkt_n`, `node_ethtool_mmc_received_framecount_gb`,
+`node_ethtool_mmc_received_fifo_overflow`, `node_ethtool_received_process_stopped_irq`,
+`node_ethtool_fatal_bus_error_irq`) and zoneinfo (`node_zoneinfo_*{zone="DMA"}`).
+A stall is MAC frames rising with `received_pkt_n` flat. `NodeNicRxFifoOverflow`
+and `NodeDmaZoneLow` are INFO alerts on the Alerts dashboard.
+
 ## Kubernetes API VIP
 
 Talos holds `192.168.1.11:6443` itself: `vip.ip` on each control plane's

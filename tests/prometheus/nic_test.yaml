@@ -1,0 +1,69 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/nic-alerts.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-nic.yaml
+evaluation_interval: 1m
+tests:
+  # w-1 overflows 30 times a second, cp-2 3 times: only w-1 fires, after 10m.
+  - interval: 1m
+    input_series:
+      - series: 'node_ethtool_mmc_received_fifo_overflow{instance="192.168.1.240:9100", device="end0"}'
+        values: '0+1800x30'
+      - series: 'node_ethtool_mmc_received_fifo_overflow{instance="192.168.1.238:9100", device="end0"}'
+        values: '0+180x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NodeNicRxFifoOverflow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NodeNicRxFifoOverflow
+        exp_alerts:
+          - exp_labels:
+              instance: 192.168.1.240:9100
+              device: end0
+              severity: warning
+              action: auto
+            exp_annotations:
+              summary: "192.168.1.240:9100 end0 drops received frames: RX FIFO overflow"
+              description: >-
+                The MAC's receive FIFO has overflowed more than 10 times a second
+                for 10 minutes: the receive path is behind. On its own it is
+                harmless; next to NodeDmaZoneLow and a heavy download it is the
+                setting of the RX freezes. The nic-flow-control watchdog bounces
+                the link if receive stops.
+
+  # w-1's DMA zone sits under its low watermark from minute 5; cp-2's stays
+  # above it, and the Normal zone of w-1 is not watched.
+  - interval: 1m
+    input_series:
+      - series: 'node_zoneinfo_nr_free_pages{instance="192.168.1.240:9100", node="0", zone="DMA"}'
+        values: '30000x4 2000x20'
+      - series: 'node_zoneinfo_low_pages{instance="192.168.1.240:9100", node="0", zone="DMA"}'
+        values: '2186x25'
+      - series: 'node_zoneinfo_nr_free_pages{instance="192.168.1.238:9100", node="0", zone="DMA"}'
+        values: '29211x25'
+      - series: 'node_zoneinfo_low_pages{instance="192.168.1.238:9100", node="0", zone="DMA"}'
+        values: '2186x25'
+      - series: 'node_zoneinfo_nr_free_pages{instance="192.168.1.240:9100", node="0", zone="Normal"}'
+        values: '100x25'
+      - series: 'node_zoneinfo_low_pages{instance="192.168.1.240:9100", node="0", zone="Normal"}'
+        values: '9000x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: NodeDmaZoneLow
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: NodeDmaZoneLow
+        exp_alerts:
+          - exp_labels:
+              instance: 192.168.1.240:9100
+              zone: DMA
+              severity: warning
+              action: auto
+            exp_annotations:
+              summary: "192.168.1.240:9100 DMA zone under its low watermark"
+              description: >-
+                Free pages in the DMA zone have stayed under the low
+                watermark for 5 minutes. A failed RX refill stops the NIC's receive
+                for good; the nic-flow-control watchdog bounces the link when that
+                happens.
