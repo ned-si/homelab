@@ -38,8 +38,11 @@ hold the space.
    - a CNPG volume: `spec.storage.size` of the Cluster;
    - any other PVC: `spec.resources.requests.storage` in its manifest
      (`grep -rln '<persistentvolumeclaim>' apps platform infrastructure`), and
-     the PV's `spec.capacity.storage` in `infrastructure/iscsi-volumes/` when
-     the volume has a file there.
+     in the same PR the PV's `spec.capacity.storage` in
+     `infrastructure/iscsi-volumes/` when the volume has a file there
+     (repo-policy `static-pv-resize` fails when they differ). Argo CD
+     ignores the live PV capacity, so the external-resizer grows the zvol
+     and sets the PV; the git value only seeds a rebuilt cluster.
    Merge with `scripts/pr-merge.sh <n>` on green CI.
 4. Not for `immich/immich-data`, the photo library: plan that one as its
    own change, with a fresh ZFS snapshot of its zvol first.

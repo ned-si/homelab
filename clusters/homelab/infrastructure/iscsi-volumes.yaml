@@ -25,6 +25,9 @@ spec:
       selfHeal: true
     syncOptions:
       - ServerSideApply=true
+      # Syncs keep the live values of the fields below: the git capacity
+      # only seeds a new PV (repo-policy static-pv-resize).
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:
@@ -33,7 +36,10 @@ spec:
         maxDuration: 3m
   ignoreDifferences:
     # The binding controller completes claimRef (uid, resourceVersion).
+    # The external-resizer sets capacity when a claim grows; self-heal put
+    # it back to git and raced the resize (#2546).
     - group: ""
       kind: PersistentVolume
       jsonPointers:
         - /spec/claimRef
+        - /spec/capacity

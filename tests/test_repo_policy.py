@@ -438,6 +438,43 @@ def test_iscsi_storage_class_needs_selinux_label(tmp_path):
     assert r.returncode == 0 and "iscsi-selinux-label" in r.stdout
 
 
+def test_static_pv_resize(tmp_path):
+    app = {"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": {"name": "iscsi-volumes"},
+           "spec": {"syncPolicy": {"syncOptions": ["ServerSideApply=true", "RespectIgnoreDifferences=true"]},
+                    "ignoreDifferences": [{"group": "", "kind": "PersistentVolume",
+                                           "jsonPointers": ["/spec/claimRef", "/spec/capacity"]}]}}
+    pv = {"apiVersion": "v1", "kind": "PersistentVolume", "metadata": {"name": "pvc-1"},
+          "spec": {"capacity": {"storage": "20Gi"}, "claimRef": {"namespace": "theater", "name": "cfg"},
+                   "csi": {"driver": "org.democratic-csi.iscsi", "volumeHandle": "pvc-1"}}}
+    nfs = {"apiVersion": "v1", "kind": "PersistentVolume", "metadata": {"name": "media"},
+           "spec": {"capacity": {"storage": "1Ti"}, "nfs": {"server": "nas", "path": "/m"}}}
+    pvc = {"apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": {"name": "cfg", "namespace": "theater"},
+           "spec": {"resources": {"requests": {"storage": "20480Mi"}}}}
+
+    def run(where, app, pv, pvc):
+        return policy(tmp_path / where, renders=[
+            ("layer-infrastructure", "2+3", "infrastructure", "argo", [app]),
+            ("iscsi-volumes", "2+3", "infrastructure", "monitoring", [pv, nfs]),
+            ("theater", "2+3", "apps", "theater", [pvc] if pvc else [])])
+
+    r = run("ok", app, pv, pvc)
+    assert not [f for f in fails(r) if "static-pv-resize" in f] and "static-pv-resize" in r.stdout, r.stdout
+    grown = copy.deepcopy(pvc)
+    grown["spec"]["resources"]["requests"]["storage"] = "30Gi"
+    assert [f for f in fails(run("grown", app, pv, grown)) if "static-pv-resize" in f] == [
+        "FAIL static-pv-resize: iscsi-volumes: PersistentVolume pvc-1: capacity 20Gi differs from the "
+        "request 30Gi of theater/cfg (raise both in one PR)"]
+    assert [f for f in fails(run("orphan", app, pv, None)) if "static-pv-resize" in f] == [
+        "FAIL static-pv-resize: iscsi-volumes: PersistentVolume pvc-1: claim theater/cfg is not rendered"]
+    for i, change in enumerate((lambda a: a["spec"]["syncPolicy"]["syncOptions"].pop(),
+                                lambda a: a["spec"]["ignoreDifferences"][0]["jsonPointers"].pop())):
+        bad = copy.deepcopy(app)
+        change(bad)
+        assert [f for f in fails(run(f"app{i}", bad, pv, pvc)) if "static-pv-resize" in f] == [
+            "FAIL static-pv-resize: iscsi-volumes: PersistentVolume pvc-1: Application iscsi-volumes must "
+            "ignore PersistentVolume /spec/capacity with RespectIgnoreDifferences=true"]
+
+
 GUARD_FILES = {"ci/non-backup-cronjobs.txt": "theater/recyclarr\n",
                "ci/guard-modes.txt": "backup-verify/backup-verify-files s3-creds\n"}
 
