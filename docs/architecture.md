@@ -161,6 +161,33 @@ kubectl --request-timeout=10s get policyreports -A | head
 
 Expected: 27 policies, every webhook `Ignore`, reports in the app namespaces.
 
+## Placement of stateful pods
+
+The databases and the household's stateful apps run on the three control
+planes, spread across them, and never on `homelab-w-1`, the qBittorrent node.
+The `MutatingPolicy` `stateful-on-control-planes`
+(`infrastructure/kyverno-policies/`) sets this on each pod when it is
+created:
+
+- Matched: every CloudNativePG instance (`cnpg.io/podRole=instance`), and the
+  pods of audiobookshelf, calibre-web, grafana, home-assistant, jellyfin,
+  keycloak, mealie, mosquitto, paperless, plex, seerr and syncthing, by
+  namespace and app label. A pod with its own node affinity is left alone.
+- Set: the label `homelab.lilalala.com/spread=stateful`, a required node
+  affinity on `node-role.kubernetes.io/control-plane`, and a preferred pod
+  anti-affinity against that label in every namespace, per node.
+- Pods only (autogen off): a merge restarts nothing and Argo CD sees no
+  drift. A running pod moves when it is next recreated.
+- Fails open like every Kyverno webhook: with Kyverno down, a pod schedules
+  without it and can land on `homelab-w-1`.
+
+Check (no output when nothing is misplaced):
+
+```sh
+kubectl --request-timeout=10s get pods -A -l homelab.lilalala.com/spread=stateful \
+  --field-selector spec.nodeName=homelab-w-1
+```
+
 ## Admission policy (Pod Security)
 
 Pod Security admission enforces one level per namespace, from the `enforce`
@@ -546,6 +573,15 @@ any of the manifests (`task render`).
 - Kyverno is in the infrastructure layer, synced after `democratic-csi` and
   before `network-policies`: its policies are cluster guardrails, like the
   CNI. Rejected: the platform layer.
+- Stateful pods are placed at admission (`stateful-on-control-planes`), so a
+  recreate after an outage lands on the control planes without anyone
+  moving it, and the merge restarts nothing. The node affinity is required:
+  the anti-affinity score is normalised across nodes and would pull pods back
+  to an empty `homelab-w-1`. Rejected: affinity in each manifest (every
+  Deployment and CNPG `Cluster` rolls at once on merge), a `PreferNoSchedule`
+  taint on `homelab-w-1` (moves every workload, Immich's own
+  off-control-plane preference included, and needs a node apply), and
+  `topologySpreadConstraints` (they count pods of one namespace only).
 - Kyverno never blocks a cold start: every webhook fails open with a 3 s
   timeout, and reports come from background scans. Rejected:
   `failurePolicy: Fail`, where a dead webhook stops every pod. Pod Security

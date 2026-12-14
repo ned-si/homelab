@@ -1,0 +1,23 @@
+# Unit test of infrastructure/kyverno-policies/stateful-on-control-planes.yaml:
+# `kyverno test policies/kyverno/tests`.
+---
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: stateful-on-control-planes
+policies:
+  - ../../../../infrastructure/kyverno-policies/stateful-on-control-planes.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: stateful-on-control-planes
+    isMutatingPolicy: true
+    resources: [sonarr-postgresql-1, plex, syncthing-0]
+    kind: Pod
+    patchedResources: patched.yaml
+    result: pass
+  - policy: stateful-on-control-planes
+    isMutatingPolicy: true
+    resources: [qbittorrent, plex-elsewhere, keycloak-pinned]
+    kind: Pod
+    result: skip

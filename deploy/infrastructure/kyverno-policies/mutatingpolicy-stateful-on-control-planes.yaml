@@ -1,0 +1,80 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     infrastructure/kyverno-policies
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in infrastructure/kyverno-policies and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: stateful-on-control-planes
+spec:
+  autogen:
+    podControllers:
+      controllers: []
+  evaluation:
+    admission:
+      enabled: true
+    mutateExisting:
+      enabled: false
+  failurePolicy: Ignore
+  matchConditions:
+  - expression: |-
+      object.metadata.?labels[?'cnpg.io/podRole'].orValue('') == 'instance' || (request.namespace + '/' + object.metadata.?labels[?'app.kubernetes.io/name'].orValue(
+
+        object.metadata.?labels[?'app'].orValue(''))) in [
+        'books/audiobookshelf', 'books/calibre-web', 'home/home-assistant',
+        'home/mosquitto', 'keycloak/keycloak', 'mealie/mealie',
+        'monitoring/grafana', 'paperless/paperless', 'seerr/seerr',
+        'syncthing/syncthing', 'theater/jellyfin', 'theater/plex']
+    name: stateful-pod
+  - expression: '!has(object.spec.affinity) || !has(object.spec.affinity.nodeAffinity)'
+    name: no-node-affinity
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      resources:
+      - pods
+  mutations:
+  - jsonPatch:
+      expression: |-
+        [
+
+          JSONPatch{op: "add", path: "/metadata/labels/homelab.lilalala.com~1spread", value: "stateful"}
+        ] + (has(object.spec.affinity) ? [] : [
+
+          JSONPatch{op: "add", path: "/spec/affinity", value: {}}
+        ]) + [
+
+          JSONPatch{op: "add", path: "/spec/affinity/nodeAffinity", value: {
+            "requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms": [
+              {"matchExpressions": [{"key": "node-role.kubernetes.io/control-plane", "operator": "Exists"}]}]}}}
+        ] + (has(object.spec.affinity) && has(object.spec.affinity.podAntiAffinity) ? [] : [
+
+          JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity", value: {}}
+        ]) + (has(object.spec.affinity) && has(object.spec.affinity.podAntiAffinity) &&
+
+              has(object.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution) ? [] : [
+          JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution", value: []}
+        ]) + [
+
+          JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution/-", value: {
+            "weight": dyn(100),
+            "podAffinityTerm": dyn({
+              "labelSelector": dyn({"matchLabels": {"homelab.lilalala.com/spread": "stateful"}}),
+              "namespaceSelector": dyn({}),
+              "topologyKey": dyn("kubernetes.io/hostname")})}}
+        ]
+    patchType: JSONPatch
+  reinvocationPolicy: Never
+  webhookConfiguration:
+    timeoutSeconds: 3
