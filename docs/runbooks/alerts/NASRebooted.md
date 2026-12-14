@@ -24,7 +24,8 @@ Expected while it fires: under a day.
    [HomelabNASDown: Find out why](HomelabNASDown.md#find-out-why) and note
    which kind of reset it was on #2544.
 2. With the `nas` function from there, check that the CPU idle state C2 is
-   still off (a mitigation for the machine-check resets, not proven to help):
+   still off (a mitigation for the machine-check resets; the 2026-12-14
+   14:41Z reset came with it off, so it is not enough on its own):
 
    ```sh
    nas 'cat /sys/devices/system/cpu/cpu*/cpuidle/state2/disable | sort | uniq -c'
@@ -32,7 +33,11 @@ Expected while it fires: under a day.
 
    Expected: `12 1`. TrueNAS turns it off at every boot with the Post Init
    command under **System → Advanced Settings → Init/Shutdown Scripts**.
-3. Check that a scrub that was running carries on: `nas zpool status homelab`.
+3. Scrubs stay off until the BIOS work on #2544: two of the six resets
+   came during a scrub. A reboot resumes a paused or running scrub, so
+   check with `nas zpool status homelab` and pause it with
+   `nas zpool scrub -p homelab`. The scrub task stays disabled (not
+   deleted) under **Data Protection → Scrub Tasks**.
 
 To undo the mitigation: delete that Init/Shutdown script, then
 `nas 'for f in /sys/devices/system/cpu/cpu*/cpuidle/state2/disable; do echo 0 > "$f"; done'`.
