@@ -130,6 +130,30 @@ tests:
                 TrueNAS scrubs every 35 days by default. Check the scrub task under
                 Tasks -> Scrub Tasks.
 
+  # The NAS reboots at minute 30: uptime falls from 2h to 0.
+  - interval: 1m
+    input_series:
+      - series: 'truenas_uptime_seconds{job="truenas-exporter"}'
+        values: '7200+60x29 0+60x30'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: NASRebooted
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: NASRebooted
+        exp_alerts:
+          - exp_labels:
+              job: truenas-exporter
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASRebooted.md
+              summary: "NAS reboots in the last 24 hours: 1"
+              description: >-
+                Its uptime went back to zero. Read the previous boot's journal
+                to tell a machine-check reset from a clean reboot or a power
+                loss.
+
   # iSCSI: two targets open from minute 10; quiet before the hour.
   - interval: 1m
     input_series:

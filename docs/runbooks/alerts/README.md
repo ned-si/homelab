@@ -191,6 +191,10 @@ a link to their page.
 - [NASPoolFillingUp](NASPoolFillingUp.md): a NAS pool full within 30 days
 - [NASScrubOverdue](NASScrubOverdue.md): no finished scrub in 40 days
 
+### Hardware the cluster rides out
+
+- [NASRebooted](NASRebooted.md): the NAS rebooted in the last 24 hours
+
 ### Observability only
 
 - [HubbleRelayPeersNotReady](HubbleRelayPeersNotReady.md): the Hubble relay misses some nodes

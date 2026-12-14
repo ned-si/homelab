@@ -234,6 +234,7 @@ dashboard lists them with their runbook:
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
 | Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days), `OutsideProbeBlind` (no fresh outside round or no read of it for an hour) |
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it), `QBittorrentImportReview` (a complete download left for a person for 24 h: the import pass would neither import nor reject it), `VulnScanFindings` (a vulnerability in our own dependencies, fixable without a Renovate update or known exploited where not exposed: fixed within 60 days) |
+| A NAS reboot the cluster rode out (the fix is hands-on) | `NASRebooted` |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
 | A home energy reader or its readings (no user impact; the house runs the same) | `EnergyReaderDown`, `EnergyReadingsMissing` |

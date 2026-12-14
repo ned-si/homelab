@@ -97,7 +97,7 @@ Expected: two boots, the last lines of the previous one, then:
 
 | What the last two commands show | Meaning |
 | --- | --- |
-| `Bank 27: faa000000000080b` and `Bank 5: bea0000000000108`, no shutdown line | The CPU reset the NAS after a machine check (#2544). The journal stops on ordinary lines. A reset that lasts less than 10 minutes does not fire this alert. |
+| `Bank 27: faa000000000080b` and `Bank 5: bea0000000000108`, no shutdown line | The CPU reset the NAS after a machine check (#2544). The journal stops on ordinary lines. A reset that lasts less than 10 minutes fires only [NASRebooted](NASRebooted.md). |
 | A `systemd-shutdown` or `reboot:` line | A clean reboot or shutdown: check the TrueNAS audit log for who asked. |
 | Neither | Power loss or a hang ended by the power button. |
 
