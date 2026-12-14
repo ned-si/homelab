@@ -5,7 +5,7 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 
 | App | URL | Purpose |
 |---|---|---|
-| Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts; Android and iOS apps |
+| Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
 | Calibre-Web Automated | https://ebooks.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
 
 ## Storage
@@ -18,7 +18,7 @@ next to `media/` and `torrents/`, as an inline NFS volume in each Deployment
 |---|---|
 | `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`) |
 | `books/podcasts` | Audiobookshelf library "Podcasts" (`/podcasts`) |
-| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included) |
+| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only) |
 | `books/ingest` | Calibre-Web Automated drop folder (`/cwa-book-ingest`): files put here are imported into the library, then deleted |
 
 Every directory belongs to uid 1000, gid 0, like `media/`. The NAS squashes
