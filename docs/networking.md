@@ -17,6 +17,11 @@ wanted. The address table is in the README's
   the four nodes in their Talos machine configs
   ([`talos/talconfig.yaml`](../talos/talconfig.yaml), `nodes[].networkInterfaces`),
   the NAS on its `enp7s0f0` port. Everything static lives outside the DHCP pool.
+- ESPHome boards set their address in their firmware (`wifi.manual_ip`,
+  gateway `0.0.0.0`, no DNS server), in the device range `.21`-`.49`: the
+  solar bridge `192.168.1.21`, the car key board `192.168.1.23`. Only
+  Home Assistant's policy reaches them, on TCP 6053
+  ([home-automation.md](home-automation.md#reaching-the-boards-from-the-cluster)).
 - The router's DNS forwarder answers NXDOMAIN for bare names such as
   `kubernetes`.
 - NAT loopback works: public names resolve to the WAN IP and answer from inside
@@ -382,7 +387,7 @@ Expected: `READY True`.
 ## Network policy
 
 `infrastructure/network-policies/` holds a `CiliumNetworkPolicy` set per app
-namespace (`backup-verify`, `books`, `home`, `immich`, `keycloak`, `mealie`,
+namespace (`backup-verify`, `books`, `evcc`, `home`, `immich`, `keycloak`, `mealie`,
 `monitoring`, `paperless`, `portal`, `syncthing`, `theater`), synced by the Application
 `network-policies` (infrastructure layer, wave 30, prune on, self-heal off).
 Every allow-list ships with
@@ -391,7 +396,7 @@ namespace and direction in `90-enforcement.yaml`.
 
 | Namespace | Ingress | Egress |
 | --- | --- | --- |
-| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `portal`, `syncthing`, `theater`, `monitoring`, `home`, `seerr` | enforced | enforced |
+| `paperless`, `immich`, `mealie`, `books`, `backup-verify`, `keycloak`, `portal`, `syncthing`, `theater`, `monitoring`, `home`, `seerr`, `evcc` | enforced | enforced |
 
 In `syncthing`, `apps/syncthing/network-policy.yaml` (`syncthing-gui`,
 `syncthing-sso`) also enforces ingress on the StatefulSet and the SSO proxy,
@@ -400,6 +405,12 @@ with the app; the switch covers the other pods (backup and smoke Jobs).
 `portal-sso`, wave -1) admits only the gate and the smoke Job to the page,
 which trusts the forwarded identity headers; beyond the switch's DNS, the
 portal pod reaches only Prometheus (`portal-egress` in `57-portal.yaml`).
+
+In `evcc` (`59-evcc.yaml`), evcc admits only `evcc-sso` and reaches only
+DNS, Mosquitto in `home` on 1883 and the wall charger (`192.168.1.156/32`,
+TCP 80, a DHCP lease): no `world`, so its update check fails,
+as expected. `evcc-sso` reaches evcc and Keycloak by its public name
+(`world` 443); the backup Jobs reach DNS and S3 (`world` 443).
 
 The break-glass (delete the
 switch, then hold every merge and revert) and the flip procedure are in

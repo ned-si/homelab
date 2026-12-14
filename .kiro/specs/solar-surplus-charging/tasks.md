@@ -88,15 +88,20 @@ as AC.
       config), `docs/runbooks/car-charging.md`; stage 1 `evcc.yaml` (the
       wall charger, the car, no site meters, loadpoint mode `off` until
       task 9; fast mode by hand); `task
-      render`. Before the merge: `scripts/evcc-config.sh check` exits 0;
+      render`. As built: the wall charger is on the Wi-Fi
+      (`192.168.1.156`, 2026-12-11), so the charger is its template with
+      that host and one `/32` rule on TCP 80; the vehicle also
+      reads `status` from `sensor.voiture_iec_61851` through the stream
+      (evcc 0.320 needs it); the Deployment ships `replicas: 0`, so the
+      admin password, `settings 6` and AC 8 move into the supervised
+      control test of `docs/runbooks/car-charging.md`. Before the merge: `scripts/evcc-config.sh check` exits 0;
       the image's arm64 variant confirmed by its manifest. After the
-      merge, through `kubectl port-forward`: the operator sets evcc's admin
-      password (before the route of task 5 exists), then
-      `scripts/evcc-config.sh settings 6`. Check: AC 6; through the
-      port-forward, evcc shows the car connected while plugged in; AC 8
-      (if the board's key cannot wake the car, `wakeup` comes out of the
-      vehicle and the bridge in a follow-up PR). [3.1-3.3, 3.5, 3.7, 4.1,
-      5.5] (#2525)
+      merge: Argo CD `Synced` and `Healthy` at 0 pods and the enforcement
+      switch (AC 6, first and last part). Check, in the supervised control
+      test: the pod's security context (AC 6), evcc shows the car
+      connected while plugged in, AC 8 (if the board's key cannot wake
+      the car, `wakeup` comes out of the vehicle and the bridge in a
+      follow-up PR). [3.1-3.3, 3.5, 3.7, 4.1, 5.5] (#2525)
 - [x] 5. evcc's UI behind Keycloak, branch `feat/evcc-sso`, title
       `feat(evcc): charge.lilalala.com behind Keycloak`: the realm lines
       (`proxy_clients`, `clients.conf`, `access.conf`,
@@ -107,7 +112,9 @@ as AC.
       `charge.lilalala.com` in `docs/pentest/scope.yaml`
       (`in_scope.public_hostnames`; `scripts/published-hostnames.sh`
       derives it and is not edited), no blackbox probe; `task render`.
-      Check: AC 7, AC 9. [3.6] (#2575)
+      After the merge: the 302 to Keycloak and an outsider refused (AC 7,
+      first and last part). Check, in the supervised control test: a
+      `household` member sees evcc's UI (AC 7), AC 9. [3.6] (#2575)
 - [x] 6. Backup repository, branch `feat/evcc-backup-repo`, title
       `feat(bootstrap): restic writer for evcc`: only `evcc = "evcc"` in
       `restic_writers` in `bootstrap/aws-backup/main.tf` (a `restic_repos`
@@ -121,12 +128,15 @@ as AC.
       apps/evcc/backup.yaml` in `restic_repos` together, the backup Jobs'
       policy, the writer's key as an `s3-backup` document for namespace
       `evcc` in `platform/secrets/s3-backup.sops.yaml` and its `.example`
-      (that row's date updated in `ci/secret-rotation.tsv`),
-      `restic-targets.txt`, `ci/active-cronjobs.txt`, `docs/backups.md`;
-      `task render`. After the merge, the `tofu` workflow adds the
-      lifecycle rule. Check: a manual Job from the CronJob succeeds;
-      AC 11. [3.4] (#2584)
-- [ ] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
+      (that row's date updated in `ci/secret-rotation.tsv`), both in the
+      PR before it merges, `docs/backups.md`; `task render`. With evcc at
+      0 replicas both CronJobs ship suspended and are listed in
+      `ci/non-backup-cronjobs.txt`; no `restic-targets.txt` line and no
+      SLO record yet (task 9). After the merge, the `tofu` workflow adds
+      the lifecycle rule. Check: the supervised control test's manual Job
+      succeeds and creates the repository; AC 11 first half (the
+      `backup-verify` restore waits for task 9). [3.4] (#2584)
+- [x] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
       `docs(home): charging with evcc, stage 1`: the Charging section and
       the generic charger and car rows in `docs/home-automation.md`,
       `docs/networking.md`, the `README.md` Services table,
@@ -134,7 +144,8 @@ as AC.
       the 16 A reset when evcc is down for long, the `evcc.db` settings and
       a fast session ending on an evcc restart; the stage 1 checks (AC
       3-12, AC 10 with evcc at 0 replicas and a re-plug) in the run's
-      report. [2, 3, 6]
+      report, run through the supervised control test of
+      `docs/runbooks/car-charging.md` (AC 8 to 11). [2, 3, 6] (#2591)
 
 ## Stage 2: surplus charging, once the grid reader and the solar bridge are in
 
@@ -144,7 +155,16 @@ as AC.
       loadpoint `mode: pv` in `evcc.yaml` (design: Charging defaults),
       `sensor.reseau_power` and `sensor.solaire_puissance` in the state
       stream, `tests/test_evcc.py`, the defaults in
-      `docs/runbooks/car-charging.md`. After the merge: the car's charge
+      `docs/runbooks/car-charging.md`. It also ends stage 1's holds: the
+      Deployment at `replicas: 1`; `evcc-backup` and `evcc-prune` at
+      `suspend: false` and moved from `ci/non-backup-cronjobs.txt` to
+      `ci/active-cronjobs.txt`; the `slo:backup_target:info` record
+      `{kind: restic, namespace: evcc, cronjob: evcc-backup}` in
+      `backup-slo-targets.yaml`; the line
+      `evcc-data|s3:evcc/data|evcc-data|/data/evcc.db` in
+      `platform/backup-verify/scripts/restic-targets.txt`;
+      `docs/backups.md` (the suspended notes, the freshness count) and the
+      Charging section of `docs/home-automation.md`. After the merge: the car's charge
       limit set to 90% through `number.voiture_charging_limit` and read
       back; evcc's `minSoc` read as 0 and no plan in its UI. Starts only
       when #2005 and #2006 have their entities in Home Assistant. Check:
