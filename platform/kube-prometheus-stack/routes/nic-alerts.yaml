@@ -1,0 +1,51 @@
+# Signs of the RK1 NIC RX freeze on end0, from node-exporter's ethtool and
+# zoneinfo collectors (docs/networking.md, "RX-stall watchdog"). INFO: the
+# nic-flow-control watchdog bounces a stalled link and node-autorecover
+# power-cycles a node that stays cut off; these date the conditions before it.
+# Tests: tests/prometheus/nic_test.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-nic
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.nic.rules
+      rules:
+        - alert: NodeNicRxFifoOverflow
+          # About 4/s at 55k pkt/s of NFS reads ran clean on 2026-12-11.
+          expr: |
+            max by (instance, device) (rate(node_ethtool_mmc_received_fifo_overflow{device="end0"}[5m])) > 10
+          for: 10m
+          labels:
+            severity: warning
+            action: auto
+          annotations:
+            summary: "{{ $labels.instance }} {{ $labels.device }} drops received frames: RX FIFO overflow"
+            description: >-
+              The MAC's receive FIFO has overflowed more than 10 times a second
+              for 10 minutes: the receive path is behind. On its own it is
+              harmless; next to NodeDmaZoneLow and a heavy download it is the
+              setting of the RX freezes. The nic-flow-control watchdog bounces
+              the link if receive stops.
+        - alert: NodeDmaZoneLow
+          # The GMAC reaches the first 4 GB only, and its RX refill takes
+          # pages from the DMA zone without waiting. Under the low watermark
+          # kswapd is behind.
+          expr: |
+            max by (instance, zone) (node_zoneinfo_nr_free_pages{zone=~"DMA|DMA32"})
+              < max by (instance, zone) (node_zoneinfo_low_pages{zone=~"DMA|DMA32"})
+          for: 5m
+          labels:
+            severity: warning
+            action: auto
+          annotations:
+            summary: "{{ $labels.instance }} {{ $labels.zone }} zone under its low watermark"
+            description: >-
+              Free pages in the {{ $labels.zone }} zone have stayed under the low
+              watermark for 5 minutes. A failed RX refill stops the NIC's receive
+              for good; the nic-flow-control watchdog bounces the link when that
+              happens.

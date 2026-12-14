@@ -32,6 +32,8 @@ resources:
   - cilium-monitors.yaml
   - etcd-scrape.yaml
   - nas-alerts.yaml
+  # The RK1 NIC: NodeNicRxFifoOverflow, NodeDmaZoneLow.
+  - nic-alerts.yaml
   - lan-alerts.yaml
   - arr-alerts.yaml
   # The Paperless ingest canary.
