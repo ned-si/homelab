@@ -28,7 +28,7 @@ AGENTS_ON = {"webpush": True, "email": False}
 
 
 class FakeSeerr:
-    def __init__(self, users=0, libraries=("Movies", "TV Shows", "Music", "Home Videos"), profiles=("HD-Original",),
+    def __init__(self, users=0, libraries=("Movies", "TV Shows", "Anime", "Music", "Home Videos"), profiles=("HD-Original",),
                  plex_status=200, ready_after=0):
         self.users = users
         self.plex_status = plex_status
@@ -160,16 +160,16 @@ def test_second_run_is_all_ok():
     assert [w for w in fake.writes if not w[1].endswith(("/test", "/library/sync"))] == []
 
 
-@pytest.mark.parametrize("libraries", [("Movies", "TV Shows", "Music", "Home Videos"), ("Movies", "TV Shows", "Music")])
-def test_only_movies_and_tv_enabled(libraries):
+@pytest.mark.parametrize("libraries", [("Movies", "TV Shows", "Anime", "Music", "Home Videos"), ("Movies", "TV Shows", "Anime", "Music")])
+def test_only_movies_tv_and_anime_enabled(libraries):
     fake = FakeSeerr(users=1, libraries=libraries)
     run(fake)
-    assert {lib["name"] for lib in fake.plex_libraries if lib["enabled"]} == {"Movies", "TV Shows"}
+    assert {lib["name"] for lib in fake.plex_libraries if lib["enabled"]} == {"Movies", "TV Shows", "Anime"}
 
 
 def test_missing_library_fails():
     with pytest.raises(SystemExit, match="plex: no library TV Shows"):
-        run(FakeSeerr(users=1, libraries=("Movies", "Music")))
+        run(FakeSeerr(users=1, libraries=("Movies", "Anime", "Music")))
 
 
 def test_missing_profile_fails():
@@ -186,6 +186,8 @@ def test_full_manager_entries():
     assert radarr["activeProfileName"] == "HD-Original" and radarr["activeProfileId"] == 11
     assert radarr["externalUrl"] == "" and radarr["is4k"] is False and radarr["isDefault"] is True
     assert radarr["minimumAvailability"] == "released" and radarr["activeDirectory"] == "/data/media/movies"
+    # Seerr's Radarr and Sonarr scans skip a server without it.
+    assert radarr["syncEnabled"] is True
     (sonarr,) = fake.managers["sonarr"]
     assert sonarr["name"] == "Séries" and sonarr["enableSeasonFolders"] is True
     assert sonarr["activeAnimeProfileName"] == "HD-Original" and sonarr["externalUrl"] == ""
