@@ -139,7 +139,8 @@ The Plex server `homelab-theater` has four libraries (read on 2026-11-30):
   household's digitised family videos: shared only when the operator's
   list names it for a person (a relative, for example). `Music` likewise:
   Seerr does not request music.
-- Seerr enables only `Movies` and `TV Shows`. Seerr shows "recently added"
+- Seerr enables only `Movies`, `TV Shows` and `Anime` (Sonarr's second
+  root folder). Seerr shows "recently added"
   and availability from its enabled libraries to every user, so an enabled
   `Home Videos` would list family videos to friends. Seerr's library sync
   drops libraries with the `com.plexapp.agents.none` agent, so `Home
@@ -274,9 +275,9 @@ pod hardening; `backoffLimit: 2`, `activeDeadlineSeconds: 900`. Script
    32400`, `useSsl: false`, `webAppUrl: https://watch.lilalala.com/web`;
    `POST /settings/plex/library/sync`; then `PUT
    /settings/plex/library/<id> {"enabled": true|false}` so that exactly
-   `Movies` and `TV Shows` are enabled and any other listed library is
-   disabled. A missing `Movies` or `TV Shows` fails the Job; an absent
-   `Home Videos` or `Music` does not.
+   `Movies`, `TV Shows` and `Anime` are enabled and any other listed
+   library is disabled. A missing `Movies`, `TV Shows` or `Anime` fails
+   the Job; an absent `Home Videos` or `Music` does not.
 4. Radarr: `POST /settings/radarr/test` (host
    `radarr.theater.svc.cluster.local`, port 7878, base URL `/arr/radarr`,
    key) gives the profiles and root folders; the entry named `Films` is
@@ -286,7 +287,9 @@ pod hardening; `backoffLimit: 2`, `activeDeadlineSeconds: 900`. Script
    `port`, `apiKey`, `useSsl: false`, `baseUrl`, `activeProfileId` (of
    `HD-Original`), `activeProfileName: "HD-Original"`, `activeDirectory`
    (the first root folder's path), `tags: []`, `is4k: false`, `isDefault:
-   true`, `externalUrl: ""`, `syncEnabled: false`, `preventSearch: false`,
+   true`, `externalUrl: ""`, `syncEnabled: true` (Seerr's Radarr and
+   Sonarr scans skip a server without it, so a title added outside Seerr
+   would show no status), `preventSearch: false`,
    `tagRequests: false`, `overrideRule: []`, and for Radarr
    `minimumAvailability: "released"`. Sonarr likewise (`Séries`, port
    8989, base `/arr/sonarr`), plus `seriesType: "standard"`,
@@ -467,7 +470,7 @@ the operator's list" and the spec still closes.
 | Settings Job, wait | Seerr not up in 5 min | Retried twice (`backoffLimit`) | Sync failed, auto-rollback after the guard | `seerr: not ready after 300 s` |
 | Settings Job, bootstrap | plex.tv rejects the owner token (401) | No: reseal the token | Job fails, sync fails | `auth/plex: HTTP 401` |
 | Settings Job, any call | HTTP 4xx/5xx | No for 4xx (a setting is wrong); 5xx retried by `backoffLimit` | Job fails | method, path, status; no body |
-| Settings Job, libraries | `Movies` or `TV Shows` missing | No | Job fails | `plex: no library <title>` |
+| Settings Job, libraries | `Movies`, `TV Shows` or `Anime` missing | No | Job fails | `plex: no library <title>` |
 | Settings Job, managers | Profile `HD-Original` missing | No | Job fails | `radarr: no profile HD-Original` |
 | Seerr sign-in | plex.tv down | Yes | Existing Seerr sessions work; new sign-ins fail with Seerr's error | Seerr warn log |
 | Request | Manager unreachable | Seerr retries on its schedule | The request stays "approved", not sent | Seerr error log |

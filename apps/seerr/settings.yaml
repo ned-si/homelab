@@ -18,7 +18,8 @@ data:
 
     BASE = "http://seerr.seerr.svc.cluster.local:5055/api/v1"
     WAIT_SECONDS = 300
-    LIBRARIES = ("Movies", "TV Shows")
+    # Anime: Sonarr's second root folder, its own Plex library.
+    LIBRARIES = ("Movies", "TV Shows", "Anime")
     PROFILE = "HD-Original"
     # REQUEST (32) | AUTO_APPROVE (128): no 4K, advanced, auto-request,
     # issues or other users' requests.
@@ -162,7 +163,7 @@ data:
             raise Fail(f"{app}: no root folder {root}")
         want = dict(conn, name=m["name"], activeProfileId=profile, activeProfileName=PROFILE,
                     activeDirectory=root, tags=[], is4k=False, isDefault=True, externalUrl="",
-                    syncEnabled=False, preventSearch=False, tagRequests=False, overrideRule=[],
+                    syncEnabled=True, preventSearch=False, tagRequests=False, overrideRule=[],
                     **m["extra"])
         if app == "sonarr":
             want.update(activeAnimeProfileId=profile, activeAnimeProfileName=PROFILE,
