@@ -23,6 +23,7 @@ spec:
   - group: ""
     jsonPointers:
     - /spec/claimRef
+    - /spec/capacity
     kind: PersistentVolume
   project: infrastructure
   revisionHistoryLimit: 10
@@ -42,3 +43,4 @@ spec:
       limit: 5
     syncOptions:
     - ServerSideApply=true
+    - RespectIgnoreDifferences=true

@@ -18,6 +18,11 @@ objects and rule ids only; values are never printed.
                         PVC, and every CNPG Cluster in namespace immich, carries
                         argocd.argoproj.io/sync-options with Delete=false and
                         Prune=false
+  static-pv-resize      every rendered iSCSI PersistentVolume has capacity equal
+                        to the storage request of its rendered claimRef PVC, and
+                        the Application rendering it ignores PersistentVolume
+                        /spec/capacity with RespectIgnoreDifferences=true, so a
+                        claim increase grows the zvol in one PR (#2546)
   no-external-dns-exclude  the external-dns `exclude` annotation (not a real
                         annotation in v0.15.0) appears in no non-doc file or render
   wildcard-route-dns    every HTTPRoute with a `*` hostname carries
@@ -611,6 +616,49 @@ class Policy:
     def _keeps(d: dict) -> bool:
         ann = ((d.get("metadata") or {}).get("annotations") or {}).get(SYNC_OPTS_ANN, "")
         return {"Delete=false", "Prune=false"} <= {o.strip() for o in str(ann).split(",")}
+
+    def rule_static_pv_resize(self) -> None:
+        # Self-heal put a grown PV back to the git size and raced the
+        # external-resizer; a PV already at the claim's size makes the resizer
+        # skip the zvol. Argo keeps the live capacity, git seeds new PVs (#2546).
+        rule = "static-pv-resize"
+        apps: dict[str, dict] = {}
+        claims: dict[tuple[str, str], object] = {}
+        pvs: list[tuple[dict, dict]] = []
+        for e in self.entries():
+            for d in self.docs_of(e):
+                kind = d.get("kind")
+                if kind == "Application" and self.group_of(d) == "argoproj.io":
+                    apps[self.name_of(d)] = d.get("spec") or {}
+                elif kind == "PersistentVolumeClaim":
+                    req = (((d.get("spec") or {}).get("resources") or {}).get("requests") or {}).get("storage")
+                    claims[(self.ns_of(d, e), self.name_of(d))] = req
+                elif kind == "PersistentVolume" and \
+                        ((d.get("spec") or {}).get("csi") or {}).get("driver") == ISCSI_PROVISIONER:
+                    pvs.append((e, d))
+        for e, d in pvs:
+            self.on(rule)
+            spec = d.get("spec") or {}
+            where = f"{e['app']}: PersistentVolume {self.name_of(d)}"
+            ref = spec.get("claimRef") or {}
+            key = (str(ref.get("namespace") or ""), str(ref.get("name") or ""))
+            cap = (spec.get("capacity") or {}).get("storage")
+            if key not in claims:
+                self.fail(rule, f"{where}: claim {key[0]}/{key[1]} is not rendered")
+            elif quantity_bytes(cap) is None or quantity_bytes(cap) != quantity_bytes(claims[key]):
+                self.fail(rule, f"{where}: capacity {cap} differs from the request {claims[key]} of "
+                                f"{key[0]}/{key[1]} (raise both in one PR)")
+            app = apps.get(e["app"])
+            if app is None:
+                self.fail(rule, f"{where}: no rendered Application {e['app']}")
+                continue
+            ignored = any(str(i.get("group") or "") == "" and i.get("kind") == "PersistentVolume"
+                          and "/spec/capacity" in (i.get("jsonPointers") or [])
+                          for i in app.get("ignoreDifferences") or [])
+            respect = "RespectIgnoreDifferences=true" in ((app.get("syncPolicy") or {}).get("syncOptions") or [])
+            if not (ignored and respect):
+                self.fail(rule, f"{where}: Application {e['app']} must ignore PersistentVolume /spec/capacity "
+                                "with RespectIgnoreDifferences=true")
 
     def rule_exclude_annotation(self) -> None:
         self.on("no-external-dns-exclude")
@@ -2183,7 +2231,7 @@ class Policy:
 
     def run(self) -> int:
         for rule in (self.rule_lan, self.rule_wan, self.rule_immich_db, self.rule_finalizer, self.rule_pvc,
-                     self.rule_exclude_annotation, self.rule_wildcard_routes, self.rule_route_headers,
+                     self.rule_static_pv_resize, self.rule_exclude_annotation, self.rule_wildcard_routes, self.rule_route_headers,
                      self.rule_iscsi_selinux_label, self.rule_pod_security_labels, self.rule_pod_hardening,
                      self.rule_container_args_unique, self.rule_cronjobs,
                      self.rule_restic_locks,
@@ -2388,6 +2436,17 @@ def k8s_minor(version: str) -> tuple[str, str] | None:
     """('1', '37') for 1.37, 1.37.1 or v1.37.1; None for anything else."""
     m = K8S_MINOR.match(version.strip())
     return (m.group(1), m.group(2)) if m else None
+
+
+QUANTITY = re.compile(r"^([0-9]+)(Ki|Mi|Gi|Ti|Pi|k|M|G|T|P)?$")
+QUANTITY_UNITS = {None: 1, "Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40, "Pi": 2**50,
+                  "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "P": 10**15}
+
+
+def quantity_bytes(q: object) -> int | None:
+    """Bytes of an integer Kubernetes quantity (20Gi, 500M, 1024); None otherwise."""
+    m = QUANTITY.match(str(q).strip()) if q is not None else None
+    return int(m.group(1)) * QUANTITY_UNITS[m.group(2)] if m else None
 
 
 def in_resource_list(gk: tuple[str, str], items: list) -> bool:
