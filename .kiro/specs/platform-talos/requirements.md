@@ -203,3 +203,34 @@ that a NAS problem pages and a new volume is never open to the LAN.
    workload with a NAS volume and restore it and Argo CD's automated sync
    afterwards. (`tests/test_nas_check.py`,
    `tests/bash/test_nas_maintenance.sh`)
+
+### Requirement 8: A NAS reboot is ridden out
+
+**User story:** As the operator, I want a NAS reboot to need no person, so
+that the apps come back by themselves when the NAS does.
+
+#### Acceptance criteria
+
+1. EVERY iSCSI StorageClass's node-stage Secret SHALL set
+   `node-db.node.session.timeo.replacement_timeout` to `900`, so that a NAS
+   outage under 15 minutes pauses I/O and shuts no XFS down.
+   (repo-policy `iscsi-replacement-timeout`)
+2. THE CronJob `system-upgrade/iscsi-autorecover` SHALL treat a mount as dead
+   only on a container's `CreateContainerError` that fails to stat one of
+   the pod's iSCSI mounts with an input/output error, or on the node's Talos
+   API listing the mount with one, twice; a timeout SHALL count as unknown.
+   (`tests/test_iscsi_autorecover.py`)
+3. IT SHALL recreate one pod at a time, its node cordoned until the
+   replacement is placed elsewhere or the volumes left the node (3 minutes
+   at most, uncordoned on every exit), only when the NAS has answered for 5
+   minutes, every node is Ready, no node is cordoned but by itself, the
+   controller is a ReplicaSet, StatefulSet or CNPG Cluster, and the budget
+   (2 per workload, 60 in all, in 24 hours) holds; its RBAC SHALL allow pod
+   deletes and node patches and no verb on claims or volumes.
+   (`tests/test_iscsi_autorecover.py`)
+4. WHEN it gives up on a pod, `ISCSIAutorecoverGaveUp` SHALL page; WHEN dead
+   mounts outlast 90 minutes, `ISCSIMountsDeadUnrecovered` SHALL page; a
+   recreate SHALL be an Automation event only.
+   (`tests/prometheus/iscsi_autorecover_test.yaml`)
+5. THE control planes SHALL allow `os:reader` in `KubeTalosAPIAccessConfig`
+   for `system-upgrade`. (`scripts/ci/talos-validate.sh`)

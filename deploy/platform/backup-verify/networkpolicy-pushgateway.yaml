@@ -56,6 +56,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: node-autorecover
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: system-upgrade
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: iscsi-autorecover
     ports:
     - port: http
       protocol: TCP

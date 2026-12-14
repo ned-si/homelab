@@ -45,5 +45,6 @@ monitoring/vuln-enrich
 monitoring/grafana-backup
 system-upgrade/talos-drift
 system-upgrade/node-autorecover
+system-upgrade/iscsi-autorecover
 signoz/signoz-backup
 democratic-csi/nas-iscsi-guard

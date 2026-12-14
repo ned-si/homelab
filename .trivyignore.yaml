@@ -90,6 +90,16 @@ misconfigurations:
       files and holds the BMC session token in a variable. No credential is
       present in the ConfigMap.
     expired_at: 2027-03-01
+  # iscsi-autorecover's autorecover.py reads its service-account token from
+  # the mounted file at run time; the ConfigMap holds the code.
+  - id: AVD-KSV-0109
+    paths:
+      - "deploy/platform/iscsi-autorecover/configmap-iscsi-autorecover-*.yaml"
+    statement: >-
+      False positive, verified by grep. The flagged text is the Python that
+      reads the service-account token from its mounted file. No credential
+      is present in the ConfigMap.
+    expired_at: 2027-03-01
 
   # =========================================================================
   # BY DESIGN -- the LAN inventory's ARP scan

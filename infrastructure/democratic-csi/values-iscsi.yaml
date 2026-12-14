@@ -144,7 +144,8 @@ storageClasses:
   # mountOptions: the SELinux label Talos gives its own volumes; without it
   # every file is `unlabeled_t`. mountOptions are immutable too, hence
   # Force/Replace, which leaves bound PVs and claims alone. Existing PVs:
-  # scripts/pv-selinux-label.sh. CI: repo policy `iscsi-selinux-label`.
+  # scripts/pv-selinux-label.sh. CI: repo policy `iscsi-selinux-label`, and
+  # `iscsi-replacement-timeout` for the node-stage Secrets.
   - name: iscsi
     defaultClass: true
     annotations:
@@ -159,7 +160,10 @@ storageClasses:
     secrets:
       provisioner-secret:
       controller-publish-secret:
+      # Written to each volume's iSCSI node record at stage: a NAS outage
+      # under 15 min pauses I/O instead of failing it (docs/decisions.md#a-nas-reboot-is-ridden-out).
       node-stage-secret:
+        node-db.node.session.timeo.replacement_timeout: "900"
       node-publish-secret:
       controller-expand-secret:
   # For NEW data volumes: same backend, but deleting the PVC keeps the volume
@@ -179,7 +183,10 @@ storageClasses:
     secrets:
       provisioner-secret:
       controller-publish-secret:
+      # Written to each volume's iSCSI node record at stage: a NAS outage
+      # under 15 min pauses I/O instead of failing it (docs/decisions.md#a-nas-reboot-is-ridden-out).
       node-stage-secret:
+        node-db.node.session.timeo.replacement_timeout: "900"
       node-publish-secret:
       controller-expand-secret:
 csiProxy:

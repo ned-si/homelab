@@ -37,6 +37,8 @@ resources:
   - 85-keycloak.yaml
   # node-autorecover's egress, enforced for its pods (90-enforcement.yaml).
   - 86-node-autorecover.yaml
+  # iscsi-autorecover's egress, enforced for its pods (90-enforcement.yaml).
+  - 86-iscsi-autorecover.yaml
   - 87-platform-ingress.yaml
   - 88-monitoring.yaml
   # Every pod: no NAS. A deny, independent of the switch below.

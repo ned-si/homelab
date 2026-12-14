@@ -1,0 +1,40 @@
+# iscsi-autorecover: recreates the pods whose iSCSI mount died with the NAS,
+# and its alerts (platform/iscsi-autorecover).
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: iscsi-autorecover
+  namespace: argo
+  annotations:
+    # After kube-prometheus-stack (10): the PrometheusRule CRD.
+    argocd.argoproj.io/sync-wave: "21"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/ned-si/homelab.git
+    targetRevision: main
+    path: deploy/platform/iscsi-autorecover
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: system-upgrade
+  revisionHistoryLimit: 10
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  ignoreDifferences:
+    # The runs write the recreate history; a sync must not erase the budget.
+    - kind: ConfigMap
+      name: iscsi-autorecover-state
+      jsonPointers:
+        - /data

@@ -120,6 +120,9 @@ for f in "$tmp"/default/*.yaml "$tmp"/isolated/*.yaml; do
     # tuppr (platform/tuppr) upgrades the nodes from this namespace.
     doc_of KubeTalosAPIAccessConfig "$f" | grep -qE '^ +- system-upgrade$' \
       || bad "$name: KubeTalosAPIAccessConfig does not allow system-upgrade"
+    # iscsi-autorecover (platform/iscsi-autorecover) lists mounts with os:reader.
+    doc_of KubeTalosAPIAccessConfig "$f" | grep -qE '^ +- os:reader$' \
+      || bad "$name: KubeTalosAPIAccessConfig does not allow os:reader"
   elif grep -qE '^ +type: worker$' "$f"; then
     workers=$((workers + 1))
     if grep -q '^kind: Layer2VIPConfig$' "$f"; then bad "$name: worker carries the API VIP"; fi

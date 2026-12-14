@@ -1,0 +1,25 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/iscsi-autorecover
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/iscsi-autorecover and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: iscsi-autorecover
+  namespace: system-upgrade
+rules:
+- apiGroups:
+  - ""
+  resourceNames:
+  - iscsi-autorecover-state
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - update

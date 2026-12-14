@@ -828,3 +828,67 @@ the operator is away, and a second place holding the BMC login); a
 dedicated BMC account (the BMC API has no roles, so it would hold the same
 power); Prometheus as the detector (the frozen node may be the one it runs
 on, and its iSCSI volume follows the node).
+
+## A NAS reboot is ridden out
+
+Every iSCSI session waits 900 seconds for the NAS (open-iscsi
+`replacement_timeout`, 120 before), and the CronJob
+`system-upgrade/iscsi-autorecover` recreates, one at a time, the pods whose
+iSCSI mount died anyway (2026-12-14, #2545). How it works and how to switch
+it off: [iscsi-autorecover.md](runbooks/iscsi-autorecover.md).
+
+Why: on 2026-12-13 the NAS was away for 5 min 45 s. After 120 seconds every
+session failed its queued I/O, XFS shut down on the volumes with writes in
+flight, and a shut-down XFS stays shut down after the session logs back in.
+35 pods were recreated by hand over 50 minutes, each with its node cordoned:
+a replacement on the same node reuses the dead staging mount.
+
+- 900 seconds is 2.6 times that outage and ends 5 minutes after
+  `HomelabNASDown` pages, time to press the power button before a volume
+  fails. Writers block that long instead of 2 minutes; the apps are down
+  while the NAS is anyway. Queued I/O is retried when the NAS answers.
+- The timeout goes in democratic-csi's node-stage Secrets
+  (`node-db.node.session.timeo.replacement_timeout`), which the driver
+  writes to each volume's node record before every login. Sessions staged
+  before the change keep 120 until restaged; a write of 900 to their sysfs
+  `recovery_tmo` overrides it live. At shutdown the kernel sets the timeout
+  to 0, so a node reboot never waits on a dead NAS. CI: repo policy
+  `iscsi-replacement-timeout`.
+- A dead mount is told by one of two signals: a container waiting in
+  `CreateContainerError` whose message is the runtime's `failed to stat
+  ".../volumes/kubernetes.io~csi/<pv>/mount": ... input/output error` for
+  one of the pod's iSCSI volumes, or the node's Talos API listing that mount
+  with an I/O error. The listing also finds the Running pods on a dead mount
+  (half of them on 12-13). `os:reader` may list; it cannot read files.
+- Recovery cordons the node, deletes the pod with its UID as precondition,
+  and uncordons once the replacement is placed elsewhere, or the old pod is
+  gone and its volumes have left the node (a pod pinned to that node stages
+  afresh), or after 3 minutes; then it waits up to 10 minutes for a Ready
+  replacement before the next pod. Keycloak first, then monitoring, then the
+  CNPG instances, then the rest.
+- Guards: the NAS answers (through the blackbox exporter, pods may not
+  reach the NAS) and has for 5 minutes; every node is Ready and none is
+  cordoned but by the job itself; the pod's controller is a ReplicaSet, a
+  StatefulSet or a CNPG Cluster; 2 recreates per workload and 60 in all in
+  24 hours. RBAC: delete pods, patch nodes, its own state ConfigMap.
+  Nothing on claims or volumes, nothing on a controller; Immich and CNPG
+  get pod deletes like the rest.
+- Pages only when the recovery fails: `ISCSIAutorecoverGaveUp` (budget, no
+  controller) and `ISCSIMountsDeadUnrecovered` (dead mounts for 90 minutes).
+  A recreate is an event on Homelab / Automation.
+
+Rejected: the timeout in the Talos iscsi-tools extension's `iscsid.conf`
+(the extension has no setting for it; overriding the file means a service
+config on every node and an iscsid restart under live sessions, and the
+driver rewrites the node record at each stage anyway); `-1`, queue forever
+(a NAS that never returns leaves every writer hung with no error to act
+on); 600 seconds (1.7 times the outage, ending at the page); multipath
+(one portal). Detection from kubelet volume stats (the main Prometheus
+dies with its iSCSI volume) or from dmesg's XFS shutdown (mapping `sdX` to
+a volume needs `os:admin`); `kubectl exec` into the privileged CSI node pod
+(node root for a CronJob); a privileged DaemonSet on the kubelet directory.
+A delete without the cordon (the replacement reuses the dead mount); a node
+reboot (too heavy); any claim or volume operation. An alert on
+`CreateContainerError` in the nas-watch Prometheus: it scrapes only its
+probe, and a main Prometheus that stays dead stops the Watchdog heartbeat,
+which pages.

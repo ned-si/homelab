@@ -1,0 +1,66 @@
+# iscsi-autorecover (platform/iscsi-autorecover): what its runs reach. From
+# autorecover.py. Enforced both ways from the start, for these pods only:
+# the `iscsi-autorecover` block in ./90-enforcement.yaml. Ingress: none; the
+# namespace's platform-ingress (87-platform-ingress.yaml) applies.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: iscsi-autorecover
+  namespace: system-upgrade
+spec:
+  description: >-
+    iscsi-autorecover runs: the API server, every node's Talos API (the mount
+    probe), the blackbox exporter (the NAS check) and the Pushgateway.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: iscsi-autorecover
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # Pods, volumes, nodes, its ConfigMap.
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    # talosctl: apid on a control plane, which proxies to the probed node.
+    # A control plane's address carries the kube-apiserver identity too.
+    - toEntities:
+        - host
+        - remote-node
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "50000"
+              protocol: TCP
+    # The NAS check: pods may not reach the NAS (95-nas-egress.yaml), the
+    # blackbox exporter probes its iSCSI port for the run.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus-blackbox-exporter
+      toPorts:
+        - ports:
+            - port: "9115"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+            app.kubernetes.io/name: pushgateway
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP
