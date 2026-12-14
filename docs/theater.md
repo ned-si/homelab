@@ -110,10 +110,10 @@ In Radarr, `HD-Original` and its two edition pins also score
 `HD Bluray + WEB` profile leaves it out (Sonarr's `WEB-1080p` has it), so a
 foreign-language Bluray replaced an original-language WEB-DL as a quality
 upgrade (#2574). The format reads the release name at grab time: a name with
-no language tag counts as the original language and still qualifies. Once
-imported, the file's audio languages decide, so a file without the original
-language scores -10000 and the next original-language release of the same
-quality replaces it.
+no language tag counts as the original language and still qualifies (#2588
+tracks that gap). Once imported, the file's audio languages decide, so a file
+without the original language scores -10000 and the next original-language
+release of the same quality replaces it.
 
 In Sonarr, `Anime` scores `x265 (HD)` at -1900: HEVC is a fallback (it
 streamed badly to the household's players), though much anime is released in
