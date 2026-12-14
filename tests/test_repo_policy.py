@@ -434,7 +434,11 @@ def test_iscsi_storage_class_needs_selinux_label(tmp_path):
         "FAIL iscsi-selinux-label: democratic-csi: StorageClass iscsi lacks the mount option "
         "context=system_u:object_r:ephemeral_t:s0"]
     sc["mountOptions"] = ["context=system_u:object_r:ephemeral_t:s0"]
-    r = policy(tmp_path / "b", renders=[("democratic-csi", "2+3", "infrastructure", "democratic-csi", [sc, other])])
+    sc["parameters"] = {"csi.storage.k8s.io/node-stage-secret-name": "stage"}
+    stage = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "stage"},
+             "stringData": {"node-db.node.session.timeo.replacement_timeout": "900"}}
+    r = policy(tmp_path / "b", renders=[("democratic-csi", "2+3", "infrastructure", "democratic-csi",
+                                          [sc, other, stage])])
     assert r.returncode == 0 and "iscsi-selinux-label" in r.stdout
 
 
@@ -473,6 +477,30 @@ def test_static_pv_resize(tmp_path):
         assert [f for f in fails(run(f"app{i}", bad, pv, pvc)) if "static-pv-resize" in f] == [
             "FAIL static-pv-resize: iscsi-volumes: PersistentVolume pvc-1: Application iscsi-volumes must "
             "ignore PersistentVolume /spec/capacity with RespectIgnoreDifferences=true"]
+
+
+def test_iscsi_storage_class_needs_replacement_timeout(tmp_path):
+    key = "node-db.node.session.timeo.replacement_timeout"
+    sc = {"apiVersion": "storage.k8s.io/v1", "kind": "StorageClass", "metadata": {"name": "iscsi"},
+          "provisioner": "org.democratic-csi.iscsi",
+          "mountOptions": ["context=system_u:object_r:ephemeral_t:s0"],
+          "parameters": {"csi.storage.k8s.io/node-stage-secret-name": "node-stage-secret-iscsi"}}
+    secret = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "node-stage-secret-iscsi"},
+              "stringData": {key: "900"}}
+
+    def run(where, docs):
+        r = policy(tmp_path / where, renders=[("democratic-csi", "2+3", "infrastructure", "democratic-csi", docs)])
+        return r, [f for f in fails(r) if "iscsi-replacement-timeout" in f]
+
+    _, got = run("missing", [sc])
+    assert got == ["FAIL iscsi-replacement-timeout: democratic-csi: StorageClass iscsi: node-stage Secret "
+                   "node-stage-secret-iscsi is not in the render"]
+    for where, data in (("nokey", {}), ("wrong", {key: "120"})):
+        _, got = run(where, [sc, dict(secret, stringData=data)])
+        assert got == ["FAIL iscsi-replacement-timeout: democratic-csi: StorageClass iscsi: Secret "
+                       f"node-stage-secret-iscsi does not set {key} to 900"]
+    r, got = run("ok", [sc, secret])
+    assert got == [] and r.returncode == 0 and "iscsi-replacement-timeout" in r.stdout
 
 
 GUARD_FILES = {"ci/non-backup-cronjobs.txt": "theater/recyclarr\n",

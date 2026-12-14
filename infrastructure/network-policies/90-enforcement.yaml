@@ -675,6 +675,39 @@ spec:
             - port: "53"
               protocol: TCP
 ---
+# iscsi-autorecover: enforced from the start, egress included, for its pods
+# only (allow-list: 86-iscsi-autorecover.yaml). It deletes pods.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: enforce-iscsi-autorecover
+  namespace: system-upgrade
+spec:
+  description: >-
+    Enforcement switch for the iscsi-autorecover pods (allow-list:
+    86-iscsi-autorecover.yaml), plus kubelet probes in and cluster DNS out.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: iscsi-autorecover
+  enableDefaultDeny:
+    ingress: true      # <-- true enforces INGRESS default-deny for these pods
+    egress: true       # <-- true enforces EGRESS default-deny for these pods
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

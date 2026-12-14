@@ -276,6 +276,10 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
   read, and a check that compares anything less (derived resources, redacted
   fields) misses changes. It runs in the cluster because GitHub holds no
   cluster credentials ([decisions.md](decisions.md#drift-detection-without-cluster-credentials-in-github)).
+- iscsi-autorecover holds an `os:reader` Talos certificate: listing a pod's
+  mount directory is how it tells a dead iSCSI mount, and `os:reader` may
+  list but not read files or change anything
+  ([decisions.md](decisions.md#a-nas-reboot-is-ridden-out)).
 - Workload isolation off. iSCSI volumes, including the photo library, must
   mount, and with isolation on they do not. Revisit when democratic-csi can
   reach `iscsid` from inside the sandbox.

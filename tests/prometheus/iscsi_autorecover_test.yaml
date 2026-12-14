@@ -1,0 +1,111 @@
+# promtool unit tests for platform/iscsi-autorecover/rules.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - iscsi-autorecover.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # mealie's budget is spent at minute 5; the runs keep pushing.
+  - interval: 1m
+    input_series:
+      - series: 'iscsi_autorecover_gave_up{job="iscsi-autorecover", namespace="mealie", workload="mealie", reason="budget"}'
+        values: '_x4 1x20'
+      - series: 'iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}'
+        values: '0+60x24'
+      - series: 'iscsi_autorecover_mounts_dead{job="iscsi-autorecover"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ISCSIAutorecoverGaveUp
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: ISCSIAutorecoverGaveUp
+        exp_alerts:
+          - exp_labels:
+              namespace: mealie
+              workload: mealie
+              reason: budget
+              severity: critical
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIAutorecoverGaveUp.md
+              summary: "mealie/mealie has a dead iSCSI mount and iscsi-autorecover gave up (budget)"
+              description: >-
+                A pod of mealie/mealie cannot
+                use its iSCSI volume and iscsi-autorecover will not recreate it:
+                `budget` means 2 recreates of it in 24 hours already (or 60 in
+                all), `no-controller` that nothing would recreate the pod.
+                Recreate it by hand with its node cordoned.
+      - eval_time: 11m
+        alertname: ISCSIAutorecoverStale
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: ISCSIMountsDeadUnrecovered
+        exp_alerts: []
+
+  # A gave-up flag left by runs that stopped: no page from it, the stale
+  # alert instead.
+  - interval: 1m
+    input_series:
+      - series: 'iscsi_autorecover_gave_up{job="iscsi-autorecover", namespace="mealie", workload="mealie", reason="budget"}'
+        values: '1x70'
+      - series: 'iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: ISCSIAutorecoverGaveUp
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: ISCSIAutorecoverStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIAutorecoverStale.md
+              summary: "No iscsi-autorecover run for over 30 minutes"
+              description: >-
+                The CronJob system-upgrade/iscsi-autorecover has not finished a
+                run for over 30 minutes: it is in dry run (the off switch), its
+                runs fail, or its push to the Pushgateway is refused. Pods whose
+                iSCSI mount dies are not recreated meanwhile.
+
+  # Dead mounts from minute 0, still there after 90 minutes of runs: pages
+  # at minute 90, not before. Absent (NAS down) resets nothing into a page.
+  - interval: 1m
+    input_series:
+      - series: 'iscsi_autorecover_mounts_dead{job="iscsi-autorecover"}'
+        values: '3x100'
+      - series: 'iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}'
+        values: '0+60x100'
+    alert_rule_test:
+      - eval_time: 89m
+        alertname: ISCSIMountsDeadUnrecovered
+        exp_alerts: []
+      - eval_time: 91m
+        alertname: ISCSIMountsDeadUnrecovered
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIMountsDeadUnrecovered.md
+              summary: "3 iSCSI mounts dead for 90 minutes"
+              description: >-
+                For 90 minutes, iscsi-autorecover's runs found pods whose iSCSI
+                mount answers with an I/O error, and their recreates did not
+                clear them: the runs are blocked (a node NotReady or cordoned),
+                stopped, or each replacement fails too.
+
+  # Recreates that work: dead mounts for 30 minutes, then none. No page.
+  - interval: 1m
+    input_series:
+      - series: 'iscsi_autorecover_mounts_dead{job="iscsi-autorecover"}'
+        values: '5x30 0x70'
+      - series: 'iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}'
+        values: '0+60x100'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: ISCSIMountsDeadUnrecovered
+        exp_alerts: []

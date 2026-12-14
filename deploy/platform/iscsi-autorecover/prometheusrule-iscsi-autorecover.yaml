@@ -1,0 +1,65 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/iscsi-autorecover
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/iscsi-autorecover and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    release: kube-prometheus-stack
+  name: iscsi-autorecover
+  namespace: system-upgrade
+spec:
+  groups:
+  - name: iscsi.autorecover
+    rules:
+    - alert: ISCSIAutorecoverGaveUp
+      annotations:
+        description: 'A pod of {{ $labels.namespace }}/{{ $labels.workload }} cannot
+          use its iSCSI volume and iscsi-autorecover will not recreate it: `budget`
+          means 2 recreates of it in 24 hours already (or 60 in all), `no-controller`
+          that nothing would recreate the pod. Recreate it by hand with its node cordoned.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIAutorecoverGaveUp.md
+        summary: '{{ $labels.namespace }}/{{ $labels.workload }} has a dead iSCSI
+          mount and iscsi-autorecover gave up ({{ $labels.reason }})'
+      expr: |
+        max by (namespace, workload, reason) (iscsi_autorecover_gave_up{job="iscsi-autorecover"}) == 1
+        and on () time() - max(iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}) < 2400
+      for: 5m
+      labels:
+        action: human
+        severity: critical
+    - alert: ISCSIMountsDeadUnrecovered
+      annotations:
+        description: 'For 90 minutes, iscsi-autorecover''s runs found pods whose iSCSI
+          mount answers with an I/O error, and their recreates did not clear them:
+          the runs are blocked (a node NotReady or cordoned), stopped, or each replacement
+          fails too.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIMountsDeadUnrecovered.md
+        summary: '{{ $value }} iSCSI mounts dead for 90 minutes'
+      expr: max(iscsi_autorecover_mounts_dead{job="iscsi-autorecover"}) > 0
+      for: 90m
+      labels:
+        action: human
+        severity: critical
+    - alert: ISCSIAutorecoverStale
+      annotations:
+        description: 'The CronJob system-upgrade/iscsi-autorecover has not finished
+          a run for over 30 minutes: it is in dry run (the off switch), its runs fail,
+          or its push to the Pushgateway is refused. Pods whose iSCSI mount dies are
+          not recreated meanwhile.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ISCSIAutorecoverStale.md
+        summary: No iscsi-autorecover run for over 30 minutes
+      expr: |
+        time() - max(iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"}) > 1800
+        or absent(iscsi_autorecover_last_run_timestamp_seconds{job="iscsi-autorecover"})
+      for: 5m
+      labels:
+        action: review
+        severity: warning

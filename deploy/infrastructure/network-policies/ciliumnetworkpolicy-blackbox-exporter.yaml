@@ -15,7 +15,7 @@ metadata:
   namespace: monitoring
 spec:
   description: The blackbox exporter probes services in the cluster, the public names
-    and LAN devices.
+    and LAN devices; iscsi-autorecover asks it whether the NAS answers.
   egress:
   - toEntities:
     - cluster
@@ -26,3 +26,12 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: prometheus-blackbox-exporter
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: iscsi-autorecover
+        io.kubernetes.pod.namespace: system-upgrade
+    toPorts:
+    - ports:
+      - port: "9115"
+        protocol: TCP

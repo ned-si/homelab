@@ -654,5 +654,8 @@ any of the manifests (`task render`).
   cut every iSCSI session (XFS shuts a filesystem down when its I/O fails)
   and hang every `hard` NFS mount. Rejected: letting the apps wait, which
   is what an unplanned outage does ([cold-start](runbooks/cold-start.md)).
+- An unplanned NAS outage under 15 minutes only pauses iSCSI I/O (open-iscsi
+  `replacement_timeout` 900 s), and `iscsi-autorecover` recreates the pods
+  whose mount died anyway ([decisions.md](decisions.md#a-nas-reboot-is-ridden-out)).
 - Cross-cutting decisions (`main` is production, prune policy, what is
   hand-installed): [decisions.md](decisions.md).

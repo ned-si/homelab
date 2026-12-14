@@ -31,6 +31,9 @@ objects and rule ids only; values are never printed.
                         listener has a ResponseHeaderModifier that sets
                         Strict-Transport-Security and X-Content-Type-Options
                         (docs/networking.md, Security headers)
+  iscsi-replacement-timeout  every iSCSI StorageClass's node-stage Secret is in
+                        the same render and sets the open-iscsi replacement_timeout
+                        to 900 s (docs/decisions.md, A NAS reboot is ridden out)
   pod-hardening         every container of every rendered pod template meets the
                         checks of security spec requirement 7 or has a line in
                         ci/pod-hardening-gaps.txt (`<ns>/<kind>/<name>/<container>
@@ -397,6 +400,8 @@ ROUTE_HEADERS = {"strict-transport-security", "x-content-type-options"}
 # The SELinux label of every iSCSI volume (docs/decisions.md, SELinux labels on CSI volumes).
 ISCSI_PROVISIONER = "org.democratic-csi.iscsi"
 ISCSI_SELINUX_OPTION = "context=system_u:object_r:ephemeral_t:s0"
+ISCSI_TIMEOUT_KEY = "node-db.node.session.timeo.replacement_timeout"
+ISCSI_REPLACEMENT_TIMEOUT = "900"
 # Pod Security levels, loosest first, and the file that sets them per namespace.
 PSS_LEVELS = ("privileged", "baseline", "restricted")
 NAMESPACES_FILE = "infrastructure/namespaces/namespaces.yaml"
@@ -719,6 +724,26 @@ class Policy:
                     self.fail(rule, f"{e['app']}: StorageClass {self.name_of(d)} lacks the mount option "
                                     f"{ISCSI_SELINUX_OPTION}")
 
+    def rule_iscsi_replacement_timeout(self) -> None:
+        # A NAS outage under the iSCSI replacement_timeout only pauses I/O;
+        # democratic-csi writes it from the node-stage Secret at every stage
+        # (docs/decisions.md, A NAS reboot is ridden out).
+        rule = "iscsi-replacement-timeout"
+        for e in self.entries():
+            docs = self.docs_of(e)
+            secrets = {self.name_of(d): d for d in docs if d.get("kind") == "Secret"}
+            for d in docs:
+                if d.get("kind") != "StorageClass" or d.get("provisioner") != ISCSI_PROVISIONER:
+                    continue
+                self.on(rule)
+                name = (d.get("parameters") or {}).get("csi.storage.k8s.io/node-stage-secret-name")
+                secret = secrets.get(name)
+                if secret is None:
+                    self.fail(rule, f"{e['app']}: StorageClass {self.name_of(d)}: node-stage Secret {name} "
+                                    "is not in the render")
+                elif str((secret.get("stringData") or {}).get(ISCSI_TIMEOUT_KEY)) != ISCSI_REPLACEMENT_TIMEOUT:
+                    self.fail(rule, f"{e['app']}: StorageClass {self.name_of(d)}: Secret {name} does not set "
+                                    f"{ISCSI_TIMEOUT_KEY} to {ISCSI_REPLACEMENT_TIMEOUT}")
     def rule_pod_security_labels(self) -> None:
         # Every namespace states its Pod Security level in git, so a rebuild
         # elsewhere enforces the same (security spec, requirement 6.1).
@@ -2232,7 +2257,8 @@ class Policy:
     def run(self) -> int:
         for rule in (self.rule_lan, self.rule_wan, self.rule_immich_db, self.rule_finalizer, self.rule_pvc,
                      self.rule_static_pv_resize, self.rule_exclude_annotation, self.rule_wildcard_routes, self.rule_route_headers,
-                     self.rule_iscsi_selinux_label, self.rule_pod_security_labels, self.rule_pod_hardening,
+                     self.rule_iscsi_selinux_label, self.rule_iscsi_replacement_timeout,
+                     self.rule_pod_security_labels, self.rule_pod_hardening,
                      self.rule_container_args_unique, self.rule_cronjobs,
                      self.rule_restic_locks,
                      self.rule_root_profiles, self.rule_bootstrap_chart_versions, self.rule_cnpg_backup,

@@ -71,6 +71,8 @@ that application's failing conditions and resources.
 - [KyvernoDenied](KyvernoDenied.md): one Kyverno policy in Deny rejected more than 5 requests in 30 minutes
 - [QBittorrentStallUnrecovered](QBittorrentStallUnrecovered.md): qBittorrent's downloads stalled at every watchdog check for an hour, restarts included
 - [NodeAutorecoverGaveUp](NodeAutorecoverGaveUp.md): a node is down and node-autorecover will not power-cycle it again (budget spent, not back after a cycle, power-on not confirmed)
+- [ISCSIAutorecoverGaveUp](ISCSIAutorecoverGaveUp.md): a pod has a dead iSCSI mount and iscsi-autorecover will not recreate it (budget spent, no controller)
+- [ISCSIMountsDeadUnrecovered](ISCSIMountsDeadUnrecovered.md): dead iSCSI mounts for 90 minutes that iscsi-autorecover did not clear
 - [TalosConfigDrift](TalosConfigDrift.md): a node runs a machine config main does not render
 - [NASiSCSITargetOpen](NASiSCSITargetOpen.md): a NAS iSCSI target open to more than the four nodes for an hour
 - [TalosUpgradeStuck](TalosUpgradeStuck.md): a tuppr Talos upgrade broken partway (a node stuck mid-upgrade, a failed Job, a node back on the old version, a run hung)
@@ -165,6 +167,7 @@ a link to their page.
 - [NodeAutorecoverStale](NodeAutorecoverStale.md): no node-autorecover run for over an hour (or its off switch is on)
 - [NodeAutorecoverBMCDown](NodeAutorecoverBMCDown.md): node-autorecover could not use the BMC for an hour
 - [NodeAutorecoverBlind](NodeAutorecoverBlind.md): node-autorecover could not check a Ready node for 30 minutes
+- [ISCSIAutorecoverStale](ISCSIAutorecoverStale.md): no iscsi-autorecover run for over 30 minutes (or its off switch is on)
 - [VulnEnrichmentStale](VulnEnrichmentStale.md): no KEV/EPSS enrichment in 3 days
 - [VulnScanNotRun](VulnScanNotRun.md): no completed vulnerability scan on main in 36 hours
 - [VulnScanFailed](VulnScanFailed.md): the latest vulnerability scan on main failed before it classified

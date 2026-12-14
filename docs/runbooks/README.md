@@ -14,6 +14,7 @@ expected output, rollback. Pages for paging alerts are in
 | [nas-scale-migration.md](nas-scale-migration.md) | Move the NAS from TrueNAS CORE to SCALE and flash the BMC, or roll back to CORE |
 | [node-power-cycle.md](node-power-cycle.md) | Hard-reset a node from the Turing Pi 2 BMC |
 | [node-autorecover.md](node-autorecover.md) | The automatic power-cycle of a node whose network froze: what it checks, what pages, how to switch it off |
+| [iscsi-autorecover.md](iscsi-autorecover.md) | The automatic recreate of pods whose iSCSI mount died with the NAS: what it checks, what pages, how to switch it off |
 | [node-replacement.md](node-replacement.md) | Reflash a node and join it back |
 | [wan-ip-change.md](wan-ip-change.md) | The ISP changed the public address |
 | [netpol-enforcement.md](netpol-enforcement.md) | Switch default-deny on for a namespace, or break-glass out of it |

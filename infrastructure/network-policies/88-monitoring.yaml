@@ -281,13 +281,23 @@ metadata:
 spec:
   description: >-
     The blackbox exporter probes services in the cluster, the public names
-    and LAN devices.
+    and LAN devices; iscsi-autorecover asks it whether the NAS answers.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: prometheus-blackbox-exporter
   enableDefaultDeny:
     ingress: false
     egress: false
+  ingress:
+    # platform/iscsi-autorecover: pods may not reach the NAS themselves.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: system-upgrade
+            app.kubernetes.io/name: iscsi-autorecover
+      toPorts:
+        - ports:
+            - port: "9115"
+              protocol: TCP
   egress:
     # platform/blackbox-exporter/probes/: `internal` probes of in-cluster
     # Services, the public HTTPS names, and lan.yaml's devices on their own

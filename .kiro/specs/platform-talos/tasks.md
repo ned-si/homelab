@@ -36,6 +36,9 @@ needs one ([README](../README.md)).
       [nas-on-truenas-scale](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/nas-on-truenas-scale/),
       #1446, #1447, #1450, #1451, #1452, #1453, #1473, #1485, #1492,
       #1497). [7]
+- [x] 23. A NAS reboot is ridden out: iSCSI `replacement_timeout` 900 s in
+      the node-stage Secrets, `iscsi-autorecover` recreating pods on a dead
+      mount, `os:reader` for `system-upgrade` (#2545, #2573). [8]
 
 ## Moved to the backlog (2026-10-26)
 
