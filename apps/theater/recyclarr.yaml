@@ -11,6 +11,7 @@
 # `HD-Original Theatrical` (docs/theater.md, "Editions").
 #
 # Deviations, the `custom_formats` blocks: x264 over x265, 5.1+ over stereo;
+# Radarr's `HD-Original` profiles block releases without the original language;
 # `Anime` puts MULTi above any group tier, in one quality group
 # (docs/theater.md, "Deviations from TRaSH"). Preview a change:
 #
@@ -230,6 +231,18 @@ data:
                 score: 100
               - name: HD-Original Theatrical
                 score: 100
+          # Not in the Radarr HD Bluray + WEB template (Sonarr's WEB-1080p has
+          # it): without it a foreign-language Bluray beat an original-language
+          # WEB-DL as a quality upgrade. TRaSH's score, pinned.
+          - trash_ids:
+              - d6e9318c875905d6cfb5bee961afcea9  # Language: Not Original
+            assign_scores_to:
+              - name: HD-Original
+                score: -10000
+              - name: HD-Original Extended
+                score: -10000
+              - name: HD-Original Theatrical
+                score: -10000
           # Editions: recognised, never preferred in the two main profiles.
           # The pin profiles require their edition and block the other one.
           - trash_ids:
