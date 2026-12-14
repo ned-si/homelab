@@ -1,7 +1,12 @@
 # Reboot 10 s after a kernel oops instead of hanging until someone power-cycles
 # the node from the BMC.
+# The vm.* keys keep memory free in the DMA32 zone: the GMAC refills RX buffers
+# with atomic DMA32 allocations, and one failure stops receive for good (#2560).
 apiVersion: v1alpha1
 kind: SysctlConfig
 params:
   kernel.panic: "10"
   kernel.panic_on_oops: "1"
+  vm.lowmem_reserve_ratio: "32 32 32 0 0"
+  vm.min_free_kbytes: "262144"
+  vm.watermark_scale_factor: "100"
