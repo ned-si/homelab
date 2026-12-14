@@ -12,6 +12,8 @@ resources:
   - delete-shutdown-pods.yaml
   # Image signatures: needs the network, so not in the offline CI run either.
   - verify-own-images.yaml
+  # Scheduling, not security: CI tests it in policies/kyverno/tests.
+  - stateful-on-control-planes.yaml
 
 patches:
   - target:

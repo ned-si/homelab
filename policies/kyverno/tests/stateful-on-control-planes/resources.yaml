@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sonarr-postgresql-1
+  namespace: theater
+  labels:
+    cnpg.io/cluster: sonarr-postgresql
+    cnpg.io/podRole: instance
+spec:
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                cnpg.io/cluster: sonarr-postgresql
+            topologyKey: kubernetes.io/hostname
+  containers:
+    - name: postgres
+      image: ghcr.io/cloudnative-pg/postgresql:18
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: plex
+  namespace: theater
+  labels:
+    app.kubernetes.io/name: plex
+spec:
+  containers:
+    - name: plex
+      image: plexinc/pms-docker:1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: syncthing-0
+  namespace: syncthing
+  labels:
+    app: syncthing
+spec:
+  containers:
+    - name: syncthing
+      image: syncthing/syncthing:2
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: qbittorrent
+  namespace: theater
+  labels:
+    app.kubernetes.io/name: qbittorrent
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: homelab-w-1
+  containers:
+    - name: qbittorrent
+      image: hotio/qbittorrent:release
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: plex-elsewhere
+  namespace: books
+  labels:
+    app.kubernetes.io/name: plex
+spec:
+  containers:
+    - name: plex
+      image: plexinc/pms-docker:1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-pinned
+  namespace: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: [homelab-cp-1]
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak:26

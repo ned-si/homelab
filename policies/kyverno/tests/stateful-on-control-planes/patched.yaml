@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    cnpg.io/cluster: sonarr-postgresql
+    cnpg.io/podRole: instance
+    homelab.lilalala.com/spread: stateful
+  name: sonarr-postgresql-1
+  namespace: theater
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                cnpg.io/cluster: sonarr-postgresql
+            topologyKey: kubernetes.io/hostname
+          weight: 100
+        - podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                homelab.lilalala.com/spread: stateful
+            namespaceSelector: {}
+            topologyKey: kubernetes.io/hostname
+          weight: 100
+  containers:
+    - image: ghcr.io/cloudnative-pg/postgresql:18
+      name: postgres
+---
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: plex
+    homelab.lilalala.com/spread: stateful
+  name: plex
+  namespace: theater
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                homelab.lilalala.com/spread: stateful
+            namespaceSelector: {}
+            topologyKey: kubernetes.io/hostname
+          weight: 100
+  containers:
+    - image: plexinc/pms-docker:1
+      name: plex
+---
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app: syncthing
+    homelab.lilalala.com/spread: stateful
+  name: syncthing-0
+  namespace: syncthing
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                homelab.lilalala.com/spread: stateful
+            namespaceSelector: {}
+            topologyKey: kubernetes.io/hostname
+          weight: 100
+  containers:
+    - image: syncthing/syncthing:2
+      name: syncthing

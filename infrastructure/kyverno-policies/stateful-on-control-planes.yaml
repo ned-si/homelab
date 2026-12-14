@@ -1,0 +1,71 @@
+# Databases and the household's stateful apps run on the control planes,
+# spread across them, never on homelab-w-1, the qBittorrent node (#2247).
+# Set when a pod is created, so a merge restarts nothing; a pod moves when it
+# is next recreated. Fails open: with Kyverno down a pod schedules as before.
+# Matched apps and the reasons: docs/architecture.md#placement-of-stateful-pods
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: stateful-on-control-planes
+spec:
+  failurePolicy: Ignore
+  reinvocationPolicy: Never
+  webhookConfiguration:
+    timeoutSeconds: 3
+  # Pods only: a mutated Deployment template would drift from git in Argo CD.
+  autogen:
+    podControllers:
+      controllers: []
+  evaluation:
+    admission:
+      enabled: true
+    mutateExisting:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchConditions:
+    # Every CloudNativePG instance, and the apps below by namespace/app label.
+    - name: stateful-pod
+      expression: >-
+        object.metadata.?labels[?'cnpg.io/podRole'].orValue('') == 'instance' ||
+        (request.namespace + '/' + object.metadata.?labels[?'app.kubernetes.io/name'].orValue(
+          object.metadata.?labels[?'app'].orValue(''))) in [
+          'books/audiobookshelf', 'books/calibre-web', 'home/home-assistant',
+          'home/mosquitto', 'keycloak/keycloak', 'mealie/mealie',
+          'monitoring/grafana', 'paperless/paperless', 'seerr/seerr',
+          'syncthing/syncthing', 'theater/jellyfin', 'theater/plex']
+    # A pod that chose its nodes keeps its choice.
+    - name: no-node-affinity
+      expression: "!has(object.spec.affinity) || !has(object.spec.affinity.nodeAffinity)"
+  mutations:
+    # Required, not preferred: the anti-affinity score is normalised across
+    # nodes and would pull pods back to an empty w-1. The spread is
+    # cross-namespace, which topologySpreadConstraints cannot do.
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          [
+            JSONPatch{op: "add", path: "/metadata/labels/homelab.lilalala.com~1spread", value: "stateful"}
+          ] + (has(object.spec.affinity) ? [] : [
+            JSONPatch{op: "add", path: "/spec/affinity", value: {}}
+          ]) + [
+            JSONPatch{op: "add", path: "/spec/affinity/nodeAffinity", value: {
+              "requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms": [
+                {"matchExpressions": [{"key": "node-role.kubernetes.io/control-plane", "operator": "Exists"}]}]}}}
+          ] + (has(object.spec.affinity) && has(object.spec.affinity.podAntiAffinity) ? [] : [
+            JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity", value: {}}
+          ]) + (has(object.spec.affinity) && has(object.spec.affinity.podAntiAffinity) &&
+                has(object.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution) ? [] : [
+            JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution", value: []}
+          ]) + [
+            JSONPatch{op: "add", path: "/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution/-", value: {
+              "weight": dyn(100),
+              "podAffinityTerm": dyn({
+                "labelSelector": dyn({"matchLabels": {"homelab.lilalala.com/spread": "stateful"}}),
+                "namespaceSelector": dyn({}),
+                "topologyKey": dyn("kubernetes.io/hostname")})}}
+          ]
