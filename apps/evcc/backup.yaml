@@ -1,0 +1,198 @@
+# evcc backup: the volume, a few MB of state (charging sessions, the UI's
+# admin password, the minimum and maximum current); the config is git
+# (docs/backups.md). evcc.db is a live SQLite file and the image has no
+# sqlite3, so the snapshot is best effort, as Grafana's: a torn copy loses
+# session history, not charging.
+#
+# `evcc/data` stays in `local.restic_repos` in bootstrap/aws-backup/main.tf
+# (scripts/check-restic-repos.sh). Retention is monthly (`evcc-prune`).
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: evcc-backup
+  namespace: evcc
+spec:
+  # 02:10, after syncthing-backup: both are a few MB.
+  schedule: "10 2 * * *"
+  # Suspended while evcc runs at 0 replicas (stage 1, deployment.yaml): the
+  # pod affinity below has no evcc pod to follow, so every run would fail.
+  # Task 9 of spec solar-surplus-charging scales evcc to 1 and turns it on,
+  # with its ci/active-cronjobs.txt, SLO target and restic-targets.txt lines.
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: evcc-backup
+        spec:
+          restartPolicy: OnFailure
+          # The volume is ReadWriteOnce, so this pod must land on evcc's node.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: evcc
+                  topologyKey: kubernetes.io/hostname
+          securityContext:
+            runAsNonRoot: true
+            # evcc's uid and fsGroup (deployment.yaml) own the volume's files.
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: restic
+              # renovate: datasource=docker depName=restic/restic
+              image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  restic init 2>/dev/null || true
+                  # Stale locks only: a live lock is refreshed and stays (docs/backups.md#locks).
+                  restic unlock
+
+                  restic backup --retry-lock 30m /data \
+                    --tag evcc-data \
+                    --host evcc \
+                    --verbose
+
+                  restic unlock
+                  restic check --retry-lock 30m --with-cache
+
+                  # The database is the only file that matters: fail if the
+                  # snapshot just written does not hold it. The listing goes
+                  # to a variable first: under pipefail, `grep -q` closing
+                  # the pipe early would fail restic with SIGPIPE.
+                  files=$(restic ls --retry-lock 30m --tag evcc-data latest)
+                  if printf '%s\n' "$files" | grep -q '^/data/evcc\.db$'; then
+                    echo "PASS: evcc.db in the snapshot"
+                  else
+                    echo "FAIL: the snapshot does not contain /data/evcc.db."
+                    exit 1
+                  fi
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:https://s3.eu-central-1.amazonaws.com/ned-si-homelab-backups/evcc/data
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+                # restic's temp pack files; /tmp is read-only.
+                - name: TMPDIR
+                  value: /cache
+              envFrom:
+                - secretRef:
+                    name: s3-backup
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                - name: cache
+                  mountPath: /cache
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: evcc-data
+                readOnly: true
+            - name: cache
+              emptyDir:
+                sizeLimit: 512Mi
+---
+# Retention, monthly: `--keep-within 3m` keeps packs past Glacier IR's
+# 90-day minimum, then one snapshot a month for two years. S3 only, so no
+# volume and no affinity. Suspended with evcc-backup: only evcc-backup
+# runs `restic init`, so with no backup yet there is no repository to
+# prune. Task 9 turns both on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: evcc-prune
+  namespace: evcc
+spec:
+  # The 1st of the month at 12:45, the free slot of the monthly prunes.
+  schedule: "45 12 1 * *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: evcc-prune
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: restic
+              # renovate: datasource=docker depName=restic/restic
+              image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  restic unlock
+                  restic forget --retry-lock 30m \
+                    --host evcc \
+                    --keep-within 3m \
+                    --keep-monthly 24 \
+                    --prune
+
+                  restic check --retry-lock 30m --with-cache
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:https://s3.eu-central-1.amazonaws.com/ned-si-homelab-backups/evcc/data
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+                - name: TMPDIR
+                  value: /cache
+              envFrom:
+                - secretRef:
+                    name: s3-backup
+              volumeMounts:
+                - name: cache
+                  mountPath: /cache
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: cache
+              emptyDir:
+                sizeLimit: 512Mi

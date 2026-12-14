@@ -115,7 +115,7 @@ as AC.
       applied by the `tofu` workflow after the merge. Check: the plan adds
       one IAM user, its policy and access key, and changes nothing else.
       [3.4] (#2509)
-- [ ] 7. evcc backups, branch `feat/evcc-backup`, title `feat(evcc):
+- [x] 7. evcc backups, branch `feat/evcc-backup`, title `feat(evcc):
       nightly backup of the evcc state`: `apps/evcc/backup.yaml`
       (`evcc-backup`, `evcc-prune`) and `"evcc/data", #
       apps/evcc/backup.yaml` in `restic_repos` together, the backup Jobs'
@@ -125,7 +125,7 @@ as AC.
       `restic-targets.txt`, `ci/active-cronjobs.txt`, `docs/backups.md`;
       `task render`. After the merge, the `tofu` workflow adds the
       lifecycle rule. Check: a manual Job from the CronJob succeeds;
-      AC 11. [3.4]
+      AC 11. [3.4] (#2584)
 - [ ] 8. Stage 1 docs and checks, branch `docs/evcc-stage-1`, title
       `docs(home): charging with evcc, stage 1`: the Charging section and
       the generic charger and car rows in `docs/home-automation.md`,

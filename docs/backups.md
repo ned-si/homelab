@@ -33,6 +33,7 @@ One restic repository per prefix. The restic URL is
 | `books/configs` | `books` | `/data` → `audiobookshelf`; `/library` → `calibre-library`; `/config` → `calibre-web` | PVC `audiobookshelf-config`, minus `metadata/cache`, `metadata/logs`; NFS `books/ebooks`, minus `*.cbz`; PVC `calibre-web-config`, minus `log`, `.cache`, `processed_books` | not yet measured |
 | `home/configs` | `home` | `/dumps` → `home-assistant-postgres`; `/config` → `home-assistant-config` (both also `home-assistant`) | `pg_dump` of `home-assistant-postgresql`; PVC `home-assistant-config`, minus logs, `deps`, `tts`, `.cache` | not yet measured |
 | `signoz/metadata` | `signoz` | `/data/signoz.db*` → `signoz-db-besteffort` | PVC `signoz-db-signoz-0`: SigNoz users, dashboards, saved views, alert rules | 4 MiB |
+| `evcc/data` | `evcc` | `/data` → `evcc-data` | PVC `evcc-data`: `evcc.db` (sessions, the UI's admin password, the minimum and maximum current); `evcc-backup` and `evcc-prune` are suspended while evcc runs at 0 replicas | not yet measured |
 | `grafana/data` | `grafana` | `/data` → `grafana-config` (minus `grafana.db*`); `/data/grafana.db*` → `grafana-db-besteffort` | PVC `kube-prometheus-stack-grafana`: the service accounts and their tokens, preferences, annotations | not yet measured |
 
 Every snapshot in `theater/configs` also carries the tag `theater-configs`. The
@@ -71,6 +72,7 @@ upgrades, not against losing the NAS.
 | `home/home-assistant-postgresql` | Barman Cloud plugin: WAL + `home-assistant-postgresql-daily`; `pg_dump` in `home-assistant-backup` | `cnpg/home-assistant-postgresql/`; `home/configs` | point-in-time, 30 days; dump consistent, one transaction |
 | Paperless SQLite | SQLite backup API in the `db-copy` init container of `paperless-backup`, then `PRAGMA integrity_check`; `document_exporter` on that copy into PVC `paperless-export` (passphrase: Secret `paperless-export`), with `export-meta.json` holding the document count | `paperless/media`, tags `paperless-db` and `paperless-export` | consistent: the copy, the export and the count are one point in time; a failed copy or export fails the Job before restic starts |
 | SigNoz SQLite | file copy of `signoz.db` (and `-wal`/`-shm`) in `signoz-backup` | `signoz/metadata` | may be torn, tagged `signoz-db-besteffort` |
+| evcc SQLite | file copy of the volume in `evcc-backup` (the image has no `sqlite3`) | `evcc/data` | may be torn; a torn copy loses session history, not charging |
 | Grafana SQLite | file copy of `grafana.db` (and `-wal`/`-shm`) in `grafana-backup` | `grafana/data` | may be torn, tagged `grafana-db-besteffort`; dashboards and datasources are in git |
 
 Each Cluster lists the plugin in `spec.plugins` with `isWALArchiver: true` and
@@ -198,6 +200,7 @@ the NAS:
 | 00:00–01:20 | CNPG base backups (ScheduledBackup `<cluster>-daily`): immich-db 00:00, keycloak-db 00:10, mealie-postgresql 00:20, sonarr 00:30, radarr 00:40, lidarr 00:50, prowlarr 01:00, home-assistant-postgresql 01:10, seerr-postgresql 01:20 |
 | 01:30 | `immich/immich-library-backup-local` (NAS) |
 | 02:00 | `syncthing/syncthing-backup` |
+| 02:10 | `evcc/evcc-backup` (suspended while evcc runs at 0 replicas) |
 | 02:30 | `paperless/paperless-backup` |
 | 03:20 | `mealie/mealie-backup` |
 | 03:30 | `immich/immich-library-backup` (S3) |
@@ -211,7 +214,7 @@ the NAS:
 | 05:40 | `home/home-assistant-backup` |
 | 05:50 | `monitoring/grafana-backup` (keeps its own 7 daily / 4 weekly / 6 monthly; no prune job) |
 | 06:00 | `signoz/signoz-backup` (keeps its own 7 daily / 4 weekly / 6 monthly; no prune job) |
-| 1st of the month, 12:00–13:45 | `*-prune`: syncthing 12:00, mealie 12:15, paperless 12:30, theater 13:00, books 13:15, immich 13:30, home 13:45 |
+| 1st of the month, 12:00–13:45 | `*-prune`: syncthing 12:00, mealie 12:15, paperless 12:30, evcc 12:45 (suspended while evcc runs at 0 replicas), theater 13:00, books 13:15, immich 13:30, home 13:45 |
 
 The theater jobs share one repository. Each nightly job ends with
 `restic check`, which takes an exclusive lock ([Locks](#locks)), except the
@@ -266,7 +269,7 @@ human`), as does a failed `*-backup-*` Job (`KubeJobFailed`), except
 ([sre.md](sre.md#paging)).
 
 ```sh
-kubectl get cronjobs -A | grep -E 'backup|prune'   # 29 lines, SUSPEND False
+kubectl get cronjobs -A | grep -E 'backup|prune'   # 31 lines, SUSPEND False but evcc-backup and evcc-prune
 kubectl get jobs -A | grep -E 'backup|prune'       # after 05:30 UTC: every job Complete
 ```
 
@@ -275,7 +278,7 @@ kubectl get jobs -A | grep -E 'backup|prune'       # after 05:30 UTC: every job 
 | Repository | Nightly job | Monthly `*-prune` job |
 |---|---|---|
 | `immich/library`, `mealie/data`, `theater/configs`, `home/configs` | backup + check | `forget --keep-within 3m --keep-monthly 12 --prune`, then check |
-| `paperless/media`, `syncthing/data` | backup + check | `forget --keep-within 3m --keep-monthly 24 --prune`, then check |
+| `paperless/media`, `syncthing/data`, `evcc/data` | backup + check | `forget --keep-within 3m --keep-monthly 24 --prune`, then check |
 | NAS `immich/library` | backup + `forget --keep-daily 14 --keep-weekly 8 --keep-monthly 6 --prune` + check | — |
 
 `theater-configs-prune` uses `--group-by host,paths,tags`, so each app keeps its own
@@ -741,6 +744,9 @@ Jellyfin's `config/`).
   volume: identity, config, the live index database and the synced folder. The
   identity check (`restic ls` must find all three files) passes. Restore only the
   three identity files; Syncthing rebuilds its index by rescanning.
+- **`evcc-data`.** `evcc.db` copied live and possibly torn. At risk: the charging
+  session history. The config is git; the minimum and maximum current are
+  re-applied after a restore ([runbooks/car-charging.md](runbooks/car-charging.md)).
 
 ## The bucket
 

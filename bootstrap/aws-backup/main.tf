@@ -31,6 +31,7 @@ locals {
     "books/configs",   # apps/books/backup.yaml
     "home/configs",    # apps/home/backup.yaml
     "signoz/metadata", # platform/signoz/resources/backup.yaml
+    "evcc/data",       # apps/evcc/backup.yaml
   ]
 }
 
