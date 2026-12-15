@@ -101,6 +101,16 @@ spec:
         - ports:
             - port: "6053"
               protocol: TCP
+    # The grid reader's local API (docs/runbooks/grid-reader.md): v2 on 443,
+    # v1 on 80, at the address the router reserves for it.
+    - toCIDR:
+        - 192.168.1.83/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
     # OIDC at https://auth.lilalala.com (the WAN address, so `world`;
     # auth_oidc in config/configuration.yaml), the `custom-components` init
     # container's downloads (GitHub, PyPI, the Alpine CDN) and cloud
