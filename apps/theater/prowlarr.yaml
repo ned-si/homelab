@@ -159,7 +159,7 @@ spec:
       containers:
         - name: prowlarr
           # renovate: datasource=docker depName=ghcr.io/hotio/prowlarr
-          image: ghcr.io/hotio/prowlarr:release-3.1.0.5799@sha256:d892ed84d84c44fd2313e273344abae11709758b6cef0ccc9df967ac13eb6778
+          image: ghcr.io/hotio/prowlarr:release-3.1.0.5799@sha256:c178774008e480b4f6b0386062abee0ac1527d5602caf9b97dad2ec0891684ef
           imagePullPolicy: Always
           # Root profile: UMASK=002 and a read-write NFS mount. s6 runs as
           # root and drops to hotio (1000) with s6-setuidgid, which needs
