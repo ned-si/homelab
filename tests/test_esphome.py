@@ -212,7 +212,7 @@ def sealed(env, tmp_path):
     store = tmp_path / "sealed"
     store.mkdir()
     out = tmp_path / "config.out"
-    out.write_text("esphome:\n  name: car-key\nvehicle:\n  role: CHARGING_MANAGER\n")
+    out.write_text("esphome:\n  name: car-key\nvehicle:\n  role: DRIVER\n")
     e.update({"SOPS_AGE_KEY": "unused", "FAKE_SOPS_DIR": str(store), "FAKE_SOPS_LOG": str(tmp_path / "sops.log"),
               "FAKE_ESPHOME_CONFIG": str(out)})
 
@@ -301,10 +301,10 @@ def test_factory_refuses_an_existing_file(env, tmp_path):
 
 
 @pytest.mark.parametrize("config_out,ok", [
-    ("vehicle:\n  role: CHARGING_MANAGER\n", True),
-    ("vehicle:\n  role: DRIVER\n", False),
+    ("vehicle:\n  role: DRIVER\n", True),
+    ("vehicle:\n  role: CHARGING_MANAGER\n", False),
     ("vehicle:\n  vin: '**'\n", False),
-    ("vehicle:\n  role: CHARGING_MANAGER\nother:\n  role: DRIVER\n", False),
+    ("vehicle:\n  role: DRIVER\nother:\n  role: CHARGING_MANAGER\n", False),
 ])
 def test_role_guard(sealed, config_out, ok):
     e, write, _, _ = sealed
@@ -317,7 +317,7 @@ def test_role_guard(sealed, config_out, ok):
 
 def test_listener_holds_no_key(sealed):
     e, write, _, log = sealed
-    write(config_out="esphome:\n  name: car-key\nvehicle:\n  role: CHARGING_MANAGER\n")
+    write(config_out="esphome:\n  name: car-key\nvehicle:\n  role: DRIVER\n")
     r = run(e, "compile", "car-key", "--listen")
     assert r.returncode == 1 and "guard role: the listener package defines a key" in r.stderr
     assert "compile" not in log.read_text()

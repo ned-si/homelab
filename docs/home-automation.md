@@ -10,7 +10,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
 | Energy readers | Solar bridge: ESPHome, `192.168.1.21`, firmware in `esphome/`; grid reader: a ready-made P1 reader, its reserved address | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
-| Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, charging-only role, for evcc ([Charging](#charging)) |
+| Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, driver role, for evcc ([Charging](#charging)) |
 
 ```mermaid
 flowchart LR
@@ -416,9 +416,9 @@ was run in.
 6. `esphome config`, then the guards on its output. The solar bridge
    defines no `button`, `switch`, `number` or `select` (`guard read-only`),
    and its entity names equal the stub's (`guard entities`). On the car
-   key board every `role` is `CHARGING_MANAGER`, and a configuration with
-   no `role` fails, because ESPHome then shows the full driver role as
-   the default; the listener must have no `role` at all (`guard role`).
+   key board every `role` is `DRIVER` (ESPHome shows the component's
+   default, also the driver role, when none is set); the listener must
+   have no `role` at all (`guard role`).
    Any failure: exit 1.
 7. The command itself.
 
@@ -442,7 +442,7 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | --- | --- |
 | No device brand, model, count or room in git | The encrypted packages; `tests/test_esphome.py` (no `external_components` key under `esphome/`) |
 | The solar bridge only reads the inverter | No `button`, `switch`, `number` or `select`: `tests/test_esphome.py` on the committed files, `guard read-only` on the decrypted package |
-| The car key has the charging-only role | `guard role` on the decrypted package: every `role` is `CHARGING_MANAGER`, none in the listener (`tests/test_esphome.py` tests the guard) |
+| The car key has the driver role | `guard role` on the decrypted package: every `role` is `DRIVER`, none in the listener (`tests/test_esphome.py` tests the guard) |
 | The boards make no outbound connection and offer no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server (`tests/test_esphome.py`) |
 | Board access needs a secret | The native API encryption key and the OTA password, from `!secret` (`tests/test_esphome.py`) |
 | Only Home Assistant reaches the readers from the cluster | The `home-assistant` policy (`tests/test_home_energy.py`); no other `home` pod has such a rule |
@@ -468,9 +468,10 @@ flowchart LR
 
 - The car key board is an ESP32-S3 running ESPHome with a community
   component for the car's Bluetooth key protocol. Its key has the car's
-  charging-only role: start and stop, current, charge limit, wake; no
-  lock, unlock or drive. `guard role` in `scripts/esphome.sh` refuses any
-  other role. Home Assistant is its only client, over the encrypted
+  driver role, because the charging-only role did not pair; evcc still
+  commands only charging (start and stop, current, charge limit) through
+  the Mosquitto ACL and the command bridge. `guard role` in
+  `scripts/esphome.sh` refuses any other role. Home Assistant is its only client, over the encrypted
   native API; an offline board raises `CarKeyOffline` (review).
 - The command bridge (`apps/home/config/evcc-automations.yaml`) turns
   `car-cmd/charge` (`true` or `false`) into `switch.voiture_charger`,
@@ -580,8 +581,10 @@ replicas; the supervised control test runs one backup by hand
 - The car's Bluetooth key on an ESPHome board with a community component,
   not a stand-alone firmware or a Linux proxy: it shares the solar
   bridge's build path (pinned SHA in the build secrets, fixed address
-  without gateway, encrypted native API) and pairs with the charging-only
-  role. Rejected: a stand-alone firmware with an evcc-compatible HTTP API
+  without gateway, encrypted native API). Its key has the driver role: the
+  charging-only role did not pair (2026-12-16), and the operator accepted
+  the driver role because Home Assistant access is already the trust
+  boundary. Rejected: a stand-alone firmware with an evcc-compatible HTTP API
   (DHCP only, needs the internet, no authentication on its API, one
   maintainer); a fork of the component (the upstream owns the protocol
   library); a Linux Bluetooth proxy (a host in the garage the household

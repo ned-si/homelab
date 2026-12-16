@@ -291,17 +291,18 @@ if [ "$board" = solar-bridge ]; then
     fi
   fi
 fi
-# The key's role is fixed when the car accepts it. ESPHome's validated output
-# shows the default (the full driver role) when the key is absent. The
-# listener must hold no key at all.
+# The key's role is fixed when the car accepts it: the driver role, the only
+# one this car pairs with (.kiro/specs/solar-surplus-charging/design.md#the-key-role-driver).
+# The listener must hold no key at all.
+car_role=DRIVER
 if [ "$board" = car-key ] && [ "$stub" != 1 ]; then
   roles=$(yq '[.. | select(tag == "!!map" and has("role")) | .role] | .[]' "$work/config.out")
   if [ -n "$listen" ]; then
     [ -z "$roles" ] || fail "guard role: the listener package defines a key ($(tr '\n' ' ' <<<"$roles"))"
   else
     [ -n "$roles" ] || fail "guard role: no role in the validated configuration"
-    if grep -qvx CHARGING_MANAGER <<<"$roles"; then
-      fail "guard role: $(tr '\n' ' ' <<<"$roles")is not CHARGING_MANAGER"
+    if grep -qvx "$car_role" <<<"$roles"; then
+      fail "guard role: $(tr '\n' ' ' <<<"$roles")is not $car_role"
     fi
   fi
 fi

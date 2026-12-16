@@ -7,7 +7,7 @@ much current the car may draw. It cannot tell the wall charger anything,
 because the wall charger has no control interface, so it tells the car.
 The car is reached over Bluetooth by the car key board, an ESP32-S3 in the
 garage running ESPHome with a community component for the car's Bluetooth
-key protocol and the car's charging-only key role. Home Assistant is the
+key protocol and the car's driver key role. Home Assistant is the
 only client of the board, over the encrypted ESPHome native API, as it is
 for the solar bridge. evcc and Home Assistant talk over Mosquitto only:
 Home Assistant's state stream publishes the car's state and, in stage 2,
@@ -56,10 +56,29 @@ findings file):
 
 | Option | Why not, or why |
 | --- | --- |
-| A community ESPHome component (chosen) | Two and a half years old, the most used of the four, monthly releases, its maintainer also owns the protocol library it builds on, and an ESP32-S3 target in its CI. It is an ESPHome external component, so it goes through the solar bridge's build path: `scripts/esphome.sh`, a pinned SHA in the encrypted build secrets, a fixed address without gateway, an encrypted native API. It can pair with the car's charging-only role. Home Assistant gets its entities natively. Cost: evcc has no template for it, so evcc drives it through MQTT and the command bridge, and car commands depend on Home Assistant being up. |
+| A community ESPHome component (chosen) | Two and a half years old, the most used of the four, monthly releases, its maintainer also owns the protocol library it builds on, and an ESP32-S3 target in its CI. It is an ESPHome external component, so it goes through the solar bridge's build path: `scripts/esphome.sh`, a pinned SHA in the encrypted build secrets, a fixed address without gateway, an encrypted native API. It offers the charging-only and the driver role ([The key role](#the-key-role-driver)). Home Assistant gets its entities natively. Cost: evcc has no template for it, so evcc drives it through MQTT and the command bridge, and car commands depend on Home Assistant being up. |
 | A fork of the same component | More entities, same model; the upstream owns the protocol library and its fixes land there first. |
 | A stand-alone firmware with a browser installer and an evcc-compatible HTTP API | evcc's stock Bluetooth vehicle template speaks its API, and it pairs only with the charging-only role. Rejected: it takes its address by DHCP only, and the router cannot reserve one outside its pool; it needs a gateway (a watchdog pings it), NTP and the internet for its updates; its HTTP API has no authentication, so any LAN host can start or stop charging, wake the car, read its data, change its Wi-Fi or VIN and regenerate its key; one maintainer, six months old. |
 | A Linux Bluetooth proxy (the reference of evcc's stock template) | Needs a Linux host with Bluetooth in the garage: hardware the household does not own and an unmanaged host. |
+
+### The key role: driver
+
+The charging-only role was the first choice: start, stop, current and
+charge limit, no doors and no driving. It did not pair: on 2026-12-16 the
+car showed the prompt for six requests with that role and never answered
+the board (189 s timeout, the component's latest release and protocol
+library; upstream reports the same, without a fix). The operator chose the
+driver role on the same component (2026-12-16): "if someone is in our Home
+Assistant panel, we have big issue anyway".
+
+- Risk: the key can unlock and drive. Who holds the board's API key
+  (Home Assistant admins, the build secrets) or the board itself can use
+  it; Home Assistant shows the lock, door and climate entities.
+- Bounds: evcc still commands only charging (the Mosquitto ACL and the
+  command bridge's topics); the board's API needs its encryption key; the
+  key is removed from the car's key list at once if the board is lost.
+- Next if the driver role does not pair either: the component's fork,
+  pinned by SHA, which also asks for a driver key.
 
 ### evcc to the car: MQTT and a command bridge
 
@@ -171,9 +190,9 @@ because an offline board silently ends solar charging.
 `esphome/car-key.yaml`:
 
 ```yaml
-# The car key board: holds the car's Bluetooth key with the charging-only
-# role (docs/home-automation.md#charging). The key component and its car
-# settings are in the build secrets (key car.yaml).
+# The car key board: holds the car's Bluetooth key with the driver role;
+# evcc commands only charging (docs/home-automation.md#charging). The key
+# component and its car settings are in the build secrets (key car.yaml).
 substitutions:
   name: car-key
   friendly_name: Voiture
@@ -219,8 +238,8 @@ The encrypted package `car.yaml` (build secrets) holds:
   itself; ESPHome merges this entry into `car-key.yaml`'s `esp32:` block,
   so the name stays out of committed files;
 - the `ble_client` with `!secret car_ble_address`;
-- the component block with `vin: !secret car_vin`, `role:
-  CHARGING_MANAGER`, `charging_amps_max: 16` (default 32, so the board's
+- the component block with `vin: !secret car_vin`, `role: DRIVER`,
+  `charging_amps_max: 16` (default 32, so the board's
   own number entity refuses more than the wall charger's rating) and the
   component's default poll intervals;
 - optionally, the `esp32_ble_tracker` scan settings of upstream's
@@ -252,8 +271,9 @@ advertisement.
 - `guard role` (car-key, real package): runs on ESPHome's validated output
   (`$work/config.out`, the component block's `role`), which shows the default
   when the key is absent and normalises case, and requires exactly
-  `CHARGING_MANAGER`. The component's default is the full driver role, so
-  a missing key fails too.
+  `DRIVER` ([The key role](#the-key-role-driver)). The component's default
+  is also the driver role, so a missing key passes; a default that changes
+  upstream fails the build.
 - The 40-hex `ref:` check covers the `ref:` of `external_components` and
   of `esp32.framework.components[]` in `car.yaml` and
   `car-listener.yaml`.
@@ -613,13 +633,13 @@ range stays 1-16 A.
 | evcc publishes a car command | Mosquitto down | Yes | The publish fails; evcc retries next cycle; the car keeps its last state | evcc ERROR |
 | The command bridge acts | Home Assistant restarting, or the board offline | Yes | The command is lost (topics are not retained, so an old command is never replayed); the car keeps its state until evcc's next decision that changes it, and evcc's UI shows the charger's real status from the wall charger | Home Assistant WARN for the unavailable entity |
 | The command bridge gets a bad payload | Not `true`/`false`, or a current outside its range | Yes | Ignored | Home Assistant `system_log` WARNING with the topic and the payload |
-| The board calls the car | Car asleep or out of range | Yes | The component wakes it for a command (if task 4 finds the charging-only key cannot wake the car, `wakeup` is dropped from the vehicle and the bridge, and this row says the car is reached only while awake); out of range the entities go stale, and the wall charger still reports the car connected | ESPHome log WARN |
+| The board calls the car | Car asleep or out of range | Yes | The component wakes it for a command (the driver key can wake the car); out of range the entities go stale, and the wall charger still reports the car connected | ESPHome log WARN |
 | Mosquitto restarts | Retained stream topics dropped (`persistence false`) | Yes, when Home Assistant reconnects | The stream topics are empty until Home Assistant's birth message triggers the republish; evcc shows no state of charge meanwhile; charging control is unaffected (status from the wall charger) | evcc ERROR for the empty topics |
 | evcc starts | The wall charger not on the Wi-Fi | No, until it joins or the fallback charger is configured | The loadpoint errors at start and evcc controls nothing; the car charges on its own | evcc ERROR |
 | evcc restarts | Image bump or pod move during a fast session | Yes, by hand | The configured mode applies; the fast session ends | none |
 | evcc reads the wall charger | Address changed or charger offline | Yes, after the address fix | The loadpoint errors and evcc stops controlling; the car keeps its last current | evcc ERROR; the runbook's address change |
 | evcc starts | `evcc.yaml` invalid | No, until fixed | The pod crash-loops; Argo CD degraded; the automatic rollback reverts the merge | evcc FATAL at start |
-| Board build | A secret missing or malformed, a role other than charging-only, a short `ref:` | No, until fixed | Exit 1, nothing flashed, the error names the key, never the value | stderr |
+| Board build | A secret missing or malformed, a role other than the driver role, a short `ref:` | No, until fixed | Exit 1, nothing flashed, the error names the key, never the value | stderr |
 | Backup Job | S3 or restic error | Yes | The Job fails and retries (`backoffLimit: 2`); the existing CronJob failure and backup freshness alerts fire as for the other restic jobs | Job log |
 
 ## Validation of external inputs
@@ -630,7 +650,7 @@ range stays 1-16 A.
 | `car_ble_address` | car-key without `--listen` | `XX:XX:XX:XX:XX:XX`, uppercase hex | exit 1 |
 | `car_key_api_key`, `car_key_ota_password` | car-key | base64 of 32 bytes; 32 hex | exit 1 |
 | `ref:` in `car.yaml`, `car-listener.yaml` | yes | 40 hex | exit 1 |
-| `role:` in `car.yaml` | yes, at least once | exactly `CHARGING_MANAGER` | exit 1, `guard role` |
+| `role:` in `car.yaml` | yes, at least once | exactly `DRIVER` | exit 1, `guard role` |
 | `role:` in `car-listener.yaml` | never | none | exit 1, `guard role` |
 | `factory --out` | with `factory` | a new file outside the repository | exit 2 |
 | `car-cmd/charge` payload | yes | `true` or `false` | ignored, warning |
@@ -642,7 +662,7 @@ range stays 1-16 A.
 
 | Invariant | Owner | Why there |
 | --- | --- | --- |
-| The car key has the charging-only role | `guard role` in `scripts/esphome.sh`; the operator's check in the car at pairing | The role is fixed when the key is created; the build is the last point before that, and the car's key list is the only ground truth |
+| The car key has the driver role, and evcc commands only charging | `guard role` in `scripts/esphome.sh`; the operator's check in the car at pairing; the Mosquitto ACL | The role is fixed when the key is created; the build is the last point before that, and the car's key list is the only ground truth |
 | Only Home Assistant can talk to the board | The board's API encryption key (firmware); `tests/test_home_energy.py`: no policy but `home-assistant` names `192.168.1.23` | The LAN cannot be filtered (no router firewall), and Cilium's `world` entity and the audit-mode namespaces let other pods open the port, so the key is the control; the test keeps the cluster's allow-lists to one policy |
 | Only evcc and Home Assistant command the car | Mosquitto ACL (git) | The broker is the one place every command passes |
 | evcc reaches only DNS, Mosquitto and the wall charger | `59-evcc.yaml` with enforcement on; `tests/test_evcc.py` | Network policy is the only control on a pod's egress |
