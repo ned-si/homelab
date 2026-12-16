@@ -43,7 +43,7 @@ spec:
               value: /var/run/secrets/talos.dev/config
             - name: PUSHGATEWAY
               value: http://pushgateway.backup-verify.svc:9091
-            image: bash:5.3.20-alpine3.25@sha256:02a52e20383bce4290b5745543107f01cd6a4647820c809625090f28fc2a718f
+            image: bash:5.3.20-alpine3.25@sha256:75f681267bacbddb23fa57d49ca35bb56aea4137a4e2ac52bb1439a6b1a116d2
             name: check
             resources:
               limits:
