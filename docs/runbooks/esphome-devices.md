@@ -5,7 +5,7 @@ Build, flash and debug the ESPHome boards:
 | Board | Address | Home Assistant device | Does |
 | --- | --- | --- | --- |
 | `solar-bridge` | `192.168.1.21` | `Solaire` | Reads the solar inverter over classic Bluetooth |
-| `car-key` | `192.168.1.23` | `Voiture` | Holds the car's Bluetooth key with the charging-only role ([The car key board](#the-car-key-board)) |
+| `car-key` | `192.168.1.23` | `Voiture` | Holds the car's Bluetooth key with the driver role ([The car key board](#the-car-key-board)) |
 
 What the solar bridge publishes and why:
 [home-automation.md](../home-automation.md#energy). The grid reader is a
@@ -193,10 +193,11 @@ Until then, the solar bridge stays.
 The board talks to the car over Bluetooth with a community component and
 its protocol library, both pinned by full commit SHA in the encrypted car
 package (build secrets, key `car.yaml`). The car only accepts the board once
-it is paired as a key, with the charging-only role: start and stop
-charging, the current and the charge limit, no doors and no driving.
-`scripts/esphome.sh` fails the build (`guard role`, exit 1) unless the
-validated configuration sets exactly that role.
+it is paired as a key, with the driver role (the charging-only role did
+not pair, [home-automation.md](../home-automation.md#why-it-is-like-this));
+evcc commands only charging. `scripts/esphome.sh` fails the build
+(`guard role`, exit 1) unless the validated configuration sets exactly
+that role.
 
 Build secrets of the board: `car_key_api_key`, `car_key_ota_password`,
 `car_vin` (the car's VIN) and `car_ble_address` (the car's Bluetooth
@@ -270,8 +271,8 @@ In the car, with the board powered and in range:
 2. In the car: tap the key card on the console's card reader and confirm
    the new key on the screen.
 3. In the car's key list: a new key appears. Rename it (the board's name)
-   and read its role: it must be the charging-only role. Any other role:
-   remove the key at once (below) and check `guard role`.
+   and read its role: it must be the driver role. Any other role: remove
+   the key at once (below) and check `guard role`.
 
 Expected: the board's `Pairing Required` entity turns off and its car
 entities (battery, charging current, charge limit) fill in.

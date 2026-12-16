@@ -1,6 +1,6 @@
-# The car key board: holds the car's Bluetooth key with the charging-only
-# role (docs/home-automation.md#charging). The key component and its car
-# settings are in the build secrets (key car.yaml).
+# The car key board: holds the car's Bluetooth key with the driver role;
+# evcc commands only charging (docs/home-automation.md#charging). The key
+# component and its car settings are in the build secrets (key car.yaml).
 substitutions:
   name: car-key
   friendly_name: Voiture

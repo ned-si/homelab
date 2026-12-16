@@ -43,7 +43,7 @@ observed on the LAN are in the operator's local findings file.
   Assistant device `Voiture`, fixed address `192.168.1.23`. It runs ESPHome
   with a community component for the car's Bluetooth key protocol.
 - **Car key**: the key pair the board creates and the car accepts at
-  pairing, with the car's charging-only key role.
+  pairing, with the car's driver key role (design: The key role, driver).
 - **Wall charger**: the charging station in the garage. It has a local
   read-only API (power, energy, car connected) and no control interface.
 - **Command bridge**: two Home Assistant automations from git that turn
@@ -76,9 +76,8 @@ cloud is needed.
    `dashboard_import`.
 4. THE board's native API SHALL need its own encryption key and OTA its own
    password, both in the build secrets.
-5. THE car key SHALL be created with the charging-only key role; the build
-   SHALL fail when the decrypted component configuration asks for any other
-   role.
+5. THE car key SHALL be created with the driver key role; the build SHALL
+   fail when the decrypted component configuration asks for any other role.
 6. THE first flash SHALL be possible from a home PC in a browser (the
    operator's Mac has no USB); every later flash SHALL go over the air from
    the Mac.
@@ -187,10 +186,12 @@ possible.
 possible, so that a stolen board or a compromised pod cannot open or move
 the car.
 
-1. THE car key's role SHALL be the car's charging-only role (start, stop,
-   current, charge limit, charge port, basic data); the operator SHALL
-   check it in the car's key list at pairing and the result SHALL be in the
-   stage 1 report.
+1. THE car key's role SHALL be the driver role, the one the car pairs with
+   (the charging-only role failed to pair, design: The key role, driver);
+   evcc's commands SHALL stay limited to charging (start, stop, current,
+   charge limit) by the Mosquitto ACL and the command bridge; the operator
+   SHALL read the role in the car's key list at pairing and the result
+   SHALL be in the stage 1 report.
 2. A host on the LAN SHALL not be able to send a command to the board:
    every API call needs the board's encryption key.
 3. THE car key SHALL be removable from the car's key list at any time
@@ -214,7 +215,7 @@ the car.
    UI, no outbound client, API key and OTA password from `!secret`, no
    `external_components` key outside `secrets/`).
 2. `scripts/esphome.sh config car-key` fails with `guard role` when the
-   decrypted package sets a role other than the charging-only one.
+   decrypted package sets a role other than the driver role.
 3. `ping -c 3 192.168.1.23` from the Mac answers; Home Assistant's device
    `Voiture` shows `binary_sensor.voiture_statut` on, and
    `hass_binary_sensor_state{entity="binary_sensor.voiture_statut"}` is 1.
@@ -223,7 +224,7 @@ the car.
    `CiliumNetworkPolicy` under `infrastructure/network-policies/` and
    `apps/` for `192.168.1.23` and allows it only in `home-assistant`.
 5. The car's key list shows the board's key; its role is recorded in the
-   stage 1 report as charging-only.
+   stage 1 report as the driver role.
 6. Argo CD shows `evcc` Synced and Healthy; the pod runs as non-root with a
    read-only root filesystem; `kubectl -n evcc get cnp` shows the
    enforcement switch with ingress and egress `true`.
@@ -266,7 +267,8 @@ the car.
 - The wall charger's own Home Assistant integration: evcc publishes its
   power and session data to Home Assistant.
 - Flash encryption and secure boot on the board (an irreversible eFuse
-  change); the charging-only key role bounds what a stolen board can do.
+  change); removing the key from the car's key list is the response to a
+  stolen board.
 - A portal tile and an SLO for evcc (design: Availability).
 - Renaming the vendor rows that `docs/home-automation.md` has today beyond
   the charger and car rows this spec touches; the rest is
