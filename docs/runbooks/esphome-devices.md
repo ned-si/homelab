@@ -267,15 +267,20 @@ with `scripts/esphome.sh key car-key`, host `192.168.1.23` and device
 
 In the car, with the board powered and in range:
 
-1. In Home Assistant, device `Voiture`: press the `Pair BLE Key` button.
-2. In the car: tap the key card on the console's card reader and confirm
-   the new key on the screen.
-3. In the car's key list: a new key appears. Rename it (the board's name)
-   and read its role: it must be the driver role. Any other role: remove
-   the key at once (below) and check `guard role`.
+1. In Home Assistant, device `Voiture`: press the `Pair BLE Key` button
+   once. The request stays open about 190 s; a second press meanwhile
+   does nothing.
+2. In the car, right away: put the key card on the console's card reader
+   and leave it there. The prompt appears only then; accept it each time
+   it asks (three times on this car).
+3. In the car's key list: a new key appears, shown as a key card. Rename
+   it `chargeur` and read its role: it must be the driver role. Any other
+   role: remove the key at once (below) and check `guard role`.
 
-Expected: the board's `Pairing Required` entity turns off and its car
-entities (battery, charging current, charge limit) fill in.
+Expected: the board's car entities (battery, charging current, charge
+limit) fill in. The car never answering within the 190 s (`Max retries
+exceeded for command: Whitelist Add Key` in the board's log) means the
+prompt was not accepted in time: press again.
 
 ### Rotating or removing the car key
 
