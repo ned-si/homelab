@@ -59,7 +59,7 @@ spec:
           containers:
             - name: check
               # renovate: datasource=docker depName=bash
-              image: bash:5.3.20-alpine3.25@sha256:19be94db5beda618369e797ec56427f7d18816324950dd11d85f3c5d535fed39
+              image: bash:5.3.20-alpine3.25@sha256:86e6fc84d9b6aee1501da6eeaf3b5c89b7c3dc2b57de12fa4c642d02f8b66fd1
               command: ["bash", "/app/check.sh"]
               env:
                 - name: PATH
