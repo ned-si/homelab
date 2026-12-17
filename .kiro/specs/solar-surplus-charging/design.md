@@ -77,8 +77,8 @@ Assistant panel, we have big issue anyway".
 - Bounds: evcc still commands only charging (the Mosquitto ACL and the
   command bridge's topics); the board's API needs its encryption key; the
   key is removed from the car's key list at once if the board is lost.
-- Next if the driver role does not pair either: the component's fork,
-  pinned by SHA, which also asks for a driver key.
+- Result (2026-12-17): the driver role paired on the same component; the
+  car asked three times to accept the key. The fork is not needed.
 
 ### evcc to the car: MQTT and a command bridge
 
