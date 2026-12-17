@@ -167,8 +167,8 @@ behind Prowlarr. LazyLibrarian matches a failed release by URL, and Prowlarr's
 download URL changes on every search. Its fallback match is provider and
 title, and LazyLibrarian overwrites the stored title with the torrent name
 from qBittorrent. A dead release can therefore loop, as LimeTorrents' did
-until it lost the `books` tag ([theater.md](theater.md#indexers)); the
-upstream fix, a blacklist by infohash, is #2651.
+until it lost the `books` tag ([theater.md](theater.md#indexers)). A
+blacklist by infohash is tracked in #2651.
 LazyLibrarian's own aborts stay as they are: a download above 0 % that is idle
 for 2 hours (`task_age`) is failed by LazyLibrarian first.
 

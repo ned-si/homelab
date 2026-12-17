@@ -564,7 +564,7 @@ freeleech releases, because other automatic grabs break its ratio rules.
 - LimeTorrents has no `books` tag either (since 2026-12-17). Its book
   releases often had no peers, and LazyLibrarian kept snatching the same dead
   ones, because `blacklist_failed` misses releases behind Prowlarr
-  ([books.md](books.md#acquisition), upstream #2651). Sonarr and Radarr still
+  ([books.md](books.md#acquisition), #2651). Sonarr and Radarr still
   use it. Put the tag back once LazyLibrarian blacklists by infohash.
 - IPTorrents is disabled: the tracker has locked the account, and any use,
   freeleech included, stays off until it restores access. Then enable it with
