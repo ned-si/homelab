@@ -534,7 +534,8 @@ Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
 
 | Indexer | Privacy | State |
 |---|---|---|
-| BT.etree, Internet Archive, Knaben, LimeTorrents, The Pirate Bay, World-torrent | public | enabled, profile `Standard`, tag `books` |
+| BT.etree, Internet Archive, Knaben, The Pirate Bay, World-torrent | public | enabled, profile `Standard`, tag `books` |
+| LimeTorrents | public | enabled, profile `Standard`, no tag (see below) |
 | EBookBay, Torrent9, TorrentDownload | public | disabled (see below) |
 | Nyaa.si | public | enabled, profile `Standard`, no tag ([Anime](#anime)) |
 | C411 | private | enabled, profile `Manual only` |
@@ -560,6 +561,11 @@ freeleech releases, because other automatic grabs break its ratio rules.
   a non-public indexer must never get it. Nyaa.si has no `books` tag:
   LazyLibrarian would search it for every wanted ebook, and manga from it
   goes through Interactive Search.
+- LimeTorrents has no `books` tag either (since 2026-12-17). Its book
+  releases often had no peers, and LazyLibrarian kept snatching the same dead
+  ones, because `blacklist_failed` misses releases behind Prowlarr
+  ([books.md](books.md#acquisition), upstream #2651). Sonarr and Radarr still
+  use it. Put the tag back once LazyLibrarian blacklists by infohash.
 - IPTorrents is disabled: the tracker has locked the account, and any use,
   freeleech included, stays off until it restores access. Then enable it with
   `freeLeechOnly` on and the profile `Standard`, and remove it from
@@ -1397,7 +1403,7 @@ or the skip lines, exit 0.
   run on live data. Items left for a person raise a review alert after a
   day, not INFO, which is for what automation handles, and not a page:
   nothing a user sees breaks. LazyLibrarian is only observed: its
-  postprocessor already fails and blacklists what it cannot match.
+  postprocessor already fails what it cannot match.
 - A complete torrent never holds a download slot: libtorrent counts seeds
   against the upload cap (10) and downloads against the download cap (10),
   both inside the total cap (30), and force-started seeds are outside the

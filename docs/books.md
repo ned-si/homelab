@@ -160,15 +160,21 @@ are removed by the CronJob `qbittorrent-cleanup`
 ([theater.md](theater.md#stale-downloads)) when LazyLibrarian's download
 history (`getHistory`) has them `Snatched`. It deletes the torrent with its
 files in qBittorrent. LazyLibrarian's postprocessor, every 10 minutes, then
-finds no files for the download, marks its rows `Failed` (their URL is not
-taken again, `blacklist_failed` 1) and sets the book or audiobook back to
-`Wanted`; the next book search (every 12 hours) looks for another release.
+finds no files for the download, marks its rows `Failed` and sets the book
+or audiobook back to `Wanted`; the next book search (every 12 hours) runs
+again. `blacklist_failed` 1 does not keep that search off the same release
+behind Prowlarr. LazyLibrarian matches a failed release by URL, and Prowlarr's
+download URL changes on every search. Its fallback match is provider and
+title, and LazyLibrarian overwrites the stored title with the torrent name
+from qBittorrent. A dead release can therefore loop, as LimeTorrents' did
+until it lost the `books` tag ([theater.md](theater.md#indexers)); the
+upstream fix, a blacklist by infohash, is #2651.
 LazyLibrarian's own aborts stay as they are: a download above 0 % that is idle
 for 2 hours (`task_age`) is failed by LazyLibrarian first.
 
 Finished downloads that do not match (wrong format, no match, a rejected name)
-need nothing from the cleanup: the postprocessor marks their rows `Failed`,
-blacklists the URL and sets the book back to `Wanted`. The cleanup's import
+need nothing from the cleanup: the postprocessor marks their rows `Failed`
+and sets the book back to `Wanted` (same blacklist caveat). The cleanup's import
 pass ([theater.md](theater.md#blocked-imports)) only counts a complete
 `ebooks` or `audiobooks` torrent whose `getHistory` row is still `Snatched`
 an hour after completion, as `ll-unprocessed`: the postprocessor is not
