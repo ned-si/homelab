@@ -38,7 +38,7 @@ spec:
           value: /data
         - name: TZ
           value: Europe/Zurich
-        image: evcc/evcc:0.321.0@sha256:22e4fa39d341002b0e6428702c58f0cc61f124bd53b160222aeecad2634f3e08
+        image: evcc/evcc:0.321.1@sha256:4ab9d053d1628fa7df7f4be1b564554596482e6069b613f9b0205a07b30958f6
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 5
