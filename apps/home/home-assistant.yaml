@@ -177,6 +177,16 @@ spec:
                 secretKeyRef:
                   name: home-assistant-postgresql-app
                   key: uri
+            - name: EVOHOME_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: evohome
+                  key: username
+            - name: EVOHOME_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: evohome
+                  key: password
             # The root filesystem is read-only: caches go to /tmp.
             - name: HOME
               value: /tmp

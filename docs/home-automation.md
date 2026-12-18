@@ -166,7 +166,7 @@ removes the Pi but costs a new device.
 | Philips Hue lights | Philips Hue (bridge) | Local | Fixed IP on the bridge, add the integration by IP, press the bridge button |
 | MOVA V70 robot vacuum | Dreame Vacuum, community (HACS) integration [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) | Cloud | Add the integration in the UI with the MOVAhome account (the robot's app login); vacuum, map, rooms and consumables show up as entities |
 | Plant sensors (~10, Zigbee) | Zigbee2MQTT, MQTT discovery | Local | Pair in Zigbee2MQTT; moisture and battery show on the "Home" dashboard |
-| Honeywell thermostat | Honeywell evohome or Honeywell Lyric (model decides) | Cloud | Add in the UI with the Honeywell/Resideo account; no local API |
+| Honeywell heating controller | Honeywell evohome (core, YAML only) | Cloud (TCC API, polled every 5 min) | The Honeywell Home login is in the sealed Secret `evohome` (`apps/secrets/evohome.sops.yaml`), read by `configuration.yaml` with `!env_var`; one `climate` entity per zone |
 | Smoke alarms (brand TBD) | Depends on the brand: Zigbee models through Zigbee2MQTT; gateway models through their cloud | Local if Zigbee | Pick a Zigbee model for new purchases |
 | Wi-Fi cameras | ONVIF, streams by RTSP | Local | Enable RTSP/ONVIF in the camera's app, fixed IP; recordings later in Frigate |
 | Video doorbell (to buy) | ONVIF/RTSP, or the vendor's local integration | Local | Buy a model with local RTSP/ONVIF; avoid cloud-only doorbells |

@@ -54,6 +54,11 @@ recorder:
       - sensor.reseau_energy_import
       - sensor.reseau_energy_export
 
+# Honeywell heating on the TCC cloud API. The integration has no config flow,
+# so the login comes from the sealed Secret `evohome` (apps/secrets/).
+evohome:
+  username: !env_var EVOHOME_USERNAME
+  password: !env_var EVOHOME_PASSWORD
 # Metrics at /api/prometheus for Prometheus. Only domains that describe the
 # house; the rest (automations, zones, sun, weather, ...) is noise.
 prometheus:
