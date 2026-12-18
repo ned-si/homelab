@@ -39,7 +39,7 @@ spec:
           value: "1000"
         - name: UMASK
           value: "002"
-        image: ghcr.io/hotio/qbittorrent:release-5.3.1@sha256:cbc9f0c322864cc4b2c529a517c29387e02571a756c2a03765abab8eb7d033c3
+        image: ghcr.io/hotio/qbittorrent:release-5.3.1@sha256:a00ef5169415cd0019fe17171a2bc848685750b493d1f3dff3299b517e25500d
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 5
