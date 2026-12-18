@@ -30,6 +30,7 @@ spec:
   - chart: immich
     helm:
       releaseName: immich
+      skipSchemaValidation: true
       valueFiles:
       - $values/apps/immich/values.yaml
     repoURL: ghcr.io/immich-app/immich-charts
