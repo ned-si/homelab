@@ -44,6 +44,16 @@ spec:
             secretKeyRef:
               key: uri
               name: home-assistant-postgresql-app
+        - name: EVOHOME_USERNAME
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: evohome
+        - name: EVOHOME_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: evohome
         - name: HOME
           value: /tmp
         - name: UV_CACHE_DIR
@@ -234,7 +244,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-5mdtd56825
+          name: home-assistant-config-g67m98c6cc
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi
