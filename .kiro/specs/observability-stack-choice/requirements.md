@@ -27,12 +27,13 @@ faster.
 
 This spec runs both experiments on one small service, `homelab-dashboard`.
 Experiment A comes first, ends with a results report, and stops for the
-operator's go. Experiment B runs only after that go, with Honeycomb
-(BubbleUp) as a third contender (#734). The choice itself, and the
-migration it implies, are a later change.
+operator's go. Experiment B runs only after that go: the Grafana stack
+with logs, metrics and traces against Honeycomb (BubbleUp, #734) with
+wide traces only. The choice itself, and the migration it implies, are a
+later change.
 
 Operator decisions of 2026-12-04 that this spec records as requirements:
-Honeycomb is the third contender in experiment B, on its free tier only;
+Honeycomb is a contender in experiment B, on its free tier only;
 the experiments run first on a service with a small data volume, and a
 bigger service is a later, separate decision; the operator checks every
 dashboard himself before an experiment closes; SigNoz disk use is compared
@@ -40,6 +41,15 @@ per service, because a separate change trims Tetragon's volume in SigNoz at
 the same time. Standing decisions: Alertmanager stays the only paging
 path, no paid service, household apps keep their 99.5% SLO
 ([docs/sre.md](../../../docs/sre.md)).
+
+Operator decisions of 2026-12-21, with his go on experiment B: SigNoz is
+left out of experiment B and not repaired for it (its ClickHouse has
+crash-looped since that morning), so B is the Grafana stack (logs, metrics,
+traces) against Honeycomb (traces only, free plan); B adds three checks:
+the SLO dashboards built from spans in Honeycomb, alerts written as span
+queries, and the events a month the whole homelab would send against the
+free plan's 20 million; the soak stays 72 hours; he signs up to Honeycomb
+and checks B's dashboards on 2026-12-24.
 
 ## Glossary
 
@@ -52,8 +62,8 @@ path, no paid service, household apps keep their 99.5% SLO
   Prometheus as the M.
 - **SigNoz**: the release that runs today in namespace `signoz`.
 - **Honeycomb**: the vendor service at `ui.eu1.honeycomb.io`, free plan.
-- **Contender**: SigNoz and the Grafana stack in experiment A; those two
-  and Honeycomb in experiment B.
+- **Contender**: SigNoz and the Grafana stack in experiment A; the Grafana
+  stack and Honeycomb in experiment B.
 - **Fan-out collector**: `otel-fanout`, an OpenTelemetry Collector in
   namespace `o11y-compare` that receives the experiment service's
   telemetry once and sends the same batches to every contender.
@@ -71,6 +81,12 @@ path, no paid service, household apps keep their 99.5% SLO
   the experiment's results; the measurement writes its raw figures and
   report there, never into git.
 - **Weekday window**: Monday to Friday, 08:00-21:00Z.
+- **Fault window**: the six hours in which experiment B's fault is on,
+  2026-12-24T10:00:00Z to 2026-12-24T16:00:00Z unless a fallback of
+  [design, The fault](design.md#the-fault) moves it.
+- **Hunt range**: `[H0, fault end + 1 h)`, where `H0` is the first whole
+  hour with Honeycomb spans; the range every B figure about the fault
+  (hunt, SLO agreement, alerts) refers to, the same for both contenders.
 
 ## Requirements
 
@@ -151,10 +167,12 @@ so that I compare the stacks on the same questions.
 1. EXPERIMENT A SHALL have one dashboard per contender, named
    `O11y compare / homelab-dashboard`, with the same panels in the same
    order ([design, Dashboards](design.md#dashboards)).
-2. EVERY panel query and every benchmark query SHALL come from one file,
-   `platform/o11y-compare/bench/queries.json`, which holds each query's
-   text per contender; a CI test SHALL fail when a dashboard panel has no
-   entry there or differs from it.
+2. EVERY panel query and every benchmark query SHALL come from one file
+   per experiment, which holds each query's text per contender of that
+   experiment: `platform/o11y-compare/bench/queries.json` for A and
+   `platform/o11y-compare/bench/queries-b.json` for B, so that A's file
+   and dashboards stay as they were measured; a CI test SHALL fail when a
+   dashboard panel has no entry there or differs from it.
 3. FOR the same measurement window, THE panels that count (requests, log
    records, spans) SHALL show values that agree within 1% across
    contenders; a disagreement SHALL be reported with both values.
@@ -200,8 +218,8 @@ hardware.
 
 #### Acceptance criteria
 
-1. THE benchmark SHALL run every query of `queries.json` against every
-   contender that has it, from a pod in the cluster, through each stack's
+1. THE benchmark SHALL run every query of the experiment's query file
+   (Requirement 4.2) against every contender that has it in the cluster, from a pod in the cluster, through each stack's
    own query API (Grafana's data source API, SigNoz's query API), so that
    the figures include what the UI waits for.
 2. EACH query SHALL run once to warm up and 20 times measured, the
@@ -276,17 +294,24 @@ and a report I can read in a few minutes.
    with `scripts/o11y-compare-measure.py` producing every number.
 2. A measurement SHALL start only after 72 hours of complete data
    (Requirement 2.4) in every contender, and no later than 13 days after
-   that experiment's go-live and, in experiment B, no later than 29 days
-   after experiment A's go-live (before any store expires its data);
-   earlier, the session SHALL pause and give the time it can start.
+   that experiment's go-live and, in experiment B, with `W1` no later than
+   59 days after experiment A's go-live (the Grafana stores keep 60 days
+   since #2488, so none has expired B's data); earlier, the session SHALL
+   pause and give the time it can start. In B, Honeycomb's data SHALL be
+   complete from its first sent hour, which does not end the Grafana
+   stack's 72 hours.
 3. ONCE dashboards and data are ready and the figures computed, THE
    session SHALL pause (a `warning` to the orchestrator) with the list of
    every dashboard, board and saved query to check: name, contender, URL,
-   what it should show, and how to log in.
+   what it should show, and how to log in. In experiment B the pause
+   SHALL come after the fault window, once the hunt, SLO and alert
+   figures are computed; the disk, benchmark and works figures follow
+   from `W1` + 1 h.
 4. THE session SHALL write the results report and complete only after the
-   operator's answer, with his feedback applied first; a change his
-   feedback asks for SHALL be made, and the figures it affects measured
-   again, before the report.
+   operator's answer, with his feedback applied first, and, in B, after
+   the disk, benchmark and works figures too; a change his feedback asks
+   for SHALL be made, and the figures it affects measured again, before
+   the report.
 5. THE report SHALL be plain language with the numbers: bytes on disk per
    signal per contender, p50 and p95 per query per contender, what worked
    and what did not; it SHALL be written to the results directory, and
@@ -302,44 +327,73 @@ and a report I can read in a few minutes.
 2. IF the operator declines experiment B, THEN its tasks SHALL move to an
    issue labelled `deferred` with his reason, and this spec SHALL close.
 
-### Requirement 11: Experiment B, wide traces against the Grafana stack and Honeycomb
+### Requirement 11: Experiment B, the Grafana stack against Honeycomb's wide traces
 
-**User story:** As the operator, I want to see whether SigNoz with wide
-traces alone, or Honeycomb's BubbleUp, finds a fault faster than the
-Grafana stack with logs, metrics and traces, and what each costs in space
-and time.
+**User story:** As the operator, I want to see whether Honeycomb's
+BubbleUp on wide traces finds a fault faster than the Grafana stack with
+logs, metrics and traces, whether both can show the same SLOs and
+alerts, and what each costs in space, time and events.
 
 #### Acceptance criteria
 
 1. IN experiment B, THE Grafana stack SHALL receive logs, metrics and
-   traces; SigNoz and Honeycomb SHALL receive the traces only.
+   traces, and Honeycomb the traces only; SigNoz SHALL receive nothing
+   from the fan-out collector (operator, 2026-12-21).
 2. HONEYCOMB SHALL be used on its free plan only, in the EU region, with no
    payment card on file; its ingest key SHALL be a SOPS secret; it SHALL
    receive no user-identifying field (Requirement 3.4). IF the free plan
    requires a card or a paid feature, THEN Honeycomb SHALL leave the
    experiment and the report SHALL say why.
-3. EACH contender SHALL have the same SLO dashboard (Honeycomb: a board),
-   `O11y compare / SLO`, for one availability and one latency objective of
-   the web role at 99.5% ([design, SLO dashboards](design.md#slo-dashboards)),
-   and the report SHALL say per contender whether it can be built, and
-   whether its values agree with the others within 0.1 percentage point.
+3. EACH contender SHALL have the same SLO dashboard, `O11y compare / SLO`
+   (Grafana: a dashboard; Honeycomb: a board), for one availability and
+   one latency objective of the web role at 99.5%
+   ([design, SLO dashboards](design.md#slo-dashboards)), and the report
+   SHALL say per contender whether it can be built, and whether its SLI
+   values agree with the other contender's within 0.1 percentage point
+   over the hunt range.
 4. A fault SHALL be injected in the web role for synthetic requests only,
-   in a fixed six-hour weekday window inside experiment B's measurement
-   window, and SHALL be looked for in each contender with the hunt
-   protocol of [design, The hunt](design.md#the-hunt), recording the
-   steps, the query time and whether the cause was found.
+   in the fixed window
+   `fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`, which starts
+   after the Honeycomb export is live and lies inside experiment B's
+   measurement window, and SHALL be looked for in each contender over the
+   hunt range with the hunt protocol of
+   [design, The hunt](design.md#the-hunt), recording the steps, the query
+   time and whether the cause was found.
 5. NO span, log record or metric SHALL mark a request as faulty: the
    ground truth is the `DASHBOARD_FAULT` value and the matcher's tests,
    never the telemetry the hunt reads.
 6. THE report SHALL give the disk space per signal and the query times as
-   in Requirements 5 and 6 for SigNoz and the Grafana stack, SigNoz's
-   derived span-metrics row counted in its traces-only footprint; for Honeycomb,
-   the events sent, and the query times where the free plan allows
-   measuring them, on separate rows that say they are not comparable with
-   the in-cluster figures.
-7. THE operator check of experiment B SHALL list every dashboard, every
-   Honeycomb board and saved query, and the BubbleUp steps
-   (Requirement 9.3); experiment A's dashboards are not part of it.
+   in Requirements 5 and 6 for the Grafana stack; for Honeycomb, the
+   events sent, and the query times where the free plan allows measuring
+   them, on separate rows that say they are not comparable with the
+   in-cluster figures.
+7. THE operator check of experiment B SHALL list every Grafana
+   dashboard, every Honeycomb board and saved query, the trigger-shaped
+   queries and the BubbleUp steps (Requirement 9.3); experiment A's
+   dashboards and SigNoz are not part of it.
+8. THE alerts SHALL be written as queries per contender: the homelab's
+   `SLOErrorBudgetBurnFast` pairs (1 h and 5 m windows over 14.4 x 0.5%,
+   6 h and 30 m over 6 x 0.5%) for both SLIs, in Grafana as PromQL on the
+   `o11y-compare` Prometheus and as TraceQL metrics on Tempo, in
+   Honeycomb as one trigger-shaped saved query per window
+   ([design, Alerts as span queries](design.md#alerts-as-span-queries)).
+   They SHALL be evaluated over the hunt range, and the report SHALL give
+   per alert when it was first and last true and how many minutes it was
+   true outside the fault window. No rule, trigger or channel SHALL be
+   created (Requirement 8.1).
+9. THE report SHALL estimate the events a month the whole homelab would
+   send to Honeycomb, against the free plan's 20,000,000: logs from
+   Vector's counters, spans from `otel-fanout`, metrics by the formula of
+   [design, Events per month](design.md#events-per-month), with Tetragon's
+   events apart.
+10. THE operator SHALL sign up to Honeycomb and check B's dashboards on
+    2026-12-24. IF the B pipelines (task 15) are not live by
+    2026-12-23 21:00Z, or the Honeycomb export (task 15a) is not live by
+    2026-12-24 09:45Z, THEN the fault window SHALL move as
+    [design, The fault](design.md#the-fault) says, and the operator SHALL
+    be told what his check on the 24th will not show. IF the free plan
+    needs a card, THEN Requirement 11.2 applies and B runs on the Grafana
+    stack alone.
 
 ### Requirement 12: Documentation and public pages
 
@@ -359,7 +413,8 @@ and time.
   reports), including what happens to SigNoz (#2104, #2153) and to the
   experiment's components.
 - A bigger or second service (Requirement 1.3).
-- Paging, alert rules or SLO alerting in any contender.
+- Paging, alert rules, triggers or SLO alerting in any contender
+  (Requirement 11.8 writes alert queries and installs none).
 - Tetragon, Kyverno or audit events in the comparison; the Tetragon trim
   is its own change.
 - Mimir, Pyroscope, Grafana Alloy, eBPF auto-instrumentation (OBI).
