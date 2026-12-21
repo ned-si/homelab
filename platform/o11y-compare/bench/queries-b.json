@@ -1,0 +1,753 @@
+{
+  "about": "Experiment B: the SLO panels (S1-S6), the hunt (H1-H3) and the burn-rate alerts as queries (A1-A8), the single source of the Grafana dashboard and the Honeycomb board (scripts/o11y-dashboards-render.py) and of the benchmark (Grafana only). Both SLIs are of the web role at 99.5%: availability (not 5xx) and latency (within 100 ms, le=\"0.1\"). grafana.targets are /api/ds/query targets without refId and datasource. honeycomb is a query specification without a time range: the render adds time_range from range (or from each alert window) and granularity from step_s unless the body sets it. calculated_fields are the dataset calculated fields the board script creates. alert: kind condition means a sample at a step is true; kind counts means targets A (bad) and B (all) per step, true when sum(A)/sum(B) is over threshold in both windows. Design: .kiro/specs/observability-stack-choice/design.md#slo-dashboards.",
+  "experiment": "b",
+  "calculated_fields": [
+    {
+      "alias": "sli_available",
+      "expression": "IF(GTE($http.response.status_code, 500), 0, 1)",
+      "description": "1 when the request was not answered 5xx: the availability SLI (queries-b.json)"
+    },
+    {
+      "alias": "sli_fast",
+      "expression": "IF(LTE($duration_ms, 100), 1, 0)",
+      "description": "1 when the request was answered within 100 ms: the latency SLI (queries-b.json)"
+    }
+  ],
+  "queries": [
+    {
+      "id": "S1",
+      "title": "Availability SLI",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 300,
+      "request_type": "time_series",
+      "panel": true,
+      "units": {
+        "grafana": "percentunit"
+      },
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[5m])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))",
+            "interval": "300s",
+            "legendFormat": "availability",
+            "range": true
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "S2",
+      "title": "Latency SLI (within 100 ms)",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 300,
+      "request_type": "time_series",
+      "panel": true,
+      "units": {
+        "grafana": "percentunit"
+      },
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[5m])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[5m]))",
+            "interval": "300s",
+            "legendFormat": "within 100 ms",
+            "range": true
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "S3",
+      "title": "Error budget left at 99.5%",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": null,
+      "request_type": "scalar",
+      "panel": true,
+      "units": {
+        "grafana": "percentunit"
+      },
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "1 - (1 - sum(increase(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[$__range])) / sum(increase(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[$__range]))) / 0.005",
+            "instant": true,
+            "legendFormat": "availability",
+            "range": false
+          },
+          {
+            "expr": "1 - (1 - sum(increase(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[$__range])) / sum(increase(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[$__range]))) / 0.005",
+            "instant": true,
+            "legendFormat": "latency",
+            "range": false
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available",
+              "name": "available"
+            },
+            {
+              "op": "AVG",
+              "column": "sli_fast",
+              "name": "fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ],
+          "formulas": [
+            {
+              "name": "budget_left_availability",
+              "expression": "1 - (1 - $available) / 0.005"
+            },
+            {
+              "name": "budget_left_latency",
+              "expression": "1 - (1 - $fast) / 0.005"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "S4",
+      "title": "Burn rate 1 h",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 300,
+      "request_type": "time_series",
+      "panel": true,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[1h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[1h]))) / 0.005",
+            "interval": "300s",
+            "legendFormat": "availability",
+            "range": true
+          },
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[1h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[1h]))) / 0.005",
+            "interval": "300s",
+            "legendFormat": "latency",
+            "range": true
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available",
+              "name": "available"
+            },
+            {
+              "op": "AVG",
+              "column": "sli_fast",
+              "name": "fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ],
+          "granularity": 3600,
+          "formulas": [
+            {
+              "name": "burn_availability",
+              "expression": "(1 - $available) / 0.005"
+            },
+            {
+              "name": "burn_latency",
+              "expression": "(1 - $fast) / 0.005"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "S5",
+      "title": "Burn rate 6 h",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 300,
+      "request_type": "time_series",
+      "panel": true,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[6h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[6h]))) / 0.005",
+            "interval": "300s",
+            "legendFormat": "availability",
+            "range": true
+          },
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[6h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[6h]))) / 0.005",
+            "interval": "300s",
+            "legendFormat": "latency",
+            "range": true
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available",
+              "name": "available"
+            },
+            {
+              "op": "AVG",
+              "column": "sli_fast",
+              "name": "fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ],
+          "granularity": 21600,
+          "formulas": [
+            {
+              "name": "burn_availability",
+              "expression": "(1 - $available) / 0.005"
+            },
+            {
+              "name": "burn_latency",
+              "expression": "(1 - $fast) / 0.005"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "S6",
+      "title": "Bad requests per minute",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 300,
+      "request_type": "time_series",
+      "panel": true,
+      "units": {
+        "grafana": "short"
+      },
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code=~\"5..\"}[5m])) * 60",
+            "interval": "300s",
+            "legendFormat": "5xx",
+            "range": true
+          },
+          {
+            "expr": "(sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[5m])) - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[5m]))) * 60",
+            "interval": "300s",
+            "legendFormat": "over 100 ms",
+            "range": true
+          }
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "COUNT",
+              "name": "errors",
+              "filters": [
+                {
+                  "column": "http.response.status_code",
+                  "op": ">=",
+                  "value": 500
+                }
+              ]
+            },
+            {
+              "op": "COUNT",
+              "name": "slow",
+              "filters": [
+                {
+                  "column": "duration_ms",
+                  "op": ">",
+                  "value": 100
+                }
+              ]
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ],
+          "granularity": 300,
+          "formulas": [
+            {
+              "name": "errors_per_minute",
+              "expression": "$errors / 5"
+            },
+            {
+              "name": "slow_per_minute",
+              "expression": "$slow / 5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "H1",
+      "title": "Bad http.request spans, newest 20",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": null,
+      "request_type": "raw",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\" && (span.http.response.status_code >= 500 || duration > 100ms)} with (most_recent=true)",
+            "queryType": "traceql",
+            "limit": 20,
+            "tableType": "spans"
+          }
+        ]
+      }
+    },
+    {
+      "id": "H2",
+      "title": "Bad http.request spans compared with all",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": null,
+      "request_type": "scalar",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\"} | compare({span.http.response.status_code >= 500 || duration > 100ms}, 10)",
+            "queryType": "traceql",
+            "metricsQueryType": "instant"
+          }
+        ]
+      }
+    },
+    {
+      "id": "H3",
+      "title": "Bad request records of homelab-dashboard-web, newest 20",
+      "signal": "logs",
+      "range": "24h",
+      "step_s": null,
+      "request_type": "raw",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-loki",
+        "targets": [
+          {
+            "expr": "{service_name=\"homelab-dashboard-web\"} | status >= 500 or duration_ms > 100",
+            "queryType": "range",
+            "maxLines": 20,
+            "direction": "backward"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A1",
+      "title": "Availability fast burn from metrics",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[1h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[1h]))) > 0.072 and (1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[5m])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))) > 0.072",
+            "interval": "60s",
+            "legendFormat": "availability fast",
+            "range": true
+          }
+        ]
+      },
+      "alert": {
+        "kind": "condition",
+        "threshold": 0.072,
+        "windows": [
+          "1h",
+          "5m"
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Availability slow burn from metrics",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[6h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[6h]))) > 0.03 and (1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[30m])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[30m]))) > 0.03",
+            "interval": "60s",
+            "legendFormat": "availability slow",
+            "range": true
+          }
+        ]
+      },
+      "alert": {
+        "kind": "condition",
+        "threshold": 0.03,
+        "windows": [
+          "6h",
+          "30m"
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Latency fast burn from metrics",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[1h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[1h]))) > 0.072 and (1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[5m])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[5m]))) > 0.072",
+            "interval": "60s",
+            "legendFormat": "latency fast",
+            "range": true
+          }
+        ]
+      },
+      "alert": {
+        "kind": "condition",
+        "threshold": 0.072,
+        "windows": [
+          "1h",
+          "5m"
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "title": "Latency slow burn from metrics",
+      "signal": "metrics",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-prom",
+        "targets": [
+          {
+            "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[6h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[6h]))) > 0.03 and (1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[30m])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[30m]))) > 0.03",
+            "interval": "60s",
+            "legendFormat": "latency slow",
+            "range": true
+          }
+        ]
+      },
+      "alert": {
+        "kind": "condition",
+        "threshold": 0.03,
+        "windows": [
+          "6h",
+          "30m"
+        ]
+      }
+    },
+    {
+      "id": "A5",
+      "title": "Availability fast burn from spans",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\" && span.http.response.status_code >= 500} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          },
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\"} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "alert": {
+        "kind": "counts",
+        "threshold": 0.072,
+        "windows": [
+          "1h",
+          "5m"
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "A6",
+      "title": "Availability slow burn from spans",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\" && span.http.response.status_code >= 500} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          },
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\"} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "alert": {
+        "kind": "counts",
+        "threshold": 0.03,
+        "windows": [
+          "6h",
+          "30m"
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_available"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "A7",
+      "title": "Latency fast burn from spans",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\" && duration > 100ms} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          },
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\"} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "alert": {
+        "kind": "counts",
+        "threshold": 0.072,
+        "windows": [
+          "1h",
+          "5m"
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "A8",
+      "title": "Latency slow burn from spans",
+      "signal": "traces",
+      "range": "24h",
+      "step_s": 60,
+      "request_type": "time_series",
+      "panel": false,
+      "units": null,
+      "grafana": {
+        "datasource_uid": "o11y-tempo",
+        "targets": [
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\" && duration > 100ms} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          },
+          {
+            "query": "{resource.service.name=\"homelab-dashboard-web\" && name=\"http.request\"} | count_over_time()",
+            "queryType": "traceql",
+            "metricsQueryType": "range",
+            "step": "60s"
+          }
+        ]
+      },
+      "alert": {
+        "kind": "counts",
+        "threshold": 0.03,
+        "windows": [
+          "6h",
+          "30m"
+        ]
+      },
+      "honeycomb": {
+        "dataset": "homelab-dashboard-web",
+        "query": {
+          "calculations": [
+            {
+              "op": "AVG",
+              "column": "sli_fast"
+            }
+          ],
+          "filters": [
+            {
+              "column": "name",
+              "op": "=",
+              "value": "http.request"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

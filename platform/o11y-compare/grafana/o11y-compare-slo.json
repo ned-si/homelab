@@ -1,0 +1,283 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Rendered from platform/o11y-compare/bench/queries-b.json by scripts/o11y-dashboards-render.py; do not edit.",
+  "editable": false,
+  "graphTooltip": 0,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S1",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[5m])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[5m]))",
+          "interval": "300s",
+          "legendFormat": "availability",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Availability SLI",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S2",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[5m])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[5m]))",
+          "interval": "300s",
+          "legendFormat": "within 100 ms",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Latency SLI (within 100 ms)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S3",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "1 - (1 - sum(increase(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[$__range])) / sum(increase(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[$__range]))) / 0.005",
+          "instant": true,
+          "legendFormat": "availability",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "1 - (1 - sum(increase(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[$__range])) / sum(increase(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[$__range]))) / 0.005",
+          "instant": true,
+          "legendFormat": "latency",
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "title": "Error budget left at 99.5%",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S4",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[1h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[1h]))) / 0.005",
+          "interval": "300s",
+          "legendFormat": "availability",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[1h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[1h]))) / 0.005",
+          "interval": "300s",
+          "legendFormat": "latency",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Burn rate 1 h",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S5",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "(1 - sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code!~\"5..\"}[6h])) / sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\"}[6h]))) / 0.005",
+          "interval": "300s",
+          "legendFormat": "availability",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "(1 - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[6h])) / sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[6h]))) / 0.005",
+          "interval": "300s",
+          "legendFormat": "latency",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Burn rate 6 h",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "o11y-prom"
+      },
+      "description": "queries-b.json S6",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {},
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "sum(rate(homelab_dashboard_http_requests_total{service_name=\"homelab-dashboard-web\",code=~\"5..\"}[5m])) * 60",
+          "interval": "300s",
+          "legendFormat": "5xx",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "o11y-prom"
+          },
+          "expr": "(sum(rate(homelab_dashboard_http_request_duration_seconds_count{service_name=\"homelab-dashboard-web\"}[5m])) - sum(rate(homelab_dashboard_http_request_duration_seconds_bucket{service_name=\"homelab-dashboard-web\",le=\"0.1\"}[5m]))) * 60",
+          "interval": "300s",
+          "legendFormat": "over 100 ms",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Bad requests per minute",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "o11y-compare"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "title": "O11y compare / SLO",
+  "uid": "o11y-compare-slo",
+  "version": 1
+}

@@ -1,0 +1,428 @@
+{
+  "board": {
+    "description": "Rendered from platform/o11y-compare/bench/queries-b.json by scripts/o11y-dashboards-render.py; do not edit.",
+    "layout_generation": "auto",
+    "name": "O11y compare / SLO",
+    "type": "flexible"
+  },
+  "derived_columns": [
+    {
+      "alias": "sli_available",
+      "dataset": "homelab-dashboard-web",
+      "description": "1 when the request was not answered 5xx: the availability SLI (queries-b.json)",
+      "expression": "IF(GTE($http.response.status_code, 500), 0, 1)"
+    },
+    {
+      "alias": "sli_fast",
+      "dataset": "homelab-dashboard-web",
+      "description": "1 when the request was answered within 100 ms: the latency SLI (queries-b.json)",
+      "expression": "IF(LTE($duration_ms, 100), 1, 0)"
+    }
+  ],
+  "description": "Rendered from platform/o11y-compare/bench/queries-b.json by scripts/o11y-dashboards-render.py; do not edit.",
+  "queries": [
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S1",
+      "key": "S1",
+      "name": "Availability SLI",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "granularity": 300,
+        "time_range": 86400
+      },
+      "query_style": "graph"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S2",
+      "key": "S2",
+      "name": "Latency SLI (within 100 ms)",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "granularity": 300,
+        "time_range": 86400
+      },
+      "query_style": "graph"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S3",
+      "key": "S3",
+      "name": "Error budget left at 99.5%",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "name": "available",
+            "op": "AVG"
+          },
+          {
+            "column": "sli_fast",
+            "name": "fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "1 - (1 - $available) / 0.005",
+            "name": "budget_left_availability"
+          },
+          {
+            "expression": "1 - (1 - $fast) / 0.005",
+            "name": "budget_left_latency"
+          }
+        ],
+        "time_range": 86400
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S4",
+      "key": "S4",
+      "name": "Burn rate 1 h",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "name": "available",
+            "op": "AVG"
+          },
+          {
+            "column": "sli_fast",
+            "name": "fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "(1 - $available) / 0.005",
+            "name": "burn_availability"
+          },
+          {
+            "expression": "(1 - $fast) / 0.005",
+            "name": "burn_latency"
+          }
+        ],
+        "granularity": 3600,
+        "time_range": 86400
+      },
+      "query_style": "graph"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S5",
+      "key": "S5",
+      "name": "Burn rate 6 h",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "name": "available",
+            "op": "AVG"
+          },
+          {
+            "column": "sli_fast",
+            "name": "fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "(1 - $available) / 0.005",
+            "name": "burn_availability"
+          },
+          {
+            "expression": "(1 - $fast) / 0.005",
+            "name": "burn_latency"
+          }
+        ],
+        "granularity": 21600,
+        "time_range": 86400
+      },
+      "query_style": "graph"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json S6",
+      "key": "S6",
+      "name": "Bad requests per minute",
+      "query": {
+        "calculations": [
+          {
+            "filters": [
+              {
+                "column": "http.response.status_code",
+                "op": ">=",
+                "value": 500
+              }
+            ],
+            "name": "errors",
+            "op": "COUNT"
+          },
+          {
+            "filters": [
+              {
+                "column": "duration_ms",
+                "op": ">",
+                "value": 100
+              }
+            ],
+            "name": "slow",
+            "op": "COUNT"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "$errors / 5",
+            "name": "errors_per_minute"
+          },
+          {
+            "expression": "$slow / 5",
+            "name": "slow_per_minute"
+          }
+        ],
+        "granularity": 300,
+        "time_range": 86400
+      },
+      "query_style": "graph"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A5: true when AVG(sli_available) < 0.928",
+      "key": "A5-1h",
+      "name": "A5 Availability fast burn from spans, 1 h window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 3600
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A5: true when AVG(sli_available) < 0.928",
+      "key": "A5-5m",
+      "name": "A5 Availability fast burn from spans, 5 m window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 300
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A6: true when AVG(sli_available) < 0.97",
+      "key": "A6-6h",
+      "name": "A6 Availability slow burn from spans, 6 h window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 21600
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A6: true when AVG(sli_available) < 0.97",
+      "key": "A6-30m",
+      "name": "A6 Availability slow burn from spans, 30 m window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_available",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 1800
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A7: true when AVG(sli_fast) < 0.928",
+      "key": "A7-1h",
+      "name": "A7 Latency fast burn from spans, 1 h window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 3600
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A7: true when AVG(sli_fast) < 0.928",
+      "key": "A7-5m",
+      "name": "A7 Latency fast burn from spans, 5 m window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 300
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A8: true when AVG(sli_fast) < 0.97",
+      "key": "A8-6h",
+      "name": "A8 Latency slow burn from spans, 6 h window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 21600
+      },
+      "query_style": "table"
+    },
+    {
+      "dataset": "homelab-dashboard-web",
+      "description": "queries-b.json A8: true when AVG(sli_fast) < 0.97",
+      "key": "A8-30m",
+      "name": "A8 Latency slow burn from spans, 30 m window",
+      "query": {
+        "calculations": [
+          {
+            "column": "sli_fast",
+            "op": "AVG"
+          }
+        ],
+        "filters": [
+          {
+            "column": "name",
+            "op": "=",
+            "value": "http.request"
+          }
+        ],
+        "time_range": 1800
+      },
+      "query_style": "table"
+    }
+  ]
+}

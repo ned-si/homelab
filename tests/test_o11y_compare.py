@@ -371,7 +371,8 @@ def test_committed_dashboards_equal_the_render():
 
 def test_render_writes_and_checks(tmp_path, capsys):
     (tmp_path / render.QUERIES).parent.mkdir(parents=True)
-    (tmp_path / render.QUERIES).write_text((REPO / render.QUERIES).read_text())
+    for source in (render.QUERIES, render.QUERIES_B):
+        (tmp_path / source).write_text((REPO / source).read_text())
     assert render.main(["--check"], root=tmp_path) == 1
     assert render.main([], root=tmp_path) == 0
     assert render.main(["--check"], root=tmp_path) == 0
@@ -422,9 +423,178 @@ def test_grafana_dashboard_ships_in_monitoring():
     kust = load("grafana/kustomization.yaml")
     assert kust["namespace"] == "monitoring"
     assert kust["generatorOptions"] == {"disableNameSuffixHash": True, "labels": {"grafana_dashboard": "1"}}
-    assert kust["configMapGenerator"] == [{"name": "grafana-dashboard-o11y-compare-a", "files": ["o11y-compare-a.json"]}]
+    assert kust["configMapGenerator"] == [{"name": "grafana-dashboard-o11y-compare-a", "files": ["o11y-compare-a.json"]},
+                                          {"name": "grafana-dashboard-o11y-compare-slo", "files": ["o11y-compare-slo.json"]}]
     app = yaml.safe_load((REPO / "clusters/homelab/platform/o11y-compare.yaml").read_text())
     assert "deploy/platform/o11y-compare/grafana" in [s.get("path") for s in app["spec"]["sources"]]
+
+
+# Experiment B: queries-b.json, the Grafana SLO dashboard and the Honeycomb board body.
+
+def _queries_b() -> dict:
+    return json.loads((ROOT / "bench" / "queries-b.json").read_text())
+
+
+SPAN_ALERTS = ("A5", "A6", "A7", "A8")
+
+
+def test_queries_b_json_is_valid():
+    doc = _queries_b()
+    assert render.validate(doc) == []
+    assert [q["id"] for q in doc["queries"]] == list(render.IDS_B)
+    assert [q["id"] for q in render.panels(doc)] == ["S1", "S2", "S3", "S4", "S5", "S6"]
+    for q in doc["queries"]:
+        assert "signoz" not in q, q["id"]
+        assert ("honeycomb" in q) == (q["panel"] or q["id"] in SPAN_ALERTS), q["id"]
+
+
+def test_slo_queries_follow_the_objectives():
+    doc = _queries_b()
+    latency = json.dumps(_entry(doc, "S2")["grafana"])
+    assert 'le=\\"0.1\\"' in latency and "_count{" in latency
+    assert 'code!~\\"5..\\"' in json.dumps(_entry(doc, "S1")["grafana"])
+    for qid in ("S3", "S4", "S5"):
+        assert all("/ 0.005" in t["expr"] for t in _entry(doc, qid)["grafana"]["targets"]), qid
+    fields = {f["alias"]: f["expression"] for f in doc["calculated_fields"]}
+    assert fields == {"sli_available": "IF(GTE($http.response.status_code, 500), 0, 1)",
+                      "sli_fast": "IF(LTE($duration_ms, 100), 1, 0)"}
+
+
+def test_alert_entries_are_the_homelab_burn_pairs():
+    rules = (REPO / "platform/kube-prometheus-stack/routes/slo.yaml").read_text()
+    assert "slo:probe_error:ratio_rate1h > (14.4 * 0.005)" in rules
+    assert "slo:probe_error:ratio_rate6h > (6 * 0.005)" in rules
+    doc = _queries_b()
+    alerts = {q["id"]: q for q in doc["queries"] if q["id"].startswith("A")}
+    assert {(tuple(q["alert"]["windows"]), q["alert"]["threshold"]) for q in alerts.values()} == {
+        (("1h", "5m"), 0.072), (("6h", "30m"), 0.03)}
+    for qid in ("A1", "A2", "A3", "A4"):
+        q = alerts[qid]
+        (target,) = q["grafana"]["targets"]
+        long_w, short_w = q["alert"]["windows"]
+        assert q["alert"]["kind"] == "condition" and q["grafana"]["datasource_uid"] == "o11y-prom"
+        assert f"[{long_w}]" in target["expr"] and f"[{short_w}]" in target["expr"]
+        assert target["expr"].count(f"> {q['alert']['threshold']}") == 2
+    for qid in SPAN_ALERTS:
+        q = alerts[qid]
+        assert q["alert"]["kind"] == "counts" and q["grafana"]["datasource_uid"] == "o11y-tempo"
+        assert [t["metricsQueryType"] for t in q["grafana"]["targets"]] == ["range", "range"]
+
+
+def _bad_fields(doc):
+    doc["calculated_fields"][1]["alias"] = "sli_slow"
+
+
+def _no_expression(doc):
+    doc["calculated_fields"][0]["expression"] = ""
+
+
+@pytest.mark.parametrize("mutate,message", [
+    (lambda d: d["queries"].append(dict(d["queries"][0])), "queries: ids"),
+    (lambda d: d.update(queries="S1"), "queries: not a list"),
+    (lambda d: d.pop("about"), "about: missing"),
+    (_bad_fields, "calculated_fields: aliases"),
+    (_no_expression, "calculated_fields sli_available: no expression"),
+    (_mutate("S1.grafana", KeyError), "S1: grafana: no body"),
+    (_mutate("S1.signoz", {"noCache": True}), "S1: signoz: not a contender"),
+    (_mutate("S1.honeycomb.dataset", "homelab-dashboard"), "S1: honeycomb.dataset"),
+    (_mutate("S1.honeycomb.extra", 1), "S1: honeycomb: not an object"),
+    (_mutate("S2.honeycomb.query.time_range", 3600), "S2: honeycomb.query: time_range"),
+    (_mutate("S2.honeycomb.query.calculations", []), "S2: honeycomb.query.calculations: not"),
+    (_mutate("S2.honeycomb.query.calculations.0.op", "MEDIAN"), "S2: honeycomb.query.calculations: op"),
+    (_mutate("S2.honeycomb.query.calculations.0.column", KeyError), "S2: honeycomb.query.calculations: AVG"),
+    (_mutate("S1.honeycomb.query.granularity", 10), "S1: honeycomb.query.granularity"),
+    (_mutate("S3.honeycomb", KeyError), "S3: honeycomb: no body"),
+    (_mutate("S1.step_s", None), "S1: step_s"),
+    (_mutate("S1.request_type", "table"), "S1: request_type"),
+    (_mutate("S1.alert", {}), "S1: alert: only"),
+    (_mutate("H1.range", "7d"), "H1: range"),
+    (_mutate("H1.signal", "events"), "H1: signal"),
+    (_mutate("H2.title", ""), "H2: title"),
+    (_mutate("H3.panel", "no"), "H3: panel"),
+    (_mutate("A1.alert", KeyError), "A1: alert: missing"),
+    (_mutate("A1.alert.windows", ["5m", "1h"]), "A1: alert.windows"),
+    (_mutate("A2.alert.threshold", 1.5), "A2: alert.threshold"),
+    (_mutate("A3.alert.kind", "rule"), "A3: alert.kind"),
+    (_mutate("A5.grafana.targets", [{"query": "{}", "queryType": "traceql"}]), "A5: alert.kind counts"),
+    (_mutate("A6.honeycomb.query.formulas", [{"name": "x", "expression": "$a"}]), "A6: honeycomb.query: a trigger"),
+])
+def test_validation_b_rejects(mutate, message):
+    doc = _queries_b()
+    mutate(doc)
+    errors = render.validate(doc)
+    assert any(e.startswith(message) for e in errors), errors
+
+
+def test_render_keeps_each_experiment_in_its_files():
+    assert set(render.render(_queries())) == {render.GRAFANA_OUT, render.SIGNOZ_OUT}
+    assert set(render.render(_queries_b())) == {render.GRAFANA_B_OUT, render.HONEYCOMB_OUT}
+
+
+def test_committed_b_renders_equal_the_render():
+    for rel, text in render.render(_queries_b()).items():
+        assert (REPO / rel).read_text() == text, f"{rel}: run scripts/o11y-dashboards-render.py"
+
+
+def test_render_b_errors_exit_2_and_write_nothing(tmp_path, capsys):
+    (tmp_path / render.QUERIES).parent.mkdir(parents=True)
+    (tmp_path / render.QUERIES).write_text((REPO / render.QUERIES).read_text())
+    doc = _queries_b()
+    del _entry(doc, "S1")["grafana"]
+    (tmp_path / render.QUERIES_B).write_text(json.dumps(doc))
+    assert render.main([], root=tmp_path) == 2
+    assert "queries-b.json: S1: grafana: no body" in capsys.readouterr().err
+    assert not (tmp_path / render.GRAFANA_OUT).exists() and not (tmp_path / render.GRAFANA_B_OUT).exists()
+
+
+def test_grafana_slo_panels_are_the_queries_in_order():
+    board, entries = json.loads((REPO / render.GRAFANA_B_OUT).read_text()), render.panels(_queries_b())
+    assert board["uid"] == "o11y-compare-slo" and board["title"] == "O11y compare / SLO"
+    assert "alert" not in json.dumps(board).lower()
+    assert [p["title"] for p in board["panels"]] == [q["title"] for q in entries]
+    assert [p["type"] for p in board["panels"]] == ["timeseries", "timeseries", "stat", "timeseries",
+                                                     "timeseries", "timeseries"]
+    for p, q in zip(board["panels"], entries):
+        assert p["datasource"]["uid"] == "o11y-prom" and p["description"] == f"queries-b.json {q['id']}"
+        targets = [{k: v for k, v in t.items() if k not in ("refId", "datasource")} for t in p["targets"]]
+        assert targets == q["grafana"]["targets"], q["id"]
+
+
+def test_honeycomb_board_has_a_query_per_panel_and_alert_window():
+    board = json.loads((REPO / render.HONEYCOMB_OUT).read_text())
+    doc = _queries_b()
+    assert board["board"] == {"name": "O11y compare / SLO", "description": render.NOTE_B, "type": "flexible",
+                              "layout_generation": "auto"}
+    assert [(c["dataset"], c["alias"]) for c in board["derived_columns"]] == [
+        ("homelab-dashboard-web", "sli_available"), ("homelab-dashboard-web", "sli_fast")]
+    keys = [q["key"] for q in board["queries"]]
+    windows = [f"{a}-{w}" for a in SPAN_ALERTS for w in _entry(doc, a)["alert"]["windows"]]
+    assert keys == ["S1", "S2", "S3", "S4", "S5", "S6"] + windows
+    by_key = {q["key"]: q for q in board["queries"]}
+    for q in render.panels(doc):
+        saved = by_key[q["id"]]
+        assert saved["name"] == q["title"] and saved["dataset"] == q["honeycomb"]["dataset"]
+        assert saved["query"]["time_range"] == 86400
+        added = {"time_range": 86400, **({"granularity": q["step_s"]} if q["request_type"] == "time_series" else {})}
+        assert saved["query"] == {**added, **q["honeycomb"]["query"]}, q["id"]
+    assert by_key["S1"]["query"]["granularity"] == 300 and by_key["S4"]["query"]["granularity"] == 3600
+    assert "granularity" not in by_key["S3"]["query"] and by_key["S3"]["query_style"] == "table"
+    a5 = by_key["A5-5m"]
+    assert a5["name"] == "A5 Availability fast burn from spans, 5 m window"
+    assert a5["query"] == {**_entry(doc, "A5")["honeycomb"]["query"], "time_range": 300}
+    assert a5["description"].endswith("true when AVG(sli_available) < 0.928")
+    assert by_key["A8-6h"]["query"]["time_range"] == 21600
+
+
+def test_grafana_slo_dashboard_ships_in_monitoring():
+    (cm,) = yaml.safe_load_all((REPO / "deploy/platform/o11y-compare/grafana/"
+                                "configmap-grafana-dashboard-o11y-compare-slo.yaml").read_text())
+    assert (cm["kind"], cm["metadata"]["namespace"]) == ("ConfigMap", "monitoring")
+    assert cm["metadata"]["labels"]["grafana_dashboard"] == "1"
+    assert cm["data"] == {"o11y-compare-slo.json": (REPO / render.GRAFANA_B_OUT).read_text()}
+    (bench_cm,) = [d for f in (REPO / "deploy/platform/o11y-compare/bench").glob("configmap-o11y-bench-*.yaml")
+                   for d in yaml.safe_load_all(f.read_text())]
+    assert bench_cm["data"]["queries-b.json"] == (ROOT / "bench" / "queries-b.json").read_text()
 
 
 class FakeSigNoz:
@@ -647,6 +817,268 @@ def test_import_main(fake_signoz, monkeypatch, capsys):
     monkeypatch.setattr(importer, "admin_password", no_password)
     assert importer.main([]) == 1
     assert capsys.readouterr().err == "error: password: cannot read\n"
+
+
+# The Honeycomb board: scripts/o11y-honeycomb-board.py against a local fake of the configuration API.
+
+hcboard = _script("o11y-honeycomb-board.py")
+HC_KEY = "cfg-key-not-real"
+WEB_DS = "homelab-dashboard-web"
+
+
+class FakeHoneycomb:
+    """Just enough of Honeycomb's /1/auth, derived columns, queries, query annotations and boards."""
+
+    def __init__(self, columns=(), annotations=(), boards=(), fail=None, auth=None):
+        self.columns = {c["alias"]: dict(c) for c in columns}
+        self.annotations = [dict(a) for a in annotations]
+        self.boards = [dict(b) for b in boards]
+        self.specs: list[str] = []
+        self.fail = fail or {}
+        self.auth = auth or {"team": {"slug": "team-1"}, "environment": {"slug": "homelab-o11y"}}
+        self.writes = []
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, doc):
+                raw = json.dumps(doc).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _route(self, method):
+                url = urllib.parse.urlsplit(self.path)
+                body = None
+                if method in ("POST", "PUT"):
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if self.headers.get("X-Honeycomb-Team") != HC_KEY:
+                    return self._send(401, {"error": "unknown API key - check your credentials"})
+                if (method, url.path) in fake.fail:
+                    return self._send(*fake.fail[(method, url.path)])
+                if method != "GET":
+                    fake.writes.append((method, url.path, body))
+                parts = url.path.split("/")[2:]
+                if parts == ["auth"]:
+                    return self._send(200, fake.auth)
+                if parts[:1] == ["derived_columns"]:
+                    if method == "GET":
+                        alias = dict(urllib.parse.parse_qsl(url.query)).get("alias")
+                        found = fake.columns.get(alias)
+                        return self._send(200, found) if found else self._send(404, {"error": "not found"})
+                    return self._send(201 if method == "POST" else 200, {"id": parts[-1] if method == "PUT" else "c-new"})
+                if parts[:1] == ["queries"]:
+                    spec = json.dumps(body, sort_keys=True)
+                    if spec not in fake.specs:
+                        fake.specs.append(spec)
+                    return self._send(200, {"id": f"q{fake.specs.index(spec)}", **body})
+                if parts[:1] == ["query_annotations"]:
+                    if method == "GET":
+                        return self._send(200, fake.annotations)
+                    aid = parts[-1] if method == "PUT" else f"a-new-{len(fake.writes)}"
+                    return self._send(200, {"id": aid, **body})
+                if parts == ["boards"] and method == "GET":
+                    return self._send(200, fake.boards)
+                if parts[:1] == ["boards"]:
+                    bid = parts[-1] if method == "PUT" else "b-new"
+                    return self._send(201, {"id": bid, **body,
+                                            "links": {"board_url": f"{hcboard.UI}/team-1/environments/homelab-o11y/board/{bid}"}})
+                return self._send(404, {"error": "no route"})
+
+            def do_GET(self):
+                self._route("GET")
+
+            def do_POST(self):
+                self._route("POST")
+
+            def do_PUT(self):
+                self._route("PUT")
+
+            def log_message(self, *args):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def fake_honeycomb():
+    made = []
+
+    def make(**kw):
+        made.append(FakeHoneycomb(**kw))
+        return made[-1]
+
+    yield make
+    for f in made:
+        f.close()
+
+
+def _hc_board() -> dict:
+    return json.loads((REPO / hcboard.BOARD).read_text())
+
+
+def _hc_sync(fake, dry_run=False, key=HC_KEY):
+    return hcboard.sync(hcboard.Honeycomb(key, fake.base), _hc_board(), dry_run)
+
+
+def test_board_creates_what_is_missing(fake_honeycomb):
+    fake = fake_honeycomb(boards=[{"id": "b9", "name": "Other"}])
+    result = _hc_sync(fake)
+    board = _hc_board()
+    n = len(board["queries"])
+    writes = [(m, p) for m, p, _ in fake.writes]
+    assert writes.count(("POST", f"/1/derived_columns/{WEB_DS}")) == 2
+    assert writes.count(("POST", f"/1/queries/{WEB_DS}")) == n
+    assert writes.count(("POST", f"/1/query_annotations/{WEB_DS}")) == n
+    assert writes[-1] == ("POST", "/1/boards") and not any(m == "PUT" for m, _ in writes)
+    (_, _, body) = fake.writes[-1]
+    assert {k: v for k, v in body.items() if k != "panels"} == board["board"]
+    assert len(body["panels"]) == n and all(p["type"] == "query" for p in body["panels"])
+    assert [p["query_panel"]["query_style"] for p in body["panels"]] == [q["query_style"] for q in board["queries"]]
+    assert result["board"] == {"name": "O11y compare / SLO", "id": "b-new",
+                               "url": f"{hcboard.UI}/team-1/environments/homelab-o11y/board/b-new"}
+    assert [q["name"] for q in result["queries"]] == [q["name"] for q in board["queries"]]
+    first = result["queries"][0]
+    assert first["url"].startswith(f"{hcboard.UI}/team-1/environments/homelab-o11y/datasets/{WEB_DS}?query=")
+    spec = urllib.parse.parse_qs(urllib.parse.urlsplit(first["url"]).query)["query"][0]
+    assert json.loads(spec) == board["queries"][0]["query"]
+    saved = [b for m, p, b in fake.writes if p == f"/1/queries/{WEB_DS}"]
+    assert saved == [q["query"] for q in board["queries"]]
+    notes = [b for m, p, b in fake.writes if p == f"/1/query_annotations/{WEB_DS}"]
+    assert [(a["name"], a["query_id"]) for a in notes] == [(q["name"], f"q{i}") for i, q in enumerate(board["queries"])]
+    assert result["actions"][0] == f"created calculated field sli_available on {WEB_DS}"
+
+
+def test_board_replaces_by_name(fake_honeycomb):
+    fake = fake_honeycomb(columns=[{"id": "c1", "alias": "sli_available", "expression": "old"}],
+                          annotations=[{"id": "a1", "name": "Availability SLI", "query_id": "old"},
+                                       {"id": "a2", "name": "Something else"}],
+                          boards=[{"id": "b0", "name": "Other"}, {"id": "b1", "name": "O11y compare / SLO"}])
+    result = _hc_sync(fake)
+    writes = [(m, p) for m, p, _ in fake.writes]
+    assert ("PUT", f"/1/derived_columns/{WEB_DS}/c1") in writes
+    assert writes.count(("POST", f"/1/derived_columns/{WEB_DS}")) == 1
+    assert ("PUT", f"/1/query_annotations/{WEB_DS}/a1") in writes
+    assert writes[-1] == ("PUT", "/1/boards/b1") and ("POST", "/1/boards") not in writes
+    put_column = [b for m, p, b in fake.writes if p.endswith("/c1")][0]
+    assert put_column == {k: _hc_board()["derived_columns"][0][k] for k in ("alias", "expression", "description")}
+    assert result["board"]["id"] == "b1" and "replaced board 'O11y compare / SLO'" in result["actions"]
+
+
+def test_board_dry_run_writes_nothing(fake_honeycomb):
+    fake = fake_honeycomb(columns=[{"id": "c1", "alias": "sli_fast", "expression": "x"}],
+                          boards=[{"id": "b1", "name": "O11y compare / SLO"}])
+    result = _hc_sync(fake, dry_run=True)
+    assert fake.writes == [] and result["dry_run"] is True
+    assert all(a.startswith("would ") for a in result["actions"])
+    assert f"would update calculated field sli_fast on {WEB_DS}" in result["actions"]
+    assert result["actions"][-1] == "would replace board 'O11y compare / SLO'"
+    assert result["board"]["url"] == f"{hcboard.UI}/team-1/environments/homelab-o11y/board/b1"
+    fake = fake_honeycomb()
+    result = _hc_sync(fake, dry_run=True)
+    assert fake.writes == [] and result["board"] == {"name": "O11y compare / SLO", "url": None}
+
+
+@pytest.mark.parametrize("kw,key,step,text", [
+    ({}, "wrong", "auth", "401: unknown API key"),
+    ({"auth": {"team": {"slug": "team-1"}}}, HC_KEY, "auth", "no team or environment"),
+    ({"fail": {("POST", f"/1/derived_columns/{WEB_DS}"): (422, {"error": "bad expression"})}}, HC_KEY,
+     "calculated field", "422: bad expression"),
+    ({"fail": {("POST", f"/1/queries/{WEB_DS}"): (400, {"error": "granularity"})}}, HC_KEY, "query", "400: granularity"),
+    ({"annotations": [{"id": "a1", "name": "Availability SLI"}, {"id": "a2", "name": "Availability SLI"}]}, HC_KEY,
+     "annotation", "2 saved queries named"),
+    ({"boards": [{"id": "b1", "name": "O11y compare / SLO"}, {"id": "b2", "name": "O11y compare / SLO"}]}, HC_KEY,
+     "board", "2 boards named"),
+    ({"fail": {("POST", "/1/boards"): (403, {"error": "forbidden"})}}, HC_KEY, "board", "403: forbidden"),
+])
+def test_board_errors_name_the_step(fake_honeycomb, kw, key, step, text):
+    fake = fake_honeycomb(**kw)
+    with pytest.raises(hcboard.StepError) as e:
+        _hc_sync(fake, key=key)
+    assert e.value.step == step and text in e.value.detail
+    assert HC_KEY not in str(e.value)
+
+
+def test_board_transport_and_body_errors_are_step_errors(fake_honeycomb):
+    with pytest.raises(hcboard.StepError) as e:
+        hcboard.Honeycomb(HC_KEY, "http://127.0.0.1:1").call("GET", "/1/auth", "auth")
+    assert e.value.step == "auth" and "failed" in e.value.detail
+    fake = fake_honeycomb(fail={("GET", "/1/boards"): (500, "plain")})
+    with pytest.raises(hcboard.StepError) as e:
+        hcboard.Honeycomb(HC_KEY, fake.base).call("GET", "/1/boards", "board")
+    assert "500: plain" in e.value.detail
+
+
+@pytest.mark.parametrize("edit,text", [
+    (lambda d: d["board"].pop("name"), "no board name"),
+    (lambda d: d["derived_columns"][0].pop("expression"), "derived_columns need"),
+    (lambda d: d.update(queries=[]), "queries need"),
+    (lambda d: d["queries"][1].update(name=d["queries"][0]["name"]), "share a name"),
+])
+def test_board_file_errors(tmp_path, edit, text):
+    doc = _hc_board()
+    edit(doc)
+    (tmp_path / hcboard.BOARD).parent.mkdir(parents=True)
+    (tmp_path / hcboard.BOARD).write_text(json.dumps(doc))
+    with pytest.raises(hcboard.InputError) as e:
+        hcboard.load(tmp_path)
+    assert text in str(e.value)
+    with pytest.raises(hcboard.InputError):
+        hcboard.load(tmp_path / "missing")
+
+
+def test_config_key_comes_from_sops_on_stdout():
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 0, stdout=HC_KEY + "\n", stderr="")
+
+    assert hcboard.config_key(run=run) == HC_KEY
+    ((cmd, kw),) = calls
+    assert cmd[:2] == ["bash", "-c"] and cmd[-1].endswith("platform/secrets/o11y-honeycomb-config.sops.yaml")
+    assert 'stringData["config-key"]' in cmd[2] and kw["capture_output"] is True
+    assert hcboard.load()["board"]["name"] == "O11y compare / SLO"
+
+    def fails(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no key\n")
+
+    with pytest.raises(hcboard.StepError) as e:
+        hcboard.config_key(run=fails)
+    assert e.value.step == "key" and "no key" in e.value.detail
+
+    def missing(cmd, **kw):
+        raise OSError("no bash")
+
+    with pytest.raises(hcboard.StepError) as e:
+        hcboard.config_key(run=missing)
+    assert e.value.step == "key"
+
+
+def test_board_main(fake_honeycomb, monkeypatch, capsys, tmp_path):
+    fake = fake_honeycomb()
+    monkeypatch.setattr(hcboard, "config_key", lambda root: HC_KEY)
+    assert hcboard.main(["--dry-run"], base=fake.base) == 0 and fake.writes == []
+    assert json.loads(capsys.readouterr().out)["dry_run"] is True
+    assert hcboard.main([], base=fake.base) == 0 and fake.writes
+    out, err = capsys.readouterr()
+    assert json.loads(out)["board"]["id"] == "b-new" and HC_KEY not in out + err
+
+    def no_key(root):
+        raise hcboard.StepError("key", "cannot read")
+
+    monkeypatch.setattr(hcboard, "config_key", no_key)
+    assert hcboard.main([], base=fake.base) == 1
+    assert capsys.readouterr().err == "error: key: cannot read\n"
+    assert hcboard.main([], root=tmp_path, base=fake.base) == 2
+    assert capsys.readouterr().err.startswith("error: input: ")
 
 
 # Benchmark: platform/o11y-compare/bench/bench.py against a local Grafana and SigNoz.
@@ -919,10 +1351,40 @@ def test_bench_manifest():
     assert container["resources"] == {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}}
     assert {v["name"]: v for v in pod["volumes"]}["secrets"]["secret"]["secretName"] == "o11y-bench"
     kust = load("bench/kustomization.yaml")
-    assert kust["configMapGenerator"] == [{"name": "o11y-bench", "files": ["bench.py", "queries.json"]}]
+    assert kust["configMapGenerator"] == [{"name": "o11y-bench", "files": ["bench.py", "queries.json", "queries-b.json"]}]
     loki = load("values-loki.yaml")["singleBinary"]["affinity"]
     assert pod["affinity"] == loki
     assert "o11y-compare/o11y-bench" in (REPO / "ci" / "non-backup-cronjobs.txt").read_text().split()
+
+
+def test_bench_validates_the_committed_queries_b():
+    assert bench.validate(_queries_b()) == []
+
+
+def test_bench_b_runs_grafana_only_with_only_the_grafana_token(uis, tmp_path, monkeypatch):
+    doc = _queries_b()
+    doc["queries"] = [_entry(doc, "S1"), _entry(doc, "H3")]
+    code, lines = _run_bench(uis.env(tmp_path, doc, signoz_key=None), monkeypatch, rounds=2)
+    assert code == 0
+    assert {r[1] for r in uis.requests} == {"/api/ds/query"}
+    runs = [r for r in lines if "round" in r]
+    assert {r["contender"] for r in runs} == {"grafana"} and len(runs) == 2 * 3
+    assert [(s["summary"], s["contender"], s["rows"]) for s in lines if "summary" in s] == [
+        ("S1", "grafana", 2), ("H3", "grafana", 6)]
+    s1 = [r[3] for r in uis.requests][0]["queries"][0]
+    assert s1["intervalMs"] == 300000 and s1["datasource"] == {"uid": "o11y-prom"}
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda d: d["queries"][0].update(signoz={"noCache": True}), "signoz body in experiment b"),
+    (lambda d: d["queries"][0].pop("grafana"), "missing grafana body"),
+    (lambda d: d.update(experiment="c"), "experiment 'c'"),
+])
+def test_bench_b_bad_queries_exit_2(uis, tmp_path, monkeypatch, mutate, message):
+    doc = _queries_b()
+    mutate(doc)
+    code, lines = _run_bench(uis.env(tmp_path, doc, signoz_key=None), monkeypatch)
+    assert code == 2 and uis.requests == [] and message in lines[-1]["msg"]
 
 
 # Measurement: scripts/o11y-compare-measure.py with a fake kubectl and a fake clock.

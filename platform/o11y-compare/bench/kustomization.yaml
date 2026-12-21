@@ -1,6 +1,7 @@
 # o11y-bench: the query-time benchmark of the stack comparison
 # (docs/runbooks/o11y-compare.md). The ConfigMap name carries a content hash,
-# so a Job always runs the bench.py and queries.json of its CronJob.
+# so a Job always runs the bench.py and query files of its CronJob:
+# queries.json (experiment A) and queries-b.json (experiment B).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: o11y-compare
@@ -13,3 +14,4 @@ configMapGenerator:
     files:
       - bench.py
       - queries.json
+      - queries-b.json
