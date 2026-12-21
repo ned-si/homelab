@@ -1,9 +1,11 @@
 """o11y-bench: query time of the experiment's queries on Grafana and SigNoz.
 
 Runs as a Job created from the suspended CronJob o11y-compare/o11y-bench by
-scripts/o11y-compare-measure.py --bench. For each entry of queries.json: one
-warm-up run per contender, then ROUNDS rounds that alternate the contender
-order, GAP_S apart. Every run of a query uses the same absolute [start, end):
+scripts/o11y-compare-measure.py --bench. The query file's `experiment` names
+the contenders: a (queries.json), Grafana and SigNoz; b (queries-b.json),
+Grafana only, as Honeycomb's query API is not on its free plan. For each
+entry: one warm-up run per contender, then ROUNDS rounds that alternate the
+contender order, GAP_S apart. Every run of a query uses the same absolute [start, end):
 end = W1, start = W1 - range, clipped to W0.
 
 Output on stdout, one JSON object per line: one per run (query, contender,
@@ -14,7 +16,8 @@ FAIL_ABOVE runs fail), then one final line with cache: off.
 
 Configuration (environment): BENCH_WINDOW (or --window) "<W0>/<W1>" in RFC
 3339; BENCH_QUERIES (/app/queries.json); BENCH_SECRETS (/secrets, files
-grafana-token and signoz-api-key); BENCH_GRAFANA_URL, BENCH_SIGNOZ_URL.
+grafana-token and signoz-api-key, only those of the contenders are read);
+BENCH_GRAFANA_URL, BENCH_SIGNOZ_URL.
 Exit 2 on a bad window, a bad queries.json (before any request), an empty
 token, or a 401/403 (naming the Secret key).
 
@@ -36,6 +39,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 CONTENDERS = ("grafana", "signoz")
+EXPERIMENTS = {"a": CONTENDERS, "b": ("grafana",)}
 RANGES = {"1h": 3600, "24h": 86400, "72h": 259200}
 ROUNDS = 20
 GAP_S = 2.0
@@ -100,6 +104,9 @@ def read_token(secrets: str, key: str) -> str:
 def validate(doc) -> list[str]:
     if not isinstance(doc, dict) or not isinstance(doc.get("queries"), list) or not doc["queries"]:
         return ["queries.json: no queries list"]
+    contenders = EXPERIMENTS.get(doc.get("experiment"))
+    if contenders is None:
+        return [f"queries.json: experiment {doc.get('experiment')!r} is not one of {sorted(EXPERIMENTS)}"]
     errors, seen = [], set()
     for i, q in enumerate(doc["queries"]):
         qid = q.get("id") if isinstance(q, dict) else None
@@ -117,7 +124,10 @@ def validate(doc) -> list[str]:
         if not isinstance(g, dict) or not g.get("datasource_uid") or not g.get("targets"):
             errors.append(f"{where}: missing grafana body")
         s = q.get("signoz")
-        if not isinstance(s, dict) or not (s.get("compositeQuery") or {}).get("queries"):
+        if "signoz" not in contenders:
+            if s is not None:
+                errors.append(f"{where}: signoz body in experiment {doc['experiment']}")
+        elif not isinstance(s, dict) or not (s.get("compositeQuery") or {}).get("queries"):
             errors.append(f"{where}: missing signoz body")
         elif s.get("noCache") is not True:
             errors.append(f"{where}: signoz body without noCache: true")
@@ -207,12 +217,22 @@ def post(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_S) -> tup
     return status, raw, (time.perf_counter() - t0) * 1000
 
 
+def contenders(doc: dict) -> tuple[str, ...]:
+    return EXPERIMENTS[doc["experiment"]]
+
+
+def request_type(q: dict) -> str:
+    """A's entries carry it in the SigNoz body, B's on the entry."""
+    return (q.get("signoz") or {}).get("requestType") or q.get("request_type", "time_series")
+
+
 class Bench:
     def __init__(self, env: dict, tokens: dict, out: Callable = log, sleep: Callable = time.sleep,
-                 rounds: int | None = None, gap_s: float | None = None):
+                 rounds: int | None = None, gap_s: float | None = None, contenders: tuple[str, ...] = CONTENDERS):
         self.grafana = env["BENCH_GRAFANA_URL"].rstrip("/")
         self.signoz = env["BENCH_SIGNOZ_URL"].rstrip("/")
         self.tokens = tokens
+        self.contenders = contenders
         self.out, self.sleep = out, sleep
         self.rounds = ROUNDS if rounds is None else rounds
         self.gap_s = GAP_S if gap_s is None else gap_s
@@ -239,8 +259,8 @@ class Bench:
         except ValueError:
             run["error"] = "no JSON body"
             return run
-        request_type = q["signoz"].get("requestType", "time_series")
-        run["rows"], run["error"] = grafana_rows(doc, request_type) if contender == "grafana" else signoz_rows(doc)
+        kind = request_type(q)
+        run["rows"], run["error"] = grafana_rows(doc, kind) if contender == "grafana" else signoz_rows(doc)
         return run
 
     def trace_id(self, w0: datetime, w1: datetime) -> str:
@@ -267,9 +287,10 @@ class Bench:
 
     def query(self, q: dict, w0: datetime, w1: datetime, placeholder=None, trace_id=None) -> list[dict]:
         start, end = interval(q, w0, w1)
-        runs: dict[str, list[dict]] = {c: [] for c in CONTENDERS}
-        order = [(0, list(CONTENDERS))]
-        order += [(r, list(CONTENDERS) if r % 2 else list(reversed(CONTENDERS))) for r in range(1, self.rounds + 1)]
+        runs: dict[str, list[dict]] = {c: [] for c in self.contenders}
+        order = [(0, list(self.contenders))]
+        order += [(r, list(self.contenders) if r % 2 else list(reversed(self.contenders)))
+                  for r in range(1, self.rounds + 1)]
         first = True
         for rnd, contenders in order:
             for c in contenders:
@@ -280,7 +301,7 @@ class Bench:
                 run.update(query=q["id"], contender=c, round=rnd, warmup=rnd == 0)
                 runs[c].append(run)
                 self.out(**run)
-        summaries = [summarise(q["id"], c, runs[c], start, end) for c in CONTENDERS]
+        summaries = [summarise(q["id"], c, runs[c], start, end) for c in self.contenders]
         for s in summaries:
             self.out(**s)
         return summaries
@@ -324,8 +345,8 @@ def main(argv: list[str] | None = None, env: dict | None = None, sleep: Callable
         errors = validate(doc)
         if errors:
             raise ConfigError("; ".join(errors))
-        tokens = {c: read_token(env["BENCH_SECRETS"], KEYS[c]) for c in CONTENDERS}
-        bench = Bench(env, tokens, out=out, sleep=sleep)
+        tokens = {c: read_token(env["BENCH_SECRETS"], KEYS[c]) for c in contenders(doc)}
+        bench = Bench(env, tokens, out=out, sleep=sleep, contenders=contenders(doc))
         placeholder = doc.get("trace_id_placeholder")
         out(msg="started", window=f"{w0.isoformat()}/{w1.isoformat()}", queries=len(doc["queries"]),
             rounds=bench.rounds)

@@ -78,7 +78,7 @@ spec:
           serviceAccountName: o11y-bench
           volumes:
           - configMap:
-              name: o11y-bench-9647d685t6
+              name: o11y-bench-89gd6bfmhg
             name: app
           - name: secrets
             secret:

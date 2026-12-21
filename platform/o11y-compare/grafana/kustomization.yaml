@@ -1,6 +1,7 @@
-# Grafana dashboard of the stack comparison, loaded by the Grafana sidecar
-# without a restart. o11y-compare-a.json is rendered from
-# ../bench/queries.json by scripts/o11y-dashboards-render.py: edit the
+# Grafana dashboards of the stack comparison, loaded by the Grafana sidecar
+# without a restart. o11y-compare-a.json (experiment A) and
+# o11y-compare-slo.json (experiment B) are rendered from ../bench/queries.json
+# and ../bench/queries-b.json by scripts/o11y-dashboards-render.py: edit the
 # queries there, never the JSON (docs/observability.md#stack-comparison).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -15,3 +16,6 @@ configMapGenerator:
   - name: grafana-dashboard-o11y-compare-a
     files:
       - o11y-compare-a.json
+  - name: grafana-dashboard-o11y-compare-slo
+    files:
+      - o11y-compare-slo.json

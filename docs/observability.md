@@ -563,6 +563,22 @@ Expected: `would create` or `would replace 'O11y compare / homelab-dashboard'`,
 then `created` or `replaced` with the dashboard id. On a failed step it prints
 `error: <step>: <reason>` and exits 1.
 
+Experiment B compares the Grafana stack with Honeycomb on two objectives of
+the web role at 99.5%: requests not answered 5xx, and requests answered
+within 100 ms. `platform/o11y-compare/bench/queries-b.json` holds the SLO
+panels (`S1`-`S6`), the hunt queries (`H1`-`H3`) and the burn-rate alert
+pairs as queries (`A1`-`A8`). The same render script writes Grafana's
+`O11y compare / SLO` (uid `o11y-compare-slo`, ConfigMap
+`monitoring/grafana-dashboard-o11y-compare-slo`) and
+`platform/o11y-compare/honeycomb/o11y-compare-slo.json`. From that file,
+`scripts/o11y-honeycomb-board.py` creates or replaces the Honeycomb board
+`O11y compare / SLO`, its saved queries and the calculated fields
+`sli_available` and `sli_fast`. It uses the configuration key in
+`platform/secrets/o11y-honeycomb-config.sops.yaml` and prints the board and
+query URLs as JSON; `--dry-run` writes nothing. The benchmark runs B's
+Grafana queries only: Honeycomb's query API is not on its free plan. The
+measurement: [runbooks/o11y-compare.md](runbooks/o11y-compare.md).
+
 The CronJob `o11y-bench` (`platform/o11y-compare/bench/`) is suspended for
 good: `scripts/o11y-compare-measure.py --bench` creates one Job from it per
 measurement, which runs every `queries.json` query on both stacks with the
@@ -607,7 +623,7 @@ Argo CD deletes the Application but not its objects (no resources
 finalizer) and never prunes the namespace. After the merge:
 
 - remove them with `kubectl delete namespace o11y-compare` and
-  `kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a`;
+  `kubectl -n monitoring delete configmap grafana-datasources-o11y-compare grafana-dashboard-o11y-compare-a grafana-dashboard-o11y-compare-slo`;
 - delete the SigNoz dashboard in its UI;
 - delete the service accounts `o11y-bench` with their tokens, in Grafana
   (Administration > Users and access > Service accounts) and in SigNoz

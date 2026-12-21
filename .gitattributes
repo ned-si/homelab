@@ -36,9 +36,11 @@ platform/tetragon/policies/** linguist-generated
 platform/tetragon/policies/SOURCE -linguist-generated
 platform/tetragon/policies/controls.yaml -linguist-generated
 
-# scripts/o11y-dashboards-render.py, from platform/o11y-compare/bench/queries.json
+# scripts/o11y-dashboards-render.py, from platform/o11y-compare/bench/queries.json and queries-b.json
 platform/o11y-compare/grafana/o11y-compare-a.json linguist-generated
 platform/o11y-compare/signoz/o11y-compare-a.json linguist-generated
+platform/o11y-compare/grafana/o11y-compare-slo.json linguist-generated
+platform/o11y-compare/honeycomb/o11y-compare-slo.json linguist-generated
 
 # Lock files written by go, tofu and uv pip compile
 go.sum linguist-generated
