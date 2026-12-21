@@ -50,7 +50,9 @@ KEEP_SECONDS = 2 * 86400
 # A dead mount answers at once; a slow answer is not proof either way.
 PROBE_TIMEOUT, PROBE_THREADS, REPROBE_GAP = 20, 4, 10
 TIMEOUT = 5
-RETRY_GETS, RETRY_GAP = 1, 2
+# A transient read error gets RETRY_GETS more tries, 2, 4 then 8 s apart:
+# a single retry did not ride out an API read timeout (#2595).
+RETRY_GETS, RETRY_GAP = 3, 2
 RETRYABLE = re.compile(r"HTTP (429|5\d\d)$|timed out")
 EIO = "input/output error"
 # The container runtime's message when a mount is dead (keycloak-db-1, 2026-12-13).
@@ -284,7 +286,7 @@ def kube(path, method="GET", body=None, ctype="application/json"):
         except Error as e:
             if method != "GET" or attempt == RETRY_GETS or not RETRYABLE.search(str(e)):
                 raise
-            time.sleep(RETRY_GAP)
+            time.sleep(RETRY_GAP * 2 ** attempt)
 
 
 def nas_up():

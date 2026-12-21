@@ -85,7 +85,7 @@ spec:
           serviceAccountName: iscsi-autorecover-run
           volumes:
           - configMap:
-              name: iscsi-autorecover-h84c5g6288
+              name: iscsi-autorecover-m5dgmmt85t
             name: app
           - emptyDir:
               medium: Memory
