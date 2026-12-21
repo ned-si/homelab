@@ -72,6 +72,9 @@ Sync waves inside `infrastructure`:
 
 `platform`: `secrets-platform` (-25), `cnpg` (0), `barman-cloud-plugin` (5), `kube-prometheus-stack` (10),
 `keycloak` (20). `apps`: `secrets-apps` (-25), every app at 0.
+Waves order a layer's sync, not each Application's own poll after a merge,
+so a new Secret merges before the change that uses it
+([secrets.md](secrets.md#everyday-work)).
 
 On a cold start `cnpg` and `barman-cloud-plugin` fail once with `no matches for kind "PodMonitor"`,
 because the Prometheus CRDs arrive with `kube-prometheus-stack` at wave 10. The

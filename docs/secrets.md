@@ -77,6 +77,16 @@ Then add `- ./<name>.sops.yaml` to that directory's `secret-generator.yaml`.
 Seal first, list second: a listed file that does not exist fails the whole
 `secrets-<layer>` Application and every Secret in it.
 
+Merge a new Secret in its own pull request, before the one that uses it.
+Sync waves order the Applications only when their layer syncs them; on a
+merge each Application notices the new commit on its own poll, so
+`secrets-apps` can sync minutes after the app (Home Assistant waited 5
+minutes in `CreateContainerConfigError` for `home/evohome`, #2681). `ci`
+takes longer than that, and the consumer's branch has to pass it again on
+top of the Secret, so the Secret is in the cluster first. Repo-policy rule
+`secret-before-consumer` fails a pull request whose pods need a Secret it
+adds, unless a pod on `main` already needed it.
+
 Bulk sealing: `task secrets:seal:all` fills every template from
 `secrets.local.env` (git-ignored, plaintext, mode 600, kept only on the Mac) and
 proves each file decrypts. Keep the password manager as the record of every
@@ -277,6 +287,8 @@ None needs the age key, so all run in CI and pre-commit:
 - `scripts/placeholder-check.sh` (`task lint:placeholders`): no `REPLACE-ME`,
   `CHANGEME` and similar in anything Argo CD syncs; deferrals go in
   `scripts/placeholder-allowlist.tsv`, each with the command that removes it.
+- `scripts/ci/repo_policy.py` rule `secret-before-consumer` (pull requests
+  only): no rendered pod needs a Secret that the same pull request adds.
 - gitleaks on every pull request, and GitHub secret scanning with push
   protection on the repository.
 
@@ -288,6 +300,7 @@ None needs the age key, so all run in CI and pre-commit:
 | `no key could decrypt the data` | `sops-age` missing or holding the wrong key, or `SOPS_AGE_KEY_FILE` wrong |
 | A whole layer stuck at its first wave | a `secrets-*` Application cannot render; `scripts/secrets-check.sh` names the file |
 | `MAC mismatch` | a sealed file was edited outside `sops` |
+| A new pod in `CreateContainerConfigError: secret "<name>" not found` right after a merge | the Secret and its consumer merged together and `secrets-<layer>` has not polled yet; it syncs within minutes, or refresh it in Argo CD |
 | `failed to load age identities` on macOS with the key present | sops looks in `~/Library/Application Support/sops/age/keys.txt` on macOS; the `secrets:*` tasks source `scripts/lib/sops-age.sh`, which points it at `~/.config/sops/age/keys.txt` |
 
 ## Exposure history
