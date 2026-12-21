@@ -16,7 +16,7 @@ commit or release and re-fetched, never edited.
 | Helm charts | `clusters/homelab/<layer>/<app>.yaml`; `ci/helm-releases.yaml` for the bootstrap releases | chart version | Renovate (annotated `targetRevision`) |
 | Container images | the manifests and Helm values, as `repo:tag@sha256:<digest>` | index digest (`repo-policy` rule `image-digest`) | Renovate (tag and digest together) |
 | GitHub Actions | `.github/workflows/*.yaml` | commit SHA, enforced by the repository setting | Renovate (`github-actions`) |
-| CI tools | `env:` of the workflows, installed by `scripts/ci/install-tool.sh` | version and sha256 | Renovate (`# renovate:` annotations) |
+| CI tools | `env:` of the workflows, installed by `scripts/ci/install-tool.sh` | version and sha256 | by hand, `<NAME>_VERSION` and `<NAME>_SHA256` together: no `# renovate:` annotation, so Renovate does not see them; `vuln-scan` reports a vulnerable pin |
 | pre-commit hooks | `.pre-commit-config.yaml` | `rev` | Renovate, one pull request on Mondays |
 | Talos and Kubernetes | `talos/talconfig.yaml`, `platform/tuppr/upgrades/` | version | Renovate, one minor per pull request |
 | OpenTofu providers | `bootstrap/*/` | version and `.terraform.lock.hcl` | Renovate (`terraform`) |
