@@ -234,6 +234,7 @@ dashboard lists them with their runbook:
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue` |
 | Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days), `OutsideProbeBlind` (no fresh outside round or no read of it for an hour) |
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it), `QBittorrentImportReview` (a complete download left for a person for 24 h: the import pass would neither import nor reject it), `VulnScanFindings` (a vulnerability in our own dependencies, fixable without a Renovate update or known exploited where not exposed: fixed within 60 days) |
+| A workflow on `main` failed (the previous image, policy or infrastructure stays) | `GitHubWorkflowFailed` |
 | A NAS reboot the cluster rode out (the fix is hands-on) | `NASRebooted` |
 | A new device on the LAN (urgent only if it is not a household device, which the alert cannot tell) | `LANNewDeviceSeen` |
 | Used by appointment; checked before a session | `JamulusDown` |
@@ -255,11 +256,12 @@ workload and node alerts. The Homelab /
 Automation dashboard marks them as annotations, and the Alerts dashboard
 lists them with the recent INFO events.
 
-GitHub Actions post to ntfy directly only for a person's action: a failed or
-refused `tofu` plan or apply (a destroy, a plan-only module with changes), a
-`dast` regression, a failed `renovate-render`, a secret past its rotation
-period (`secret-age`), a nightly `fuzz` finding. A corrected drift posts
-nothing.
+GitHub Actions workflows post nothing to ntfy
+([decisions.md](decisions.md#one-paging-path-alertmanager)). A failed run on
+`main` of a publish workflow, `dast`, `fuzz`, `image-provenance`,
+`secret-age`, `tailscale-policy` or `tofu` (a plan that deletes, replaces
+or forgets, or pending changes in a plan-only module) is the ALERT `GitHubWorkflowFailed`, read from the
+github-exporter. `auto-rollback` only reads the guard topic.
 
 ### Quiet hours
 
