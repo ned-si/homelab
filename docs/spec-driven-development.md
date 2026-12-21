@@ -69,7 +69,7 @@ Do not use a spec for:
 flowchart TB
   owner([Owner]) -->|decides, reviews design| spec
   subgraph tracked[Tracked in git]
-    steering[Steering: product, tech, structure]
+    steering[Steering: product, tech, structure, agent models]
     spec[Specs: requirements, design, tasks]
     ci[CI: the ci check, repo-policy]
   end
@@ -135,8 +135,10 @@ fixed shapes, which keeps it testable. Examples from the
 project, so no prompt has to repeat it:
 [`product.md`](../.kiro/steering/product.md) (users, services, service
 level, principles), [`tech.md`](../.kiro/steering/tech.md) (stack, checks,
-hard constraints) and [`structure.md`](../.kiro/steering/structure.md)
-(repository map, specs, naming, where secrets live).
+hard constraints), [`structure.md`](../.kiro/steering/structure.md)
+(repository map, specs, naming, where secrets live) and
+[`agent-models.md`](../.kiro/steering/agent-models.md) (model and effort per
+workflow step).
 
 Each file starts with front matter that sets its inclusion mode:
 
@@ -147,7 +149,7 @@ Each file starts with front matter that sets its inclusion mode:
 | manual | `inclusion: manual` | when referenced explicitly (`#name` or a slash command) |
 | auto | `inclusion: auto` with `name` and `description` | when the request matches the description |
 
-All three files here are `always`, so they must stay short: they cost
+All four files here are `always`, so they must stay short: they cost
 context on every turn. Versions are not repeated in steering; it links to
 where they are pinned.
 
