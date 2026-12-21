@@ -93,15 +93,171 @@ def test_fanout_sends_each_signal_to_its_store_only(signal):
     assert pipe["processors"] == ["memory_limiter", "batch"]
 
 
-def test_fanout_exporters_are_the_three_stores_with_own_queues():
+def test_fanout_exporters_are_the_three_stores_and_honeycomb_with_own_queues():
     config = load("values-otel-fanout.yaml")["config"]
     exporters = {k: v for k, v in config["exporters"].items() if v is not None}
-    assert set(exporters) == set(STORE.values())
+    assert set(exporters) == {*STORE.values(), "otlp_http/honeycomb"}
     for name, e in exporters.items():
         assert e["sending_queue"]["enabled"] is True and e["sending_queue"]["queue_size"] == 1000, name
         assert e["retry_on_failure"]["max_elapsed_time"] == "10m", name
         assert "storage" not in e["sending_queue"], name
-    assert set(config["service"]["pipelines"]) == set(STORE)
+    assert set(config["service"]["pipelines"]) == {*STORE, "traces/honeycomb"}
+
+
+# Requirement 3.4: keys that identify a visitor never reach Honeycomb.
+FORBIDDEN = ("client.address", "client.port", "source.address", "network.peer.address", "user_agent.original",
+             "url.full", "url.query", "http.request.header.*", "enduser.*", "user.*", "session.id")
+KEEP_KEYS = re.compile(r"^keep_keys\((\w+)\.attributes, \[(.*)\]\)$")
+STATUS_CLEAR = 'set(span.status.message, "")'
+
+
+def _allowed() -> dict:
+    return json.loads((REPO / "dashboard/internal/telemetry/allowed-keys.json").read_text())
+
+
+def _merged(base, over):
+    """Helm's merge of two value files: maps merge, everything else is replaced."""
+    if isinstance(base, dict) and isinstance(over, dict):
+        return {**base, **{k: _merged(base.get(k), v) for k, v in over.items()}}
+    return over
+
+
+def _fanout_config() -> dict:
+    return _merged(load("values-otel-fanout.yaml"), load("values-otel-fanout-honeycomb.yaml"))["config"]
+
+
+def forbidden_keys(allowed: dict) -> list[str]:
+    every = set(allowed["resource"]) | {k for keys in allowed["spans"].values() for k in keys}
+    return sorted(k for k in every
+                  if any(k.startswith(f[:-1]) if f.endswith("*") else k == f for f in FORBIDDEN))
+
+
+def honeycomb_errors(config: dict, allowed: dict) -> list[str]:
+    """Every way the Honeycomb pipeline could send a key outside allowed-keys.json."""
+    errors = []
+    pipe = config["service"]["pipelines"].get("traces/honeycomb") or {}
+    if pipe.get("receivers") != ["otlp"] or pipe.get("exporters") != ["otlp_http/honeycomb"]:
+        errors.append("traces/honeycomb: not otlp to otlp_http/honeycomb")
+    processors = pipe.get("processors") or []
+    if processors[-1:] != ["transform/honeycomb"] or processors.count("transform/honeycomb") != 1:
+        errors.append(f"traces/honeycomb: transform/honeycomb is not the last processor of {processors}")
+    other = [n for n, p in config["service"]["pipelines"].items()
+             if n != "traces/honeycomb" and "otlp_http/honeycomb" in p.get("exporters", [])]
+    if other:
+        errors.append(f"{other}: otlp_http/honeycomb outside traces/honeycomb")
+    transform = config["processors"].get("transform/honeycomb") or {}
+    if transform.get("error_mode") != "propagate":
+        errors.append("transform/honeycomb: error_mode is not propagate")
+    groups = transform.get("trace_statements") or []
+    if set(transform) != {"error_mode", "trace_statements"} or any(set(g) != {"context", "statements"} for g in groups):
+        errors.append("transform/honeycomb: something besides error_mode and the four statement groups")
+    resource, span = render.honeycomb_keys(allowed)
+    want = {"resource": (set(resource), []), "scope": (set(), []), "span": (set(span), [STATUS_CLEAR]),
+            "spanevent": (set(), [])}
+    contexts = [g.get("context") for g in groups]
+    if sorted(contexts) != sorted(want):
+        errors.append(f"transform/honeycomb: contexts {contexts} are not one each of {sorted(want)}")
+    for g in groups:
+        keys, rest = want.get(g.get("context"), (None, []))
+        statements = g.get("statements") or []
+        kept = [m for m in map(KEEP_KEYS.match, statements) if m]
+        if (len(kept) != 1 or kept[0][1] != g.get("context")
+                or set(json.loads(f"[{kept[0][2]}]")) != keys):
+            errors.append(f"{g.get('context')}: keep_keys differs from allowed-keys.json")
+        if [s for s in statements if not KEEP_KEYS.match(s)] != rest:
+            errors.append(f"{g.get('context')}: statements besides keep_keys are not {rest}")
+    return errors
+
+
+def test_honeycomb_gets_only_allow_listed_keys():
+    assert forbidden_keys(_allowed()) == []
+    assert honeycomb_errors(_fanout_config(), _allowed()) == []
+
+
+def _drop(items: list, value) -> None:
+    items.remove(value)
+
+
+def _group(config: dict, context: str) -> dict:
+    (g,) = [g for g in config["processors"]["transform/honeycomb"]["trace_statements"] if g["context"] == context]
+    return g
+
+
+HONEYCOMB_MUTATIONS = {
+    "no transform": lambda c: _drop(c["service"]["pipelines"]["traces/honeycomb"]["processors"],
+                                    "transform/honeycomb"),
+    "a processor after it": lambda c: c["service"]["pipelines"]["traces/honeycomb"]["processors"].append("batch"),
+    "tempo gets the filtered copy": lambda c: c["service"]["pipelines"]["traces"]["exporters"].append(
+        "otlp_http/honeycomb"),
+    "error_mode ignore": lambda c: c["processors"]["transform/honeycomb"].update(error_mode="ignore"),
+    "a group's own error_mode": lambda c: _group(c, "span").update(error_mode="ignore"),
+    "no scope statement": lambda c: _group(c, "scope")["statements"].clear(),
+    "no status-message statement": lambda c: _drop(_group(c, "span")["statements"], STATUS_CLEAR),
+    "no spanevent group": lambda c: _drop(c["processors"]["transform/honeycomb"]["trace_statements"],
+                                          _group(c, "spanevent")),
+    "a resource key more": lambda c: _group(c, "resource")["statements"].__setitem__(
+        0, render._keep_keys("resource", [*render.honeycomb_keys(_allowed())[0], "host.name"])),
+    "a span key less": lambda c: _group(c, "span")["statements"].__setitem__(
+        0, render._keep_keys("span", render.honeycomb_keys(_allowed())[1][1:])),
+    "log statements": lambda c: c["processors"]["transform/honeycomb"].update(log_statements=[]),
+}
+
+
+@pytest.mark.parametrize("mutation", sorted(HONEYCOMB_MUTATIONS))
+def test_honeycomb_allow_list_check_fails_on(mutation):
+    config = _fanout_config()
+    HONEYCOMB_MUTATIONS[mutation](config)
+    assert honeycomb_errors(config, _allowed())
+
+
+@pytest.mark.parametrize("key", ["client.address", "client.port", "source.address", "network.peer.address",
+                                 "user_agent.original", "url.full", "url.query", "http.request.header.cookie",
+                                 "enduser.id", "user.email", "session.id"])
+def test_forbidden_key_in_allowed_keys_fails(key):
+    allowed = _allowed()
+    allowed["spans"]["http.request"].append(key)
+    assert forbidden_keys(allowed) == [key]
+
+
+def test_honeycomb_exporter_is_eu_with_the_ingest_key():
+    values = load("values-otel-fanout.yaml")
+    exporter = values["config"]["exporters"]["otlp_http/honeycomb"]
+    assert exporter["endpoint"] == "https://api.eu1.honeycomb.io"
+    assert exporter["headers"] == {"x-honeycomb-team": "${env:HONEYCOMB_INGEST_KEY}"}
+    (env,) = [e for e in values["extraEnvs"] if e["name"] == "HONEYCOMB_INGEST_KEY"]
+    assert env["valueFrom"] == {"secretKeyRef": {"name": "honeycomb", "key": "ingest-key"}}
+
+
+def secret_refs(node) -> list[dict]:
+    if isinstance(node, dict):
+        return ([node["secretKeyRef"]] if "secretKeyRef" in node else []) + [r for v in node.values() for r in secret_refs(v)]
+    if isinstance(node, list):
+        return [r for v in node for r in secret_refs(v)]
+    return []
+
+
+def test_fanout_secrets_are_generated():
+    # kind cannot boot otel-fanout: without the sealed file and its generator line, the pod
+    # would sit in CreateContainerConfigError until the auto-rollback.
+    secrets = REPO / "platform" / "secrets"
+    generated = {}
+    for f in yaml.safe_load((secrets / "secret-generator.yaml").read_text())["files"]:
+        for d in yaml.safe_load_all((secrets / f).read_text()):
+            if d and d.get("kind") == "Secret":
+                meta = d["metadata"]
+                generated[(meta.get("namespace"), meta["name"])] = set(d.get("stringData") or {}) | set(d.get("data") or {})
+    refs = secret_refs(load("values-otel-fanout.yaml"))
+    assert refs
+    for ref in refs:
+        assert ref["key"] in generated.get(("o11y-compare", ref["name"]), set()), (
+            f"Secret o11y-compare/{ref['name']} key {ref['key']}: no file in platform/secrets/secret-generator.yaml produces it")
+
+
+def test_application_reads_both_fanout_value_files():
+    app = yaml.safe_load((REPO / "clusters/homelab/platform/o11y-compare.yaml").read_text())
+    (src,) = [s for s in app["spec"]["sources"] if s.get("chart") == "opentelemetry-collector"]
+    assert src["helm"]["valueFiles"] == ["$values/platform/o11y-compare/values-otel-fanout.yaml",
+                                         "$values/platform/o11y-compare/values-otel-fanout-honeycomb.yaml"]
 
 
 REPO = ROOT.parent.parent
@@ -370,7 +526,8 @@ def test_committed_dashboards_equal_the_render():
 
 def test_render_writes_and_checks(tmp_path, capsys):
     (tmp_path / render.QUERIES).parent.mkdir(parents=True)
-    for source in (render.QUERIES, render.QUERIES_B):
+    (tmp_path / render.ALLOWED_KEYS).parent.mkdir(parents=True)
+    for source in (render.QUERIES, render.QUERIES_B, render.ALLOWED_KEYS):
         (tmp_path / source).write_text((REPO / source).read_text())
     assert render.main(["--check"], root=tmp_path) == 1
     assert render.main([], root=tmp_path) == 0
@@ -535,9 +692,38 @@ def test_committed_b_renders_equal_the_render():
         assert (REPO / rel).read_text() == text, f"{rel}: run scripts/o11y-dashboards-render.py"
 
 
+def test_committed_honeycomb_values_equal_the_render():
+    assert (REPO / render.HONEYCOMB_VALUES_OUT).read_text() == render.render_honeycomb_values(_allowed()), \
+        "run scripts/o11y-dashboards-render.py"
+
+
+def test_honeycomb_values_wrap_long_statements_and_parse_back():
+    text = render.render_honeycomb_values(_allowed())
+    assert max(len(line) for line in text.splitlines() if not line.startswith("#")) <= render.OTTL_WIDTH
+    (span,) = [g for g in yaml.safe_load(text)["config"]["processors"]["transform/honeycomb"]["trace_statements"]
+               if g["context"] == "span"]
+    assert span["statements"][0] == render._keep_keys("span", render.honeycomb_keys(_allowed())[1])
+
+
+@pytest.mark.parametrize("allowed", [[], {"resource": "service.name", "spans": {}},
+                                     {"resource": ["service.name"], "spans": {"x": ['a", "b']}},
+                                     {"resource": ["Service.Name"], "spans": {}}])
+def test_allowed_keys_outside_the_key_shape_exit_2(tmp_path, capsys, allowed):
+    (tmp_path / render.QUERIES).parent.mkdir(parents=True)
+    (tmp_path / render.ALLOWED_KEYS).parent.mkdir(parents=True)
+    for source in (render.QUERIES, render.QUERIES_B):
+        (tmp_path / source).write_text((REPO / source).read_text())
+    (tmp_path / render.ALLOWED_KEYS).write_text(json.dumps(allowed))
+    assert render.main([], root=tmp_path) == 2
+    assert f"{render.ALLOWED_KEYS}: " in capsys.readouterr().err
+    assert not (tmp_path / render.HONEYCOMB_VALUES_OUT).exists()
+
+
 def test_render_b_errors_exit_2_and_write_nothing(tmp_path, capsys):
     (tmp_path / render.QUERIES).parent.mkdir(parents=True)
+    (tmp_path / render.ALLOWED_KEYS).parent.mkdir(parents=True)
     (tmp_path / render.QUERIES).write_text((REPO / render.QUERIES).read_text())
+    (tmp_path / render.ALLOWED_KEYS).write_text((REPO / render.ALLOWED_KEYS).read_text())
     doc = _queries_b()
     del _entry(doc, "S1")["grafana"]
     (tmp_path / render.QUERIES_B).write_text(json.dumps(doc))

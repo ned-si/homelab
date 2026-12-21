@@ -27,6 +27,7 @@ spec:
       releaseName: otel-fanout
       valueFiles:
       - $values/platform/o11y-compare/values-otel-fanout.yaml
+      - $values/platform/o11y-compare/values-otel-fanout-honeycomb.yaml
     repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
     targetRevision: 0.184.1
   - chart: loki

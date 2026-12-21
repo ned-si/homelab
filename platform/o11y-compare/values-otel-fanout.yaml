@@ -1,7 +1,8 @@
 # otel-fanout: one OTLP/HTTP receiver, one batch, then each signal to its
-# Grafana-stack store. Experiment B: SigNoz is out (spec
-# observability-stack-choice, design "The fan-out collector"). Chart
-# opentelemetry-collector, version in clusters/homelab/platform/o11y-compare.yaml.
+# Grafana-stack store, and the spans, filtered, to Honeycomb. Experiment B:
+# SigNoz is out (spec observability-stack-choice, design "The fan-out
+# collector"). Chart opentelemetry-collector, version in
+# clusters/homelab/platform/o11y-compare.yaml.
 mode: deployment
 fullnameOverride: otel-fanout
 
@@ -56,6 +57,15 @@ ports:
   metrics:
     enabled: true
 
+# Ingest key of Honeycomb environment homelab-o11y, sent as x-honeycomb-team
+# (platform/secrets/o11y-honeycomb.sops.yaml).
+extraEnvs:
+  - name: HONEYCOMB_INGEST_KEY
+    valueFrom:
+      secretKeyRef:
+        name: honeycomb
+        key: ingest-key
+
 config:
   receivers:
     jaeger: null
@@ -104,6 +114,17 @@ config:
       retry_on_failure:
         enabled: true
         max_elapsed_time: 10m
+    # EU region; the dataset is the span's service.name.
+    otlp_http/honeycomb:
+      endpoint: https://api.eu1.honeycomb.io
+      headers:
+        x-honeycomb-team: ${env:HONEYCOMB_INGEST_KEY}
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 10m
   service:
     telemetry:
       metrics:
@@ -118,6 +139,12 @@ config:
         receivers: [otlp]
         processors: [memory_limiter, batch]
         exporters: [otlp_http/tempo]
+      # Its own pipeline, so Tempo keeps the unfiltered spans. transform/honeycomb
+      # (values-otel-fanout-honeycomb.yaml, from allowed-keys.json) runs last.
+      traces/honeycomb:
+        receivers: [otlp]
+        processors: [memory_limiter, batch, transform/honeycomb]
+        exporters: [otlp_http/honeycomb]
       logs:
         receivers: [otlp]
         processors: [memory_limiter, batch]

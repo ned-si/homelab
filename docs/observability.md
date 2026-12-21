@@ -482,12 +482,13 @@ Namespace `o11y-compare` (Argo CD app `o11y-compare`,
 `clusters/homelab/platform/o11y-compare.yaml`) holds the Grafana-stack side of
 the experiment that picks one observability stack (#801, spec
 [observability-stack-choice](../.kiro/specs/observability-stack-choice/design.md)).
-`otel-fanout` receives OTLP/HTTP and sends each signal to its store here.
-Experiment A also sent every signal to SigNoz; SigNoz is out of experiment B.
+`otel-fanout` receives OTLP/HTTP, sends each signal to its store here and
+the spans to Honeycomb. Experiment A also sent every signal to SigNoz;
+SigNoz is out of experiment B.
 
 | Component | Source | Holds | Storage |
 | --- | --- | --- | --- |
-| `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`) | none |
+| `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` and the generated `values-otel-fanout-honeycomb.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`, `otlp_http/honeycomb`) | none |
 | `loki` | chart `loki` (grafana-community), monolithic, `values-loki.yaml` | logs, 60 days, no results cache | 5 GiB `iscsi`; WAL in memory |
 | `tempo` | chart `tempo` (grafana-community), monolithic, `values-tempo.yaml` | traces, 60 days, no metrics generator | 5 GiB `iscsi`; WAL and live-store blocks in memory |
 | `prometheus-o11y-compare` | Prometheus `o11y-compare`, `platform/o11y-compare/resources/prometheus.yaml` | OTLP metrics, 60 days or 4 GB; scrapes nothing, no rules, no Alertmanager | 5 GiB `iscsi` |
@@ -509,6 +510,34 @@ that window, synthetic requests for a French page with the `light` theme wait
 probes never send the synthetic header, so they never see it, and no
 attribute, metric or log line marks a faulty request
 ([design, The fault](../.kiro/specs/observability-stack-choice/design.md#the-fault)).
+
+Spans also go to Honeycomb (EU region, free plan, environment
+`homelab-o11y`, one dataset per `service.name`), in their own pipeline
+`traces/honeycomb`, so Tempo keeps the unfiltered copy. Exporter
+`otlp_http/honeycomb` sends to `https://api.eu1.honeycomb.io` with the
+ingest key as header `x-honeycomb-team`: env `HONEYCOMB_INGEST_KEY` from
+Secret `o11y-compare/honeycomb`, key `ingest-key`
+(`platform/secrets/o11y-honeycomb.sops.yaml`). `otel-fanout` reaches it
+through `world` on 443 in its network policy. The pipeline's last
+processor, `transform/honeycomb`, keeps only the keys of
+`dashboard/internal/telemetry/allowed-keys.json` on resource, scope, span
+and span event attributes, and clears the span status message. Its
+`error_mode` is `propagate`: a failing statement drops that batch for
+Honeycomb, never sends it unfiltered. The processor is the generated
+`platform/o11y-compare/values-otel-fanout-honeycomb.yaml`, the chart's
+second value file; after a change to `allowed-keys.json`, run
+`python3 scripts/o11y-dashboards-render.py`. `tests/test_o11y_compare.py`
+fails when the pipeline could send a key outside the allow-list, or when
+the allow-list holds a key that identifies a visitor (`client.address`,
+`user_agent.original`, `url.query`, `enduser.*` and the rest of
+`FORBIDDEN`).
+
+To stop sending to Honeycomb, one pull request removes the
+`traces/honeycomb` pipeline, the `otlp_http/honeycomb` exporter and the
+`extraEnvs` entry from `values-otel-fanout.yaml`, the second value file
+from `clusters/homelab/platform/o11y-compare.yaml` and the `world` rule
+from the `otel-fanout` policy, then runs `task render`. Tempo's pipeline
+does not change. The Secret goes with the rest of the experiment (below).
 
 In Grafana, the data sources `o11y-loki`, `o11y-tempo` (trace to logs by
 trace ID) and `o11y-prom` read the stores; Explore and the Logs, Traces and
@@ -606,7 +635,11 @@ To switch it off, one PR removes, then runs `task render`:
 - the benchmark Secret: the `./o11y-bench.sops.yaml` line of
   `platform/secrets/secret-generator.yaml`,
   `platform/secrets/o11y-bench.sops.yaml` and its `.example`, its line in
-  `scripts/seal-secrets-from-env.sh` and its row in `ci/secret-rotation.tsv`.
+  `scripts/seal-secrets-from-env.sh` and its row in `ci/secret-rotation.tsv`;
+  the Honeycomb files `platform/secrets/o11y-honeycomb*.sops.yaml` and their
+  rows in `ci/secret-rotation.tsv`, with the generator line, `.example` and
+  seal-script line of `./o11y-honeycomb.sops.yaml` (the configuration and
+  MCP files have none of these).
   Left in, `secrets-platform` fails every sync once the namespace is gone
   (`CreateNamespace` creates only its own destination), which pages
   `ArgoCDSyncStuck` and starts an auto-rollback;

@@ -3,6 +3,7 @@
 # Docs: docs/observability.md#stack-comparison.
 #
 #     homelab-dashboard --OTLP--> otel-fanout --> Loki, Tempo, Prometheus o11y-compare
+#                                             \-> Honeycomb (spans, allow-listed keys)
 #
 # Multi-source: the three charts, their values from this repo, and the
 # rendered Prometheus, ServiceMonitors, network policies and Grafana data
@@ -30,6 +31,7 @@ spec:
         releaseName: otel-fanout
         valueFiles:
           - $values/platform/o11y-compare/values-otel-fanout.yaml
+          - $values/platform/o11y-compare/values-otel-fanout-honeycomb.yaml
     - repoURL: https://grafana-community.github.io/helm-charts
       chart: loki
       # renovate: datasource=helm depName=loki registryUrl=https://grafana-community.github.io/helm-charts
