@@ -108,7 +108,8 @@ operator:
 
 1. Audiobookshelf, Settings, Users: a user `usage-exporter`, type "user",
    access to every library (a book library added later is then counted;
-   the exporter keeps only `mediaType` `book`), every permission off
+   the exporter keeps only `mediaType` `book` libraries with audio
+   tracks, so the Ebooks library is left out), every permission off
    (download, update, delete, upload). Settings, API Keys: a key for that
    user, no expiry (the 180-day rotation of
    [secrets.md](secrets.md#rotation-periods) applies).

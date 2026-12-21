@@ -73,10 +73,13 @@ def library_routes() -> dict:
         "/api/libraries": {"libraries": [
             {"id": "lib_books-1", "name": LIBRARY, "mediaType": "book"},
             {"id": "lib_books-2", "name": "More books", "mediaType": "book"},
+            {"id": "lib_ebooks", "name": "Ebooks", "mediaType": "book"},
             {"id": "lib_pod", "name": "Podcasts", "mediaType": "podcast"}]},
-        "/api/libraries/lib_books-1/stats": {"totalItems": 12, "totalDuration": 36000.7,
+        "/api/libraries/lib_books-1/stats": {"totalItems": 12, "totalDuration": 36000.7, "numAudioTracks": 30,
                                              "authorsWithCount": [{"name": AUTHOR}], "longestItems": [{"title": TITLE}]},
-        "/api/libraries/lib_books-2/stats": {"totalItems": 3, "totalDuration": 3599.6},
+        "/api/libraries/lib_books-2/stats": {"totalItems": 3, "totalDuration": 3599.6, "numAudioTracks": 3},
+        # Ebooks only: no audio, left out of the audiobook count.
+        "/api/libraries/lib_ebooks/stats": {"totalItems": 40, "totalDuration": 0, "numAudioTracks": 0},
         "/opds/stats": {"books": 40, "authors": 25, "categories": 3, "series": 2},
     }
 
@@ -358,6 +361,7 @@ def test_bad_plex_answer_fails_the_source(monkeypatch, fake, capsys, route, chan
     ("/api/libraries/lib_books-1/stats", lambda a: a.update(totalItems=1.5)),
     ("/api/libraries/lib_books-1/stats", lambda a: a.update(totalDuration=False)),
     ("/api/libraries/lib_books-1/stats", lambda a: a.update(totalDuration=-3)),
+    ("/api/libraries/lib_books-1/stats", lambda a: a.pop("numAudioTracks")),
 ])
 def test_bad_audiobookshelf_answer_fails_the_source(monkeypatch, fake, route, change):
     change(fake.routes[route])

@@ -96,5 +96,5 @@ spec:
       serviceAccountName: usage-exporter
       volumes:
       - configMap:
-          name: usage-exporter-9g2f7dhhmt
+          name: usage-exporter-hbm8tkg4m8
         name: app
