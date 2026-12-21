@@ -186,13 +186,17 @@ def set_up(iface: str, up: bool) -> None:
         fcntl.ioctl(sock.fileno(), SIOCSIFFLAGS, struct.pack("16sH", iface.encode(), flags).ljust(IFREQ_SIZE, b"\0"))
 
 
-def bounce(iface: str) -> None:
+def bounce(iface: str, ioctl: Ioctl) -> None:
     """Link down and up: stmmac_release frees the RX ring, stmmac_open refills it.
-    Talos re-adds the routes the kernel drops with the link."""
+    stmmac_open turns pause back on; turning it off before the link has
+    negotiated keeps it to one drop instead of a second one SETTLE s later
+    (#2578). Talos re-adds the routes the kernel drops with the link."""
     try:
         set_up(iface, False)
     finally:
         set_up(iface, True)
+    if not is_off(read_state(ioctl)):
+        turn_off(ioctl)
 
 
 class RxStall:
@@ -250,7 +254,7 @@ def watch(iface: str, ioctl: Ioctl, stall: RxStall, now: float, manual: bool) ->
         return False
     result: dict = {"iface": iface, "event": "bounced", "ok": True}
     try:
-        bounce(iface)
+        bounce(iface, ioctl)
     except OSError as e:
         result.update(ok=False, error=str(e))
     stall.bounced(now)

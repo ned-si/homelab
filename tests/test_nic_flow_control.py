@@ -145,14 +145,24 @@ class Counters:
         return self.rx, self.tx, self.carrier
 
 
-def run_loop(monkeypatch, nic, rounds, counters=None, on_tick=None):
-    """main() for `rounds` ticks of POLL seconds; returns the bounces, by tick."""
+def run_loop(monkeypatch, nic, rounds, counters=None, on_tick=None, set_up=None):
+    """main() for `rounds` ticks of POLL seconds; returns the bounces, by tick.
+    With `set_up`, the real bounce runs on it."""
     clock = [1000.0]
     ticks = iter(range(rounds - 1))
     bounces, handler = [], {}
+    real_bounce = fc.bounce
+
+    def bounce(iface, ioctl):
+        bounces.append(round((clock[0] - 1000) / fc.POLL))
+        if set_up:
+            real_bounce(iface, ioctl)
+
     monkeypatch.setattr(fc, "kernel_ioctl", lambda iface: nic)
     monkeypatch.setattr(fc, "read_counters", counters or Counters())
-    monkeypatch.setattr(fc, "bounce", lambda iface: bounces.append(round((clock[0] - 1000) / fc.POLL)))
+    monkeypatch.setattr(fc, "bounce", bounce)
+    if set_up:
+        monkeypatch.setattr(fc, "set_up", set_up)
     monkeypatch.setattr(fc.signal, "signal", lambda sig, fn: handler.update({sig: fn}))
     monkeypatch.setattr(fc.time, "monotonic", lambda: clock[0])
 
@@ -213,6 +223,21 @@ def test_loop_bounces_a_stalled_link_once_with_a_snapshot(monkeypatch, capsys, t
     assert nic.sets == 0
 
 
+def test_loop_sets_pause_once_per_bounce(monkeypatch, capsys):
+    # #2578: stmmac_open turns pause back on. The bounce sets it off before the
+    # link negotiates; the SETTLE recheck finds it off and does not set it
+    # again, which renegotiated the link a second time.
+    nic = FakeNic(autoneg=0, rx=0, tx=0, advertising=0)
+
+    def set_up(iface, up):
+        if up:
+            nic.pause, nic.advertising = [1, 1, 1], BOTH
+
+    assert run_loop(monkeypatch, nic, rounds=40, counters=Counters(rx_step=0), set_up=set_up) == [6]
+    assert nic.sets == 1 and fc.is_off(fc.read_state(nic))
+    assert not any(line.get("set") for line in log(capsys))
+
+
 def test_loop_bounces_again_after_the_limit(monkeypatch, capsys):
     bounces = run_loop(monkeypatch, FakeNic(autoneg=0, rx=0, tx=0, advertising=0), rounds=200,
                        counters=Counters(rx_step=0))
@@ -239,7 +264,7 @@ def test_loop_manual_bounce_under_the_same_limit(monkeypatch, capsys):
 
 
 def test_loop_logs_a_failed_bounce(monkeypatch, capsys):
-    def fail(iface):
+    def fail(iface, ioctl):
         raise OSError(1, "Operation not permitted")
     monkeypatch.setattr(fc, "read_counters", Counters())
     monkeypatch.setattr(fc, "bounce", fail)
@@ -340,9 +365,38 @@ def test_bounce_brings_the_link_up_even_when_down_fails(monkeypatch):
             raise OSError(1, "Operation not permitted")
 
     monkeypatch.setattr(fc, "set_up", set_up)
+    nic = FakeNic()
     with pytest.raises(OSError):
-        fc.bounce("end0")
-    assert calls == [False, True]
+        fc.bounce("end0", nic)
+    assert calls == [False, True] and nic.sets == 0
+
+
+def test_bounce_turns_pause_off_after_up_before_the_link_negotiates(monkeypatch):
+    # #2578: set while down, stmmac_open would turn it back on.
+    calls = []
+    nic = FakeNic(autoneg=0, rx=0, tx=0, advertising=0)
+
+    def set_up(iface, up):
+        calls.append("up" if up else "down")
+        if up:
+            nic.pause, nic.advertising = [1, 1, 1], BOTH
+
+    def ioctl(data):
+        if struct.unpack_from("=I", data)[0] == fc.ETHTOOL_SPAUSEPARAM:
+            calls.append("pause off")
+        return nic(data)
+
+    monkeypatch.setattr(fc, "set_up", set_up)
+    fc.bounce("end0", ioctl)
+    assert calls == ["down", "up", "pause off"]
+    assert fc.is_off(fc.read_state(nic))
+
+
+def test_bounce_leaves_pause_alone_when_it_stays_off(monkeypatch):
+    monkeypatch.setattr(fc, "set_up", lambda iface, up: None)
+    nic = FakeNic(autoneg=0, rx=0, tx=0, advertising=0)
+    fc.bounce("end0", nic)
+    assert nic.sets == 0
 
 
 def test_check_mode(monkeypatch):
