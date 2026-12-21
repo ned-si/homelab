@@ -24,8 +24,13 @@
 #   backup-verify, books, theater
 #                   baseline: NFS volumes, and images that start as root
 #                   (reasons at each namespace below).
-#   immich, keycloak, mealie, paperless, syncthing
-#                   baseline: an app fails restricted (#726, then #1020).
+#   immich          baseline: immich-server runs as root, the owner of the
+#                   library on immich-data, with CHOWN, DAC_OVERRIDE and
+#                   FOWNER; immich-library-backup-local mounts the NAS as an
+#                   NFS volume.
+#   keycloak, mealie, paperless, syncthing
+#                   baseline until their flip, one pull request each (#1020):
+#                   scripts/psa-readiness.sh reads READY for all four.
 #   ingress         baseline: unused, holds no pods (#1022).
 #
 # `argocd.argoproj.io/sync-options: Delete=false,Prune=false`: Argo CD never
