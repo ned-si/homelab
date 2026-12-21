@@ -146,7 +146,7 @@ size. Requirement numbers in brackets.
 - [x] 9. `docs(techradar): Loki and Tempo on trial for #801`: Loki moves
       from `hold` to `trial`, Tempo added in `trial`, both linked to #801;
       `apps/website/techradar/` regenerated. [12.3] (#2224)
-- [ ] 10. Measure experiment A, one session, after 72 hours of complete
+- [x] 10. Measure experiment A, one session, after 72 hours of complete
       data counted from the later of tasks 5 and 6 going live, and at
       most 13 days after it, on `--check`'s `suggested_window`, `--disk`
       in weekday daytime: the
@@ -155,7 +155,8 @@ size. Requirement numbers in brackets.
       results directory, then
       `docs(specs): observability-stack-choice experiment A results`
       (the figures in [design, Results](design.md#results)). [2.4, 4.3,
-      5, 6, 7, 9]
+      5, 6, 7, 9] (#2434, #2442, #2487, #2491, #2488; shorter
+      windows and no operator check, on his word: design Results)
 - [ ] 11. The operator's go on experiment B, asked in chat with report A.
       No go: tasks 12-18 move to a `deferred` issue with his reason and
       are removed here, then task 19. [10]
