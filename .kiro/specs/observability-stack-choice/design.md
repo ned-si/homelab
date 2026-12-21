@@ -17,10 +17,12 @@ times the same queries through both query APIs. A script on the
 operator's Mac reads the disk figures, the counts and the benchmark, and
 writes the raw results to the results directory.
 
-Experiment B reuses all of it: the fan-out collector stops sending logs
-and metrics to SigNoz, starts sending traces to Honeycomb (EU, free plan)
-through an attribute allow-list, and the web role gets a fault switch
-that only synthetic requests can trip, in a fixed window.
+Experiment B reuses the Grafana half of it: the fan-out collector stops
+sending anything to SigNoz (left out of B, operator, 2026-12-21), starts
+sending traces to Honeycomb (EU, free plan) through an attribute
+allow-list, and the web role gets a fault switch that only synthetic
+requests can trip, in a fixed window. B's SLO panels, hunt queries and
+alert queries come from their own file, `queries-b.json`.
 
 ```mermaid
 flowchart LR
@@ -29,7 +31,7 @@ flowchart LR
   COL[homelab-dashboard-collector] -- push + traceparent --> WEB
   COL -- OTLP/HTTP --> FO[otel-fanout]
   WEB -- OTLP/HTTP --> FO
-  FO -- traces, logs, metrics --> SZC[signoz-otel-collector] --> CH[(ClickHouse)]
+  FO -- A only: traces, logs, metrics --> SZC[signoz-otel-collector] --> CH[(ClickHouse)]
   FO -- logs --> LOKI[(Loki)]
   FO -- traces --> TEMPO[(Tempo)]
   FO -- metrics --> PO[(Prometheus o11y-compare)]
@@ -184,7 +186,7 @@ off and `clusterRole.create: false` (the default).
 | `tempo` | chart `tempo` (grafana-community), monolithic (`target: all`) | PVC 5 GiB `iscsi` (backend blocks only, `/var/tempo/traces`); the live-store WAL and local blocks (`/var/tempo/live-store`) and `storage.trace.wal.path` (`/var/tempo/wal`) on a memory `emptyDir`, 256Mi | 50m, 256Mi / 1Gi |
 | `prometheus-o11y-compare` | `Prometheus` resource `o11y-compare` (local manifest) | PVC 5 GiB `iscsi` (TSDB and WAL) | 50m, 256Mi / 1Gi |
 | `o11y-loadgen` | Deployment, `loadgen.py` from a ConfigMap | none | 5m, 16Mi / 64Mi |
-| `o11y-bench` | CronJob, suspended, `bench.py` and `queries.json` from a ConfigMap | none | 50m, 64Mi / 256Mi |
+| `o11y-bench` | CronJob, suspended, `bench.py`, `queries.json` and (B) `queries-b.json` from a ConfigMap | none | 50m, 64Mi / 256Mi |
 
 `iscsi`, not `iscsi-retain`: the data is disposable telemetry, as
 SigNoz's is. The WALs go to memory so that each volume holds persisted
@@ -197,10 +199,13 @@ pod carry a preferred pod affinity to the ClickHouse pod
 and iSCSI path, so a query time difference is not a node difference. Today
 that node is `homelab-w-1`; its CPU use is recorded with every benchmark.
 
-Retention: 30 days on each experiment store (Loki `retention_period:
-720h` with the compactor's retention on, Tempo `block_retention: 720h`,
-Prometheus `retention: 30d`, `retentionSize: 4GB`). The stores are not
-recreated for experiment B, so they keep 30 days from A's go-live. SigNoz
+Retention: 30 days on each experiment store during A (Loki
+`retention_period: 720h` with the compactor's retention on, Tempo
+`block_retention: 720h`, Prometheus `retention: 30d`, `retentionSize:
+4GB`), 60 days since the parking of 2026-12-11 (#2488: Loki
+`retention_period: 1440h`, Tempo `retention: 1440h`, Prometheus
+`retention: 60d`, `retentionSize` unchanged). The stores are not
+recreated for experiment B, so they keep 60 days from A's go-live. SigNoz
 keeps its settings, read live on 2026-12-04 from the ClickHouse TTLs:
 logs 15 days (unchanged, Requirement 8.5), traces 15 days
 (`signoz_index_v3`, `signoz_spans`, `traces_v3_resource`: 1,296,000 s),
@@ -212,8 +217,8 @@ SigNoz API gave the same on 2026-12-04 (task 1): `GET
 `metrics_ttl_duration_hrs: 720`, no cold storage. Measurement step 2
 compares against those. Each window's `W1`, and the measurement
 itself, fall at most 13 days after that experiment's go-live (SigNoz
-traces keep 15 days) and, in B, at most 29 days after A's go-live (the
-Grafana stores keep 30): no store has deleted any experiment data yet,
+traces keep 15 days) and, in B, at most 59 days after A's go-live (the
+Grafana stores keep 60): no store has deleted any experiment data yet,
 and the volume differences and scratch copies cover the same rows. When
 B's second bound fails, `--disk` marks the Loki, Tempo and Prometheus
 lines `invalid` with the reason, and the report says so.
@@ -377,13 +382,14 @@ protocol set to `null`, and `ports.<name>.enabled: false` for `otlp`,
 `jaeger-compact`, `jaeger-thrift`, `jaeger-grpc` and `zipkin`, `metrics`
 on for 8888.
 
-Experiment B changes the exporters to `traces: [otlp_http/signoz,
-otlp_http/tempo]`, `logs: [otlp_http/loki]`, `metrics: [otlp_http/prom]`, and
+Experiment B, in two steps. Task 15 removes `otlp_http/signoz`: the
+pipelines become `traces: [otlp_http/tempo]`, `logs: [otlp_http/loki]`,
+`metrics: [otlp_http/prom]`, each with `[memory_limiter, batch]`. Task 15a
 adds a second traces pipeline on the same receiver, `traces/honeycomb`:
 processors `[memory_limiter, batch, transform/honeycomb]`, exporter
 `otlp_http/honeycomb` ([Honeycomb set-up](#honeycomb-set-up)). The filter
-sits in its own pipeline so that SigNoz and Tempo keep receiving the
-unfiltered spans, identical to each other.
+sits in its own pipeline so that Tempo keeps receiving the unfiltered
+spans.
 
 ## Network policies
 
@@ -394,7 +400,7 @@ Namespace `o11y-compare` is enforced from the start: an
 
 | Component | In | Out |
 | --- | --- | --- |
-| `otel-fanout` | `homelab-dashboard` collector and web pods on 4318; main Prometheus on 8888 | `signoz-otel-collector` 4318, `loki` 3100, `tempo` 4318, `prometheus-o11y-compare` 9090; B: `world` 443 |
+| `otel-fanout` | `homelab-dashboard` collector and web pods on 4318; main Prometheus on 8888 | `signoz-otel-collector` 4318, `loki` 3100, `tempo` 4318, `prometheus-o11y-compare` 9090; B: `world` 443 (task 15a), and the SigNoz rule stays, unused, until task 19 |
 | `loki` | `otel-fanout` and Grafana on 3100 | none |
 | `tempo` | `otel-fanout` on 4318, Grafana on 3200 | none |
 | `prometheus-o11y-compare` | `otel-fanout`, Grafana and the main Prometheus on 9090 | none |
@@ -442,12 +448,16 @@ does, which no alert or public figure reads.
 
 ## Dashboards
 
-`platform/o11y-compare/bench/queries.json` is the single source: each
+`platform/o11y-compare/bench/queries.json` is experiment A's single source: each
 entry has an `id`, a `panel` title, a `signal`, a `range` (`1h`, `24h`,
-`72h`), and per contender (`grafana`, `signoz`, B: `honeycomb`) the query
+`72h`), and per contender (`grafana`, `signoz`) the query
 body: for Grafana the data source uid and the PromQL, LogQL or TraceQL;
 for SigNoz the `/api/v5/query_range` composite query (PromQL for metrics,
-the builder for logs and traces). Metric names differ after each OTLP
+the builder for logs and traces). Experiment B's queries are in their own
+file, `platform/o11y-compare/bench/queries-b.json` (`experiment: "b"`,
+contenders `grafana` and `honeycomb`, [SLO dashboards](#slo-dashboards)):
+`queries.json` and its validation keep A's fixed id set and contenders,
+so A's committed dashboards and tests stay byte-identical. Metric names differ after each OTLP
 translation (histogram suffixes, open fact 4); each body uses its
 contender's name, and the agreeing counts (Requirement 4.3) prove the
 panels mean the same thing.
@@ -504,7 +514,7 @@ whole hours, ending at least one hour before the measurement.
 | SigNoz, traces | the experiment's rows of `signoz_index_v3`, the only table the exporter writes one row per span (open fact 5; `signoz_spans` exists but exporter v0.166 no longer writes it), of `signoz_error_index_v2` (one row per exception event, if any) and of `traces_v3_resource`, copied into scratch tables ([below](#clickhouse-scratch-copies)); plus, as the full footprint, `sum(bytes_on_disk)` of all active parts of `signoz_traces` minus the baseline recorded before go-live | spans in `signoz_index_v3` with the experiment's `serviceName`, in the window |
 | SigNoz, logs | the experiment's rows of `signoz_logs.logs_v2` (`scope_name = 'homelab-dashboard'`, the OTLP path; Vector's copy has scope `vector`) and their `logs_v2_resource` rows, in scratch tables | those rows |
 | SigNoz, metrics (bridged) | the experiment's rows of `signoz_metrics.samples_v4` and `time_series_v4` (`resource_attrs['service.name']` of the experiment), without the metric names `signozspanmetrics` emits (`metric_name LIKE 'signoz\_%'`, open fact 5), in scratch tables | metric points: `otelcol_exporter_sent_metric_points_total{exporter="otlp_http/signoz"}` increase over the window; `samples_v4` rows in their own column |
-| SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report, in A and in B (part of SigNoz's traces-only footprint) | `samples_v4` rows only, no per-item figure |
+| SigNoz, span metrics (derived, no counterpart) | the same tables, those metric names only, in their own scratch tables; on its own row of the report, in A | `samples_v4` rows only, no per-item figure |
 | SigNoz, metrics, full footprint | all of `signoz_metrics` minus the baseline; includes the derived series, and says so | metric points sent to SigNoz; `samples_v4` rows, both kinds, in their own column |
 | Loki | `kubelet_volume_stats_used_bytes` of its PVC at W1, minus the value at W0 (WAL in memory, so this is chunks, index and compactor files) | `sum(count_over_time({service_name=~"homelab-dashboard-.+"}[<window>]))` |
 | Tempo | the same volume difference on its PVC (backend blocks only: the live-store WAL and local blocks are in memory, and the metrics generator is off) | spans: TraceQL metrics `{resource.service.name=~"homelab-dashboard-.+"} \| count_over_time()` summed over the window (read from the backend blocks, open fact 1) |
@@ -746,24 +756,38 @@ The operator-check list (filled with real URLs by the session):
 
 ## Experiment B
 
-Starts only after the operator's go on report A (Requirement 10).
+Starts only after the operator's go on report A (Requirement 10), given
+on 2026-12-21: the Grafana stack (logs, metrics, traces) against
+Honeycomb (traces only, free plan). SigNoz is out of B and not repaired
+for it: ClickHouse has been in CrashLoopBackOff since about 10:30Z that
+day. The operator signs up to Honeycomb and checks B's dashboards on
+2026-12-24 (Requirement 11.10).
 
 ### Honeycomb set-up
 
-The operator creates a free Honeycomb account in the EU region
+On 2026-12-24 (task 13, asked in chat at 08:00Z, earlier if he offers),
+the operator creates a free Honeycomb account in the EU region
 (`ui.eu1.honeycomb.io`), with no payment card, an environment
 `homelab-o11y`, an ingest key and a configuration key (boards, queries,
 columns). Both are owner actions, asked in chat with these exact steps.
-The ingest key goes to `platform/secrets/o11y-honeycomb.sops.yaml` (key
-`ingest-key`, Secret `o11y-compare/honeycomb`, read by `otel-fanout` as
-the header `x-honeycomb-team`). The operator puts both keys in his local secrets file (the plaintext
-working copy of [docs/secrets.md](../../../docs/secrets.md)) as
-`HONEYCOMB_INGEST_KEY` and `HONEYCOMB_CONFIG_KEY`; task 15 seals them
-from there with `scripts/seal-secrets-from-env.sh`, and checks their presence
-without printing them. The configuration key goes to
-`platform/secrets/o11y-honeycomb-config.sops.yaml`, which no Secret
-generator lists: only `scripts/o11y-honeycomb-board.py` reads it, on the
-Mac, through `scripts/lib/sops-age.sh`; it never reaches the cluster.
+He puts both keys in his local secrets file (the plaintext working copy
+of [docs/secrets.md](../../../docs/secrets.md)) as `HONEYCOMB_INGEST_KEY`
+and `HONEYCOMB_CONFIG_KEY`, never in chat. The merge step of task 15a
+seals them from there with `scripts/seal-secrets-from-env.sh`, checks
+their presence without printing them, and adds the generator and
+rotation lines before that pull request merges:
+
+- The ingest key goes to `platform/secrets/o11y-honeycomb.sops.yaml`
+  (key `ingest-key`, Secret `o11y-compare/honeycomb`, listed in
+  `platform/secrets/secret-generator.yaml`), read by `otel-fanout` as
+  env `HONEYCOMB_INGEST_KEY` and sent as the header `x-honeycomb-team`.
+- The configuration key goes to
+  `platform/secrets/o11y-honeycomb-config.sops.yaml` (key `config-key`),
+  which no Secret generator lists: only `scripts/o11y-honeycomb-board.py`
+  reads it, on the Mac, through `scripts/lib/sops-age.sh`; it never
+  reaches the cluster.
+- Both files get a line in `ci/secret-rotation.tsv`. Their `.example`
+  templates and seal-script map lines ship with task 15a.
 
 Exporter `otlp_http/honeycomb`: endpoint `https://api.eu1.honeycomb.io`,
 dataset from the service name, its own queue and retries. Processor
@@ -810,28 +834,33 @@ Volume: about 70,000 spans a day is 2.1 M a month, about 10% of the free
 plan's 20 M events. The plan has no SLO feature (SLOs start on the paid
 plan), two triggers (none used) and BubbleUp. Over the monthly limit
 Honeycomb notifies, then throttles after a second month; with no card
-there is nothing to bill.
+there is nothing to bill. What the whole homelab would send is the
+[Events per month](#events-per-month) estimate.
 
 ### SLO dashboards
 
 Two objectives of the web role, both 99.5% over the dashboard's time
-range (no recording rules, which SigNoz and Honeycomb lack):
+range (no recording rules, which Honeycomb lacks):
 
 - Availability: requests not answered 5xx, out of all requests.
 - Latency: requests answered within 100 ms (`le="0.1"`, the largest
   bucket of `homelab_dashboard_http_request_duration_seconds`), out of all
   requests.
 
-Panels, the same on each contender: the two SLIs over the range, the error
-budget left at 99.5%, the burn rate over 1 h and 6 h, bad requests per
-minute. Grafana computes them from the metrics in the `o11y-compare`
-Prometheus (the standard way there), SigNoz and Honeycomb from the
-`http.request` spans. Grafana `O11y compare / SLO` (uid
-`o11y-compare-slo`), SigNoz `O11y compare / SLO`, Honeycomb board
-`O11y compare / SLO` with one saved query per panel (calculated fields
-`sli_available` and `sli_fast`), created by
+Panels S1-S6 of `queries-b.json`, the same on each contender: the two
+SLIs over the range, the error budget left at 99.5%, the burn rate over
+1 h and 6 h, bad requests per minute. Grafana computes them from the
+metrics in the `o11y-compare` Prometheus (the standard way there),
+Honeycomb from the `http.request` spans of dataset
+`homelab-dashboard-web`. Grafana `O11y compare / SLO` (uid
+`o11y-compare-slo`, a ConfigMap in `monitoring` like A's dashboard);
+Honeycomb board `O11y compare / SLO` with one saved query per panel
+(calculated fields `sli_available` and `sli_fast`), created by
 `scripts/o11y-honeycomb-board.py` from the `honeycomb` bodies of
-`queries.json`.
+`queries-b.json`, once the configuration key exists (2026-12-24).
+`--slo` also computes Grafana's SLIs from Tempo's spans, so the
+agreement (Requirement 11.3) can be read against the same source as
+well as against the metrics.
 
 ### The fault
 
@@ -852,52 +881,73 @@ label, not the cause. At start the web role logs one INFO record
 the matcher. The ground truth for the report is the `DASHBOARD_FAULT`
 value and the matcher's Go tests.
 
-Timing: task 15 merges Monday to Wednesday only, in the weekday window.
-The fault window is the first weekday after the merge day, 09:00-15:00Z,
-set in that pull request, so no merge starts or stops it. The pull
-request sets the fault date for the day `scripts/pr-merge.sh` is started
-(Monday to Wednesday, before 19:00Z). If GitHub has not merged it by
-21:00Z that day, the session disables auto-merge (`env -u TERM_PROGRAM gh
-pr merge <n> --repo ned-si/homelab --disable-auto`), moves the date to
-the first weekday after the next allowed merge day, and starts again
-then. After the sync, the session checks that the go-live is before
-21:00Z of the day before the fault window; if not, a follow-up pull
-request moves the fault window one weekday later before it opens, and
-B's `W0` is the go-live of that follow-up. B's
-measurement window is `W0` = go-live (the sync of task 15) rounded up to
-the hour, `W1` = `W0` + 72 h. With a Monday-to-Wednesday merge, `W1` is
-always at least 24 h after the fault ends, and the whole fault window
-lies inside `[W0, W1)`. `--window` for B exits 2 unless it contains the
-whole fault window, which the script reads from the live
-`DASHBOARD_FAULT` of Deployment `homelab-dashboard-web`.
+Timing (operator, 2026-12-21). Honeycomb can receive nothing before the
+signup on 2026-12-24, so the fault runs that day, after the Honeycomb
+export is live:
+`DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`,
+set by task 15, so no later merge starts or stops it. This replaces the
+earlier rule (the first weekday after task 15's merge day), which would
+put the fault before Honeycomb exists.
+
+- Task 15 goes live in weekday daytime, `scripts/pr-merge.sh` started
+  Monday to Wednesday before 19:00Z, between 2026-12-21 17:00Z and
+  2026-12-23 21:00Z.
+- Task 15a, the Honeycomb export, goes live on 2026-12-24 by 09:45Z.
+- B's measurement window is `W0` = task 15's go-live rounded up to the
+  hour, `W1` = `W0` + 72 h. With that go-live, `W1` falls on 2026-12-24
+  17:00Z or later, and the fault window and the hunt range lie inside
+  `[W0, W1)`.
+- `--window` for B exits 2 unless it contains the whole fault window,
+  which the script reads from the live `DASHBOARD_FAULT` of Deployment
+  `homelab-dashboard-web`.
+
+Fallbacks:
+
+- Task 15 not live by 2026-12-23 21:00Z: the fault window moves to
+  10:00-16:00Z of the first weekday after both task 15's go-live day and
+  Honeycomb's go-live day (in task 15's pull request if it has not
+  merged, else in a follow-up), and the orchestrator tells the operator
+  that his check on the 24th will not show the fault.
+- Task 15a not live by 2026-12-24 09:45Z: a follow-up pull request moves
+  the fault window to the first whole hour at least 1 h after
+  Honeycomb's go-live, 6 h long, if it then ends by 19:00Z that day;
+  otherwise to `2026-12-28T10:00:00Z/2026-12-28T16:00:00Z`. If the moved
+  window ends after `W1`, B's `W0` becomes the go-live of the follow-up,
+  which restarts the web role.
+- The free plan needs a card or a paid feature: Honeycomb leaves B
+  (Requirement 11.2), task 15a does not merge, and B runs on the Grafana
+  stack alone, with the report saying why. The fault window stays, and
+  `H0` is the fault day's 00:00Z.
 
 ### The hunt
 
 Started from the symptom only: "the SLO dashboard shows bad requests on
-<fault day>; find what they have in common". The hunt range is the fault
-day, `[<fault day>T00:00Z, +24h)`. Bad requests are the SLO's bad
-events: `http.request` spans (or, for Grafana's first step, requests)
-answered 5xx or slower than 100 ms. The measuring session knows the
-fault from this spec, so the protocol is mechanical: the same fixed
-steps and stopping rule give the same query count whoever runs them,
-and the session reads only the contenders' query APIs during the hunt.
+<fault day>; find what they have in common". The hunt range is
+`[H0, fault end + 1 h)`, where `H0` is the first whole hour with
+Honeycomb spans; both contenders use the same range (2026-12-24 10:00Z
+to 17:00Z on the plan's timing). Bad requests are the SLO's bad events:
+`http.request` spans (or request records) answered 5xx or slower than
+100 ms. The measuring session knows the fault from this spec, so the
+protocol is mechanical: the same fixed steps and stopping rule give the
+same query count whoever runs them, and the session reads only the
+contenders' query APIs during the hunt.
 
 - Grafana stack: the SLO dashboard; then Tempo's TraceQL `compare()`
   (what Traces Drilldown's Comparison tab runs) with the bad requests as
   the selection and all `http.request` spans as the baseline; then Loki
-  for the trace IDs of the first 20 bad spans. Logs and metrics may be
-  used: the stack has all three.
-- SigNoz: the SLO dashboard; then the group-by walk below. If task 12
-  finds a selection-against-baseline comparison in SigNoz at the pinned
-  version, the hunt runs it first, as for the other two, and the walk
-  only if it does not find the cause.
-- Honeycomb: BubbleUp on the bad requests in the SLO board's heatmap. The
-  free plan has no query API; if the Honeycomb MCP server's query tool
-  works with the configuration key, the run uses it; otherwise the
-  operator runs BubbleUp during his check, with three written steps, and
-  reports what it showed.
+  for the request records of `homelab-dashboard-web` filtered by their
+  structured fields, `status >= 500` or `duration_ms > 100`, newest 20.
+  These are the same requests as the bad spans, so no trace ID has to
+  cross from one query to the next. Logs and metrics may be used: the
+  stack has all three.
+- Honeycomb: BubbleUp on the bad requests in the latency SLI query's
+  heatmap. If task 12 finds the Query Data API or the Honeycomb MCP
+  server's query tool usable on the free plan, the session runs it;
+  otherwise the operator runs BubbleUp during his check, with three
+  written steps, and reports what it showed.
 
-The group-by walk (SigNoz, and anyone without a comparison feature):
+The group-by walk, the fallback for a contender whose comparison does
+not find the cause:
 
 1. Candidates: the string and boolean attributes of the `http.request`
    allow-list, plus `http.response.status_code` (a category here), in
@@ -916,55 +966,153 @@ The group-by walk (SigNoz, and anyone without a comparison feature):
 4. Stop when a full pass fixes nothing, or after 3 levels.
 
 "Found", for every contender: `app.lang=fr` and `app.theme=light` are
-both named, by the walk's fixed values, or among the top 5 attributes of
-`compare()` or BubbleUp ranked by the difference between selection and
-baseline. Recorded per contender: each query, the attributes it named,
+both named, among the top 5 attributes of `compare()` or BubbleUp ranked
+by the difference between selection and baseline, or by the walk's fixed
+values. Recorded per contender: each query, the attributes it named,
 the number of queries until "found" (or "not found" at the stop), the
 sum of their response times.
 
+### Alerts as span queries
+
+The homelab's `SLOErrorBudgetBurnFast`
+(`platform/kube-prometheus-stack/routes/slo.yaml`) is true when the
+error ratio is over 14.4 x 0.5% = 7.2% in both the 1 h and the 5 m
+window, or over 6 x 0.5% = 3% in both the 6 h and the 30 m window. B
+writes the same pairs for each SLI of [SLO dashboards](#slo-dashboards)
+as entries A1-A8 of `queries-b.json`, and creates no rule, trigger or
+channel anywhere (Requirement 8.1):
+
+| Ids | SLI | Pairs | Grafana body | Honeycomb body |
+| --- | --- | --- | --- | --- |
+| A1, A2 | availability | fast, slow | PromQL on `o11y-prom` (the metrics) | none: Honeycomb has no metrics in B |
+| A3, A4 | latency | fast, slow | PromQL on `o11y-prom` | none |
+| A5, A6 | availability | fast, slow | TraceQL metrics on `o11y-tempo` (the spans) | one trigger-shaped query per window |
+| A7, A8 | latency | fast, slow | TraceQL metrics on `o11y-tempo` | one trigger-shaped query per window |
+
+A trigger-shaped query is what a Honeycomb trigger would run: dataset
+`homelab-dashboard-web`, `name = http.request`, `AVG(sli_available)` or
+`AVG(sli_fast)` over a time range equal to the window, true below
+1 - 0.072 = 0.928 (fast pair) or 1 - 0.03 = 0.97 (slow pair). Eight in
+all, saved on the board by `scripts/o11y-honeycomb-board.py`.
+
+`--alerts --range <hunt range>` evaluates the Grafana bodies at 60 s
+steps. An entry is true at a minute when both its windows are over the
+threshold; the rule's `for: 2m` is left out, so "first true" is the
+condition's first minute. Per entry, `alerts.json` gives the first true,
+the last true and the minutes true inside and outside the fault window.
+The long windows reach before `H0`: Grafana has that data, Honeycomb has
+none before `H0`, so Honeycomb's windows cover less than their length
+until `H0` + 6 h, and the report says so. For Honeycomb, the session
+evaluates the eight queries the same way if task 12 finds a usable query
+API; otherwise the operator reads each at his check, over the window
+ending at the fault end, and says whether it is over its threshold.
+
+### Events per month
+
+`--events` estimates what the whole homelab would send to Honeycomb in a
+month, against the free plan's 20,000,000 events (Requirement 11.9).
+Read-only, from the main Prometheus:
+
+- Logs: `vector_component_sent_events_total` of Vector's two sinks
+  (`signoz_pods`, `signoz_talos`) over the 7 complete days that end at
+  `--until`, x 30 / 7, with the last of those days x 30 apart (the
+  Tetragon trim runs in parallel). Tetragon apart:
+  `vector_log_events_total{exported_namespace="tetragon"}`, which
+  `pods_route` never drops. Not `vector_log_events_total` as a whole:
+  it counts before `pods_route` drops ClickHouse's own lines (58.7 M of
+  62 M on 2026-12-20). `--until` defaults to the start of the current UTC
+  day. While SigNoz is down the session passes
+  `--until 2026-12-21T00:00:00Z`: Vector's pod sink blocks when SigNoz
+  does not answer, which stops Vector reading, so later days undercount
+  (44 events/s at 15:40Z on 2026-12-21 against 602 a week before).
+- Spans: `otelcol_exporter_sent_spans` of `otlp_http/tempo` over the
+  last complete day, x 30. `homelab-dashboard` is the only traced
+  service; the load generator's requests are included, and the report
+  says so.
+- Metrics: the main Prometheus's series counted as Honeycomb counts
+  metric events, by the formula task 12 records.
+- The total against 20,000,000, with and without Tetragon, in
+  `events.json`.
+
 ### Measurement, experiment B
 
-The procedure of experiment A, steps 1 to 8, with these changes:
+One agent session, as in A, with `scripts/o11y-compare-measure.py`
+producing every number. Soak and window: `[W0, W1)` of
+[The fault](#the-fault), 72 hours with the fault window inside it,
+complete by step 1's rule, `W1` at most 13 days after B's go-live and at
+most 59 days after A's go-live, else the Loki, Tempo and Prometheus disk
+lines are `invalid` ([Retention](#components-in-o11y-compare)).
 
-- Soak and window: `[W0, W1)` of [The fault](#the-fault), 72 hours with
-  the fault window inside it, complete by step 1's rule; the session
-  starts at `W1` + 1 h at the earliest, and at most 13 days after B's
-  go-live. `W1` at most 29 days after A's go-live, else the Loki, Tempo
-  and Prometheus disk lines are `invalid` ([Retention](#components-in-o11y-compare)).
-- Counts: SigNoz traces only and Honeycomb traces only
-  (Requirement 11.1); for Honeycomb, `otelcol_exporter_sent_spans`
-  of `otlp_http/honeycomb` against Tempo's span count.
-- Disk: as in A for SigNoz traces and the Grafana stack; SigNoz logs and
-  bridged metrics are not measured (none sent in B). SigNoz's derived
-  span-metrics row is measured as in A and reported as part of SigNoz's
-  traces-only footprint.
-- Bench: the B query set (the SLO panels and the hunt's queries), in
-  cluster, as in A. Honeycomb query times, where task 12 found the MCP
-  query tool usable on the free plan: ten runs from the Mac, reported on
-  separate rows labelled "through MCP from the Mac, WAN and model round
-  trip included, not comparable to the in-cluster figures"; otherwise
-  "not measurable on the free plan".
-- The hunt, then the SLO agreement (Requirement 11.3).
-- Step 2 also lists Honeycomb's dataset columns and checks them against
-  `allowed-keys.json`; a column outside it stops the run, the Honeycomb
-  pipeline is turned off by a pull request, and the operator is told.
+After the hunt range ends (2026-12-24 17:00Z on the plan's timing):
 
-A's dashboards stay as they are and are not part of B's check. Task 15
-adds a text panel at the top of SigNoz's `O11y compare /
-homelab-dashboard`: "Logs and metrics stopped at experiment B's
-go-live."
+1. `--check --go-live-a <t> --go-live-b <t>`: the Grafana stack's
+   periods as in A. Honeycomb's completeness is kept apart: its period
+   starts at its first sent hour (`honeycomb_periods`), its spans are
+   `otelcol_exporter_sent_spans` of `otlp_http/honeycomb` against
+   Tempo's span count over the same hours, and it never ends the Grafana
+   stack's periods. Without this, the days before the signup would make
+   every B period incomplete.
+2. Settings: no alert rule, contact point or notification policy in
+   Grafana for the experiment, no trigger in Honeycomb, and Honeycomb's
+   dataset columns checked against `allowed-keys.json`. A column outside
+   it stops the run, the Honeycomb pipeline is turned off by a pull
+   request, and the operator is told.
+3. `--hunt --range <H0>/<fault end + 1 h>`: [The hunt](#the-hunt) for
+   the Grafana stack, through the API server's service proxy to Tempo and
+   Loki; Honeycomb's rows from `--honeycomb-hunt <file>`. Writes
+   `hunt.json`.
+4. `--slo --range <same>`: Grafana's SLIs from the metrics and from the
+   spans, and the agreement within 0.1 point with Honeycomb's values from
+   `--honeycomb-sli <file>`. Writes `slo.json`.
+5. `--alerts --range <same>`: [Alerts as span queries](#alerts-as-span-queries),
+   Honeycomb's rows from `--honeycomb-alerts <file>`. Writes
+   `alerts.json`.
+6. Pause: `send_message` with severity `warning` to the orchestrator: the
+   B check list below, the hunt, SLO and alert figures so far, and the
+   question "Anything wrong or missing on these dashboards?".
+
+The Honeycomb files are written by the session when task 12 found a
+usable query API, otherwise from the operator's answer to step 6; steps
+3 to 5 then run again with them (they only read).
+
+From `W1` + 1 h, in the weekday time `--disk` allows:
+
+7. `--disk --window <W0>/<W1>`: the Loki, Tempo and Prometheus lines as
+   in A, and Honeycomb's events-sent row. No ClickHouse at all: no
+   scratch copies, no full-footprint or shared lines, no volume guard, no
+   `--baseline`.
+8. `--bench --window <W0>/<W1>`: the Job with
+   `BENCH_QUERIES=/app/queries-b.json`, Grafana only; no ClickHouse
+   setting read. Honeycomb query times, where task 12 found the Query
+   Data API or the MCP query tool usable on the free plan: ten runs from
+   the Mac, on separate rows labelled "from the Mac, WAN (and, through
+   MCP, the model round trip) included, not comparable to the in-cluster
+   figures"; otherwise "not measurable on the free plan".
+9. `--works --window <W0>/<W1>`: item 1 per Grafana signal and for
+   Honeycomb's traces, the SLO dashboards (the operator's), the hunt's
+   "found", the alert queries answered, item 7 (the operator's).
+10. `--events --until <t>`: [Events per month](#events-per-month). Writes
+    `events.json`.
+11. After both the operator's answer and steps 7 to 10: apply his
+    feedback as in A's step 7, write `report-b.md` in the results
+    directory, and open the pull request that adds the figures to
+    [Results](#results).
+12. End with the report path and the question for task 19, the choice.
+
+A's dashboards stay as they are and are not part of B's check. SigNoz's
+`O11y compare / homelab-dashboard` keeps its experiment A data and gets
+nothing new.
 
 The operator-check list for B (filled with real URLs by the session).
-Every row shows, in the fault window, about one bad request a minute
+Every SLO row shows, in the fault window, about one bad request a minute
 (the matching synthetic requests: all slow, three in ten 500), and none
 outside it, apart from real slow visitor requests.
 
 | Name | Contender | URL | Shows | Login |
 | --- | --- | --- | --- | --- |
 | O11y compare / SLO | Grafana | `https://grafana.lilalala.com/d/o11y-compare-slo` | the two SLIs, budget left, burn 1 h and 6 h, bad requests per minute; the dip and the burn in the fault window | Keycloak (group `admins`, TOTP) |
-| Traces Drilldown, Comparison tab, bad `http.request` spans on the fault day | Grafana | `https://grafana.lilalala.com/a/grafana-exploretraces-app` | `app.lang=fr` and `app.theme=light` ranked at the top | Keycloak |
-| O11y compare / SLO | SigNoz | `https://signoz.lilalala.com/dashboard/<id>` | the same panels and values, from the spans | Keycloak (`admins`, TOTP), then SigNoz's admin login |
-| Traces explorer, bad `http.request` spans on the fault day, grouped by `app.lang` then `app.theme` | SigNoz | `https://signoz.lilalala.com/traces-explorer` | the group-by walk's result: `fr`, then `light` | the same |
+| Traces Drilldown, Comparison tab, bad `http.request` spans in the hunt range | Grafana | `https://grafana.lilalala.com/a/grafana-exploretraces-app` | `app.lang=fr` and `app.theme=light` ranked at the top | Keycloak |
+| Logs Drilldown, `service_name=homelab-dashboard-web`, `status >= 500` or `duration_ms > 100` | Grafana | `https://grafana.lilalala.com/a/grafana-lokiexplore-app` | the bad request records of the fault window, with `trace_id` links | Keycloak |
 | O11y compare / SLO | Honeycomb | `https://ui.eu1.honeycomb.io/<team>/environments/homelab-o11y/board/<id>` | the board of the saved queries below | his Honeycomb account |
 | Availability SLI | Honeycomb | the saved query's URL | `sli_available` over the range, the dip in the fault window | the same |
 | Latency SLI | Honeycomb | the saved query's URL | `sli_fast` over the range, the dip in the fault window | the same |
@@ -973,6 +1121,14 @@ outside it, apart from real slow visitor requests.
 | Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak | the same |
 | Bad requests per minute | Honeycomb | the saved query's URL | about one a minute in the window, near zero outside | the same |
 | BubbleUp on the latency heatmap | Honeycomb | from the latency SLI query: Heatmap, select the slow band in the fault window, BubbleUp | `app.lang=fr` and `app.theme=light` at the top | the same |
+| A5 availability fast, 1 h window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 1 h ending at the fault end, and whether it is below 0.928; set against Grafana's A5 in `alerts.json` | the same |
+| A5 availability fast, 5 m window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 5 m ending at the fault end, and whether it is below 0.928; set against Grafana's A5 in `alerts.json` | the same |
+| A6 availability slow, 6 h window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 6 h ending at the fault end, and whether it is below 0.97; set against Grafana's A6 in `alerts.json` | the same |
+| A6 availability slow, 30 m window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 30 m ending at the fault end, and whether it is below 0.97; set against Grafana's A6 in `alerts.json` | the same |
+| A7 latency fast, 1 h window | Honeycomb | the saved query's URL | `AVG(sli_fast)` over the 1 h ending at the fault end, and whether it is below 0.928; set against Grafana's A7 in `alerts.json` | the same |
+| A7 latency fast, 5 m window | Honeycomb | the saved query's URL | `AVG(sli_fast)` over the 5 m ending at the fault end, and whether it is below 0.928; set against Grafana's A7 in `alerts.json` | the same |
+| A8 latency slow, 6 h window | Honeycomb | the saved query's URL | `AVG(sli_fast)` over the 6 h ending at the fault end, and whether it is below 0.97; set against Grafana's A8 in `alerts.json` | the same |
+| A8 latency slow, 30 m window | Honeycomb | the saved query's URL | `AVG(sli_fast)` over the 30 m ending at the fault end, and whether it is below 0.97; set against Grafana's A8 in `alerts.json` | the same |
 
 ## Error handling
 
@@ -986,16 +1142,20 @@ outside it, apart from real slow visitor requests.
 | Store volume full | growth over 5 GiB | yes (resize the PVC) | refused writes, counted as failed sends; no page (Requirement 8.2) | the store's own ERROR; `--check` reports it |
 | Load generator request | 5xx, timeout 5 s | yes | counted in its per-minute line, next request on schedule | INFO per minute |
 | Load generator configuration | a `LOADGEN_*` value out of its rule | no | exit 2; the pod crash-loops and `--check` reports the gap; CI's tests of the manifest's values catch it before merge | ERROR once |
-| `--disk` outside its time or over 80% | weekend, night, volume at 80% or more | yes, later | exit 2 with the time or the figure; nothing written to ClickHouse | to stderr |
+| `--disk` outside its time or over 80% | weekend, night, volume at 80% or more (in B, the time only) | yes, later | exit 2 with the time or the figure; nothing written to ClickHouse | to stderr |
 | SigNoz full footprint with another source | a service other than the two in `signoz_traces` or `signoz_metrics` | yes | that line `invalid` in `disk.json` with the extra names; the per-service lines stand | to stderr |
 | `DASHBOARD_FAULT` parse (B) | not `fr-light@<start>/<end>`, end before start, window over 8 h | yes | fault off | ERROR once at start |
 | Benchmark query | HTTP error, error body, 60 s timeout | yes | the run counts as an error; the query is `failed` in the report if more than 2 of 21 runs fail | one JSON line per run |
 | Benchmark authentication | 401 or 403 | no | exit 2 naming the Secret key | ERROR line |
-| `queries.json` | duplicate id, missing body, unknown range | no | the Job exits 2 before any query; CI fails earlier | ERROR line |
+| `queries.json`, `queries-b.json` | duplicate id, missing body, unknown range | no | the Job exits 2 before any query; CI fails earlier | ERROR line |
 | Measurement script, a `kubectl` call | timeout, non-zero exit | no for that step | exit 1 naming the step; files already written stay; a rerun is safe | to stderr |
 | ClickHouse scratch copy | memory limit, timeout | no for that figure | that figure `error` in `disk.json`, the others still computed; `o11y_bench` dropped in a `finally` | to stderr |
 | SigNoz dashboard import | login or API error | no | exit 1; dashboards already replaced stay, a rerun replaces the rest | to stderr |
-| Honeycomb ingest (B) | 401 bad key, 429 | 401 no, 429 yes | its exporter fails or retries; SigNoz and Tempo unaffected | WARN by the collector |
+| Honeycomb ingest (B) | 401 bad key, 429 | 401 no, 429 yes | its exporter fails or retries; Tempo, Loki and Prometheus unaffected | WARN by the collector |
+| `--hunt`, `--slo`, `--alerts` Honeycomb file (B) | not given | yes | Honeycomb's rows `not given`, the Grafana figures still computed; a rerun with the file adds them | to stderr |
+| A hunt, SLO or alert query (B) | HTTP error, timeout | no for that query | that query `error` in its JSON with the step; the others still run; exit 1 at the end | to stderr |
+| `--events` counter (B) | a counter with no samples over its days | yes | that line `missing` with its range, the total marked partial | to stderr |
+| Honeycomb board script | missing key, API error | no | exit 2 on a missing key (never printed), exit 1 naming the step; objects already replaced stay, a rerun replaces the rest | to stderr |
 
 ## Inputs and validation
 
@@ -1007,17 +1167,20 @@ outside it, apart from real slow visitor requests.
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | absolute `http` or `https` URL | unset: telemetry off; invalid: off and ERROR |
 | `OTEL_SDK_DISABLED` | no, default `false` | `true` or `false`, read by `dashboard/internal/telemetry`; `true` installs no-op providers and no exporter | anything else: `false`, ERROR once |
 | `DASHBOARD_FAULT` (B) | no | `fr-light@<RFC 3339>/<RFC 3339>`, start before end, at most 8 h | off and ERROR |
-| `queries.json` | yes | JSON; unique `id`; `range` in `1h`, `24h`, `72h`; a body for every contender the experiment names; Grafana bodies name one of the three uids | bench exits 2; CI test fails |
+| `queries.json` (A), `queries-b.json` (B) | yes | JSON; `experiment` `a` or `b`; unique `id`; `range` in `1h`, `24h`, `72h`; a body for every contender the experiment names (in B, a `honeycomb` body on every panel and on A5-A8, none elsewhere); Grafana bodies name one of the three uids | bench exits 2; CI test fails |
 | Bench tokens | yes | non-empty Secret keys | exit 2 |
 | `LOADGEN_TARGET` | yes | absolute `http` URL | exit 2, ERROR line |
 | `LOADGEN_INTERVAL_S` | no, default 5 | integer, 1 to 60 | exit 2, ERROR line |
 | `LOADGEN_SEED` | no, default the manifest's fixed integer | integer | exit 2, ERROR line |
 | Measurement `--out` | yes | an existing directory that git could not commit: outside every git work tree, or inside one and git-ignored (`git -C <out> check-ignore -q .` exits 0) | exit 2 |
-| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after that experiment's go-live, `[W0, W1)` inside a complete period `--check` reports; in B, contains the whole fault window read from the live `DASHBOARD_FAULT`; in B, `W1` more than 29 days after `--go-live-a` marks the Loki, Tempo and Prometheus lines `invalid` | exit 2 |
+| Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after that experiment's go-live, `[W0, W1)` inside a complete period `--check` reports; in B, contains the whole fault window read from the live `DASHBOARD_FAULT`; in B, `W1` more than 59 days after `--go-live-a` marks the Loki, Tempo and Prometheus lines `invalid` | exit 2 |
+| Measurement `--range` | for `--hunt`, `--slo`, `--alerts` (B) | `<H0>/<H1>` in RFC 3339, whole hours, `H1` in the past, `[H0, H1)` after `--go-live-b` and containing the whole fault window | exit 2 |
+| Measurement `--honeycomb-hunt`, `--honeycomb-sli`, `--honeycomb-alerts` | no | a JSON file the session writes from Honeycomb's API or the operator's answer | not given: Honeycomb's rows `not given`; not parseable: exit 2 |
+| Measurement `--until` | no, for `--events`; default the start of the current UTC day | RFC 3339 at 00:00Z, in the past | exit 2 |
 | Measurement `--go-live-a` | yes | RFC 3339: the later of the syncs of tasks 5 and 6, from the Argo CD history | missing or not parseable: exit 2 |
 | Measurement `--go-live-b` | in B | RFC 3339: the sync of task 15 (or of its follow-up, [The fault](#the-fault)) | missing or not parseable: exit 2 |
-| Measurement `--baseline` | for `--disk` | JSON file with the `signoz_traces` and `signoz_metrics` bytes and rows from task 4's PR body | missing or not parseable: exit 2 |
-| Time of `--disk` | yes | Monday to Friday, 08:00-19:00Z, and the ClickHouse volume under 80% used | exit 2 with the time it may start, or the figure |
+| Measurement `--baseline` | for `--disk` in A | JSON file with the `signoz_traces` and `signoz_metrics` bytes and rows from task 4's PR body | missing or not parseable: exit 2 |
+| Time of `--disk` | yes | Monday to Friday, 08:00-19:00Z, and, in A, the ClickHouse volume under 80% used | exit 2 with the time it may start, or the figure |
 
 ## Invariants and who enforces them
 
@@ -1074,7 +1237,9 @@ node had more than 18 GiB free on 2026-12-04.
   set of spans (stops, levels, "found"), the collector config checks
   (Honeycomb `scope` and `status.message` statements included, no
   remote write from Tempo, Loki `cache_results: false`), the load
-  generator's mix from its seed and its configuration rules.
+  generator's mix from its seed and its configuration rules; in B,
+  `--check` with Honeycomb starting late, `--hunt`, `--slo`, `--alerts`
+  and `--events` against the same fakes.
 - promtool: the three exclusions.
 - CI render, kubeconform, Kyverno and kube-linter over
   `deploy/platform/o11y-compare/`; `o11y-loadgen` boots in the kind job
@@ -1417,6 +1582,16 @@ all addressed in place. The spec gets no third review round.
 | 14 | A rejected dry run counts toward `KyvernoDenied` | one dry run per object, stop on the first rejection, no retry loop (task 4) |
 | 15 | Operator feedback after day 13 had no rule | changed queries re-measured on the latest complete 72 h window, both windows reported |
 | 16 | The source check could flag the derived series | the derived metric names of task 1 ignored; an empty `service.name` elsewhere counts as another source |
+
+Operator decisions of 2026-12-21, with his go on experiment B:
+
+| # | Decision | Response |
+| --- | --- | --- |
+| 1 | SigNoz out of B, not repaired for it | B is the Grafana stack against Honeycomb (Requirement 11.1); `otel-fanout` stops exporting to SigNoz (task 15); no SigNoz row in B's measurement or check list; the walk kept as the fallback of [The hunt](#the-hunt) |
+| 2 | Three extra checks | SLO dashboards from spans in Honeycomb (11.3), [Alerts as span queries](#alerts-as-span-queries) (11.8), [Events per month](#events-per-month) (11.9) |
+| 3 | 72 h soak | unchanged |
+| 4 | Signup and check on 2026-12-24 | the fault window fixed at 2026-12-24 10:00-16:00Z after the Honeycomb export, with fallbacks ([The fault](#the-fault)); the check after the fault window, the disk, bench and works figures after `W1` + 1 h (9.3, 9.4) |
+| 5 | Technical defaults of the plan | B's queries in `queries-b.json` (A's files unchanged); the bench Grafana-only in the cluster; the hunt range `[H0, fault end + 1 h)` and Loki filtered by structured fields; Honeycomb's completeness apart in `--check`; `W1` at most 59 days after A's go-live (#2488) |
 
 Task 1 (open fact 1) superseded the Tempo parts of rows 4 and 5 of the
 first review and row 6 of the second: Tempo 3.1 has no `local-blocks`

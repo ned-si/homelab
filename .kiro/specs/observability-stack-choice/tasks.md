@@ -10,7 +10,8 @@ Every task that changes what Argo CD deploys merges in the weekday window
 19:00Z). Tasks marked **live** (a volume, a stateful workload, a restart
 of the experiment service) and the measurement tasks' ClickHouse scratch
 copies run in weekday daytime only. Spec-only and docs-only PRs (1, 9,
-12, 17 and the results PRs) may merge at any time. Deploying tasks end
+12, 17 and the results PRs) and the PRs that change nothing Argo CD
+deploys (14, 16a) may merge at any time. Deploying tasks end
 with `scripts/o11y-compare-measure.py --check` (from task 8 on; before
 that, the check named in the task). No task touches Tetragon, Vector's
 Tetragon pipeline, the SigNoz logs retention or the ClickHouse volume
@@ -157,27 +158,45 @@ size. Requirement numbers in brackets.
       (the figures in [design, Results](design.md#results)). [2.4, 4.3,
       5, 6, 7, 9] (#2434, #2442, #2487, #2491, #2488; shorter
       windows and no operator check, on his word: design Results)
-- [ ] 11. The operator's go on experiment B, asked in chat with report A.
+- [x] 11. The operator's go on experiment B, asked in chat with report A.
       No go: tasks 12-18 move to a `deferred` issue with his reason and
-      are removed here, then task 19. [10]
+      are removed here, then task 19. [10] (go 2026-12-21: Honeycomb in,
+      SigNoz out of B, check on 2026-12-24)
 
 ## Experiment B (after the go of task 11)
 
+The Grafana stack against Honeycomb; SigNoz is out of B (operator,
+2026-12-21). Merge order: 12, 14, 16, 16a, 15, 17, 13, 15a, 18. Live:
+15 (restarts both `homelab-dashboard` roles and `otel-fanout`; writes
+resume into the existing Loki, Tempo and `o11y-compare` Prometheus
+volumes) and 15a (restarts `otel-fanout`, adds `world` 443 egress and
+two SOPS secrets). No task adds a volume or a stateful workload.
+
 - [ ] 12. `docs(specs): observability-stack-choice experiment B facts`:
-      read-only: the free plan's terms at the date (EU region, no card,
-      limits, no SLO feature), the ingest and configuration key types,
-      the OTTL `keep_keys` and `set(status.message, ...)` in the
-      `resource`, `scope`, `span` and `spanevent` contexts of the pinned
-      collector, whether the Honeycomb MCP server's query tool runs on
-      the free plan, Tempo's `compare()`, whether SigNoz has a
-      selection-against-baseline comparison; the design adjusted in
-      place. [11.2, 11.4, 11.6]
-- [ ] 13. Operator: the Honeycomb account (EU, free plan, no card), the
+      read-only, each answer with its source URL and date, in design
+      "Open facts of experiment B, checked in task 12": the free plan's
+      terms at the date (EU region, no card, events a month, retention,
+      triggers, no SLO feature, BubbleUp, dataset and column limits);
+      the ingest and configuration key types and the endpoints the
+      configuration key reaches (queries, boards, derived columns,
+      query results); whether the Query Data API or the Honeycomb MCP
+      server's query tool works on the free plan, and with which key;
+      how Honeycomb counts spans, span events, links, logs and metric
+      data points, and the formula `--events` uses for metrics; OTTL
+      `keep_keys` in the `resource`, `scope`, `span` and `spanevent`
+      contexts and the exact status-message path at collector 0.166.0,
+      and what `error_mode: propagate` does on a failed statement;
+      Tempo 3.1.1 `compare()` through Grafana `/api/ds/query` and its
+      response shape; dataset naming from `service.name`; whether a
+      trigger-shaped query can be evaluated over a past range. The
+      design adjusted in place. [11.2, 11.4, 11.6, 11.8, 11.9]
+- [ ] 13. Operator, on 2026-12-24 (asked in chat at 08:00Z, earlier if
+      he offers): the Honeycomb account (EU, free plan, no card), the
       environment `homelab-o11y`, the ingest and configuration keys,
-      asked in chat with the steps of
+      with the steps of
       [design, Honeycomb set-up](design.md#honeycomb-set-up); the keys
       go in his local secrets file as `HONEYCOMB_INGEST_KEY` and
-      `HONEYCOMB_CONFIG_KEY`, never in chat. [11.2]
+      `HONEYCOMB_CONFIG_KEY`, never in chat. [11.2, 11.10]
 - [ ] 14. `feat(dashboard): fault switch for synthetic requests`:
       `DASHBOARD_FAULT` parser and matcher in
       `dashboard/internal/telemetry`, the delay and the 500s in the web
@@ -185,44 +204,71 @@ size. Requirement numbers in brackets.
       and end only; no fault attribute, metric or log line on the
       request path; tests (no fault without the header, outside the
       window, on a bad value; no span key added by a faulty request).
-      Off without the variable. [8.4, 11.4, 11.5]
-- [ ] 15. **live** `feat(o11y): experiment B pipelines and Honeycomb`,
-      merged Monday to Wednesday only: the B pipelines of
-      [design, The fan-out collector](design.md#the-fan-out-collector),
-      `otlp_http/honeycomb` with `transform/honeycomb`, Secret
-      `o11y-compare/honeycomb` from `platform/secrets/o11y-honeycomb.sops.yaml`,
+      Off without the variable, so the published image is safe before
+      task 15; the PR changes nothing Argo CD deploys. [8.4, 11.4, 11.5]
+- [ ] 15. **live** `feat(o11y): experiment B pipelines and fault window`,
+      `scripts/pr-merge.sh` started Monday to Wednesday before 19:00Z,
+      live between 2026-12-21 17:00Z and 2026-12-23 21:00Z: the
+      `otlp_http/signoz` exporter removed, so the pipelines of
+      [design, The fan-out collector](design.md#the-fan-out-collector)
+      send each signal to its Grafana store only; `o11y-loadgen` back to
+      one replica; `OTEL_SDK_DISABLED` removed from both roles; the
+      image of task 14 in both Deployments;
+      `DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`
+      on the web role; the fan-out tests; docs. Not live by
+      2026-12-23 21:00Z: the fallback of
+      [design, The fault](design.md#the-fault). Check: the PostSync
+      smoke passes and `homelab` probes stay up; within 15 minutes spans
+      in Tempo, logs in Loki, metrics in the `o11y-compare` Prometheus;
+      `otelcol_exporter_send_failed_*` at 0; `--check` runs; the go-live
+      recorded as B's `--go-live-b`. [8.4, 8.6, 11.1, 11.4, 11.10]
+- [ ] 15a. **live** `feat(o11y): send experiment B traces to Honeycomb`,
+      on 2026-12-24 after task 13, live by 09:45Z: `otlp_http/honeycomb`
+      with `transform/honeycomb` in its own pipeline (the generated
+      `values-otel-fanout-honeycomb.yaml` from `allowed-keys.json`),
+      Secret `o11y-compare/honeycomb` from
+      `platform/secrets/o11y-honeycomb.sops.yaml`,
       `o11y-honeycomb-config.sops.yaml` outside every generator, both
-      sealed with `scripts/seal-secrets-from-env.sh`; `world` 443 egress
-      for `otel-fanout`; the image of task 14 and
-      `DASHBOARD_FAULT=fr-light@<first weekday after the merge day>T09:00:00Z/<same day>T15:00:00Z`,
-      the merge day being the day `scripts/pr-merge.sh` is started; not
-      merged by 21:00Z that day: auto-merge disabled, the date moved, a
-      new start on the next allowed day; go-live after 21:00Z the day
-      before the fault: a follow-up PR moves the window one weekday later
-      before it opens ([design, The fault](design.md#the-fault));
-      the text panel on SigNoz's `O11y compare / homelab-dashboard`; the
-      allow-list CI test; docs. Check: spans in Honeycomb, SigNoz and
-      Tempo; no new logs or metrics in SigNoz after the sync; Honeycomb's
-      dataset columns all in the allow-list. [3.4, 8.4, 8.6, 11.1, 11.2]
-- [ ] 16. `feat(o11y): SLO dashboards in Grafana, SigNoz and Honeycomb`:
-      the B entries of `queries.json`, Grafana `o11y-compare-slo`, the
-      SigNoz SLO dashboard, `scripts/o11y-honeycomb-board.py` (board and
-      saved queries) run once after the merge; tests. Check: the three open with data; the two SLIs
-      agree within 0.1 point. [11.3]
+      sealed with `scripts/seal-secrets-from-env.sh` by the merge step
+      that day, with their `ci/secret-rotation.tsv` lines; `world` 443
+      egress for `otel-fanout`; the allow-list CI test; docs. Not live by
+      09:45Z: the fallback of [design, The fault](design.md#the-fault).
+      Check: spans in Honeycomb and Tempo; Honeycomb's dataset columns
+      all in the allow-list (a column outside it: the pipeline turned
+      off by a pull request, the operator told); then
+      `scripts/o11y-honeycomb-board.py` run once, its URLs kept for the
+      check list. [3.4, 8.6, 11.1, 11.2]
+- [ ] 16. `feat(o11y): experiment B SLO dashboards and queries`:
+      `platform/o11y-compare/bench/queries-b.json` (SLO panels S1-S6,
+      hunt queries H1-H3, alert queries A1-A8), Grafana
+      `o11y-compare-slo` and its ConfigMap in `monitoring`, the
+      Honeycomb board body, `scripts/o11y-honeycomb-board.py` (board,
+      derived columns, saved queries; run by task 15a), the bench for B
+      (Grafana only in the cluster, `queries-b.json` in its ConfigMap);
+      A's renders byte-identical; tests. Weekday window (Grafana and
+      bench ConfigMaps). Check: the Grafana dashboard opens. [4.2, 6.1,
+      11.3, 11.8]
+- [ ] 16a. `feat(o11y): measurement for experiment B`:
+      `scripts/o11y-compare-measure.py` for B without SigNoz (`--check`
+      with Honeycomb apart, `--disk` without ClickHouse, `--bench` on
+      `queries-b.json`, `--works` B items, the 59-day bound) and the new
+      `--hunt`, `--slo`, `--alerts` and `--events`; the runbook's
+      experiment B procedure and operator check with the BubbleUp steps;
+      tests. Scripts and docs only, any time. [9, 11.3, 11.4, 11.6,
+      11.8, 11.9]
 - [ ] 17. `docs(techradar): Honeycomb on trial for #801`: the
       "Honeycomb and OBI" entry split, Honeycomb in `trial` linked to
-      #801. [12.3]
-- [ ] 18. Measure experiment B, one session, from `W1` + 1 h (design,
-      [The fault](design.md#the-fault)) and at most 13 days after task 15
-      went live (or its follow-up), `W1` at most 29 days after A's
-      go-live or the Grafana-stack disk lines `invalid`, `--disk` in
-      weekday daytime: the
-      [procedure](design.md#measurement-experiment-b) with the hunt and
-      the SLO dashboards, the operator check of every row of B's list
-      (pause), his feedback applied, the report in the results
+      #801, OBI in `assess` linked to #734. After task 15. [12.3]
+- [ ] 18. Measure experiment B, one session: after the hunt range ends,
+      `--check`, the settings, `--hunt`, `--slo`, `--alerts` and the
+      operator check of every row of B's list (pause); from `W1` + 1 h,
+      in weekday daytime and at most 13 days after task 15 went live (or
+      its follow-up), with `W1` at most 59 days after A's go-live or the
+      Grafana-stack disk lines `invalid`: `--disk`, `--bench`, `--works`,
+      `--events`; his feedback applied, the report in the results
       directory, then
       `docs(specs): observability-stack-choice experiment B results`.
-      [9, 11]
+      The [procedure](design.md#measurement-experiment-b). [9, 11]
 - [ ] 19. The operator's choice recorded in #801, the migration issue (and
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
