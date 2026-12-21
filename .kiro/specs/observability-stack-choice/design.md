@@ -1291,6 +1291,55 @@ before any manifest. Each question is followed by its answer, checked on
 Filled by the measurement tasks: the headline figures of each report, no
 personal data.
 
+### Experiment A (measured 2026-12-11)
+
+Closed on these figures without the operator's dashboard check
+(operator, 2026-12-21). Windows shorter than the 72 h of the procedure
+(operator, 2026-12-10), all before an incident at 2026-12-10 17:00Z: disk
+on 2026-12-09 16:00Z to 2026-12-10 16:00Z (24 h), log and trace queries on
+2026-12-09 14:00Z to 2026-12-10 16:00Z (26 h), metric queries on
+2026-12-10 10:00-16:00Z (6 h, after #2434 gave the `o11y-compare`
+Prometheus its `service_name` label). Counts over the 26 h agree within
+1%: 22,197 log records and 206,578 spans sent; Loki 22,192, Tempo
+206,632, SigNoz 22,197 and 206,632 distinct items. No failed send.
+
+Disk per item, 24 h window:
+
+| Signal | Grafana stack | SigNoz, merged scratch copy | SigNoz, full footprint |
+| --- | --- | --- | --- |
+| Traces (190,768 spans) | Tempo 116 B/span | 90 B/span | 131 B/span |
+| Logs (20,490 records) | Loki 60 B/record | 123 B/record | not separable |
+| Metrics (359,262 points sent) | Prometheus 5.2 B/point | 4.9 B/point | 11.0 B/point (rollups and span metrics included) |
+
+Query time, uncached, p50 / p95 in ms, 6 h window (the quieter of the
+two runs; in the 26 h run Grafana was faster on 11 of 12, SigNoz on T4 by
+1.3x, SigNoz p95 up to 6.5 s):
+
+| Query | Grafana | SigNoz |
+| --- | --- | --- |
+| M1 requests/s by status | 40 / 68 | 98 / 193 |
+| M2 web p95 | 52 / 67 | 95 / 242 |
+| M3 block p95 by block | 64 / 83 | 108 / 179 |
+| L1 records/min by severity | 180 / 248 | 204 / 270 |
+| L2 last 100 WARN+ or 4xx/5xx | 204 / 277 | 478 / 567 |
+| L3 free text | 196 / 396 | 479 / 635 |
+| L4 structured field | 87 / 117 | 237 / 341 |
+| T1 spans/min by service | 108 / 134 | 348 / 1,944 |
+| T2 p95 by span name | 190 / 234 | 425 / 2,470 |
+| T3 attribute filter | 96 / 138 | 315 / 374 |
+| T4 group by `app.figure` | 230 / 3,014 | 362 / 2,408 |
+| T5 trace by ID | 91 / 137 | 680 / 2,365 |
+
+Works: both answered every query with the same rows (T1 and T2 differ in
+series count, not explained); SigNoz stores 3.7% of the spans twice
+(retried inserts after ClickHouse timeouts). Both broke in the same node
+restart on 2026-12-10: two ClickHouse tables read-only after ZooKeeper
+came back with an older parts list (production logs of every source only
+partly stored for 15 hours, repaired with `force_restore_data`), and five
+empty Tempo blocks that stopped Tempo reading its block list (moved
+aside). Parked on 2026-12-11 (#2488): no load, no OTLP export, the
+experiment stores keep 60 days.
+
 ## Why it is like this
 
 - One small first-party service, not a busy third-party one: the
