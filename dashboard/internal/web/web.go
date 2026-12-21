@@ -24,6 +24,7 @@ import (
 
 	"github.com/ned-si/homelab/dashboard/internal/metrics"
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
+	"github.com/ned-si/homelab/dashboard/internal/telemetry"
 )
 
 // readyAfter is when a web pod with no snapshot turns ready anyway, so the
@@ -68,6 +69,8 @@ type Server struct {
 	logger  *slog.Logger
 	metrics *metrics.Web
 	now     func() time.Time
+	fault   *telemetry.Fault
+	sleep   func(context.Context, time.Duration)
 	start   time.Time
 
 	keys    atomic.Pointer[[]ed25519.PublicKey]
@@ -88,11 +91,19 @@ type Options struct {
 	Now func() time.Time
 	// Keys are the public keys a push may be signed with.
 	Keys []ed25519.PublicKey
+	// Fault is the experiment's fault switch; nil is off.
+	Fault *telemetry.Fault
+	// Sleep waits for the fault's delay; a timer that ends with the
+	// request's context when nil.
+	Sleep func(context.Context, time.Duration)
 }
 
 // New returns a Server with no snapshot.
 func New(o Options) (*Server, error) {
-	s := &Server{logger: o.Logger, now: o.Now}
+	s := &Server{logger: o.Logger, now: o.Now, fault: o.Fault, sleep: o.Sleep}
+	if s.sleep == nil {
+		s.sleep = sleepCtx
+	}
 	if s.now == nil {
 		s.now = time.Now
 	}

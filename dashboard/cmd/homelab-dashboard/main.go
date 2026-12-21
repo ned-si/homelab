@@ -251,7 +251,15 @@ func serveWeb(ctx context.Context, args []string, stderr io.Writer, logger *slog
 	if err != nil {
 		return fmt.Errorf("public keys: %w", err)
 	}
-	s, err := web.New(web.Options{Logger: logger, Registry: reg, Keys: keys})
+	fault, err := telemetry.ParseFault(os.Getenv("DASHBOARD_FAULT"))
+	if err != nil {
+		logger.Error("fault switch off", "variable", "DASHBOARD_FAULT", "error", err.Error())
+		fault = nil
+	}
+	if fault != nil {
+		logger.Info("fault switch configured", "start", fault.Start(), "end", fault.End())
+	}
+	s, err := web.New(web.Options{Logger: logger, Registry: reg, Keys: keys, Fault: fault})
 	if err != nil {
 		return err
 	}

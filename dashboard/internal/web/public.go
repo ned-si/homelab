@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
@@ -92,17 +93,23 @@ func (s *Server) Public() http.Handler {
 		for _, h := range headers {
 			w.Header().Set(h[0], h[1])
 		}
-		s.route(rec, r)
+		lang := langOf(r.URL.Path)
+		if s.fault.Match(telemetry.Synthetic(r), lang, telemetry.Theme(r), s.now()) {
+			s.sleep(ctx, telemetry.FaultDelay)
+			if s.fault.Fail() {
+				http.Error(rec, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			} else {
+				s.route(rec, r)
+			}
+		} else {
+			s.route(rec, r)
+		}
 		d := time.Since(start)
 		if rec.status == 0 {
 			rec.status = http.StatusOK
 		}
 		s.metrics.Requests.WithLabelValues(strconv.Itoa(rec.status), metrics.Method(r.Method)).Inc()
 		s.metrics.Duration.Observe(d.Seconds())
-		lang := "en"
-		if r.URL.Path == "/fr" || strings.HasPrefix(r.URL.Path, french.Path) {
-			lang = "fr"
-		}
 		// No client address, user agent, referrer or query string, ever.
 		span.SetAttributes(
 			attribute.String("http.request.method", metrics.Method(r.Method)),
@@ -128,6 +135,24 @@ func (s *Server) Public() http.Handler {
 			"bytes", rec.bytes,
 			"duration_ms", float64(d.Microseconds())/1000)
 	})
+}
+
+// langOf is the language of a path: fr for /fr and the french.Path prefix.
+func langOf(path string) string {
+	if path == "/fr" || strings.HasPrefix(path, french.Path) {
+		return "fr"
+	}
+	return "en"
+}
+
+// sleepCtx waits d, or less when ctx is done.
+func sleepCtx(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
