@@ -496,7 +496,8 @@ The site is built for `linux/arm64`, the others for `linux/arm64` and
 is signed keyless with cosign by its own workflow on `main`
 (`ci/image-signers.yaml`), checked by Kyverno's `verify-own-images`,
 and reaches the cluster by digest through a Renovate pull request. Go code
-follows the Google Go Style Guide, enforced by `dashboard/.golangci.yaml`.
+follows the Google Go Style Guide, enforced by `dashboard/.golangci.yaml` and
+`portal/.golangci.yaml`.
 
 Anyone can verify the pinned images, with no key to fetch: the signature
 names the workflow that built the image, and the provenance its source
