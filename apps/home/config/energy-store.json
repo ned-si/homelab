@@ -43,6 +43,7 @@
         "stat_consumption": "sensor.voiture_energy_added",
         "name": "Voiture"
       }
-    ]
+    ],
+    "device_consumption_water": []
   }
 }
