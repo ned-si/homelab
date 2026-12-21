@@ -379,13 +379,17 @@ alerts, and what each costs in space, time and events.
    ([design, Alerts as span queries](design.md#alerts-as-span-queries)).
    They SHALL be evaluated over the hunt range, and the report SHALL give
    per alert when it was first and last true and how many minutes it was
-   true outside the fault window. No rule, trigger or channel SHALL be
-   created (Requirement 8.1).
-9. THE report SHALL estimate the events a month the whole homelab would
-   send to Honeycomb, against the free plan's 20,000,000: logs from
-   Vector's counters, spans from `otel-fanout`, metrics by the formula of
-   [design, Events per month](design.md#events-per-month), with Tetragon's
-   events apart.
+   true outside the fault window, set against the expected outcome per
+   entry of [design, Alerts as span queries](design.md#alerts-as-span-queries)
+   (with the fault's intensity, only the slow latency pair is expected to
+   be true). No rule, trigger or channel SHALL be created
+   (Requirement 8.1).
+9. THE report SHALL estimate what the whole homelab would send to
+   Honeycomb in a month: logs from Vector's counters and spans from
+   `otel-fanout` against the free plan's 20,000,000 events, with
+   Tetragon's events apart, and metric data points by the formula of
+   [design, Events per month](design.md#events-per-month) against its
+   separate 100,000,000.
 10. THE operator SHALL sign up to Honeycomb and check B's dashboards on
     2026-12-24. IF the B pipelines (task 15) are not live by
     2026-12-23 21:00Z, or the Honeycomb export (task 15a) is not live by
