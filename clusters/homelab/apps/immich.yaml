@@ -19,7 +19,7 @@ spec:
     - repoURL: ghcr.io/immich-app/immich-charts
       chart: immich
       # renovate: datasource=docker depName=ghcr.io/immich-app/immich-charts/immich
-      targetRevision: 0.13.4
+      targetRevision: 0.14.0
       helm:
         releaseName: immich
         # Helm 4 in the repo-server refuses the schema's external $ref to the
