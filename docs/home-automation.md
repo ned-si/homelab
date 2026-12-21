@@ -55,7 +55,7 @@ flowchart LR
   Assistant's storage, out of the public repo; the nightly restic backup of
   `home-assistant-config` keeps them.
 - The car dashboard leaves out the car's risky controls (locks, openings,
-  horn, lights, software updates, sentry mode, key pairing). The entities
+  horn, lights, software updates, alarm mode, key pairing). The entities
   still exist: Settings and the auto-generated Overview still show them.
 - Outdoor temperature: the core Open-Meteo integration (added in the UI,
   zone Home), and the template sensor `sensor.temperature_exterieure` in
