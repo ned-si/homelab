@@ -92,6 +92,9 @@ OUT=~/homelab-backups/nas/$DAY
 QUIESCED=$OUT-quiesced
 LOG=$OUT/window.log
 mkdir -p "$OUT" && chmod 700 "$OUT"
+# The boot SSD imager is no longer in the tree: take its last version.
+BOOTIMG=~/homelab-backups/nas/nas-boot-image.sh
+git show 81bba01e:scripts/nas-boot-image.sh > "$BOOTIMG"
 wait_gone() {   # up to 10 minutes until none of the addresses answers ping
   for i in $(seq 120); do
     up=; for h in "$@"; do ping -c1 -W1000 "$h" >/dev/null 2>&1 && up="$up $h"; done
@@ -393,8 +396,8 @@ go into git, a chat or a log.
 
    ```sh
    diskutil list external physical
-   sudo scripts/nas-boot-image.sh read disk<N> "$OUT/" 2>&1 | tee -a "$LOG"
-   sudo scripts/nas-boot-image.sh verify disk<N> "$OUT/" 2>&1 | tee -a "$LOG"
+   sudo bash "$BOOTIMG" read disk<N> "$OUT/" 2>&1 | tee -a "$LOG"
+   sudo bash "$BOOTIMG" verify disk<N> "$OUT/" 2>&1 | tee -a "$LOG"
    diskutil eject disk<N>
    ```
 
@@ -673,7 +676,7 @@ be created and their targets would be missing on CORE.
 
    ```sh
    diskutil list external physical
-   sudo scripts/nas-boot-image.sh restore disk<N> ~/homelab-backups/nas/<yyyymmdd>/
+   sudo bash "$BOOTIMG" restore disk<N> ~/homelab-backups/nas/<yyyymmdd>/
    diskutil eject disk<N>
    ```
 
