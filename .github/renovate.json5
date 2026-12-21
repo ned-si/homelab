@@ -592,6 +592,12 @@
       allowedVersions: '<1.39.0',
     },
     {
+      // The 26.12.2 image has no /bin/bash: StartError, SigNoz down (#2706).
+      description: 'Skip ClickHouse server 26.12.2',
+      matchPackageNames: ['docker.io/clickhouse/clickhouse-server'],
+      allowedVersions: '!/^26\\.12\\.2$/',
+    },
+    {
       // From 0.13.0 the musllinux aarch64 wheel of mini-racer is glibc-linked
       // (needs ld-linux-aarch64.so.1), so V8 does not load in the Alpine
       // Home Assistant image (apps/home/home-assistant.yaml). Lift when a
