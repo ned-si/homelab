@@ -102,8 +102,10 @@ The same `nic-flow-control` pod watches `end0` every 5 s:
   carrier is up.
 - Action: one JSON log line `"event": "rx-stall"` with every `ethtool -S`
   counter and the DMA zone of `/proc/zoneinfo`, then the link down and up.
-  `stmmac_open` refills the ring with an allocation that can wait; the node
-  is off the network for about 4 s, and Talos re-adds its routes. A line
+  `stmmac_open` refills the ring with an allocation that can wait. It also
+  turns pause back on, so the pod turns it off again before the link has
+  negotiated: the link drops once (2 carrier changes), the node is off the
+  network for about 4 s, and Talos re-adds its routes. A line
   `"event": "bounced"` follows, with `"ok"`.
 - Limit: one bounce per 10 min per pod. A stall within that window is logged
   once (`"bounce": false`); a node that stays cut off is power-cycled by
