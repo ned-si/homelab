@@ -33,7 +33,7 @@ loki:
           prefix: index_
           period: 24h
   limits_config:
-    # 60 days: the parked experiment's data stays until 2027-02-07.
+    # 60 days (#2488): experiment A's data stays until 2027-02-07.
     retention_period: 1440h
     allow_structured_metadata: true
   compactor:

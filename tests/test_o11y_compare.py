@@ -85,19 +85,18 @@ def test_loki_answers_nothing_from_a_results_cache():
 
 
 @pytest.mark.parametrize("signal", sorted(STORE))
-def test_fanout_sends_each_signal_to_signoz_and_its_store(signal):
+def test_fanout_sends_each_signal_to_its_store_only(signal):
     config = load("values-otel-fanout.yaml")["config"]
     pipe = config["service"]["pipelines"][signal]
     assert pipe["receivers"] == ["otlp"]
-    assert sorted(pipe["exporters"]) == sorted(["otlp_http/signoz", STORE[signal]])
-    # One batch, last, so both exporters get the same batches.
-    assert pipe["processors"].count("batch") == 1 and pipe["processors"][-1] == "batch"
+    assert pipe["exporters"] == [STORE[signal]]
+    assert pipe["processors"] == ["memory_limiter", "batch"]
 
 
-def test_fanout_exporters_are_the_four_stores_with_own_queues():
+def test_fanout_exporters_are_the_three_stores_with_own_queues():
     config = load("values-otel-fanout.yaml")["config"]
     exporters = {k: v for k, v in config["exporters"].items() if v is not None}
-    assert set(exporters) == {"otlp_http/signoz", *STORE.values()}
+    assert set(exporters) == set(STORE.values())
     for name, e in exporters.items():
         assert e["sending_queue"]["enabled"] is True and e["sending_queue"]["queue_size"] == 1000, name
         assert e["retry_on_failure"]["max_elapsed_time"] == "10m", name

@@ -24,6 +24,12 @@ spec:
             type: PathPrefix
             value: /
       filters:
+        # Only o11y-loadgen, which calls the Service directly, may mark a
+        # request synthetic: from outside it would opt into the fault.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Homelab-Synthetic
         - type: ResponseHeaderModifier
           responseHeaderModifier:
             set:

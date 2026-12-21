@@ -1,7 +1,7 @@
-# otel-fanout: one OTLP/HTTP receiver, one batch, then every signal to SigNoz
-# and to its Grafana-stack store (spec observability-stack-choice, design
-# "The fan-out collector"). Chart opentelemetry-collector, version in
-# clusters/homelab/platform/o11y-compare.yaml.
+# otel-fanout: one OTLP/HTTP receiver, one batch, then each signal to its
+# Grafana-stack store. Experiment B: SigNoz is out (spec
+# observability-stack-choice, design "The fan-out collector"). Chart
+# opentelemetry-collector, version in clusters/homelab/platform/o11y-compare.yaml.
 mode: deployment
 fullnameOverride: otel-fanout
 
@@ -80,14 +80,6 @@ config:
   # the other.
   exporters:
     debug: null
-    otlp_http/signoz:
-      endpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318
-      sending_queue:
-        enabled: true
-        queue_size: 1000
-      retry_on_failure:
-        enabled: true
-        max_elapsed_time: 10m
     otlp_http/loki:
       logs_endpoint: http://loki.o11y-compare.svc:3100/otlp/v1/logs
       sending_queue:
@@ -125,12 +117,12 @@ config:
       traces:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: [otlp_http/signoz, otlp_http/tempo]
+        exporters: [otlp_http/tempo]
       logs:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: [otlp_http/signoz, otlp_http/loki]
+        exporters: [otlp_http/loki]
       metrics:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: [otlp_http/signoz, otlp_http/prom]
+        exporters: [otlp_http/prom]

@@ -482,12 +482,12 @@ Namespace `o11y-compare` (Argo CD app `o11y-compare`,
 `clusters/homelab/platform/o11y-compare.yaml`) holds the Grafana-stack side of
 the experiment that picks one observability stack (#801, spec
 [observability-stack-choice](../.kiro/specs/observability-stack-choice/design.md)).
-`otel-fanout` receives OTLP/HTTP and sends each signal both to SigNoz and to
-its store here, so both stacks hold the same data.
+`otel-fanout` receives OTLP/HTTP and sends each signal to its store here.
+Experiment A also sent every signal to SigNoz; SigNoz is out of experiment B.
 
 | Component | Source | Holds | Storage |
 | --- | --- | --- | --- |
-| `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/signoz`, `otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`) | none |
+| `otel-fanout` | chart `opentelemetry-collector`, `platform/o11y-compare/values-otel-fanout.yaml` | nothing: in-memory queues, one per exporter (`otlp_http/loki`, `otlp_http/tempo`, `otlp_http/prom`) | none |
 | `loki` | chart `loki` (grafana-community), monolithic, `values-loki.yaml` | logs, 60 days, no results cache | 5 GiB `iscsi`; WAL in memory |
 | `tempo` | chart `tempo` (grafana-community), monolithic, `values-tempo.yaml` | traces, 60 days, no metrics generator | 5 GiB `iscsi`; WAL and live-store blocks in memory |
 | `prometheus-o11y-compare` | Prometheus `o11y-compare`, `platform/o11y-compare/resources/prometheus.yaml` | OTLP metrics, 60 days or 4 GB; scrapes nothing, no rules, no Alertmanager | 5 GiB `iscsi` |
@@ -500,12 +500,15 @@ Renovate holds every chart and image in the experiment's files
 (`no-automerge`, branches `renovate/o11y-compare-*`) while the experiment
 runs.
 
-Parked since 2026-12-11 until January: `o11y-loadgen` runs no replica and
-both `homelab-dashboard` roles set `OTEL_SDK_DISABLED=true`, so no new data
-arrives. The stores keep 60 days, so experiment A's data (from 2026-12-09)
-stays until 2027-02-07. SigNoz keeps its own retention: its copy of the
-experiment's spans and logs expires after 15 days, its metrics after 30.
-To resume, revert the parking pull request.
+Experiment B is running: `o11y-loadgen` runs one replica and both
+`homelab-dashboard` roles export. The stores keep 60 days, so experiment
+A's data (from 2026-12-09) stays until 2027-02-07. The web role sets
+`DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`: in
+that window, synthetic requests for a French page with the `light` theme wait
+1.5 s and three in ten of them answer 500. Visitors and the blackbox
+probes never send the synthetic header, so they never see it, and no
+attribute, metric or log line marks a faulty request
+([design, The fault](../.kiro/specs/observability-stack-choice/design.md#the-fault)).
 
 In Grafana, the data sources `o11y-loki`, `o11y-tempo` (trace to logs by
 trace ID) and `o11y-prom` read the stores; Explore and the Logs, Traces and
