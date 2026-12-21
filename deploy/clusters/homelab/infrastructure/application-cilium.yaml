@@ -34,7 +34,7 @@ spec:
       valueFiles:
       - $values/infrastructure/cilium/values.yaml
     repoURL: https://helm.cilium.io
-    targetRevision: 1.20.5
+    targetRevision: 1.20.6
   - ref: values
     repoURL: https://github.com/ned-si/homelab.git
     targetRevision: main
