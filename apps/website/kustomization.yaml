@@ -174,6 +174,8 @@ patches:
             expect 301 http://blog.nedsi.io/does-not-exist
             location http://blog.nedsi.io/does-not-exist https://blog.nedsi.io/does-not-exist
 
+            # hdr <url> <header> <want or -> [curl options...]: the header is
+            # <want>, or absent for -.
             hdr() {
               url=$1 name=$2 want=$3
               shift 3
@@ -218,7 +220,7 @@ patches:
               location "$site/set-theme/light//example.com/" /example.com/
               hdr "$site/" set-cookie -
             done
-            # French under /fr/ (site-theme-language Requirement 5.1). Hugo
+            # French under /fr/ (first-party-sites Requirement 4.10). Hugo
             # minifies the blog: no quotes around attribute values.
             for url in https://nedsi.io/fr/ https://techradar.nedsi.io/fr/; do
               expect 200 "$url"
