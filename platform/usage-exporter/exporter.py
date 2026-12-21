@@ -9,7 +9,7 @@ Every INTERVAL seconds it reads
                  GET /library/sections/<k>/all   totalSize of movies, shows, episodes
                  GET /status/sessions            streams now (its size only)
                  GET /library/sections/<k>/label the label of the mirror libraries
-  Audiobookshelf GET /api/libraries            book libraries
+  Audiobookshelf GET /api/libraries            book libraries with audio
                  GET /api/libraries/<id>/stats items and duration
   Calibre-Web    GET /opds/stats               books and authors
 and serves gauges on :PORT/metrics. Each source needs its credentials in the
@@ -263,6 +263,10 @@ def audiobookshelf(o: Out, k: str) -> None:
         s = get(f"{AUDIOBOOKSHELF_URL}/api/libraries/{lid}/stats", h)
         if not isinstance(s, dict):
             raise BadAnswer("stats")
+        # A book library without audio (the Ebooks library) holds ebooks,
+        # already counted by calibre_web_books.
+        if count(s.get("numAudioTracks")) == 0:
+            continue
         items += count(s.get("totalItems"))
         duration += seconds(s.get("totalDuration"))
     o.g("audiobookshelf_items", "Items in the Audiobookshelf book libraries.", items)
