@@ -95,6 +95,8 @@ def test_store_format():
     data = store["data"]
     # The car's charging energy, a statistic through `customize` in configuration.yaml.
     assert data["device_consumption"] == [{"stat_consumption": "sensor.voiture_energy_added", "name": "Voiture"}]
+    # Migration adds it only from minor version 1; without it the frontend never leaves its spinner.
+    assert data["device_consumption_water"] == []
     out = subprocess.run(["yq", '.homeassistant.customize."sensor.voiture_energy_added".state_class', str(CONFIG)],
                          check=True, capture_output=True, text=True)
     assert out.stdout.strip() == "total_increasing"

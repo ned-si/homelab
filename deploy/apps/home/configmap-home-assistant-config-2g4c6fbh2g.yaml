@@ -194,7 +194,8 @@ data:
             "stat_consumption": "sensor.voiture_energy_added",
             "name": "Voiture"
           }
-        ]
+        ],
+        "device_consumption_water": []
       }
     }
   evcc-automations.yaml: |
@@ -323,5 +324,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-4hcg94c5mm
+  name: home-assistant-config-2g4c6fbh2g
   namespace: home
