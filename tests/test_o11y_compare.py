@@ -1417,6 +1417,16 @@ def _ts(text):
     return measure.parse_time(text, "t").timestamp()
 
 
+def _typed(v):
+    if v is None:
+        return {}
+    if isinstance(v, bool):
+        return {"boolValue": v}
+    if isinstance(v, int):
+        return {"intValue": str(v)}
+    return {"stringValue": v}
+
+
 class World:
     """The cluster as the fake kubectl sees it: items at RATE per second per contender and signal."""
 
@@ -1435,11 +1445,23 @@ class World:
                           for q in ("L3", "L4", "T3", "T4", "T5") for c in ("grafana", "signoz")]
         self.bench_log.append({"msg": "done", "cache": "off", "failed": []})
         self.created = []
+        self.honeycomb_from = None
+        # Experiment B's query APIs: o11y-compare Prometheus, Tempo instant and per-minute queries, Loki ranges.
+        self.sli = {"availability": 0.995, "latency": 0.99}
+        self.span_counts = {"all": 1000, "5xx": 5, "slow": 10}
+        self.compare = []
+        self.population = []
+        self.alert_fault = None
+        self.prom_true = None
+        self.fail_raw = None
+        self.sinks = ("signoz_pods", "signoz_talos")
 
     def __call__(self, argv, stdin):
         self.calls.append((argv, stdin))
         args = [a for a in argv if not a.startswith("--request-timeout")]
         if args[:2] == ["get", "--raw"]:
+            if self.fail_raw and self.fail_raw in urllib.parse.unquote_plus(args[2]):
+                return 1, ""
             url = urllib.parse.urlsplit(args[2])
             return self.raw(url.path, {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()})
         if "clickhouse-client" in args:
@@ -1469,6 +1491,16 @@ class World:
 
     def raw(self, path, p):
         q = p.get("query") or p.get("q") or ""
+        if "prometheus-o11y-compare" in path:
+            return self.o11y_prom(path, q, p)
+        if path.endswith("/loki/api/v1/query_range"):
+            return 0, json.dumps({"data": {"result": [{"stream": {}, "values": [["1", "x"]] * 7}]}})
+        if path.endswith("/api/search"):
+            return 0, json.dumps({"traces": [{"traceID": "t"}] * 3})
+        if path.endswith("/api/metrics/query"):
+            return 0, json.dumps({"series": self.tempo_instant(q)})
+        if path.endswith("/api/metrics/query_range") and p.get("step") == "60s":
+            return self.tempo_minutes(q, int(p["start"]), int(p["end"]))
         if path.endswith("/api/v1/query_range"):
             return self.hourly(q, int(p["start"]), int(p["end"]))
         if path.endswith("/loki/api/v1/query"):
@@ -1485,7 +1517,19 @@ class World:
             exporter = q.split('exporter="')[1].split('"')[0]
             if "send_failed" in q:
                 return self.vector(3600 * len(self.bad_hours.get(exporter, [])))
+            if exporter == "otlp_http/honeycomb" and self.honeycomb_from:
+                secs = max(0, min(secs, at - _ts(self.honeycomb_from)))
             return self.vector(RATE * secs)
+        if "vector_component_sent_events_total" in q:
+            sent = dict(zip(("signoz_pods", "signoz_talos"), (7_000_000, 1_400_000) if "[604800s]" in q else (1_100_000, 200_000)))
+            return 0, json.dumps({"status": "success", "data": {"result": [
+                {"metric": {"component_id": k}, "value": [at, str(sent[k])]} for k in self.sinks]}})
+        if "vector_log_events_total" in q:
+            return self.vector(700_000 if "[604800s]" in q else 140_000)
+        if 'prometheus_tsdb_head_samples_appended_total{job="kube-prometheus-stack-prometheus"}' in q:
+            return self.vector(898_000_000)
+        if "count({__name__" in q:
+            return self.vector(100_000)
         if "kube_pod_container_status_restarts_total" in q:
             return 0, json.dumps({"status": "success", "data": {"result": [
                 {"metric": r, "value": [at, "1"]} for r in self.restarts if r["namespace"] in q]}})
@@ -1510,16 +1554,49 @@ class World:
 
     def hourly(self, q, start, end):
         result = []
-        for exporter in ("otlp_http/signoz", "otlp_http/loki", "otlp_http/tempo", "otlp_http/prom"):
+        for exporter in ("otlp_http/signoz", "otlp_http/loki", "otlp_http/tempo", "otlp_http/prom", "otlp_http/honeycomb"):
             values = []
             for t in range(start, end + 1, 3600):
                 hour = measure.iso(datetime.fromtimestamp(t - 3600, timezone.utc))
                 if "send_failed" in q:
                     values.append([t, "5" if hour in self.bad_hours.get(exporter, []) else "0"])
+                elif exporter == "otlp_http/honeycomb" and self.honeycomb_from and t - 3600 < _ts(self.honeycomb_from):
+                    values.append([t, "0"])
                 else:
                     values.append([t, str(RATE * 3600)])
             result.append({"metric": {"exporter": exporter}, "values": values})
         return 0, json.dumps({"status": "success", "data": {"resultType": "matrix", "result": result}})
+
+    def o11y_prom(self, path, q, p):
+        if path.endswith("/api/v1/query_range"):
+            t0, t1 = self.prom_true or (0, -1)
+            values = [[t, "0.1"] for t in range(int(p["start"]), int(p["end"]) + 1, int(p["step"])) if t0 <= t <= t1]
+            return 0, json.dumps({"status": "success", "data": {"result": [{"metric": {}, "values": values}] if values else []}})
+        return self.vector(self.sli["latency" if 'le="0.1"' in q else "availability"])
+
+    def tempo_instant(self, q):
+        if "compare(" in q:
+            return self.compare
+        by = re.search(r"by \(span\.([\w.]+)\)", q)
+        if by:
+            fixed = {k: json.loads(v) for k, v in re.findall(r"&& span\.([\w.]+)=(\"[^\"]*\"|true|false|\d+)", q)}
+            bad = "(span.http.response.status_code >= 500 || duration > 100ms)" in q
+            groups = {}
+            for attrs, is_bad in self.population:
+                if (is_bad or not bad) and all(attrs.get(k) == v for k, v in fixed.items()):
+                    v = attrs.get(by[1])
+                    groups[json.dumps(v)] = groups.get(json.dumps(v), 0) + 1
+            return [{"labels": [{"key": f"span.{by[1]}", "value": _typed(json.loads(k))}], "value": n}
+                    for k, n in groups.items()]
+        kind = "5xx" if ">= 500" in q else "slow" if "duration > 100ms" in q else "all"
+        return [{"labels": [], "value": self.span_counts[kind]}]
+
+    def tempo_minutes(self, q, start, end):
+        fs, fe = (_ts(t) for t in self.alert_fault)
+        bad = 1 if ">= 500" in q else 2 if "duration > 100ms" in q else None
+        samples = [{"timestampMs": str(t * 1000), "value": (bad if fs < t <= fe else 0) if bad else 10}
+                   for t in range(start + 60, end + 1, 60)]
+        return 0, json.dumps({"series": [{"labels": [], "samples": samples}]})
 
     def clickhouse(self, sql):
         self.sql.append(sql)
@@ -1820,16 +1897,15 @@ def test_disk_drops_o11y_bench_when_a_copy_fails(world):
     assert world.sql[-1] == "DROP DATABASE IF EXISTS o11y_bench"
 
 
-def test_disk_in_b_marks_the_grafana_stores_invalid_after_29_days(world, monkeypatch):
-    world.fault = "fr-light@2027-01-06T09:00:00Z/2027-01-06T15:00:00Z"
-    monkeypatch.setenv("O11Y_MEASURE_NOW", "2027-01-08T12:00:00Z")
-    assert _b(world, "--check", go_live_b="2027-01-05T09:30:00Z") == 0
-    assert _b(world, "--disk", "--window", "2027-01-05T10:00:00Z/2027-01-08T10:00:00Z",
-              "--baseline", _baseline(world), go_live_b="2027-01-05T09:30:00Z") == 0
+def test_disk_in_b_marks_the_grafana_stores_invalid_after_59_days(world, monkeypatch):
+    world.fault = "fr-light@2027-02-03T09:00:00Z/2027-02-03T15:00:00Z"
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2027-02-05T12:00:00Z")
+    assert _b(world, "--check", go_live_b="2027-02-02T09:30:00Z") == 0
+    assert _b(world, "--disk", "--window", "2027-02-02T10:00:00Z/2027-02-05T10:00:00Z",
+              go_live_b="2027-02-02T09:30:00Z") == 0
     lines = json.loads((world.out / "disk.json").read_text())["lines"]
-    assert "29 days" in lines["loki"]["invalid"] and "29 days" in lines["tempo"]["invalid"]
-    assert "signoz_logs" not in lines and "signoz_metrics" not in lines and "signoz_span_metrics" in lines
-    assert lines["honeycomb"]["bytes"] is None
+    assert "59 days" in lines["loki"]["invalid"] and "60 days (#2488)" in lines["tempo"]["invalid"]
+    assert "invalid" in lines["prometheus"] and lines["honeycomb"]["bytes"] is None
 
 
 def test_scratch_engine():
@@ -1886,3 +1962,349 @@ def test_disk_copies_spans_and_records_in_six_hour_chunks(world):
     for table in ("signoz_index_v3", "signoz_error_index_v2", "logs_v2"):
         assert sum(f"o11y_bench.{table} SELECT" in sql for sql in inserts) == 72 // 6, table
     assert sum("o11y_bench.samples_v4 SELECT" in sql for sql in inserts) == 1
+
+
+# Experiment B without SigNoz, and its own modes.
+
+B_LIVE = "2026-12-21T17:30:00Z"
+B_NOW = "2026-12-24T18:30:00Z"
+FAULT_B = ("2026-12-24T10:00:00Z", "2026-12-24T16:00:00Z")
+HUNT = "2026-12-24T10:00:00Z/2026-12-24T17:00:00Z"
+
+
+def _no_signoz(world):
+    assert world.sql == [] and not any("clickhouse-client" in argv for argv, _ in world.calls)
+    assert not any("signoz" in " ".join(argv) for argv, _ in world.calls)
+
+
+def test_check_in_b_keeps_honeycomb_apart_from_its_first_hour(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.honeycomb_from = "2026-12-24T09:00:00Z"
+    world.bad_hours = {"otlp_http/honeycomb": ["2026-12-24T12:00:00Z"]}
+    assert _b(world, "--check", go_live_b=B_LIVE) == 0
+    doc = json.loads((world.out / "check.json").read_text())
+    assert set(measure.PAIRS["b"]) == {("grafana", "traces"), ("grafana", "logs"), ("grafana", "metrics"),
+                                       ("honeycomb", "traces")}
+    # The Grafana stack's period runs from B's go-live; Honeycomb neither starts nor splits it.
+    assert [(p["start"], p["end"], p["complete"]) for p in doc["periods"]] == [
+        ("2026-12-21T18:00:00Z", "2026-12-24T18:00:00Z", True)]
+    assert {c["contender"] for c in doc["periods"][0]["counts"]} == {"grafana"}
+    assert [(p["start"], p["end"], p["complete"]) for p in doc["honeycomb_periods"]] == [
+        ("2026-12-24T09:00:00Z", "2026-12-24T12:00:00Z", True), ("2026-12-24T13:00:00Z", "2026-12-24T18:00:00Z", True)]
+    assert {c["contender"] for p in doc["honeycomb_periods"] for c in p["counts"]} == {"honeycomb"}
+    honeycomb = [p for p in doc["pairs"] if p["contender"] == "honeycomb"][0]
+    assert honeycomb["first_point"] == "2026-12-24T09:00:00Z"
+    _no_signoz(world)
+
+
+def test_check_in_b_before_honeycomb_sends(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.honeycomb_from = "2026-12-30T00:00:00Z"
+    assert _b(world, "--check", go_live_b=B_LIVE) == 0
+    doc = json.loads((world.out / "check.json").read_text())
+    assert doc["periods"][0]["complete"] is True and doc["honeycomb_periods"] == []
+
+
+def test_disk_in_b_reads_no_clickhouse_and_needs_no_baseline(world, monkeypatch, capsys):
+    world.fault = "fr-light@2027-01-27T10:00:00Z/2027-01-27T16:00:00Z"
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2027-01-29T12:00:00Z")
+    assert _b(world, "--check", go_live_b="2027-01-26T09:30:00Z") == 0
+    window = "2027-01-26T10:00:00Z/2027-01-29T10:00:00Z"
+    assert _b(world, "--disk", "--window", window, go_live_b="2027-01-26T09:30:00Z") == 0
+    lines = json.loads((world.out / "disk.json").read_text())["lines"]
+    assert set(lines) == {"loki", "tempo", "prometheus", "honeycomb"}
+    assert not any("invalid" in v for v in lines.values())
+    assert lines["honeycomb"]["items"] == RATE * 72 * 3600 and lines["prometheus"]["items"] == RATE * 72 * 3600
+    _no_signoz(world)
+    monkeypatch.setenv("O11Y_MEASURE_NOW", "2027-01-30T12:00:00Z")
+    assert _b(world, "--disk", "--window", window, go_live_b="2027-01-26T09:30:00Z") == 2
+    assert "may start at 2027-02-01T08:00:00Z" in capsys.readouterr().err
+
+
+def test_bench_in_b_runs_queries_b_and_reads_no_clickhouse(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.fault = "fr-light@" + "/".join(FAULT_B)
+    monkeypatch.setattr(measure, "POLL_S", 0)
+    world.bench_log = [{"summary": "S1", "contender": "grafana", "rows": 2, "errors": 0, "failed": False},
+                       {"msg": "done", "cache": "off", "failed": []}]
+    assert _b(world, "--check", go_live_b=B_LIVE) == 0
+    window = "2026-12-21T18:00:00Z/2026-12-24T17:00:00Z"
+    assert _b(world, "--bench", "--window", window, "--min-hours", "71", go_live_b=B_LIVE) == 0
+    (job,) = world.created
+    assert job["spec"]["template"]["spec"]["containers"][0]["env"] == [
+        {"name": "BENCH_WINDOW", "value": window}, {"name": "BENCH_QUERIES", "value": "/app/queries-b.json"}]
+    doc = json.loads((world.out / "bench.json").read_text())
+    assert doc["cache"] == "off" and "use_query_condition_cache" not in doc
+    assert set(doc["store_nodes"]) == {"o11y-compare/loki-0", "o11y-compare/tempo-0", "o11y-compare/prometheus-o11y-compare-0"}
+    _no_signoz(world)
+
+
+def _range(world, mode, *extra, fault=True):
+    if fault:
+        world.fault = "fr-light@" + "/".join(FAULT_B)
+    return measure.main([f"--{mode}", "--range", HUNT, "--go-live-b", B_LIVE, *extra, "--out", str(world.out)])
+
+
+def _series(kind, key, value, n):
+    labels = [{"key": "__meta_type", "value": {"stringValue": f'"{kind}"'}}, {"key": key, "value": _typed(value)}]
+    return {"labels": labels, "value": n}
+
+
+def _compare_naming_the_cause():
+    out = []
+    for key in ("span.app.lang", "span.app.theme", "span.http.request.method", "resource.k8s.pod.name"):
+        out += [_series("selection_total", key, "nil", 10), _series("baseline_total", key, "nil", 160)]
+    out += [_series("selection", "span.app.lang", "fr", 10), _series("baseline", "span.app.lang", "fr", 40),
+            _series("baseline", "span.app.lang", "en", 120), _series("selection", "span.app.theme", "light", 10),
+            _series("baseline", "span.app.theme", "light", 20), _series("selection", "span.http.request.method", "GET", 10),
+            _series("baseline", "span.http.request.method", "GET", 160), _series("selection", "resource.k8s.pod.name", "nil", 10)]
+    return out
+
+
+def test_hunt_found_by_compare(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.compare = _compare_naming_the_cause()
+    hc = world.out / "hc-hunt.json"
+    hc.write_text(json.dumps({"source": "operator", "queries": [{"step": "BubbleUp", "named": ["app.lang=fr"]}], "found": True}))
+    assert _range(world, "hunt", "--honeycomb-hunt", str(hc)) == 0
+    doc = json.loads((world.out / "hunt.json").read_text())
+    g = doc["contenders"]["grafana"]
+    assert [r["step"] for r in g["queries"]] == ["H1", "H2", "H3"]
+    assert (g["found"], g["found_by"], g["queries_until_found"]) == (True, "compare", 2)
+    assert [(r["attribute"], r["value"]) for r in g["queries"][1]["named"]] == [
+        ("app.theme", "light"), ("app.lang", "fr"), ("http.request.method", "GET"), ("app.lang", "en")]
+    assert g["queries"][1]["named"][0]["difference"] == pytest.approx(1 - 20 / 160)
+    assert g["queries"][0]["rows"] == 3 and g["queries"][2]["rows"] == 7
+    assert g["ms_until_found"] == pytest.approx(sum(r["ms"] for r in g["queries"][:2]), abs=0.2)
+    assert doc["contenders"]["honeycomb"]["source"] == "operator"
+    tempo = [urllib.parse.parse_qs(urllib.parse.urlsplit(a[-1]).query) for a, _ in world.calls if "/api/metrics/query?" in a[-1]]
+    assert tempo[0]["start"] == [str(int(_ts("2026-12-24T10:00:00Z")))] and "compare(" in tempo[0]["q"][0]
+
+
+def test_hunt_falls_back_to_the_walk(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    base = {"app.synthetic": True, "app.template": "home", "http.request.method": "GET", "http.route": "/{lang}/"}
+    for i in range(200):
+        lang, theme = ["fr", "en", "en", "es"][i % 4], "light" if i % 10 < 3 else "dark"
+        bad = lang == "fr" and theme == "light"
+        world.population.append(({**base, "app.lang": lang, "app.theme": theme,
+                                  "http.response.status_code": 500 if bad and i % 3 == 0 else 200}, bad))
+    assert _range(world, "hunt") == 0
+    g = json.loads((world.out / "hunt.json").read_text())["contenders"]["grafana"]
+    steps = [r["step"] for r in g["queries"]]
+    assert steps[3:] == ["walk 1 app.lang bad", "walk 1 app.lang all", "walk 2 app.synthetic bad", "walk 2 app.synthetic all",
+                         "walk 2 app.template bad", "walk 2 app.template all", "walk 2 app.theme bad", "walk 2 app.theme all"]
+    assert (g["found"], g["found_by"], g["queries_until_found"]) == (True, "walk", 11)
+    assert g["queries"][4]["named"] == [{"attribute": "app.lang", "value": "fr"}]
+    assert 'span.app.lang="fr"' in g["queries"][-1]["query"]
+    assert "honeycomb" not in json.loads((world.out / "hunt.json").read_text())["contenders"]
+
+
+def test_hunt_walk_stops_when_a_pass_fixes_nothing(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.population = [({"app.lang": ["fr", "en"][i % 2]}, i % 4 < 2) for i in range(40)]
+    assert _range(world, "hunt") == 0
+    g = json.loads((world.out / "hunt.json").read_text())["contenders"]["grafana"]
+    assert (g["found"], g["queries_until_found"], g["ms_until_found"]) == (False, None, None)
+    assert len(g["queries"]) == 3 + 2 * len(measure.WALK_CANDIDATES)
+
+
+@pytest.mark.parametrize("args, message", [
+    ([], "--range: <H0>/<H1>"),
+    (["--range", "2026-12-24T10:30:00Z/2026-12-24T17:00:00Z"], "whole hours"),
+    (["--range", "2026-12-24T17:00:00Z/2026-12-24T10:00:00Z"], "H0 < H1"),
+    (["--range", "2026-12-24T10:00:00Z/2026-12-24T19:00:00Z"], "H0 < H1 <= now"),
+])
+def test_range_bounds(world, monkeypatch, capsys, args, message):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    assert measure.main(["--hunt", *args, "--out", str(world.out)]) == 2
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["hunt", "slo", "alerts"])
+@pytest.mark.parametrize("rng, go_live_b, message", [
+    (HUNT, None, "--go-live-b"),
+    ("2026-12-21T17:00:00Z/2026-12-24T17:00:00Z", B_LIVE, "H0 before --go-live-b"),
+    ("2026-12-24T11:00:00Z/2026-12-24T17:00:00Z", B_LIVE, "does not contain the fault window"),
+    ("2026-12-24T10:00:00Z/2026-12-24T15:00:00Z", B_LIVE, "does not contain the fault window"),
+])
+def test_range_follows_go_live_b_and_holds_the_fault(world, monkeypatch, capsys, mode, rng, go_live_b, message):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.fault = "fr-light@" + "/".join(FAULT_B)
+    flags = ["--go-live-b", go_live_b] if go_live_b else []
+    assert measure.main([f"--{mode}", "--range", rng, *flags, "--out", str(world.out)]) == 2
+    assert message in capsys.readouterr().err
+    assert not any("--raw" in a for a, _ in world.calls)
+
+
+def test_a_failed_query_is_recorded_and_the_others_run(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.compare = _compare_naming_the_cause()
+    world.fail_raw = "/api/search"
+    assert _range(world, "hunt") == 1
+    g = json.loads((world.out / "hunt.json").read_text())["contenders"]["grafana"]
+    assert [r["step"] for r in g["queries"]] == ["H1", "H2", "H3"] and "error" in g["queries"][0]
+    assert g["found_by"] == "compare"
+    world.fail_raw = 'le="0.1"'
+    assert _range(world, "slo") == 1
+    doc = json.loads((world.out / "slo.json").read_text())
+    assert doc["values"]["grafana_metrics"] == {"availability": 0.995, "latency": None}
+    assert [e["step"] for e in doc["errors"]] == ["slo latency metrics"]
+    world.fail_raw, world.alert_fault = "duration > 100ms", FAULT_B
+    assert _range(world, "alerts") == 1
+    rows = {r["id"]: r for r in json.loads((world.out / "alerts.json").read_text())["grafana"]}
+    assert [k for k, r in rows.items() if not r["answered"]] == ["A7", "A8"] and "error" in rows["A7"]
+    assert rows["A5"]["first_true"] is not None
+    assert capsys.readouterr().err.count("error: step") == 4
+
+
+@pytest.mark.parametrize("mode, flag, content", [
+    ("hunt", "--honeycomb-hunt", {"source": "me", "queries": []}),
+    ("hunt", "--honeycomb-hunt", {"source": "mcp"}),
+    ("alerts", "--honeycomb-alerts", {"source": "mcp", "rows": {}}),
+    ("slo", "--honeycomb-sli", {"source": "mcp", "availability": 1.2, "latency": 0.9}),
+    ("slo", "--honeycomb-sli", {"availability": 0.9, "latency": 0.9}),
+])
+def test_honeycomb_files_are_checked(world, monkeypatch, capsys, mode, flag, content):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.fault = "fr-light@" + "/".join(FAULT_B)
+    path = world.out / "hc.json"
+    path.write_text(json.dumps(content))
+    assert _range(world, mode, flag, str(path)) == 2
+    assert flag in capsys.readouterr().err
+
+
+def test_b_modes_refuse_an_out_git_could_commit(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    for mode in ("hunt", "slo", "alerts"):
+        assert measure.main([f"--{mode}", "--range", HUNT, "--out", str(REPO / "docs")]) == 2
+    assert measure.main(["--events", "--out", str(REPO / "docs")]) == 2
+    assert capsys.readouterr().err.count("not git-ignored") == 4 and world.calls == []
+
+
+def test_slo_agreement(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    hc = world.out / "hc-sli.json"
+    hc.write_text(json.dumps({"source": "mcp", "availability": 0.9951, "latency": 0.988}))
+    assert _range(world, "slo", "--honeycomb-sli", str(hc)) == 0
+    doc = json.loads((world.out / "slo.json").read_text())
+    assert doc["values"]["grafana_metrics"] == {"availability": 0.995, "latency": 0.99}
+    assert doc["values"]["grafana_spans"] == {"availability": pytest.approx(0.995), "latency": pytest.approx(0.99)}
+    agree = {(r["a"], r["b"], r["sli"]): r["agree"] for r in doc["agreement"]}
+    assert agree[("grafana_metrics", "grafana_spans", "availability")] is True
+    assert agree[("honeycomb", "grafana_metrics", "availability")] is True
+    assert agree[("honeycomb", "grafana_spans", "latency")] is False
+    diff = {(r["a"], r["b"], r["sli"]): r["difference_points"] for r in doc["agreement"]}
+    assert diff[("honeycomb", "grafana_metrics", "latency")] == pytest.approx(0.2)
+    prom = [urllib.parse.parse_qs(urllib.parse.urlsplit(a[-1]).query) for a, _ in world.calls if "prometheus-o11y-compare" in a[-1]]
+    assert all("[25200s]" in q["query"][0] and "rate(" not in q["query"][0] for q in prom) and len(prom) == 2
+    assert prom[0]["time"] == [str(int(_ts("2026-12-24T17:00:00Z")))]
+
+
+def test_slo_without_spans_or_honeycomb(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.span_counts = {"all": 0, "5xx": 0, "slow": 0}
+    assert _range(world, "slo") == 0
+    doc = json.loads((world.out / "slo.json").read_text())
+    assert doc["values"]["grafana_spans"] == {"availability": None, "latency": None} and "honeycomb" not in doc["values"]
+    assert all(r["agree"] is None for r in doc["agreement"])
+
+
+def test_alerts_first_last_and_minutes_outside_the_fault(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.fault = "fr-light@" + "/".join(FAULT_B)
+    world.alert_fault = FAULT_B
+    world.prom_true = (_ts("2026-12-24T10:10:00Z"), _ts("2026-12-24T16:20:00Z"))
+    hc = world.out / "hc-alerts.json"
+    hc.write_text(json.dumps({"source": "operator", "rows": [{"id": "A5", "window": "1h", "below": True}]}))
+    assert _range(world, "alerts", "--honeycomb-alerts", str(hc)) == 0
+    doc = json.loads((world.out / "alerts.json").read_text())
+    rows = {r["id"]: r for r in doc["grafana"]}
+    assert list(rows) == [f"A{i}" for i in range(1, 9)] and all(r["answered"] for r in rows.values())
+    got = {k: (r["first_true"], r["last_true"], r["minutes_true_inside"], r["minutes_true_outside"]) for k, r in rows.items()}
+    # Condition entries: a sample is a true minute; [10:10, 16:20], 16:00 on is outside the fault.
+    assert got["A1"] == ("2026-12-24T10:10:00Z", "2026-12-24T16:20:00Z", 350, 21)
+    # 1 in 10 spans 5xx in the fault: over 7.2% in 1 h after 44 minutes, in 5 m after 4.
+    assert got["A5"] == ("2026-12-24T10:44:00Z", "2026-12-24T16:01:00Z", 316, 2)
+    assert got["A6"] == ("2026-12-24T11:49:00Z", "2026-12-24T16:20:00Z", 251, 21)
+    assert got["A7"] == ("2026-12-24T10:22:00Z", "2026-12-24T16:03:00Z", 338, 4)
+    assert doc["fault_window"] == "/".join(FAULT_B) and doc["honeycomb"]["source"] == "operator"
+    ranges = [urllib.parse.parse_qs(urllib.parse.urlsplit(a[-1]).query) for a, _ in world.calls if "query_range" in a[-1]]
+    tempo = [r for r in ranges if r.get("step") == ["60s"]]
+    assert {r["start"][0] for r in tempo} == {str(int(_ts("2026-12-24T09:00:00Z"))), str(int(_ts("2026-12-24T04:00:00Z")))}
+    world.prom_true = None
+    assert _range(world, "alerts") == 0
+    doc = json.loads((world.out / "alerts.json").read_text())
+    assert doc["grafana"][0]["first_true"] is None and doc["honeycomb"] is None
+
+
+def test_alerts_need_the_live_fault_window(world, monkeypatch, capsys):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    assert _range(world, "alerts", fault=False) == 2
+    assert "no DASHBOARD_FAULT" in capsys.readouterr().err
+
+
+def test_events_scale_and_split(world):
+    assert measure.main(["--events", "--out", str(world.out)]) == 0
+    doc = json.loads((world.out / "events.json").read_text())
+    logs, spans, metrics = doc["logs"], doc["spans"], doc["metrics"]
+    assert doc["until"] == "2026-12-11T00:00:00Z" and logs["window_7d"] == "2026-12-04T00:00:00Z/2026-12-11T00:00:00Z"
+    assert logs["sent_7d"] == {"signoz_pods": 7_000_000, "signoz_talos": 1_400_000}
+    assert logs["month_7d"] == pytest.approx(36_000_000) and logs["month_last_day"] == pytest.approx(39_000_000)
+    assert logs["tetragon_month_7d"] == pytest.approx(3_000_000) and logs["tetragon_month_last_day"] == pytest.approx(4_200_000)
+    assert spans["month"] == RATE * 86400 * 30 and "only traced service" in spans["note"]
+    assert metrics["upper_month"] == 898_000_000 * 30 and metrics["lower_month"] == (898_000_000 - 100_000 * 2880) * 30
+    with_t = doc["totals"]["7d"]["with_tetragon"]
+    assert with_t["month"] == pytest.approx(36_000_000 + RATE * 86400 * 30) and with_t["over"] is True
+    assert doc["totals"]["last_day"]["without_tetragon"]["month"] == pytest.approx(39_000_000 - 4_200_000 + RATE * 86400 * 30)
+    times = {urllib.parse.parse_qs(urllib.parse.urlsplit(a[-1]).query)["time"][0] for a, _ in world.calls}
+    assert times == {str(int(_ts("2026-12-11T00:00:00Z")))}
+    assert doc["missing"] == [] and with_t["partial"] is False
+
+
+def test_events_marks_a_missing_counter_and_the_totals_partial(world, capsys):
+    world.sinks = ("signoz_pods",)
+    assert measure.main(["--events", "--out", str(world.out)]) == 0
+    doc = json.loads((world.out / "events.json").read_text())
+    assert doc["missing"] == [{"line": "logs signoz_talos", "range": "2026-12-04T00:00:00Z/2026-12-11T00:00:00Z"},
+                              {"line": "logs signoz_talos", "range": "2026-12-10T00:00:00Z/2026-12-11T00:00:00Z"}]
+    assert doc["logs"]["sent_7d"] == {"signoz_pods": 7_000_000, "signoz_talos": 0}
+    assert all(t["partial"] for basis in doc["totals"].values() for t in basis.values())
+    assert capsys.readouterr().err.count("totals are partial") == 2
+
+
+def test_events_until(world, capsys):
+    assert measure.main(["--events", "--until", "2026-12-08T00:00:00Z", "--out", str(world.out)]) == 0
+    doc = json.loads((world.out / "events.json").read_text())
+    assert doc["until"] == "2026-12-08T00:00:00Z" and doc["spans"]["day"] == "2026-12-10T00:00:00Z/2026-12-11T00:00:00Z"
+    logs_times = {urllib.parse.parse_qs(urllib.parse.urlsplit(a[-1]).query)["time"][0]
+                  for a, _ in world.calls if "vector_" in a[-1]}
+    assert logs_times == {str(int(_ts("2026-12-08T00:00:00Z")))}
+    assert measure.main(["--events", "--until", "2026-12-12T00:00:00Z", "--out", str(world.out)]) == 2
+    assert "--until: after now" in capsys.readouterr().err
+
+
+def test_works_in_b(world, monkeypatch):
+    monkeypatch.setenv("O11Y_MEASURE_NOW", B_NOW)
+    world.fault = "fr-light@" + "/".join(FAULT_B)
+    assert _b(world, "--check", go_live_b=B_LIVE) == 0
+    window = "2026-12-21T18:00:00Z/2026-12-24T17:00:00Z"
+    assert _b(world, "--works", "--window", window, "--min-hours", "71", go_live_b=B_LIVE) == 0
+    items = json.loads((world.out / "works.json").read_text())["items"]
+    assert set(items) == {"1_every_signal_arrives", "slo_dashboards", "hunt_found", "alert_queries_answered",
+                          "7_operator_check", "note"}
+    assert items["1_every_signal_arrives"]["ok"] and items["hunt_found"]["ok"] is None
+    assert "bench.json, hunt.json, alerts.json" in items["note"]
+    (world.out / "bench.json").write_text(json.dumps({"summaries": [
+        {"summary": "S1", "contender": "grafana", "rows": 2, "errors": 0, "failed": False},
+        {"summary": "H3", "contender": "grafana", "rows": 6, "errors": 0, "failed": False}]}))
+    (world.out / "hunt.json").write_text(json.dumps({"contenders": {"grafana": {"found": True},
+                                                                    "honeycomb": {"source": "mcp", "found": False}}}))
+    (world.out / "alerts.json").write_text(json.dumps({"grafana": [{"id": "A1", "answered": True}], "honeycomb": None}))
+    assert _b(world, "--works", "--window", window, "--min-hours", "71", go_live_b=B_LIVE) == 0
+    items = json.loads((world.out / "works.json").read_text())["items"]
+    assert [q["id"] for q in items["slo_dashboards"]["panel_queries"]] == ["S1"]
+    assert items["hunt_found"] == {"ok": True, "grafana": True, "honeycomb": False}
+    assert items["alert_queries_answered"]["ok"] is True and "8, one per window" in items["alert_queries_answered"]["triggers"]
+    assert "note" not in items
+    _no_signoz(world)
