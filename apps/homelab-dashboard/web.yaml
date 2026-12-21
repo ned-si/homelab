@@ -38,7 +38,7 @@ spec:
           # Built and signed by .github/workflows/dashboard-publish.yaml;
           # Renovate bumps the digest of both Deployments together.
           # renovate: datasource=docker depName=ghcr.io/ned-si/homelab-dashboard
-          image: ghcr.io/ned-si/homelab-dashboard:main@sha256:4a2a902479dad541de8e23d05010570bed74c03b8d16ada24e21b8eeaf38aaa5
+          image: ghcr.io/ned-si/homelab-dashboard:main@sha256:0efa41bd7eed3f8a94178fc6d7d1fbd27da8f675d1506e6c85fde9056570555d
           args: ["web"]
           env:
             # 80 % of the memory limit.
