@@ -272,6 +272,69 @@ def test_moved_by_volumes_in_use(monkeypatch):
     assert ar.moved(it)
 
 
+# ------------------------------------------------------------------ API retries
+
+def flaky_api(monkeypatch, errors):
+    """http_json raising errors[i] on the i-th GET (None: answer), writes
+    answering {}. Returns the GETs and the sleeps."""
+    gets, sleeps = [], []
+
+    def http_json(url, method="GET", body=None, ctype="application/json"):
+        if method != "GET":
+            return {}
+        gets.append(url)
+        err = errors[len(gets) - 1] if len(gets) <= len(errors) else None
+        if err:
+            raise ar.Error(f"GET {url}: {err}")
+        return {"items": [{"metadata": {"uid": "new", "ownerReferences": [{"uid": "rs-uid", "controller": True}]},
+                           "status": {"conditions": [{"type": "Ready", "status": "True"}]}}]}
+    monkeypatch.setattr(ar, "http_json", http_json)
+    monkeypatch.setattr(ar.time, "sleep", sleeps.append)
+    return gets, sleeps
+
+
+def test_a_read_timeout_then_success_is_retried_with_backoff(monkeypatch):
+    gets, sleeps = flaky_api(monkeypatch, ["The read operation timed out", "HTTP 503"])
+    assert ar.kube("/api/v1/namespaces/seerr/pods")["items"]
+    assert len(gets) == 3 and sleeps == [2, 4]
+
+
+def test_a_read_gives_up_after_the_retries(monkeypatch):
+    gets, sleeps = flaky_api(monkeypatch, ["The read operation timed out"] * 9)
+    with pytest.raises(ar.Error, match="timed out"):
+        ar.kube("/api/v1/namespaces/seerr/pods")
+    assert len(gets) == ar.RETRY_GETS + 1 and sleeps == [2, 4, 8]
+
+
+def test_non_transient_errors_and_writes_are_not_retried(monkeypatch):
+    gets, sleeps = flaky_api(monkeypatch, ["HTTP 403"])
+    with pytest.raises(ar.Error, match="HTTP 403"):
+        ar.kube("/api/v1/nodes")
+    assert len(gets) == 1 and sleeps == []
+    writes = []
+
+    def timeout(url, method="GET", body=None, ctype="application/json"):
+        writes.append(method)
+        raise ar.Error(f"{method} {url}: The read operation timed out")
+    monkeypatch.setattr(ar, "http_json", timeout)
+    with pytest.raises(ar.Error, match="timed out"):
+        ar.kube("/api/v1/nodes/x", "PATCH", {})
+    assert writes == ["PATCH"] and sleeps == []
+
+
+def test_recreate_rides_out_read_timeouts_while_waiting_for_ready(monkeypatch):
+    # The 2026-12-14 15:00Z run failed here on seerr (#2595); two timeouts
+    # in a row outlasted the single retry.
+    clock = Clock()
+    monkeypatch.setattr(ar.time, "time", clock.time)
+    gets, sleeps = flaky_api(monkeypatch, ["The read operation timed out"] * 2)
+    monkeypatch.setattr(ar.time, "sleep", lambda s: (sleeps.append(s), clock.sleep(s)))
+    monkeypatch.setattr(ar, "moved", lambda it: True)
+    it = item(ns="seerr", pod="seerr-6b48b8d5f6-m9knw", workload="seerr", node_name="homelab-cp-2")
+    assert ar.recreate(it) == "ok"
+    assert len(gets) == 3 and sleeps == [2, 4]
+
+
 # ------------------------------------------------------------------ main
 
 def fake_main(monkeypatch, items, state=None, nodes=NODES, nas=True):
