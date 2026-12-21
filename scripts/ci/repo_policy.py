@@ -225,6 +225,10 @@ Regression rules, each failing on a bug that reached main (the PR is in its mess
   auth-route-timeout    no route to Keycloak has an unlimited request timeout
   no-lscr               no image is pulled from lscr.io
   restic-readonly-root  every restic CronJob container has a read-only root filesystem
+  deleting-policy-filters  while a DeletingPolicy matches pods, no entry of the Kyverno
+                        ConfigMap's resourceFilters skips every Pod of a namespace with a
+                        rendered Deployment, StatefulSet or DaemonSet, but Kyverno's own
+                        (the cleanup controller applies resourceFilters)
   smoke-after-image     (--base only, reverts exempt) no PostSync Job next to a ghcr.io/ned-si image in
                         deploy/ gains a command, args or env line while the sources of that image (its
                         publish workflow's on.push.paths) change in the PR, or changed on the base after
@@ -306,6 +310,8 @@ GUARD_MODES = {"restic", "s3-creds", "always-block"}
 IPV4 = re.compile(r"(?<![0-9.])(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])")
 # Only a literal IPv4 value counts as "setting" the public address.
 DEFAULT_TARGETS = re.compile(r"--default-targets=(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])")
+# One entry of Kyverno's resourceFilters: [Kind[/Subresource],namespace,name].
+RESOURCE_FILTER = re.compile(r"\[([^\]]*)\]")
 AWS_BACKUP_TF = "bootstrap/aws-backup/main.tf"
 CILIUM_VALUES = "infrastructure/cilium/values.yaml"
 NETPOL_KUSTOMIZATION = "infrastructure/network-policies/kustomization.yaml"
@@ -2156,6 +2162,28 @@ class Policy:
                                         f"{c.get('name')} must set readOnlyRootFilesystem: true; restic writes only "
                                         "to its cache and /tmp volumes (#973)")
 
+    def rule_deleting_policy_filters(self) -> None:
+        rule = "deleting-policy-filters"
+        docs = [(e, d) for e in self.entries() for d in self.docs_of(e)]
+        policies = sorted(self.name_of(d) for _, d in docs if d.get("kind") == "DeletingPolicy"
+                          and self.group_of(d) == "policies.kyverno.io" and deletes_pods(d))
+        configs = [(e, d) for e, d in docs
+                   if d.get("kind") == "ConfigMap" and "resourceFilters" in (d.get("data") or {})]
+        if not policies or not configs:
+            return
+        self.on(rule)
+        workload_ns = sorted({self.ns_of(d, e) for e, d in docs
+                              if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")})
+        for e, cm in configs:
+            own = self.ns_of(cm, e)
+            for entry in RESOURCE_FILTER.findall(str(cm["data"]["resourceFilters"])):
+                hidden = [ns for ns in workload_ns if ns != own and filter_skips_pods(entry, ns)]
+                if hidden:
+                    self.fail(rule, f"{e['app']}: ConfigMap {own}/{self.name_of(cm)} resourceFilters entry "
+                                    f"[{entry}] hides every Pod in {', '.join(hidden)} from DeletingPolicy "
+                                    f"{', '.join(policies)}; the cleanup controller skips what it matches, and "
+                                    "NodeShutdown pods stayed 2 days (#2517)")
+
     def git(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
 
@@ -2279,7 +2307,7 @@ class Policy:
                      self.rule_tailscale_ingress_backend, self.rule_bootstrap_tracks_main,
                      self.rule_paperless_env, self.rule_grafana_admin_secret, self.rule_argo_stated_defaults,
                      self.rule_auth_route_timeout, self.rule_no_lscr, self.rule_restic_readonly_root,
-                     self.rule_smoke_after_image):
+                     self.rule_deleting_policy_filters, self.rule_smoke_after_image):
             rule()
         for f in self.fails:
             print(f)
@@ -2519,6 +2547,22 @@ def pod_spec_of(doc: dict) -> dict | None:
     if kind == "Pod":
         return spec
     return None
+
+
+def deletes_pods(policy: dict) -> bool:
+    """Whether a Kyverno DeletingPolicy's resourceRules match core pods."""
+    rules = (((policy.get("spec") or {}).get("matchConstraints") or {}).get("resourceRules")) or []
+    return any(set(r.get("apiGroups") or []) & {"", "*"} and set(r.get("resources") or []) & {"pods", "*"}
+               for r in rules)
+
+
+def filter_skips_pods(entry: str, namespace: str) -> bool:
+    """Whether a resourceFilters entry matches every Pod of a namespace, as Kyverno's wildcards do."""
+    parts = [p.strip() for p in entry.split(",")]
+    if len(parts) != 3 or parts[2] != "*" or parts[0].count("/") > 1:
+        return False
+    kind, _, sub = parts[0].partition("/")
+    return fnmatchcase("Pod", kind) and fnmatchcase("", sub) and fnmatchcase(namespace, parts[1])
 
 
 def wal_archiver(cluster: dict) -> dict | None:
