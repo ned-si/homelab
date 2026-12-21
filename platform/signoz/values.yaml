@@ -21,7 +21,7 @@ clickhouse:
     registry: docker.io
     repository: clickhouse/clickhouse-server
     # renovate: datasource=docker depName=docker.io/clickhouse/clickhouse-server
-    tag: 26.11.24@sha256:ed6637bcf984284c9f19dd9ca90e4414934eac7fa7ff0549f324603bcb2d1e19
+    tag: 26.11.26@sha256:4436f41d8119afc65b8f5286e5166435579b6d032f3b8eb6adc0d32e98b8a578
   persistence:
     storageClass: iscsi
     size: 50Gi
