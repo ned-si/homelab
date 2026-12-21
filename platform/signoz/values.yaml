@@ -82,7 +82,7 @@ clickhouse:
         registry: docker.io
         repository: altinity/metrics-exporter
         # renovate: datasource=docker depName=docker.io/altinity/metrics-exporter
-        tag: 0.28.1@sha256:271c417fcf0fb85f2c328b8ca62d9b13e9468c2862dde006b6ef83f00b0fa1ef
+        tag: 0.28.1@sha256:8caf37d54c1fb423c23080f133f109b8f34236b02815341f479af3e59c1ac321
       resources:
         requests:
           cpu: 10m
