@@ -4,7 +4,7 @@
 # characters), reason_fr (the reason in Swiss French, the same rules),
 # optional link (#<issue> or a repository path) and moved (up, down, new).
 # After a change: task techradar:render.
-updated: 2026-12-11
+updated: 2026-12-21
 entries:
   # Techniques
   - name: GitOps, main is production
@@ -542,11 +542,11 @@ entries:
     reason: "eBPF shields for unpatched code paths, once arm64 and Talos fit."
     reason_fr: "Des boucliers eBPF pour les chemins de code non corrigés, quand arm64 et Talos suivront."
     link: "#1628"
-  - name: Honeycomb and OBI
+  - name: OBI
     quadrant: platform
     ring: assess
-    reason: "Traces from eBPF instrumentation, compared with SigNoz."
-    reason_fr: "Des traces issues de l'instrumentation eBPF, comparées à SigNoz."
+    reason: "Traces from eBPF instrumentation, without changing the code."
+    reason_fr: "Des traces issues de l'instrumentation eBPF, sans toucher au code."
     link: "#734"
   - name: CrowdSec
     quadrant: platform
@@ -575,6 +575,13 @@ entries:
     reason_fr: "À l'essai face à SigNoz : les mêmes traces dans les deux, place disque et temps de requête comparés."
     link: "#801"
     moved: new
+  - name: Honeycomb
+    quadrant: platform
+    ring: trial
+    reason: "Wide traces and BubbleUp on the free plan, compared with the Grafana stack in experiment B."
+    reason_fr: "Traces larges et BubbleUp sur l'offre gratuite, comparés à la pile Grafana dans l'expérience B."
+    link: "#801"
+    moved: up
   - name: Service mesh
     quadrant: platform
     ring: hold
