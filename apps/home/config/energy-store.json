@@ -38,6 +38,11 @@
         "cost_adjustment_day": 0
       }
     ],
-    "device_consumption": []
+    "device_consumption": [
+      {
+        "stat_consumption": "sensor.voiture_energy_added",
+        "name": "Voiture"
+      }
+    ]
   }
 }
