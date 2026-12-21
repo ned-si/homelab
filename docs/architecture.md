@@ -140,7 +140,10 @@ rule `pod-hardening`.
 - `infrastructure/kyverno`: the chart, admission, reports and cleanup
   controllers (the cleanup controller runs the `DeletingPolicy`
   `delete-shutdown-pods`), background controller off, one replica each,
-  namespace `kyverno` (PSA `restricted`).
+  namespace `kyverno` (PSA `restricted`). The cleanup controller skips what
+  Kyverno's `resourceFilters` match, so `kube-system` is taken out of them
+  (`config.resourceFiltersExcludeNamespaces`); the repo-policy rule
+  `deleting-policy-filters` fails when a filter hides a workload namespace.
 - `infrastructure/kyverno-policies`: renders `policies/kyverno` with every
   policy patched to `validationActions: [Audit]` (the 17 above `[Deny]`),
   `failurePolicy: Ignore` and a 3 s webhook timeout. The vendored files stay byte for byte upstream.

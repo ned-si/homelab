@@ -1808,6 +1808,35 @@ def test_restic_readonly_root_973(tmp_path):
         "readOnlyRootFilesystem": True}
     r = policy(tmp_path / "b", renders=[("paperless", "2+3", "apps", "paperless", [cj])])
     assert rule_fails(r, "restic-readonly-root") == []
+
+
+def test_deleting_policy_filters_2517(tmp_path):
+    # #2517: the chart's [*/*,kube-system,*] kept delete-shutdown-pods out of kube-system.
+    pol = {"apiVersion": "policies.kyverno.io/v1", "kind": "DeletingPolicy", "metadata": {"name": "delete-shutdown-pods"},
+           "spec": {"matchConstraints": {"resourceRules": [{"apiGroups": [""], "apiVersions": ["v1"],
+                                                            "resources": ["pods"]}]}}}
+
+    def dep(name, ns):
+        return {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name, "namespace": ns}}
+
+    def renders(filters, policies=(pol,)):
+        cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "kyverno", "namespace": "kyverno"},
+              "data": {"resourceFilters": filters}}
+        return [("kyverno", "2+3", "infrastructure", "kyverno", [cm, dep("kyverno-admission-controller", "kyverno")]),
+                ("kyverno-policies", "2+3", "infrastructure", "kyverno", list(policies)),
+                ("helm-releases/cilium", "4", None, "kube-system", [dep("cilium-operator", "kube-system")])]
+
+    chart = ("[*/*,kyverno,*] [Event,*,*] [*/*,kube-system,*] [Node/?*,*,*] [Pod/?*,mealie,*] "
+             "[Pod,kyverno,kyverno-admission-controller-*]")
+    assert rule_fails(policy(tmp_path, renders=renders(chart)), "deleting-policy-filters") == [
+        "FAIL deleting-policy-filters: kyverno: ConfigMap kyverno/kyverno resourceFilters entry [*/*,kube-system,*] "
+        "hides every Pod in kube-system from DeletingPolicy delete-shutdown-pods; the cleanup controller skips what "
+        "it matches, and NodeShutdown pods stayed 2 days (#2517)"]
+    fixed = chart.replace(" [*/*,kube-system,*]", "")
+    r = policy(tmp_path / "b", renders=renders(fixed))
+    assert rule_fails(r, "deleting-policy-filters") == [] and "deleting-policy-filters" in r.stdout
+    r = policy(tmp_path / "c", renders=renders(chart, policies=()))
+    assert "deleting-policy-filters" not in r.stdout
 OUTSIDE_HOSTS = ["auth", "cinema", "watch", "media", "archive", "cook", "syncthing", "blog", "homelab", "techradar",
                  "charts", "docs"]
 PUBLIC_PROBE = """apiVersion: monitoring.coreos.com/v1

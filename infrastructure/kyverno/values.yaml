@@ -29,6 +29,12 @@ config:
             - cilium
             - kyverno
             - tailscale
+  # Drops the chart's [*/*,kube-system,*]: the cleanup controller skips what
+  # resourceFilters match, so delete-shutdown-pods never reached kube-system
+  # (#2517). The webhooks still skip kube-system (namespaceSelector above);
+  # the reports controller ignores resourceFilters.
+  resourceFiltersExcludeNamespaces:
+    - kube-system
 
 features:
   forceFailurePolicyIgnore:
