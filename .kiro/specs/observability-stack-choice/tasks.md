@@ -192,11 +192,12 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       design adjusted in place. [11.2, 11.4, 11.6, 11.8, 11.9]
 - [ ] 13. Operator, on 2026-12-24 (asked in chat at 08:00Z, earlier if
       he offers): the Honeycomb account (EU, free plan, no card), the
-      environment `homelab-o11y`, the ingest and configuration keys,
-      with the steps of
-      [design, Honeycomb set-up](design.md#honeycomb-set-up); the keys
-      go in his local secrets file as `HONEYCOMB_INGEST_KEY` and
-      `HONEYCOMB_CONFIG_KEY`, never in chat. [11.2, 11.10]
+      environment `homelab-o11y`, the ingest and configuration keys and,
+      optional, the MCP Management key (read scopes only), with the
+      steps of [design, Honeycomb set-up](design.md#honeycomb-set-up);
+      the keys go in his local secrets file as `HONEYCOMB_INGEST_KEY`,
+      `HONEYCOMB_CONFIG_KEY` and `HONEYCOMB_MCP_KEY`, never in chat.
+      [11.2, 11.10]
 - [ ] 14. `feat(dashboard): fault switch for synthetic requests`:
       `DASHBOARD_FAULT` parser and matcher in
       `dashboard/internal/telemetry`, the delay and the 500s in the web
@@ -215,10 +216,14 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       one replica; `OTEL_SDK_DISABLED` removed from both roles; the
       image of task 14 in both Deployments;
       `DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`
-      on the web role; the fan-out tests; docs. Not live by
+      on the web role; the HTTPRoute removes `X-Homelab-Synthetic`; the
+      fan-out tests; docs. Not live by
       2026-12-23 21:00Z: the fallback of
       [design, The fault](design.md#the-fault). Check: the PostSync
-      smoke passes and `homelab` probes stay up; within 15 minutes spans
+      smoke passes and `homelab` probes stay up; the web pod logs one
+      `fault switch configured` with the window's `start` and `end` (no
+      such line: the image lacks task 14's code, bump the digest);
+      within 15 minutes spans
       in Tempo, logs in Loki, metrics in the `o11y-compare` Prometheus;
       `otelcol_exporter_send_failed_*` at 0; `--check` runs; the go-live
       recorded as B's `--go-live-b`. [8.4, 8.6, 11.1, 11.4, 11.10]
@@ -228,10 +233,15 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       `values-otel-fanout-honeycomb.yaml` from `allowed-keys.json`),
       Secret `o11y-compare/honeycomb` from
       `platform/secrets/o11y-honeycomb.sops.yaml`,
-      `o11y-honeycomb-config.sops.yaml` outside every generator, both
-      sealed with `scripts/seal-secrets-from-env.sh` by the merge step
-      that day, with their `ci/secret-rotation.tsv` lines; `world` 443
-      egress for `otel-fanout`; the allow-list CI test; docs. Not live by
+      `o11y-honeycomb-config.sops.yaml` and (if the key exists)
+      `o11y-honeycomb-mcp.sops.yaml` outside every generator, sealed
+      by the merge step that day as
+      [design, Honeycomb set-up](design.md#honeycomb-set-up) says, with
+      their `ci/secret-rotation.tsv` lines; `world` 443
+      egress for `otel-fanout`; the allow-list CI test; a CI test that
+      fails until every `secretKeyRef` of `values-otel-fanout.yaml` names
+      a Secret and key a `platform/secrets` generator produces, so the
+      pull request cannot merge without the sealed file; docs. Not live by
       09:45Z: the fallback of [design, The fault](design.md#the-fault).
       Check: spans in Honeycomb and Tempo; Honeycomb's dataset columns
       all in the allow-list (a column outside it: the pipeline turned

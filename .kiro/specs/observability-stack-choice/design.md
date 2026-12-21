@@ -768,12 +768,17 @@ day. The operator signs up to Honeycomb and checks B's dashboards on
 On 2026-12-24 (task 13, asked in chat at 08:00Z, earlier if he offers),
 the operator creates a free Honeycomb account in the EU region
 (`ui.eu1.honeycomb.io`), with no payment card, an environment
-`homelab-o11y`, an ingest key and a configuration key (boards, queries,
-columns). Both are owner actions, asked in chat with these exact steps.
-He puts both keys in his local secrets file (the plaintext working copy
-of [docs/secrets.md](../../../docs/secrets.md)) as `HONEYCOMB_INGEST_KEY`
-and `HONEYCOMB_CONFIG_KEY`, never in chat. The merge step of task 15a
-seals them from there with `scripts/seal-secrets-from-env.sh`, checks
+`homelab-o11y`, an ingest key with "Can create services/datasets" on,
+and a configuration key with "Queries and columns" and "Public Boards"
+only, so that it cannot create a trigger (Requirement 8.1). For the
+measurement he may also create a team Management API key with the
+"Model Context Protocol" and "Environments" read scopes only, for
+Honeycomb MCP ([open fact 3](#open-facts-of-experiment-b-checked-in-task-12)).
+These are owner actions, asked in chat with these exact steps. He puts
+the keys in his local secrets file (the plaintext working copy of
+[docs/secrets.md](../../../docs/secrets.md)) as `HONEYCOMB_INGEST_KEY`,
+`HONEYCOMB_CONFIG_KEY` and `HONEYCOMB_MCP_KEY` (`<key id>:<secret>`),
+never in chat. The merge step of task 15a seals them from there, checks
 their presence without printing them, and adds the generator and
 rotation lines before that pull request merges:
 
@@ -786,8 +791,20 @@ rotation lines before that pull request merges:
   which no Secret generator lists: only `scripts/o11y-honeycomb-board.py`
   reads it, on the Mac, through `scripts/lib/sops-age.sh`; it never
   reaches the cluster.
-- Both files get a line in `ci/secret-rotation.tsv`. Their `.example`
-  templates and seal-script map lines ship with task 15a.
+- The MCP key, if he creates one, goes to
+  `platform/secrets/o11y-honeycomb-mcp.sops.yaml` (key `mcp-key`), also
+  outside every generator: only the measuring session's Honeycomb MCP
+  connection reads it, on the Mac, the same way. No script reads it: the
+  session passes what MCP returns to `scripts/o11y-compare-measure.py` as
+  the `--honeycomb-*` files.
+- Each file gets a line in `ci/secret-rotation.tsv`.
+- Only the ingest file has a `.example` template and a seal-script map
+  line, sealed with `scripts/seal-secrets-from-env.sh`. They land in
+  task 15a's pull request with the sealed file and its generator line:
+  `scripts/secrets-check.sh` fails on a template that no generator lists
+  and on a listed file that is missing. The configuration and MCP files
+  have no committed template; the merge step writes each as a Secret on
+  the Mac and seals it in place with `task secrets:seal`.
 
 Exporter `otlp_http/honeycomb`: endpoint `https://api.eu1.honeycomb.io`,
 dataset from the service name, its own queue and retries. Processor
@@ -799,16 +816,21 @@ transform/honeycomb:
   error_mode: propagate # a failing statement drops the batch, never sends it unfiltered
   trace_statements:
     - context: resource
-      statements: ['keep_keys(attributes, [<resource allow-list>])']
+      statements: ['keep_keys(resource.attributes, [<resource allow-list>])']
     - context: scope
-      statements: ['keep_keys(attributes, [])']
+      statements: ['keep_keys(scope.attributes, [])']
     - context: span
       statements:
-        - 'keep_keys(attributes, [<span allow-list>])'
-        - 'set(status.message, "")'
+        - 'keep_keys(span.attributes, [<span allow-list>])'
+        - 'set(span.status.message, "")'
     - context: spanevent
-      statements: ['keep_keys(attributes, [])']
+      statements: ['keep_keys(spanevent.attributes, [])']
 ```
+
+Paths carry their context's prefix at collector 0.166.0. The processor
+runs after `batch`, so a failing statement drops that batch for
+Honeycomb only: Tempo keeps its copy, the SDK sees no error, and the gap
+shows in `--check` ([open fact 5](#open-facts-of-experiment-b-checked-in-task-12)).
 
 `app.error` stays on the allow-list: it holds Go error strings from the
 collector role's own outbound calls (the in-cluster Prometheus and the
@@ -831,10 +853,12 @@ pipeline lacks the processor or has another processor after it, if
 `http.request.header.*`, `enduser.*`, `user.*`, `session.id`).
 
 Volume: about 70,000 spans a day is 2.1 M a month, about 10% of the free
-plan's 20 M events. The plan has no SLO feature (SLOs start on the paid
-plan), two triggers (none used) and BubbleUp. Over the monthly limit
-Honeycomb notifies, then throttles after a second month; with no card
-there is nothing to bill. What the whole homelab would send is the
+plan's 20 M events (one event per span; metrics would count against a
+separate 100 M data points). The plan keeps events 60 days and has no
+SLO feature (SLOs start on the Pro plan), two triggers (none used),
+BubbleUp and Honeycomb MCP; the Query Data API is Enterprise only. Over
+the monthly limit Honeycomb notifies, then throttles after a second
+month; with no card there is nothing to bill. What the whole homelab would send is the
 [Events per month](#events-per-month) estimate.
 
 ### SLO dashboards
@@ -869,7 +893,9 @@ well as against the metrics.
 that is synthetic and has `app.lang=fr` and `app.theme=light` waits
 1.5 s, and three in ten of them (a counter, deterministic) answer 500.
 About 7.5% of the generator's requests (`/fr/` 25% x `light` 30%, one
-every 67 s) match. Visitors and the blackbox probes never send the
+every 67 s) match. The HTTPRoute removes `X-Homelab-Synthetic` from
+every request through the Gateway, so only `o11y-loadgen`, which calls the
+Service directly, can opt in. Visitors and the blackbox probes never send the
 synthetic header, so the public SLO and the household never see the
 fault (Requirement 8.4).
 
@@ -941,8 +967,9 @@ contenders' query APIs during the hunt.
   cross from one query to the next. Logs and metrics may be used: the
   stack has all three.
 - Honeycomb: BubbleUp on the bad requests in the latency SLI query's
-  heatmap. If task 12 finds the Query Data API or the Honeycomb MCP
-  server's query tool usable on the free plan, the session runs it;
+  heatmap. With the MCP key, the session runs it through MCP
+  (`run_query` for the heatmap over the hunt range, then `run_bubbleup`
+  on the bad requests, [open fact 3](#open-facts-of-experiment-b-checked-in-task-12));
   otherwise the operator runs BubbleUp during his check, with three
   written steps, and reports what it showed.
 
@@ -995,6 +1022,29 @@ A trigger-shaped query is what a Honeycomb trigger would run: dataset
 1 - 0.072 = 0.928 (fast pair) or 1 - 0.03 = 0.97 (slow pair). Eight in
 all, saved on the board by `scripts/o11y-honeycomb-board.py`.
 
+Expected outcomes with [The fault](#the-fault). It matches 7.5% of the
+generator's requests (54 an hour at one request every 5 s), all slow and
+three in ten 500. Blackbox probes and visitors stay in the denominator:
+855 web requests in the hour of 2026-12-10 12:00Z against the
+generator's 720. So the bad share in the fault window is at most 2.25%
+(about 1.9% with that traffic) for availability and at most 7.5% (about
+6.3%) for latency, against 7.2% for the fast pair and 3% for the slow
+pair:
+
+| Ids | Pair | Expected over the hunt range |
+| --- | --- | --- |
+| A1, A5 | availability, fast | never true: 2.25% at most is under 7.2% |
+| A2, A6 | availability, slow | never true: 2.25% at most is under 3% |
+| A3, A7 | latency, fast | not true, unless other traffic stays under 30 requests an hour (about 6.3% against 7.2%) |
+| A4, A8 | latency, slow | true from 12:25-12:55Z (the 6 h window crosses 3% after 2.4 h of fault at 7.5%, 2.9 h at 6.3%) to about 16:15Z (the 30 m window drops under 3%) |
+
+Honeycomb's trigger-shaped rows over the windows ending at the fault end
+read the same way: below their threshold for A8's two windows; A7's 5 m
+window (about 5 matching requests in 70) can dip under 0.928 by chance.
+`first_true: null` for six entries is this expected result, not a
+failure of alerts as span queries. A true minute outside these
+expectations is a finding: real failures or slow visitor requests.
+
 `--alerts --range <hunt range>` evaluates the Grafana bodies at 60 s
 steps. An entry is true at a minute when both its windows are over the
 threshold; the rule's `for: 2m` is left out, so "first true" is the
@@ -1002,10 +1052,15 @@ condition's first minute. Per entry, `alerts.json` gives the first true,
 the last true and the minutes true inside and outside the fault window.
 The long windows reach before `H0`: Grafana has that data, Honeycomb has
 none before `H0`, so Honeycomb's windows cover less than their length
-until `H0` + 6 h, and the report says so. For Honeycomb, the session
-evaluates the eight queries the same way if task 12 finds a usable query
-API; otherwise the operator reads each at his check, over the window
-ending at the fault end, and says whether it is over its threshold.
+until `H0` + 6 h, and the report says so. Triggers only run over the
+last `time_range` ([open fact 8](#open-facts-of-experiment-b-checked-in-task-12)),
+so with the MCP key the session reads per-minute `COUNT`,
+`SUM(sli_available)` and `SUM(sli_fast)` over the hunt range through MCP
+`run_query` and computes each window's `AVG` itself, and runs each of
+the eight saved queries once with `end_time` at the fault end as a
+check. Without it, the operator reads each at his check, over the
+window ending at the fault end, and says whether it is over its
+threshold.
 
 ### Events per month
 
@@ -1029,10 +1084,13 @@ Read-only, from the main Prometheus:
   last complete day, x 30. `homelab-dashboard` is the only traced
   service; the load generator's requests are included, and the report
   says so.
-- Metrics: the main Prometheus's series counted as Honeycomb counts
-  metric events, by the formula task 12 records.
-- The total against 20,000,000, with and without Tetragon, in
-  `events.json`.
+- Metrics: data points, which Honeycomb counts against a separate
+  100,000,000 a month, from the main Prometheus by the formula of
+  [open fact 4](#open-facts-of-experiment-b-checked-in-task-12): an upper
+  bound (every sample, histogram buckets and recording rules included)
+  and a lower bound (one point per histogram).
+- Logs and spans against 20,000,000 events, with and without Tetragon,
+  and the metric bounds against 100,000,000, in `events.json`.
 
 ### Measurement, experiment B
 
@@ -1054,8 +1112,10 @@ After the hunt range ends (2026-12-24 17:00Z on the plan's timing):
    every B period incomplete.
 2. Settings: no alert rule, contact point or notification policy in
    Grafana for the experiment, no trigger in Honeycomb, and Honeycomb's
-   dataset columns checked against `allowed-keys.json`. A column outside
-   it stops the run, the Honeycomb pipeline is turned off by a pull
+   dataset columns checked against `allowed-keys.json`, the two
+   calculated fields and the columns Honeycomb adds to every span
+   ([open fact 7](#open-facts-of-experiment-b-checked-in-task-12)). Any
+   other column stops the run, the Honeycomb pipeline is turned off by a pull
    request, and the operator is told.
 3. `--hunt --range <H0>/<fault end + 1 h>`: [The hunt](#the-hunt) for
    the Grafana stack, through the API server's service proxy to Tempo and
@@ -1071,8 +1131,8 @@ After the hunt range ends (2026-12-24 17:00Z on the plan's timing):
    B check list below, the hunt, SLO and alert figures so far, and the
    question "Anything wrong or missing on these dashboards?".
 
-The Honeycomb files are written by the session when task 12 found a
-usable query API, otherwise from the operator's answer to step 6; steps
+The Honeycomb files are written by the session through MCP when the
+MCP key exists, otherwise from the operator's answer to step 6; steps
 3 to 5 then run again with them (they only read).
 
 From `W1` + 1 h, in the weekday time `--disk` allows:
@@ -1083,11 +1143,12 @@ From `W1` + 1 h, in the weekday time `--disk` allows:
    `--baseline`.
 8. `--bench --window <W0>/<W1>`: the Job with
    `BENCH_QUERIES=/app/queries-b.json`, Grafana only; no ClickHouse
-   setting read. Honeycomb query times, where task 12 found the Query
-   Data API or the MCP query tool usable on the free plan: ten runs from
-   the Mac, on separate rows labelled "from the Mac, WAN (and, through
-   MCP, the model round trip) included, not comparable to the in-cluster
-   figures"; otherwise "not measurable on the free plan".
+   setting read. Honeycomb query times, with the MCP key: the session
+   runs each S entry ten times through MCP `run_query` from the Mac and
+   records the times on separate rows of the report, labelled "from the
+   Mac through Honeycomb MCP, WAN and MCP server included, not comparable
+   to the in-cluster figures"; without it, "not measurable on the free
+   plan".
 9. `--works --window <W0>/<W1>`: item 1 per Grafana signal and for
    Honeycomb's traces, the SLO dashboards (the operator's), the hunt's
    "found", the alert queries answered, item 7 (the operator's).
@@ -1117,8 +1178,8 @@ outside it, apart from real slow visitor requests.
 | Availability SLI | Honeycomb | the saved query's URL | `sli_available` over the range, the dip in the fault window | the same |
 | Latency SLI | Honeycomb | the saved query's URL | `sli_fast` over the range, the dip in the fault window | the same |
 | Error budget left | Honeycomb | the saved query's URL | the budget at 99.5%, lower after the fault window | the same |
-| Burn rate 1 h | Honeycomb | the saved query's URL | a peak in the fault window | the same |
-| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak | the same |
+| Burn rate 1 h | Honeycomb | the saved query's URL | a peak in the fault window; fixed 1 h buckets (`granularity` 3600), where Grafana's burn rate is a rolling window | the same |
+| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak; fixed 6 h buckets (`granularity` 21600), so the 10:00-16:00Z fault can split across two buckets and peak lower than Grafana's rolling 6 h: not a disagreement | the same |
 | Bad requests per minute | Honeycomb | the saved query's URL | about one a minute in the window, near zero outside | the same |
 | BubbleUp on the latency heatmap | Honeycomb | from the latency SLI query: Heatmap, select the slow band in the fault window, BubbleUp | `app.lang=fr` and `app.theme=light` at the top | the same |
 | A5 availability fast, 1 h window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 1 h ending at the fault end, and whether it is below 0.928; set against Grafana's A5 in `alerts.json` | the same |
@@ -1155,13 +1216,14 @@ outside it, apart from real slow visitor requests.
 | `--hunt`, `--slo`, `--alerts` Honeycomb file (B) | not given | yes | Honeycomb's rows `not given`, the Grafana figures still computed; a rerun with the file adds them | to stderr |
 | A hunt, SLO or alert query (B) | HTTP error, timeout | no for that query | that query `error` in its JSON with the step; the others still run; exit 1 at the end | to stderr |
 | `--events` counter (B) | a counter with no samples over its days | yes | that line `missing` with its range, the total marked partial | to stderr |
-| Honeycomb board script | missing key, API error | no | exit 2 on a missing key (never printed), exit 1 naming the step; objects already replaced stay, a rerun replaces the rest | to stderr |
+| Honeycomb MCP call (B), by the session | 401, 429, timeout | 401 no, 429 yes after the wait it names | that query `error` in the `--honeycomb-*` file, the others still run; a 401 stops the MCP rows, which then come from the operator's answer (the key never printed) | in the session's notes |
+| Honeycomb board script | missing key, API error | no | exit 1 naming the step (`key` on a missing key, never printed); objects already replaced stay, a rerun replaces the rest | to stderr |
 
 ## Inputs and validation
 
 | Input | Required | Rule | On failure |
 | --- | --- | --- | --- |
-| `X-Homelab-Synthetic` header | no | exactly `o11y-loadgen` sets `app.synthetic=true` | anything else: `false`; the value is never recorded |
+| `X-Homelab-Synthetic` header | no | exactly `o11y-loadgen` sets `app.synthetic=true`; the HTTPRoute removes the header from requests through the Gateway | anything else: `false`; the value is never recorded |
 | `theme` cookie | no | `light` or `dark` | anything else: `default` |
 | Incoming `traceparent` on public requests | no | ignored | not applicable |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | absolute `http` or `https` URL | unset: telemetry off; invalid: off and ERROR |
@@ -1176,6 +1238,7 @@ outside it, apart from real slow visitor requests.
 | Measurement `--window` | for `--disk`, `--bench`, `--works` | `<W0>/<W1>` in RFC 3339, whole hours, at least 72 h, `W1` at least 1 h ago and at most 13 days after that experiment's go-live, `[W0, W1)` inside a complete period `--check` reports; in B, contains the whole fault window read from the live `DASHBOARD_FAULT`; in B, `W1` more than 59 days after `--go-live-a` marks the Loki, Tempo and Prometheus lines `invalid` | exit 2 |
 | Measurement `--range` | for `--hunt`, `--slo`, `--alerts` (B) | `<H0>/<H1>` in RFC 3339, whole hours, `H1` in the past, `[H0, H1)` after `--go-live-b` and containing the whole fault window | exit 2 |
 | Measurement `--honeycomb-hunt`, `--honeycomb-sli`, `--honeycomb-alerts` | no | a JSON file the session writes from Honeycomb's API or the operator's answer | not given: Honeycomb's rows `not given`; not parseable: exit 2 |
+| Honeycomb MCP key | no | `platform/secrets/o11y-honeycomb-mcp.sops.yaml` key `mcp-key`, `<key id>:<secret>`, read by the session's MCP connection through `scripts/lib/sops-age.sh`, never printed or in argv; no script reads it | absent: Honeycomb's rows come from the operator's files and its query times are "not measurable on the free plan" |
 | Measurement `--until` | no, for `--events`; default the start of the current UTC day | RFC 3339 at 00:00Z, in the past | exit 2 |
 | Measurement `--go-live-a` | yes | RFC 3339: the later of the syncs of tasks 5 and 6, from the Argo CD history | missing or not parseable: exit 2 |
 | Measurement `--go-live-b` | in B | RFC 3339: the sync of task 15 (or of its follow-up, [The fault](#the-fault)) | missing or not parseable: exit 2 |
@@ -1450,6 +1513,208 @@ before any manifest. Each question is followed by its answer, checked on
    Answer. Namespace `homelab-dashboard` carries
    `pod-security.kubernetes.io/enforce`, `warn` and `audit` all
    `restricted` (`kubectl get ns`).
+
+## Open facts of experiment B, checked in task 12
+
+Read-only, on 2026-12-21, from the vendor docs, the source at the pinned
+versions and the live Tempo and Grafana (experiment A's data, read with
+the read-only Grafana token). The design above is adjusted where an
+answer changed it.
+
+1. Honeycomb's free plan: EU region, no card, events a month, retention,
+   triggers, SLOs, BubbleUp, dataset and column limits.
+
+   Answer. EU: the signup page has a "Switch to European Union" choice;
+   EU accounts use `https://api.eu1.honeycomb.io` and
+   `https://ui.eu1.honeycomb.io`
+   ([base URLs](https://docs.honeycomb.io/api/introduction#base-urls),
+   [create an account](https://docs.honeycomb.io/get-started/create-account)).
+   Card: the signup takes an e-mail or Google account and an activation
+   link, with no payment step, and the free plan has no time limit
+   ([create an account](https://docs.honeycomb.io/get-started/create-account),
+   [llms.txt](https://www.honeycomb.io/llms.txt), December 2026); the
+   operator confirms it on the day, and a card prompt is the third
+   fallback of [The fault](#the-fault). Volume: 20 M events and,
+   separately, 100 M metric data points a month, each tracked on its own
+   ([llms.txt](https://www.honeycomb.io/llms.txt),
+   [usage](https://docs.honeycomb.io/manage-data-volume/usage-center/)).
+   Retention: events and logs 60 days, fixed
+   ([usage](https://docs.honeycomb.io/manage-data-volume/usage-center/#how-we-retain-data)).
+   Features on the free plan: 2 triggers, no SLOs (Pro and up), BubbleUp,
+   Honeycomb MCP; the Query Data API is Enterprise only
+   ([pricing](https://www.honeycomb.io/pricing),
+   [llms.txt](https://www.honeycomb.io/llms.txt)). Limits: 100 datasets
+   per environment
+   ([environments](https://docs.honeycomb.io/configure/environments/manage#limitations)),
+   2,000 fields and 1 MB per event, 64 KB per string
+   ([limits for events](https://docs.honeycomb.io/get-started/plan-design/organize-data#limits-for-events)).
+   Over the limit: e-mails, then throttling after a second month over
+   ([usage](https://docs.honeycomb.io/manage-data-volume/usage-center/#how-we-handle-overages)).
+2. Ingest and configuration keys, and the endpoints the configuration key
+   reaches.
+
+   Answer
+   ([environment API keys](https://docs.honeycomb.io/configure/environments/manage-api-keys)):
+   both are environment keys, sent as `X-Honeycomb-Team` (`x-honeycomb-team`
+   for OTLP). An ingest key sends telemetry and has one permission, "Can
+   create services/datasets", fixed at creation; it must be on, or the
+   spans of a new `service.name` have no dataset to land in. A
+   configuration key carries the permissions chosen for it: "Queries and
+   columns" covers `/1/queries/{dataset}`, `/1/query_annotations/{dataset}`
+   (the names of saved queries) and `/1/derived_columns/{dataset}` (the
+   calculated fields, found by `?alias=`,
+   [calculated fields API](https://docs.honeycomb.io/api/calculated-fields));
+   "Public Boards" covers `/1/boards` (flexible boards: `panels` of type
+   `query` with a `query_id` and `query_annotation_id`, `layout_generation:
+   auto`,
+   [flexible boards](https://docs.honeycomb.io/troubleshoot/product-lifecycle/recommended-migrations/migrate-to-flexible-boards));
+   "Run queries", which `/1/query_results/{dataset}` needs, is Enterprise
+   only. Design change: the configuration key gets "Queries and columns"
+   and "Public Boards" only, so it cannot create a trigger
+   (Requirement 8.1) ([Honeycomb set-up](#honeycomb-set-up)).
+3. Whether the Query Data API or the Honeycomb MCP query tool works on
+   the free plan, and with which key.
+
+   Answer. The Query Data API: no (Enterprise, fact 2). Honeycomb MCP:
+   yes, it is part of the free plan
+   ([llms.txt](https://www.honeycomb.io/llms.txt)); `run_query` and
+   `run_bubbleup` are read tools that need only the `environments:read`
+   and `queries:read` scopes, `run_query` takes 100 calls a minute
+   ([MCP tools](https://docs.honeycomb.io/integrations/mcp/tools)). It does
+   not take an environment key: it takes OAuth or a team-level
+   Management API key with the "Model Context Protocol" and
+   "Environments" read scopes, sent as `Authorization: Bearer
+   <key id>:<secret>` to `https://mcp.eu1.honeycomb.io/mcp` over
+   Streamable HTTP
+   ([MCP with an API key](https://docs.honeycomb.io/integrations/mcp/configuration-guide#authenticate-with-an-api-key)).
+   Design change: task 13 adds a third, optional key of that kind
+   ([Honeycomb set-up](#honeycomb-set-up)); with it, the session runs
+   Honeycomb's hunt, SLO and alert queries and times them through MCP,
+   calling `tools/call` directly from a standard-library script (JSON-RPC,
+   the tool's input schema read from `tools/list`), with no model in the
+   loop; without it, Honeycomb's query times are "not measurable on the
+   free plan" and the operator runs those queries at his check.
+4. How Honeycomb counts spans, span events, links, logs and metric data
+   points, and the formula `--events` uses for metrics.
+
+   Answer. One event per span, per span event and per link
+   ([usage](https://docs.honeycomb.io/manage-data-volume/usage-center/#how-we-define-an-event);
+   Honeycomb's OTLP translation emits each as its own event,
+   [husky `otlp/traces.go`](https://github.com/honeycombio/husky/blob/d378587f3ce29edec8b3a8b6a08e934fd73a27b4/otlp/traces.go));
+   the experiment's spans carry neither events nor links. One event per
+   log record
+   ([husky `otlp/logs.go`](https://github.com/honeycombio/husky/blob/d378587f3ce29edec8b3a8b6a08e934fd73a27b4/otlp/logs.go)).
+   Metrics are time-series data points, one per observation of a series,
+   counted against the separate 100 M limit, not against events;
+   metrics-as-events are being retired on the free and Pro plans
+   ([usage](https://docs.honeycomb.io/manage-data-volume/usage-center/#how-we-define-a-data-point),
+   [metrics FAQ](https://docs.honeycomb.io/troubleshoot/product-lifecycle/recommended-migrations/migrate-to-time-series-metrics-faq)).
+   `--events` formula for metrics, from the main Prometheus (30 s
+   scrapes): upper bound
+   `increase(prometheus_tsdb_head_samples_appended_total[1d])` over the
+   last complete day x 30 (it counts each histogram bucket and the
+   recording rules); lower bound, the same minus
+   `count({__name__=~".+_bucket"})` x 2,880 x 30 (one point per histogram
+   instead of one per bucket). First reading, for scale: 898 M samples a
+   day and 101,681 bucket series, so both bounds are over 100 M a
+   month by two orders of magnitude; logs were 4.0 M on 2026-12-20
+   (`signoz_pods` 3.27 M, `signoz_talos` 0.72 M), about 120 M a month,
+   both over the 24 h to 2026-12-20 15:40Z.
+   `--events` gives the figures of record. Requirement 11.9 and
+   [Events per month](#events-per-month) set metrics against the 100 M.
+5. OTTL `keep_keys` in the `resource`, `scope`, `span` and `spanevent`
+   contexts, the status-message path at collector 0.166.0, and what
+   `error_mode: propagate` does.
+
+   Answer. At v0.166.0 every path carries its context's prefix:
+   `resource.attributes`, `scope.attributes`, `span.attributes`,
+   `spanevent.attributes`, and the message is `span.status.message`
+   ([ottlspan](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/pkg/ottl/contexts/ottlspan/README.md),
+   [ottlscope](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/pkg/ottl/contexts/ottlscope/README.md),
+   [ottlresource](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/pkg/ottl/contexts/ottlresource/README.md),
+   [ottlspanevent](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/pkg/ottl/contexts/ottlspanevent/README.md)).
+   `keep_keys(target, keys[])` removes every key of the map not in the
+   list; an empty list literal `[]` is valid OTTL (the processor's own
+   example `limit(span.attributes, 100, [])`)
+   ([ottlfuncs](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/pkg/ottl/ottlfuncs/README.md#keep_keys)).
+   A statement group still takes `context:`, `error_mode:` and
+   `statements:`
+   ([transform config](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/processor/transformprocessor/internal/common/config.go)).
+   `propagate` returns the error up the pipeline and the payload is
+   dropped
+   ([transform README](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/processor/transformprocessor/README.md#general-config)).
+   In `traces/honeycomb` the processor runs after `batch`, which exports
+   asynchronously and logs a failed export as `Sender failed` and drops
+   it
+   ([batch processor v0.166.0](https://github.com/open-telemetry/opentelemetry-collector/blob/v0.166.0/processor/batchprocessor/batch_processor.go)),
+   so the error never reaches the receiver: the SDK does not retry, Tempo
+   gets its copy, and the lost batch shows as Honeycomb's count below
+   Tempo's in `--check`. Design change: the statements use the prefixed
+   paths ([Honeycomb set-up](#honeycomb-set-up)). Honeycomb's
+   translation adds `library.name` and `library.version` from the scope's
+   name and version, which `keep_keys` on attributes does not touch;
+   they hold `homelab-dashboard` and the SDK version.
+6. Tempo 3.1.1 `compare()` through Grafana `/api/ds/query`, and its
+   response shape.
+
+   Answer. It runs, read-only on 2026-12-21 against experiment A's
+   spans of 2026-12-10 10:00-11:00Z
+   ([compare()](https://grafana.com/docs/tempo/latest/metrics-from-traces/metrics-queries/functions/#the-compare-function)).
+   Grafana 13.3.2: `POST /api/ds/query` with a query `{datasource: {uid:
+   "o11y-tempo", type: "tempo"}, queryType: "traceql", query: "<TraceQL>",
+   metricsQueryType: "instant"}` (or `"range"` with `step`) answered 200
+   in 209 ms with 200 frames (instant) and in 597 ms with 205 frames
+   (range, 5 m). One frame per series; each series has the label
+   `__meta_type` (`"selection"`, `"baseline"`, `"selection_total"`,
+   `"baseline_total"`) and one attribute label (`span.app.lang`,
+   `resource.k8s.pod.name`, the intrinsics `name`, `kind`, ...), the
+   value quoted (`"fr"`, `200`, `"nil"` when absent); the `_total` series
+   carry the attribute with `"nil"` and give the denominators. The
+   baseline is the outer selector's spans that the selection does not
+   match: for a selection of 4xx, 30 selection and 822 baseline spans.
+   Tempo's own `GET /api/metrics/query?q=&start=&end=` (seconds), through
+   the API server's proxy to `tempo:3200`, returns the same series as
+   `{"series": [{"labels": [{"key", "value": {"stringValue"}}], "value"}]}`.
+   `compare()` takes a top N per attribute (default 10) and no
+   `topk` or comparison after it. The hunt's query, instant over the
+   hunt range:
+   `{resource.service.name="homelab-dashboard-web" && name="http.request"} | compare({span.http.response.status_code >= 500 || duration > 100ms}, 10)`;
+   the ranking is `selection / selection_total - baseline /
+   baseline_total` per attribute and value, `"nil"` values left out.
+7. Dataset naming from `service.name`.
+
+   Answer. The dataset is the resource's `service.name`, trimmed; empty,
+   missing or starting with `unknown_service` goes to `unknown_service`
+   ([husky `getDataset`](https://github.com/honeycombio/husky/blob/d378587f3ce29edec8b3a8b6a08e934fd73a27b4/otlp/common.go)).
+   B's datasets: `homelab-dashboard-web` and
+   `homelab-dashboard-collector`, two of the 100 allowed. The columns
+   Honeycomb adds to every span, which step 2's column check accepts
+   next to `allowed-keys.json` and the two calculated fields: `name`,
+   `duration_ms`, `trace.trace_id`, `trace.span_id`, `trace.parent_id`,
+   `trace.trace_state`, `type`, `span.kind`, `status_code`,
+   `status_message` (never set here: the message is cleared), `error`,
+   `span.num_events`, `span.num_links`, `meta.signal_type`,
+   `meta.invalid_duration`, `library.name`, `library.version`,
+   `telemetry.instrumentation_library`, `resource.schema_url`,
+   `scope.schema_url` (husky `otlp/traces.go` and `otlp/common.go`
+   above).
+8. Whether a trigger-shaped query can be evaluated over a past range.
+
+   Answer. As a trigger, no: a trigger's query has no `start_time` or
+   `end_time`, always ends when the trigger runs, and its `time_range`
+   must be at least the trigger's frequency and at most 4 x frequency or
+   24 h ([query specification, triggers](https://docs.honeycomb.io/reference/query-specification#query-specifications-in-triggers)).
+   As a query, yes: the same specification with `end_time` and
+   `time_range` (or `start_time` and `end_time`) runs over any past range
+   ([absolute time range](https://docs.honeycomb.io/reference/query-specification#how-to-specify-an-absolute-time-range)),
+   through MCP `run_query` or the UI's time picker. `--alerts` for
+   Honeycomb therefore reads per-minute `COUNT` and
+   `SUM(sli_available)`, `SUM(sli_fast)` (`granularity: 60`) over the
+   hunt range through MCP and computes each window's `AVG` itself, the
+   trigger's arithmetic, and runs each of the eight saved queries once
+   with `end_time` at the fault end as a check. As real triggers, the
+   homelab's four burn pairs would need eight (one per window), and the
+   free plan allows two; the report says so (works checklist).
 
 ## Results
 
