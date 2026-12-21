@@ -43,6 +43,25 @@ flowchart LR
   is not possible on the router, so a static IP on the device or a long
   lease) and are added by IP, so mDNS/SSDP discovery is not needed.
 
+## Dashboards
+
+| Dashboard | Where | Changed in |
+| --- | --- | --- |
+| Chauffage (heating zones, outdoor temperature, faults) | Sidebar, `/dashboard-chauffage` | The UI (edit dashboard); stored in `/config/.storage` |
+| Voiture (car state, charging, statistics) | Sidebar, `/dashboard-voiture` | The UI; stored in `/config/.storage` |
+| Energy | Sidebar, `/energy` | `apps/home/config/energy-store.json` in a PR ([Energy](#energy)) |
+
+- The UI dashboards name rooms and the car's controls, so they stay in Home
+  Assistant's storage, out of the public repo; the nightly restic backup of
+  `home-assistant-config` keeps them.
+- The car dashboard leaves out the car's risky controls (locks, openings,
+  horn, lights, software updates, alarm mode, key pairing). The entities
+  still exist: Settings and the auto-generated Overview still show them.
+- Outdoor temperature: the core Open-Meteo integration (added in the UI,
+  zone Home), and the template sensor `sensor.temperature_exterieure` in
+  `configuration.yaml`, which turns its attribute into a sensor with
+  statistics.
+
 ## Login
 
 Keycloak, through the custom component
@@ -224,8 +243,19 @@ from local interfaces only:
 - Energy dashboard: `apps/home/config/energy-store.json` is written over
   `/config/.storage/energy` by the `config` init container on every start.
   It has one solar source and two grid sources, `Tarif 1` (with the net
-  power) and `Tarif 2`, with no costs. A change made in the UI is lost at
+  power) and `Tarif 2`, with no costs, and one individual device, the car
+  (`sensor.voiture_energy_added`). A change made in the UI is lost at
   the next start; change the file in a PR instead.
+- The solar source is in the store before the bridge is online, so the
+  dashboard shows solar as soon as its entities appear. Until then
+  Settings, Dashboards, Energy reports `sensor.solaire_production_totale`
+  as not defined; that is expected.
+- The car's energy is the energy added in the current charging session,
+  which the car sends without a state class. `homeassistant.customize`
+  in `configuration.yaml` makes it `total_increasing`, so a new session
+  counts as a meter reset and the statistics add the sessions up. The
+  board reads the car only near the house: a session charged elsewhere
+  shows up when the car comes back, as if charged at home.
 - Recorder: the grid reader's per-phase entities and its two totals are
   excluded (`recorder.exclude` in `config/configuration.yaml`) to bound
   the rows of its 5 s poll; the dashboard reads the per-tariff counters.

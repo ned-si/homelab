@@ -93,7 +93,11 @@ def test_store_format():
     store = json.loads(STORE.read_text())
     assert (store["version"], store["minor_version"], store["key"]) == (1, 3, "energy")
     data = store["data"]
-    assert data["device_consumption"] == []
+    # The car's charging energy, a statistic through `customize` in configuration.yaml.
+    assert data["device_consumption"] == [{"stat_consumption": "sensor.voiture_energy_added", "name": "Voiture"}]
+    out = subprocess.run(["yq", '.homeassistant.customize."sensor.voiture_energy_added".state_class', str(CONFIG)],
+                         check=True, capture_output=True, text=True)
+    assert out.stdout.strip() == "total_increasing"
     solar = [s for s in data["energy_sources"] if s["type"] == "solar"]
     grid = [s for s in data["energy_sources"] if s["type"] == "grid"]
     assert len(solar) == 1 and len(grid) == 2 and len(data["energy_sources"]) == 3

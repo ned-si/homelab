@@ -29,6 +29,12 @@ data:
       country: CH
       external_url: https://home.lilalala.com
       internal_url: https://home.lilalala.com
+      customize:
+        # The car reports the energy of the current charging session, without a
+        # state class; total_increasing gives it statistics, and a new session
+        # (back to 0) counts as a meter reset, so the Energy dashboard sums them.
+        sensor.voiture_energy_added:
+          state_class: total_increasing
 
     # No `http:` here: Home Assistant 2026 reads the HTTP settings (reverse proxy,
     # IP ban) only from /config/.storage/http and ignores YAML after a one-time
@@ -72,6 +78,20 @@ data:
     evohome:
       username: !env_var EVOHOME_USERNAME
       password: !env_var EVOHOME_PASSWORD
+
+    # The outdoor temperature as a sensor, for history graphs and statistics:
+    # the Open-Meteo weather entity (added in the UI, zone Home) has it only as
+    # an attribute.
+    template:
+      - sensor:
+          - name: Température extérieure
+            unique_id: temperature_exterieure
+            state: "{{ state_attr('weather.home', 'temperature') }}"
+            availability: "{{ state_attr('weather.home', 'temperature') is number }}"
+            unit_of_measurement: °C
+            device_class: temperature
+            state_class: measurement
+
     # Metrics at /api/prometheus for Prometheus. Only domains that describe the
     # house; the rest (automations, zones, sun, weather, ...) is noise.
     prometheus:
@@ -169,7 +189,12 @@ data:
             "cost_adjustment_day": 0
           }
         ],
-        "device_consumption": []
+        "device_consumption": [
+          {
+            "stat_consumption": "sensor.voiture_energy_added",
+            "name": "Voiture"
+          }
+        ]
       }
     }
   evcc-automations.yaml: |
@@ -298,5 +323,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-g67m98c6cc
+  name: home-assistant-config-4hcg94c5mm
   namespace: home
