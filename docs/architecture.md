@@ -482,17 +482,20 @@ Authorized Devices).
 
 ## First-party code
 
-Three images are built from this repository; everything else is upstream.
+Four images are built from this repository; everything else is upstream.
 
 | Sources | Image | Workflow | Deployed by |
 | --- | --- | --- | --- |
 | `site/` (Hugo blog on nginx) | `ghcr.io/ned-si/homelab-site` | `site-publish.yaml` | `apps/website/` |
 | `dashboard/` (Go, [homelab-dashboard.md](homelab-dashboard.md)) | `ghcr.io/ned-si/homelab-dashboard` | `dashboard-publish.yaml` | `apps/homelab-dashboard/` |
 | `jamulus/` (the upstream Jamulus server, signed `.deb` on Debian) | `ghcr.io/ned-si/homelab-jamulus` | `jamulus-publish.yaml` | `apps/jamulus/` |
+| `portal/` (Go, the household portal, [portal.md](portal.md)) | `ghcr.io/ned-si/homelab-portal` | `portal-publish.yaml` | `apps/portal/` |
 
-All are multi-arch, signed keyless with cosign by their own workflow on
-`main` (`ci/image-signers.yaml`), checked by Kyverno's `verify-own-images`,
-and reach the cluster by digest through a Renovate pull request. Go code
+The site is built for `linux/arm64`, the others for `linux/arm64` and
+`linux/amd64`. Each carries an SBOM and a signed SLSA provenance attestation,
+is signed keyless with cosign by its own workflow on `main`
+(`ci/image-signers.yaml`), checked by Kyverno's `verify-own-images`,
+and reaches the cluster by digest through a Renovate pull request. Go code
 follows the Google Go Style Guide, enforced by `dashboard/.golangci.yaml`.
 
 Anyone can verify the pinned images, with no key to fetch: the signature
@@ -500,7 +503,7 @@ names the workflow that built the image, and the provenance its source
 commit. From the repository root, with cosign and `gh` on `PATH`:
 
 ```sh
-for pair in homelab-site:site-publish homelab-dashboard:dashboard-publish homelab-jamulus:jamulus-publish; do
+for pair in homelab-site:site-publish homelab-dashboard:dashboard-publish homelab-jamulus:jamulus-publish homelab-portal:portal-publish; do
   img=${pair%%:*} wf=${pair#*:}
   ref=$(grep -rhoE "ghcr.io/ned-si/$img:main@sha256:[0-9a-f]{64}" apps | head -1)
   cosign verify \
