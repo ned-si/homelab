@@ -35,7 +35,7 @@ spec:
       valueFiles:
       - $values/bootstrap/argocd-values.yaml
     repoURL: https://argoproj.github.io/argo-helm
-    targetRevision: 10.20.12
+    targetRevision: 10.20.13
   - ref: values
     repoURL: https://github.com/ned-si/homelab.git
     targetRevision: main
