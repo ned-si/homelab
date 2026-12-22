@@ -24,44 +24,59 @@ data:
             SELECT 1 FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
             WHERE bt.book = bl.book AND t.name = ?)
         ORDER BY bl.book"""
-
-
+    # A language changed after the tag was added (CWA imports a CBZ as eng,
+    # set_metadata makes it fra): the old tag goes.
+    STALE = """
+        SELECT bt.id, bt.book FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+        WHERE t.name = ?
+          AND EXISTS (SELECT 1 FROM books_languages_link bl WHERE bl.book = bt.book)
+          AND NOT EXISTS (
+            SELECT 1 FROM books_languages_link bl JOIN languages l ON l.id = bl.lang_code
+            WHERE bl.book = bt.book AND l.lang_code = ?)
+        ORDER BY bt.book"""
     def tag_books(con):
-        """Adds the missing tags, returns {tag: number of books}."""
-        added = {}
+        """Adds and removes language tags, returns ({tag: books}, {tag: books})."""
+        added, removed = {}, {}
         # IMMEDIATE takes the write lock first, so the read and the writes see
         # the same library; calibredb waits for it (10 s busy timeout).
         con.execute("BEGIN IMMEDIATE")
         try:
             for code, tag in TAGS.items():
+                stale = con.execute(STALE, (tag, code)).fetchall()
+                if stale:
+                    con.executemany("DELETE FROM books_tags_link WHERE id = ?",
+                                    [(r[0],) for r in stale])
+                    removed[tag] = stale
                 books = [r[0] for r in con.execute(MISSING, (code, tag))]
-                if not books:
-                    continue
-                con.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (tag,))
-                tag_id = con.execute("SELECT id FROM tags WHERE name = ?", (tag,)).fetchone()[0]
-                con.executemany("INSERT INTO books_tags_link (book, tag) VALUES (?, ?)",
-                                [(b, tag_id) for b in books])
-                # As an edit in Calibre-Web does: the book's metadata.opf,
-                # which a database restore reads, is due for a rewrite.
-                con.executemany("INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)",
-                                [(b,) for b in books])
-                added[tag] = len(books)
+                if books:
+                    con.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (tag,))
+                    tag_id = con.execute("SELECT id FROM tags WHERE name = ?", (tag,)).fetchone()[0]
+                    con.executemany("INSERT INTO books_tags_link (book, tag) VALUES (?, ?)",
+                                    [(b, tag_id) for b in books])
+                    added[tag] = books
+            # As an edit in Calibre-Web does: the book's metadata.opf, which a
+            # database restore reads, is due for a rewrite.
+            changed = {b for books in added.values() for b in books}
+            changed |= {r[1] for rows in removed.values() for r in rows}
+            con.executemany("INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)",
+                            [(b,) for b in sorted(changed)])
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
             raise
-        return added
-
-
+        return ({t: len(b) for t, b in added.items()},
+                {t: len(r) for t, r in removed.items()})
+    def summary(verb, counts):
+        detail = ", ".join(f"{t} {n}" for t, n in counts.items())
+        return f"{verb} {sum(counts.values())}" + (f" ({detail})" if detail else "")
     def main():
         # mode=rw: a missing library fails instead of creating an empty one.
         con = sqlite3.connect(f"file:{DB}?mode=rw", uri=True, timeout=60, isolation_level=None)
         try:
-            added = tag_books(con)
+            added, removed = tag_books(con)
         finally:
             con.close()
-        detail = ", ".join(f"{t} {n}" for t, n in added.items())
-        print(f"tagged {sum(added.values())}" + (f" ({detail})" if detail else ""))
+        print(summary("tagged", added) + ", " + summary("untagged", removed))
         return 0
 
 

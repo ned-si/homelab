@@ -1,4 +1,4 @@
-"""apps/books/language-tags.yaml: the EN/FR/ES tag on new Calibre imports (#2794).
+"""apps/books/language-tags.yaml: the EN/FR/ES tags follow the Calibre language (#2794).
 
 language_tags.py is loaded from the ConfigMap and run against a temporary
 SQLite file with the tables and triggers of Calibre's metadata.db that it
@@ -99,7 +99,7 @@ def test_adds_the_tag_of_each_language(mod, tmp_path, monkeypatch, capsys):
         6: (["deu"], []),           # not mapped: nothing
         7: (["fra"], ["FR"]),       # already tagged
     })
-    assert run(mod, db, monkeypatch, capsys) == "tagged 5 (EN 2, FR 2, ES 1)"
+    assert run(mod, db, monkeypatch, capsys) == "tagged 5 (EN 2, FR 2, ES 1), untagged 0"
     assert tags_of(db) == {
         1: {"EN"}, 2: {"Manga", "FR"}, 3: {"ES"}, 4: {"EN", "FR"},
         5: {"Fantasy"}, 7: {"FR"},
@@ -116,17 +116,50 @@ def test_second_run_changes_nothing(mod, tmp_path, monkeypatch, capsys):
     library(db, {1: (["eng"], []), 2: (["fra"], [])})
     run(mod, db, monkeypatch, capsys)
     before = tags_of(db)
-    assert run(mod, db, monkeypatch, capsys) == "tagged 0"
+    assert run(mod, db, monkeypatch, capsys) == "tagged 0, untagged 0"
     assert tags_of(db) == before
 
 
-def test_tag_case_and_hand_tags(mod, tmp_path, monkeypatch, capsys):
-    # A lower-case "en" counts as EN (COLLATE NOCASE); a hand-set tag of
-    # another language stays: the job only adds.
+def test_tag_case(mod, tmp_path, monkeypatch, capsys):
+    # A lower-case "en" counts as EN (COLLATE NOCASE).
     db = tmp_path / "metadata.db"
-    library(db, {1: (["ENG"], ["en"]), 2: (["fra"], ["ES"])})
-    assert run(mod, db, monkeypatch, capsys) == "tagged 1 (FR 1)"
-    assert tags_of(db) == {1: {"en"}, 2: {"ES", "FR"}}
+    library(db, {1: (["ENG"], ["en"])})
+    assert run(mod, db, monkeypatch, capsys) == "tagged 0, untagged 0"
+    assert tags_of(db) == {1: {"en"}}
+
+
+def test_tags_follow_a_changed_language(mod, tmp_path, monkeypatch, capsys):
+    # CWA imports a French CBZ as eng, the job tags it EN, set_metadata then
+    # makes it fra and adds FR: the next run removes EN.
+    db = tmp_path / "metadata.db"
+    library(db, {1: (["eng"], ["BD"])})
+    assert run(mod, db, monkeypatch, capsys) == "tagged 1 (EN 1), untagged 0"
+    con = sqlite3.connect(db)
+    con.execute("DELETE FROM metadata_dirtied")
+    con.execute("UPDATE languages SET lang_code = 'fra' WHERE lang_code = 'eng'")
+    con.execute("INSERT INTO tags (name) VALUES ('FR')")
+    con.execute("INSERT INTO books_tags_link (book, tag) SELECT 1, id FROM tags WHERE name = 'FR'")
+    con.commit()
+    con.close()
+    assert run(mod, db, monkeypatch, capsys) == "tagged 0, untagged 1 (EN 1)"
+    assert tags_of(db) == {1: {"BD", "FR"}}
+    con = sqlite3.connect(db)
+    assert [r[0] for r in con.execute("SELECT book FROM metadata_dirtied")] == [1]
+    con.close()
+
+
+def test_stale_tags_and_books_without_language(mod, tmp_path, monkeypatch, capsys):
+    # A language tag that matches none of the book's languages goes, also on
+    # a book in another language; a book with no language keeps its tags.
+    db = tmp_path / "metadata.db"
+    library(db, {
+        1: (["fra"], ["es", "Kids"]),
+        2: (["deu"], ["EN"]),
+        3: ([], ["FR"]),
+        4: (["eng", "fra"], ["EN", "FR"]),
+    })
+    assert run(mod, db, monkeypatch, capsys) == "tagged 1 (FR 1), untagged 2 (EN 1, ES 1)"
+    assert tags_of(db) == {1: {"Kids", "FR"}, 3: {"FR"}, 4: {"EN", "FR"}}
 
 
 def test_missing_library_fails_without_creating_one(mod, tmp_path, monkeypatch):
@@ -163,7 +196,7 @@ def test_waits_for_another_writer(mod, tmp_path, monkeypatch):
     with pytest.raises(sqlite3.OperationalError, match="locked"):
         mod.tag_books(con)
     other.execute("ROLLBACK")
-    assert mod.tag_books(con) == {"EN": 1}
+    assert mod.tag_books(con) == ({"EN": 1}, {})
     con.close()
     other.close()
 
