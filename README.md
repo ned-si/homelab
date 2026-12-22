@@ -79,6 +79,7 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
   languages), [docs/homelab-dashboard.md](docs/homelab-dashboard.md),
   [docs/techradar.md](docs/techradar.md), [docs/drum-charts.md](docs/drum-charts.md).
 - The household portal at `lilalala.com`: [docs/portal.md](docs/portal.md).
+- Film and series requests at `wishlist.lilalala.com`: [docs/seerr.md](docs/seerr.md).
 - Tests, from pre-commit to deploy-time smoke tests: [docs/testing.md](docs/testing.md).
 - Contributing, issues and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Governance, conduct and security reports: [GOVERNANCE.md](GOVERNANCE.md),
@@ -102,6 +103,7 @@ Is it reasonable for a home? No. Is it a very good playground? Indeed.
 | Sonarr, Radarr, Lidarr, Prowlarr | Media management | `theater` | `theater` under `/arr/<app>` | No |
 | qBittorrent | Downloads | `theater` | none (LAN only; seeding port on `.200`) | No |
 | Jellyfin | Media server | `theater` | `cinema` | No |
+| Seerr | Film and series requests for people with a Plex share ([docs/seerr.md](docs/seerr.md)) | `seerr` | `wishlist` | No (Plex sign-in only) |
 | Paperless-ngx | Documents: web upload, OCR, nightly plain-file export ([docs/paperless.md](docs/paperless.md)) | `paperless` | `archive` | Yes (a private space per person; the household shares by default) |
 | Mealie | Recipes | `mealie` | `cook` | Yes |
 | Home Assistant, Mosquitto, Zigbee2MQTT | Home automation ([docs/home-automation.md](docs/home-automation.md)) | `home` | `home` | Yes (Home Assistant) |

@@ -26,6 +26,7 @@ plus the `sops-age` Secret).
 | `platform/keycloak/realm/groups.conf` | Subgroups of the audience groups (`friends`, `relatives`, `household`), one path per line: labels, no role mapping, members also in the top-level group |
 | `platform/keycloak/realm-settings.yaml` | PostSync Job `keycloak-realm-settings`: apply and read back |
 | `apps/theater/sso.yaml`, `platform/headlamp/resources/sso.yaml` | oauth2-proxy in front of apps without OIDC |
+| `apps/seerr/settings.yaml`, `scripts/plex-invite.py` | Seerr's Plex-only sign-in and its owner as code; Plex shares from the operator's local list |
 | `platform/tailscale-operator/` | Operator chart, API proxy RBAC, ProxyClass `restricted`, Connector `home-exit` |
 | `bootstrap/tailscale/policy.hujson`, `.github/workflows/tailscale-policy.yaml` | Tailnet policy in git, tested on PR, applied on merge |
 | `platform/headlamp/` | Headlamp chart values, HTTPRoute, RBAC, network policy |
@@ -48,6 +49,7 @@ plus the `sops-age` Secret).
 | Tailscale operator in auth mode, no inbound port | [remote-access.md](../../../docs/remote-access.md#why-it-is-like-this) |
 | UIs public behind SSO and group gating, cluster APIs on the tailnet | [decisions.md](../../../docs/decisions.md#uis-public-behind-sso-cluster-apis-on-the-tailnet) |
 | SOPS with one age key; no secret store in the boot path | [secrets.md](../../../docs/secrets.md#why-it-is-like-this) |
+| Seerr public with its own Plex sign-in, no Keycloak gate: an accepted risk | [decisions.md](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk) |
 | LAN addressing is public | [decisions.md](../../../docs/decisions.md#lan-addressing-is-public) |
 | Trust boundaries and accepted risks | [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this) |
 

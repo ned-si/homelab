@@ -1,5 +1,5 @@
-# Seerr's settings as code (docs/seerr.md, design.md "Settings Job" of spec
-# friends-media-requests): a PostSync Job makes the owner Seerr's user 1 on
+# Seerr's settings as code (docs/seerr.md,
+# "Settings as code"): a PostSync Job makes the owner Seerr's user 1 on
 # a new database, then writes the Plex server and libraries, the film and
 # series managers, sign-in, default permissions and quotas, locale, network
 # options and notifications. Each section writes only on a difference.

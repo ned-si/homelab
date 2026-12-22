@@ -1,5 +1,5 @@
 # seerr: the request app, the `seerr-postgresql` cluster and the hook Jobs
-# (spec friends-media-requests, design.md "Network").
+# (docs/seerr.md).
 ---
 # ---------------------------------------------------------------------------
 # Seerr

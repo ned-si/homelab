@@ -2,8 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: seerr
 
-# Seerr, the request app for friends (docs/seerr.md, spec
-# friends-media-requests): Seerr with its own Plex sign-in, no Keycloak gate
+# Seerr, the request app for friends (docs/seerr.md): Seerr with its own Plex sign-in, no Keycloak gate
 # (docs/decisions.md), and its CloudNativePG database backed up to S3.
 resources:
   - database.yaml

@@ -32,7 +32,7 @@ group can log in to no app ([architecture.md](../architecture.md#per-app-access)
 | `HomeAssistantAdmins` | Home Assistant administrators | Home Assistant, as an administrator |
 | `TheaterAdmins` | the *arr admin UIs | `https://theater.lilalala.com/arr/<app>` |
 | `ArgoCDAdmins` | Argo CD | `https://argo.lilalala.com` |
-| none | Plex and Jellyfin only | their own accounts, see [Plex](#9-plex) and [Jellyfin](#10-jellyfin) |
+| none | Plex, Seerr and Jellyfin only | their own accounts, see [Plex](#9-plex) and [Jellyfin](#10-jellyfin); Seerr takes the Plex account |
 
 Every friend and relative also joins one subgroup of their group
 (`platform/keycloak/realm/groups.conf`). A subgroup is a label: it opens
@@ -370,7 +370,9 @@ Pick one:
 
 - A friend or relative with their own Plex account: a line in the
   invitation list, then `scripts/plex-invite.py` (below). They accept the
-  invitation at plex.tv.
+  invitation at plex.tv. Then send them `https://wishlist.lilalala.com`:
+  they sign in there with the same plex.tv account to ask for films and
+  series ([seerr.md](../seerr.md)).
 - A child: Settings, Plex Home, add a managed user: a name, a restriction
   profile (Younger Kid, Older Kid or Teen), the libraries, and optionally a
   PIN. A managed user has no email and no password; the home's apps switch
@@ -484,6 +486,7 @@ removed in the app too.
    | Calibre-Web | Admin, Users, the user, Delete User | Their shelves and reading state; the library stays |
    | Home Assistant | Settings, People, Users (advanced mode on), the user, Delete; their phone under Settings, Devices & services, Mobile App | Their login tokens and the phone's device |
    | Plex | `https://app.plex.tv`, Settings, Manage Library Access (or Plex Home), the user, remove | Their access to the server; their plex.tv account stays theirs |
+   | Seerr | after Plex: `https://wishlist.lilalala.com`, Users, the user, Delete ([seerr.md](../seerr.md#remove-a-person)) | Their Seerr account and its sessions; Seerr does not recheck the Plex share of a live session |
    | Jellyfin | Dashboard, Users, the user, Delete; check Dashboard, Devices | Their account and devices |
 
 3. A tailnet device of theirs, if any: remove it
