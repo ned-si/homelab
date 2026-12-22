@@ -32,13 +32,6 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
-        app.kubernetes.io/name: grimmory
-    toPorts:
-    - ports:
-      - port: "6060"
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
         app.kubernetes.io/name: komga
     toPorts:
     - ports:

@@ -929,3 +929,13 @@ reboot (too heavy); any claim or volume operation. An alert on
 `CreateContainerError` in the nas-watch Prometheus: it scrapes only its
 probe, and a main Prometheus that stays dead stops the Watchdog heartbeat,
 which pages.
+
+## Book trials dropped
+
+Calibre-Web Automated stays the ebook library and Audiobookshelf the
+audiobook one. Trials next to them, each removed with its client, route,
+policies and volume:
+
+- Grimmory (an ebook browser and reader at `library.lilalala.com`), tried
+  and dropped on 2026-12-22: its browsing did not beat Calibre-Web once the
+  library was cleaned up, and it sees new books only after a rescan.
