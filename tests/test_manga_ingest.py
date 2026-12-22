@@ -211,6 +211,16 @@ def calibre(comment):
     return data.get("series"), data.get("volume") or data.get("issue"), authors
 
 
+def grimmory(path):
+    """The fields of the archive's one ComicInfo.xml, which Grimmory and Komga read."""
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "comicinfo.xml"]
+        assert names == ["ComicInfo.xml"]
+        root = ET.fromstring(z.read("ComicInfo.xml"))
+    assert root.tag == "ComicInfo"
+    return {e.tag: e.text for e in root}
+
+
 def lang_guard_tags():
     source = subprocess.run(
         ["yq", 'select(.data["lang-guard.py"] != null) | .data["lang-guard.py"]',
@@ -257,8 +267,35 @@ def test_cbz_with_comicinfo(mod, fake, box, capsys):
         "series": "Example Saga", "volume": 3, "title": "Example Saga, Vol. 3", "language": "en",
         "credits": [{"person": "Doe, Jane", "role": "Writer", "primary": True}]}
     assert calibre(comment) == ("Example Saga", 3, ["Jane Doe"])
+    assert grimmory(box.ingest / box.files()[0]) == {
+        "Title": "Example Saga, Vol. 3", "Series": "Example Saga", "Number": "3", "Writer": "Jane Doe",
+        "Genre": "EN", "LanguageISO": "en"}
     assert sha(src) == before
     assert box.state(t["hash"]) == {"file-03.cbz": "done"}
+
+
+def test_cbz_old_comicinfo_is_replaced_and_pages_copied_as_they_are(mod, fake, box, capsys):
+    _, folder = torrent(fake, box, 1, tags="manga-fr")
+    src = folder / "Example Saga T02.cbz"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr(zipfile.ZipInfo("pages/"), b"")
+        z.writestr(zipfile.ZipInfo("pages/001.jpg"), JPEG, compress_type=zipfile.ZIP_STORED)
+        z.writestr(zipfile.ZipInfo("pages/002.png"), b"\x89PNG fake", compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("pages/comicinfo.xml", "<ComicInfo><Series>Example Saga</Series><Summary>s</Summary></ComicInfo>")
+    before = sha(src)
+    box.run(mod, capsys)
+    assert box.files() == ["Example Saga, Tome 2.cbz"]
+    with zipfile.ZipFile(box.ingest / box.files()[0]) as z:
+        assert z.testzip() is None
+        assert [(i.filename, i.compress_type) for i in z.infolist()] == [
+            ("pages/", zipfile.ZIP_STORED), ("pages/001.jpg", zipfile.ZIP_STORED),
+            ("pages/002.png", zipfile.ZIP_DEFLATED), ("ComicInfo.xml", zipfile.ZIP_DEFLATED)]
+        assert z.read("pages/001.jpg") == JPEG
+        assert calibre(z.comment) == ("Example Saga", 2, [])
+    assert grimmory(box.ingest / box.files()[0]) == {
+        "Title": "Example Saga, Tome 2", "Series": "Example Saga", "Number": "2", "Genre": "FR",
+        "LanguageISO": "fr"}
+    assert sha(src) == before
     assert "manga-ingested" in fake.torrents[0]["tags"]
 
 
@@ -277,6 +314,10 @@ def test_cbz_without_comicinfo_takes_the_file_name(mod, fake, box, capsys, file,
     with zipfile.ZipFile(box.ingest / expected) as z:
         series, index, authors = calibre(z.comment)
     assert (series, index, authors) == ("Example Saga", int(expected.split()[-1][:-4]), [])
+    lang = tags[-2:]
+    assert grimmory(box.ingest / expected) == {
+        "Title": expected[:-4], "Series": "Example Saga", "Number": str(index), "Genre": lang.upper(),
+        "LanguageISO": lang}
 
 
 def test_author_from_the_torrent_tag(mod, fake, box, capsys):
@@ -286,6 +327,16 @@ def test_author_from_the_torrent_tag(mod, fake, box, capsys):
     assert box.files() == ["Example Saga, Tome 2 - Jane Doe.cbz"]
     with zipfile.ZipFile(box.ingest / box.files()[0]) as z:
         assert calibre(z.comment) == ("Example Saga", 2, ["Jane Doe"])
+    assert grimmory(box.ingest / box.files()[0])["Writer"] == "Jane Doe"
+
+
+def test_comicinfo_escapes_markup(mod):
+    xml = mod.comic_info_xml("A & B <x>", 1, "A & B <x>, Vol. 1", "en", "O'Doe, J & K")
+    root = ET.fromstring(xml)
+    assert xml.startswith(b"<?xml")
+    assert [(e.tag, e.text) for e in root] == [
+        ("Title", "A & B <x>, Vol. 1"), ("Series", "A & B <x>"), ("Number", "1"),
+        ("Writer", "J & K O'Doe"), ("Genre", "EN"), ("LanguageISO", "en")]
 
 
 def test_epub_gets_series_index_and_language_in_its_opf(mod, fake, box, capsys):

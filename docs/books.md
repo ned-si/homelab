@@ -283,7 +283,7 @@ EPUB's OPF.
 `embed_metadata` does not write CBZ files. Grimmory reads a CBZ's series,
 author, language and tags only from `ComicInfo.xml` (`Series`, `Number`,
 `Writer`, `LanguageISO`, `Genre`); the volumes in the library have one,
-`manga-ingest` does not write it yet (#2795).
+and `manga-ingest` writes it into each new volume ([Manga](#manga)).
 
 Grimmory, as `admin`, after a metadata change:
 
@@ -489,11 +489,17 @@ run. For each `.cbz` and `.epub` file it:
    language word of the release name (`language`; a raw Japanese pack is
    always skipped), or no readable archive (`bad-archive`);
 3. copies it to `books/.manga-ingest/tmp/`, writes the metadata into the
-   copy (a CBZ gets a ComicBookInfo ZIP comment, an EPUB `calibre:series`,
-   `calibre:series_index` and `dc:language` in its OPF), then renames it
-   into `books/ingest` as `<series>, Vol. <n> - <author>.cbz`
-   (`Tome <n>` for French). Calibre-Web Automated imports it and keeps the
-   CBZ as it is.
+   copy, then renames it into `books/ingest` as
+   `<series>, Vol. <n> - <author>.cbz` (`Tome <n>` for French).
+   Calibre-Web Automated imports it and keeps the CBZ as it is.
+
+The metadata in the copy:
+
+| Format | Written | Read by |
+|---|---|---|
+| CBZ | ComicBookInfo ZIP comment: series, volume, title, language, author | Calibre |
+| CBZ | `ComicInfo.xml` at the root, replacing any older one: `Title`, `Series`, `Number`, `Writer` (`First Last`), `Genre` (the tag `EN` or `FR`), `LanguageISO` | Grimmory, Komga |
+| EPUB | `calibre:series`, `calibre:series_index` and `dc:language` in the OPF | Calibre, Grimmory |
 
 The seeding file is only read. The state per torrent,
 `books/.manga-ingest/state/<hash>.json`, records each file `done` or

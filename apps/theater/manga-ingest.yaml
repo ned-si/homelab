@@ -139,9 +139,13 @@ data:
         return data
 
 
+    def is_comic_info(name):
+        return name.rsplit("/", 1)[-1].lower() == "comicinfo.xml"
+
+
     def comic_info(z):
         """The ComicInfo.xml fields, or {} when it is absent, too large or unreadable."""
-        name = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "comicinfo.xml"), None)
+        name = next((n for n in z.namelist() if is_comic_info(n)), None)
         if not name:
             return {}
         try:
@@ -203,6 +207,19 @@ data:
         }, ensure_ascii=False).encode("utf-8")
 
 
+    def comic_info_xml(series, volume, title, lang, author):
+        """ComicInfo.xml for Grimmory and Komga, which read nothing else in a CBZ.
+        The fields of the library's other CBZ; Genre holds the language tag."""
+        # Calibre turns a `Last, First` writer into `First Last`: one author in every app.
+        writer = " ".join(reversed(author.split(", "))) if author else ""
+        root = ET.Element("ComicInfo")
+        for tag, text in (("Title", title), ("Series", series), ("Number", str(volume)),
+                          ("Writer", writer), ("Genre", lang.upper()), ("LanguageISO", lang)):
+            if text:
+                ET.SubElement(root, tag).text = text
+        return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
     def copy_info(info):
         new = zipfile.ZipInfo(info.filename, info.date_time)
         new.compress_type = info.compress_type
@@ -223,6 +240,22 @@ data:
                     continue
                 with zin.open(info) as r, zout.open(copy_info(info), "w") as w:
                     shutil.copyfileobj(r, w, MB)
+
+
+    def write_cbz(src, tmp, info_xml, zip_comment):
+        """Every entry but an old ComicInfo.xml, then the new one at the root."""
+        with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w") as zout:
+            for info in zin.infolist():
+                if is_comic_info(info.filename):
+                    continue
+                if info.is_dir():
+                    zout.writestr(copy_info(info), b"")
+                    continue
+                with zin.open(info) as r, zout.open(copy_info(info), "w") as w:
+                    shutil.copyfileobj(r, w, MB)
+            now = datetime.datetime.now(datetime.timezone.utc).timetuple()[:6]
+            zout.writestr(zipfile.ZipInfo("ComicInfo.xml", now), info_xml, compress_type=zipfile.ZIP_DEFLATED)
+            zout.comment = zip_comment
 
 
     def fit(stem, tail):
@@ -265,9 +298,8 @@ data:
         stem = UNSAFE.sub("_", f"{title} - {author}" if author else title)
         try:
             if ext == ".cbz":
-                shutil.copyfile(src, tmp)
-                with zipfile.ZipFile(tmp, "a") as z:
-                    z.comment = comment(series, volume, title, lang, author)
+                write_cbz(src, tmp, comic_info_xml(series, volume, title, lang, author),
+                          comment(series, volume, title, lang, author))
             else:
                 path, root, namespaces, metadata = epub
                 write_epub(src, tmp, path, rewrite_opf(root, namespaces, metadata, series, volume, lang))

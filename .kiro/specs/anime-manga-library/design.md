@@ -573,8 +573,12 @@ at `/data` inline like LazyLibrarian. ConfigMap `manga-ingest`:
      with `ja`: `jpn`, `japanese`, `raw` added, so a raw Japanese pack is
      `skipped:language` under either tag. A name with no language word
      passes.
-   - CBZ: copy to `/data/books/.manga-ingest/tmp/`, write the ZIP comment
-     (below), `fsync`, then `os.replace` into `/data/books/ingest/` as
+   - CBZ: copy to `/data/books/.manga-ingest/tmp/`, every entry with its
+     compression except an older `ComicInfo.xml`, then a new
+     `ComicInfo.xml` at the root (`Title`, `Series`, `Number`, `Writer` as
+     Calibre names it, `Genre` `EN` or `FR`, `LanguageISO`; Grimmory reads
+     a CBZ's metadata only from it, #2795) and the ZIP comment (below),
+     `fsync`, then `os.replace` into `/data/books/ingest/` as
      `<title> - <author>.cbz` (`<title>.cbz` without an author), `<title>`
      being `<series>, Vol. <n>` (`<series>, Tome <n>` for `fr`).
    - EPUB: copy to `/data/books/.manga-ingest/tmp/`, rewriting the OPF
