@@ -29,7 +29,9 @@ tetragon:
   # root (every container start and exec probe, allowlisted by the alerts);
   # runc's own init in a container; the exec events the agent makes from /proc
   # at start for the processes already running (flag procFS), which carry the
-  # process start as their time (#2181); then fixed polling loops, one filter each,
+  # process start as their time (#2181); a process started while no agent ran
+  # (boot, rollout, crash) has no live exec, so it keeps only the metric;
+  # then fixed polling loops, one filter each,
   # matched on namespace, container, binary, parent and arguments: the
   # democratic-csi node plugin, CNPG's pg_isready, jamulus-ping, Calibre-Web's
   # sleep, Immich's network statistics and the eMMC wear collector. A change

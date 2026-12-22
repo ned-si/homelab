@@ -353,8 +353,10 @@ drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
   - runc's own `init` exec in a container (`/proc/self/fd/6`);
   - the exec events the agent makes from `/proc` at start for the
     processes already running (flag `procFS`): their `time` is the
-    process start, days old after a restart, and the live exec was
-    exported when it happened;
+    process start, days old after a restart. The live exec was exported
+    when it happened, except for a process started while no agent ran
+    (node boot before the sensors load, the rollout gap, an agent crash):
+    that process keeps only the metric, with no exec row in SigNoz;
   - fixed polling loops, each matched on namespace, container, binary,
     parent and arguments: the democratic-csi node plugin, CNPG's
     `pg_isready`, `jamulus-ping`, Calibre-Web's `sleep 5`, Immich's network
