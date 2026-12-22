@@ -11,7 +11,8 @@
 # `HD-Original Theatrical` (docs/theater.md, "Editions").
 #
 # Deviations, the `custom_formats` blocks: x264 over x265, 5.1+ over stereo;
-# Radarr's `HD-Original` profiles block releases without the original language;
+# Radarr's `HD-Original` profiles block releases without the original language
+# and bare releases without a group;
 # `Anime` puts MULTi above any group tier, in one quality group
 # (docs/theater.md, "Deviations from TRaSH"). Preview a change:
 #
@@ -243,6 +244,19 @@ data:
                 score: -10000
               - name: HD-Original Theatrical
                 score: -10000
+          # A dubbed release named `[Bluray 1080p][Esp]` parses as the original
+          # language and has no group, so it scored 0 and replaced WEB-DLs as a
+          # quality upgrade. -50 keeps no-group releases with an x264 or
+          # surround tag; TRaSH's -10000 would block all of them.
+          - trash_ids:
+              - ae9b7c9ebde1f3bd336a8cbd1ec4c5e5  # No-RlsGroup
+            assign_scores_to:
+              - name: HD-Original
+                score: -50
+              - name: HD-Original Extended
+                score: -50
+              - name: HD-Original Theatrical
+                score: -50
           # Editions: recognised, never preferred in the two main profiles.
           # The pin profiles require their edition and block the other one.
           - trash_ids:
