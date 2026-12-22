@@ -4,7 +4,7 @@
 # DNS out). Each pod reaches only what it serves:
 #
 #   otel-fanout   OTLP/HTTP from both homelab-dashboard roles; out to SigNoz's
-#                 collector and the three stores
+#                 collector, the three stores and Honeycomb
 #   loki          from otel-fanout and Grafana
 #   tempo         OTLP/HTTP from otel-fanout, queries from Grafana
 #   prometheus    OTLP from otel-fanout, queries from Grafana, scrapes from
@@ -20,7 +20,8 @@ metadata:
 spec:
   description: >-
     otel-fanout: OTLP/HTTP from homelab-dashboard, scrapes from Prometheus;
-    out to signoz-otel-collector, Loki, Tempo and the o11y-compare Prometheus.
+    out to signoz-otel-collector, Loki, Tempo, the o11y-compare Prometheus
+    and Honeycomb.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: opentelemetry-collector
@@ -84,6 +85,14 @@ spec:
       toPorts:
         - ports:
             - port: "9090"
+              protocol: TCP
+    # https://api.eu1.honeycomb.io. `world`, not `toFQDNs`: FQDN policy
+    # routes all DNS through Cilium's L7 DNS proxy.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2

@@ -15,7 +15,7 @@ metadata:
   namespace: o11y-compare
 spec:
   description: 'otel-fanout: OTLP/HTTP from homelab-dashboard, scrapes from Prometheus;
-    out to signoz-otel-collector, Loki, Tempo and the o11y-compare Prometheus.'
+    out to signoz-otel-collector, Loki, Tempo, the o11y-compare Prometheus and Honeycomb.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -48,6 +48,12 @@ spec:
     toPorts:
     - ports:
       - port: "9090"
+        protocol: TCP
+  - toEntities:
+    - world
+    toPorts:
+    - ports:
+      - port: "443"
         protocol: TCP
   enableDefaultDeny:
     egress: false

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the stack comparison dashboards from platform/o11y-compare/bench/queries*.json.
 
-    scripts/o11y-dashboards-render.py           # write the four dashboard files
+    scripts/o11y-dashboards-render.py           # write the four dashboard files and the allow-list
     scripts/o11y-dashboards-render.py --check   # exit 1 when a committed file differs
 
 Experiment A, from queries.json: platform/o11y-compare/grafana/o11y-compare-a.json
@@ -13,8 +13,11 @@ Experiment B, from queries-b.json: platform/o11y-compare/grafana/o11y-compare-sl
 (the calculated fields, saved queries and board scripts/o11y-honeycomb-board.py
 sends). Each holds its file's entries with `panel: true`, in file order, each
 panel's query equal to its entry's body; the Honeycomb board also holds one
-query per alert window. Exit 2 when a query file breaks a rule of validate();
-nothing is written then.
+query per alert window. From dashboard/internal/telemetry/allowed-keys.json:
+platform/o11y-compare/values-otel-fanout-honeycomb.yaml, otel-fanout's
+transform/honeycomb processor, which keeps only those keys on what goes to
+Honeycomb. Exit 2 when a query file breaks a rule of validate() or the key
+file one of validate_allowed(); nothing is written then.
 
 Stdlib only. Spec: .kiro/specs/observability-stack-choice (design "Dashboards",
 "SLO dashboards").
@@ -35,6 +38,8 @@ SIGNOZ_OUT = Path("platform/o11y-compare/signoz/o11y-compare-a.json")
 QUERIES_B = Path("platform/o11y-compare/bench/queries-b.json")
 GRAFANA_B_OUT = Path("platform/o11y-compare/grafana/o11y-compare-slo.json")
 HONEYCOMB_OUT = Path("platform/o11y-compare/honeycomb/o11y-compare-slo.json")
+ALLOWED_KEYS = Path("dashboard/internal/telemetry/allowed-keys.json")
+HONEYCOMB_VALUES_OUT = Path("platform/o11y-compare/values-otel-fanout-honeycomb.yaml")
 
 TITLE = "O11y compare / homelab-dashboard"
 UID = "o11y-compare-a"
@@ -64,6 +69,9 @@ SIGNOZ_PANEL = {"time_series": "signoz/TimeSeriesPanel", "scalar": "signoz/Table
 SIGNOZ_QUERY = {"promql": "signoz/PromQLQuery", "builder_query": "signoz/BuilderQuery"}
 NOTE = "Rendered from platform/o11y-compare/bench/queries.json by scripts/o11y-dashboards-render.py; do not edit."
 NOTE_B = "Rendered from platform/o11y-compare/bench/queries-b.json by scripts/o11y-dashboards-render.py; do not edit."
+# Keys go into OTTL string literals and YAML scalars unquoted, so only this shape.
+ATTRIBUTE_KEY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
+OTTL_WIDTH = 96
 
 
 def validate(doc: dict) -> list[str]:
@@ -417,6 +425,67 @@ def render_honeycomb(doc: dict) -> dict:
     }
 
 
+def validate_allowed(doc) -> list[str]:
+    """allowed-keys.json: a resource list and a list per span name, every key a plain dotted name."""
+    if not isinstance(doc, dict) or not isinstance(doc.get("resource"), list) or not isinstance(doc.get("spans"), dict):
+        return ["not an object with a resource list and a spans object"]
+    lists = {"resource": doc["resource"], **{f"spans.{k}": v for k, v in doc["spans"].items()}}
+    errors = []
+    for where, keys in lists.items():
+        if not isinstance(keys, list) or not all(isinstance(k, str) and ATTRIBUTE_KEY.match(k) for k in keys):
+            errors.append(f"{where}: not a list of attribute keys")
+    return errors
+
+
+def honeycomb_keys(allowed: dict) -> tuple[list[str], list[str]]:
+    """The resource list as is, and the union of every span's list: one span context serves them all."""
+    return list(allowed["resource"]), sorted({k for keys in allowed["spans"].values() for k in keys})
+
+
+def _statement(text: str, indent: str) -> list[str]:
+    """One statement as a YAML list item; a long one becomes a folded scalar, wrapped between list items."""
+    if len(indent) + 4 + len(text) <= OTTL_WIDTH:
+        return [f"{indent}- '{text}'"]
+    lines, line = [], ""
+    for word in text.split(" "):
+        if line and len(indent) + 2 + len(line) + 1 + len(word) > OTTL_WIDTH:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}" if line else word
+    return [f"{indent}- >-", *(f"{indent}  {x}" for x in [*lines, line])]
+
+
+def _keep_keys(context: str, keys: list[str]) -> str:
+    return f"keep_keys({context}.attributes, [{', '.join(json.dumps(k) for k in keys)}])"
+
+
+def render_honeycomb_values(allowed: dict) -> str:
+    resource, span = honeycomb_keys(allowed)
+    groups = (
+        ("resource", [_keep_keys("resource", resource)]),
+        ("scope", [_keep_keys("scope", [])]),
+        ("span", [_keep_keys("span", span), 'set(span.status.message, "")']),
+        ("spanevent", [_keep_keys("spanevent", [])]),
+    )
+    out = [
+        f"# Rendered from {ALLOWED_KEYS} by scripts/o11y-dashboards-render.py; do not edit.",
+        "# The second value file of otel-fanout: the allow-list of pipeline traces/honeycomb",
+        '# (.kiro/specs/observability-stack-choice/design.md, "Honeycomb set-up").',
+        "config:",
+        "  processors:",
+        "    transform/honeycomb:",
+        "      # A failing statement drops the batch for Honeycomb, never sends it unfiltered.",
+        "      error_mode: propagate",
+        "      trace_statements:",
+    ]
+    for context, statements in groups:
+        out += [f"        - context: {context}", "          statements:"]
+        for s in statements:
+            out += _statement(s, "            ")
+    return "\n".join(out) + "\n"
+
+
 def dumps(obj: dict) -> str:
     return json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -441,6 +510,13 @@ def main(argv: list[str] | None = None, root: Path = REPO) -> int:
         invalid = invalid or bool(errors)
         if not errors:
             rendered.update(render(doc))
+    allowed = json.loads((root / ALLOWED_KEYS).read_text())
+    errors = validate_allowed(allowed)
+    for e in errors:
+        print(f"{ALLOWED_KEYS}: {e}", file=sys.stderr)
+    invalid = invalid or bool(errors)
+    if not errors:
+        rendered[HONEYCOMB_VALUES_OUT] = render_honeycomb_values(allowed)
     if invalid:
         return 2
     stale = []
