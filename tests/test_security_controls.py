@@ -6,8 +6,8 @@ section 5, NIST SP 800-190 section 4, the NSA/CISA Kubernetes Hardening Guide
 and NIST CSF 2.0. platform/tetragon/policies/controls.yaml, once it exists,
 maps each TracingPolicy to one MITRE ATT&CK technique and to DE.CM-09. Only
 the policies in platform/tetragon/enforce/ may carry an enforcement action,
-each with its exceptions, RuntimeBlocked rule and promtool case (spec
-tetragon-enforcement, Requirement 7).
+each with its exceptions, RuntimeBlocked rule and promtool case (area spec
+security, requirement 13.10).
 """
 from __future__ import annotations
 
@@ -155,8 +155,8 @@ PROMTOOL_TESTS = REPO / "tests" / "prometheus" / "tetragon_test.yaml"
 NAMESPACE_KEY = "k8s:io.kubernetes.pod.namespace"
 ENFORCING_ACTIONS = {"Sigkill", "Override"}
 ENTRY_KEYS = ("file", "hook", "action", "page", "mitre")
-# The pods every enforcing policy leaves alone (spec tetragon-enforcement,
-# Requirement 2.2), as (key, operator, value). Written here, not read from
+# The pods every enforcing policy leaves alone (area spec security,
+# requirement 13.4), as (key, operator, value). Written here, not read from
 # exceptions.yaml, so deleting an exception there fails CI.
 BASELINE = {
     ("namespace", "In", "kube-system"),

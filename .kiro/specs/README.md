@@ -109,7 +109,6 @@ Change specs, active:
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 2 (tasks 9-12) once the grid reader and the solar bridge are in; stage 1's handoff: the first flash, the pairing and the supervised control test |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
-| [tetragon-enforcement](tetragon-enforcement/) | 2026-12-01 | #2022 | task 1: the open questions, then the alert, the rollback and the CI check before the first enforcing policy |
 
 Change specs, closed: folded and deleted; the link opens the spec at the
 last commit that had it.
@@ -142,6 +141,7 @@ last commit that had it.
 | [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/) | - | 2026-10-26 |
 | [self-hosted-jamulus](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/self-hosted-jamulus/) | - | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/site-theme-language/) | #1662 | 2026-11-27 |
+| [tetragon-enforcement](https://github.com/ned-si/homelab/tree/a5b7257fe8c2cb716d0cb07460395e0f3cda3efe/.kiro/specs/tetragon-enforcement/) | #2022 | 2026-12-22 |
 | [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
 | [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |
 | [wave3-runtime-security](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-runtime-security/) | - | 2026-10-27 |

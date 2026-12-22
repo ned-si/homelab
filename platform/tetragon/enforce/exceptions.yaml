@@ -1,5 +1,5 @@
 # The pods each enforcing TracingPolicy of this directory leaves alone, with
-# the reason, written once (spec tetragon-enforcement, Requirement 2). Per
+# the reason, written once (area spec security, requirement 13.4). Per
 # policy: `file`, `hook`, `action` (Sigkill or Override), `page` (human only;
 # RuntimeBlocked's `action`), `mitre`, and `exceptions`, each a `label` (with
 # `values`, or alone for "the label exists") or a `namespace`, its `reason`,

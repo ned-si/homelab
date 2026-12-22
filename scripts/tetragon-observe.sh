@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tetragon-observe.sh -- put the enforcing Tetragon policies back in monitor
-# mode: at once on every agent, then in git (spec tetragon-enforcement,
-# Requirement 6; runbook docs/runbooks/tetragon-enforcement.md).
+# mode: at once on every agent, then in git (area spec security,
+# requirement 13.9; runbook docs/runbooks/tetragon-enforcement.md).
 #
 #   scripts/tetragon-observe.sh [<policy>]            roll back (all, or one)
 #   scripts/tetragon-observe.sh [<policy>] --status   print the modes only
@@ -156,7 +156,7 @@ fi
 git -C "$wt" add -A
 if ! git -C "$wt" commit --quiet -m "fix(security): Tetragon enforcement back to monitor mode" \
   -m "scripts/tetragon-observe.sh set $list to monitor on every agent; this keeps it so in git." \
-  -m "Spec: tetragon-enforcement"; then
+  -m "No-spec: rollback to monitor mode (area spec security, requirement 13.9)"; then
   echo "tetragon-observe: signing failed (Bitwarden locked?). The runtime step has taken effect; unlock and run again for the pull request." >&2
   exit 1
 fi
@@ -164,7 +164,7 @@ git -C "$wt" push --quiet -u "$REMOTE" "$branch"
 # shellcheck disable=SC2016 # the backticks are Markdown
 url=$("$GH" pr create --repo ned-si/homelab --base main --head "$branch" \
   --title "fix(security): Tetragon enforcement back to monitor mode" \
-  --body "$(printf '## Summary\n\n`scripts/tetragon-observe.sh` set %s to `monitor` on every Tetragon agent. This keeps it so in git.\n\nSpec: tetragon-enforcement\n\n## Tested\n\nThe runtime step, per node:\n\n```\n%s\n```\n\n## Blocked\n\nNothing.\n' "$list" "$(status 2>/dev/null || true)")")
+  --body "$(printf '## Summary\n\n`scripts/tetragon-observe.sh` set %s to `monitor` on every Tetragon agent. This keeps it so in git.\n\nNo-spec: rollback to monitor mode (area spec security, requirement 13.9)\n\n## Tested\n\nThe runtime step, per node:\n\n```\n%s\n```\n\n## Blocked\n\nNothing.\n' "$list" "$(status 2>/dev/null || true)")")
 n=${url##*/}
 [[ "$n" =~ ^[0-9]+$ ]] || { echo "tetragon-observe: no pull request number in: $url" >&2; exit 1; }
 echo "tetragon-observe: $url"

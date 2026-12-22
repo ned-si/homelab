@@ -358,6 +358,81 @@ workloads. The baseline policies report one workload,
   PSA, so the privilege would be hidden instead of stated.
 - Left out of the Tetragon library: `sshd.yaml` (no SSH on Talos or in the
   images) and `egress.yaml` (Hubble already records every flow).
+- Tetragon blocks only the two hooks with no hit in 30 days of
+  `tetragon_policy_events_total` (2026-11-01 to 12-01, about five reboots
+  per node) and a clear meaning. The other hooks fire on known-good actors
+  and only record:
+  - `create_user_ns` without `CAP_SYS_ADMIN` (`privileges-raise`):
+    enforced, the first step of a known escape class (T1611).
+  - `security_kernel_read_file` with `READING_MODULE`
+    (`monitor-kernel-modules`): enforced; its October hits were host
+    `udevadm` at boot, which a pod-only policy never sees.
+  - `security_capset` and the uid/gid-to-0 hooks: host runc on every
+    container start, host `mount`, Plex's tuner service, Syncthing's
+    `setcap`; a root container that drops and regains root (`su`, `gosu`)
+    would die at its next restart.
+  - `security_kernel_module_request`: the kernel autoloads modules for
+    about 100 workloads, every CloudNativePG instance among them.
+  - every `bpf-library-policy` hook: `cilium-agent` (a kill is a
+    cluster-wide network outage), runc, the Tetragon agent, `find` walking
+    `/sys/fs/bpf`.
+  - `loader`: no selector and no action, and its events never reach the
+    metric.
+- The enforcing hooks are homelab policies in `platform/tetragon/enforce/`,
+  one hook each, beside the vendored ones, which stay unchanged and keep
+  feeding the detections. Rejected: editing the vendored files (no longer
+  upstream, and their noisy hooks would enforce too) and a `podSelector` on
+  them (it would hide host events from the detections).
+- Pods only: a `podSelector` that excludes the exceptions and no
+  `hostSelector`, so runc, the kubelet's mounts, udevadm and the kernel are
+  never touched and a new app is covered from its first pod. Exceptions are
+  pod labels per workload, namespaces only for `kube-system` and
+  `tetragon`. Rejected: `TracingPolicyNamespaced` per app namespace (an
+  opt-in list a new app would miss) and the whole `democratic-csi`
+  namespace (it would also exempt `truenas-exporter` and `nas-iscsi-guard`).
+- `Sigkill` for `create_user_ns`, which is neither a system call nor a
+  security check, so `Override` cannot attach; the kill is synchronous and
+  the process never uses the namespace. `Override` (`EPERM`) for
+  `security_kernel_read_file`: the module never loads and nothing is
+  killed, where `Sigkill` may let a load under way finish. The Talos kernel
+  has no `CONFIG_BPF_KPROBE_OVERRIDE`, so Tetragon overrides through
+  `fmod_ret`. If that goes, the policy goes back to `monitor`: a `Sigkill`
+  fallback would page for a load it did not stop.
+- Each enforcing policy synced in `monitor` mode first, then moved to
+  `enforce` in its own pull request after a zero-hit gate and a 30-minute
+  watch, the module-load policy first because it kills nothing. Rejected:
+  straight to `enforce`, where the selector and the attach would first be
+  tested by a kill.
+- A block pages as `RuntimeBlocked` (`action: human`): it means code in a
+  pod tried to take the node, and the intruder still runs there; a wrong
+  block also needs a person, and the page names the workload. It inhibits
+  the technique alert of the same event, `hook` included so that a capset
+  escape of the same binary still pages. Rejected: `action: review` with
+  the technique page alone (it would not say the attempt was blocked), two
+  pages per block, and one alert name with a per-policy `action` (CI
+  allows one `action` per alert name; a `review`-class block gets
+  `RuntimeBlockedReview`).
+- The rollback sets `monitor` at runtime on every agent first, then in
+  git, and runs at any hour: it removes risk. Argo CD does not see a
+  runtime mode, so self-heal does not undo it, and the git change keeps it
+  across an agent restart. Rejected: deleting the TracingPolicies (self-heal
+  recreates them), pausing Argo CD auto-sync (state outside git to
+  remember), and `git revert` alone (10 to 20 minutes of CI while a wrong
+  kill repeats).
+- The CI check lives in `tests/test_security_controls.py` beside the
+  controls mapping, and its baseline exceptions are written in the test,
+  so deleting one from `exceptions.yaml` fails CI instead of shrinking the
+  check. Rejected: a repo-policy rule, away from the other TracingPolicy
+  checks.
+- Known limits: `init_module` loads from a buffer through
+  `security_kernel_load_data`, which no policy hooks (#2024); a container
+  the agent cannot match to its cgroup ("failed to find cgroup id",
+  mostly containers already exited) is not covered; a missed event
+  (`tetragon_bpf_missed_events_total`) is a missing `RuntimeBlocked`, not a
+  missing block. No block is triggered live: the module load needs
+  `CAP_SYS_MODULE` and the user namespace a pod without the default seccomp
+  profile, both refused at admission outside the exceptions, so the proof
+  is each agent's policy list.
 - Canary tokens are the detection step after Tetragon: it sees what a process
   does, not an intruder who reads a credential and uses it elsewhere. Two
   decoys sit on the likely paths: the token file every escape tool reads
