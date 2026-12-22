@@ -190,7 +190,7 @@ removes the Pi but costs a new device.
 
 | Device | Integration | Local or cloud | Setup |
 |---|---|---|---|
-| Philips Hue lights | Philips Hue (bridge) | Local | Fixed IP on the bridge, add the integration by IP, press the bridge button |
+| Philips Hue lights | Philips Hue (bridge) | Local | Fixed IP on the bridge (`192.168.1.185`, its `toCIDR` rule on TCP 443), add the integration by IP, press the bridge button |
 | MOVA V70 robot vacuum | Dreame Vacuum, community (HACS) integration [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) | Cloud | Add the integration in the UI with the MOVAhome account (the robot's app login); vacuum, map, rooms and consumables show up as entities |
 | Plant sensors (~10, Zigbee) | Zigbee2MQTT, MQTT discovery | Local | Pair in Zigbee2MQTT; moisture and battery show on the "Home" dashboard |
 | Honeywell heating controller | Honeywell evohome (core, YAML only) | Cloud (TCC API, polled every 5 min) | The Honeywell Home login is in the sealed Secret `evohome` (`apps/secrets/evohome.sops.yaml`), read by `configuration.yaml` with `!env_var`; one `climate` entity per zone |
@@ -207,9 +207,8 @@ removes the Pi but costs a new device.
 Local devices added by IP need an egress rule first: the `home` namespace
 enforces egress default-deny, so add the device's address and port as a
 `toCIDR` rule to `home-assistant` in
-`infrastructure/network-policies/70-home.yaml`. `world:443` also matches LAN
-hosts, so a LAN device on 443 needs no rule; any other port needs a `toCIDR`
-rule (#2007).
+`infrastructure/network-policies/70-home.yaml`. This holds on 443 too: the
+HTTPS rule to the internet excepts the private ranges, the LAN included.
 
 Custom (HACS) integrations go in like `auth_oidc`: a pinned release installed
 by the `custom-components` init container, not through the HACS UI.
@@ -338,13 +337,14 @@ devices' subnet, so they need no route back. The `toCIDR` rules in
 | Device | Rule | In git |
 | --- | --- | --- |
 | Solar bridge, car key board | one rule, `192.168.1.21/32` and `192.168.1.23/32`, TCP 6053 (native API) | yes |
-| Grid reader | its reserved `/32`, TCP 80 (local API v1) and 443 (v2) | with the reserved address, in #2006 |
+| Grid reader | its reserved `/32`, TCP 80 (local API v1) and 443 (v2) | yes |
+| Hue bridge | `192.168.1.185/32`, TCP 443 | yes |
 
-Until the grid reader's rule lands, Home Assistant reaches it on 443
-through the `world:443` rule, which also matches LAN hosts (#2007).
-`tests/test_home_energy.py` requires the 6053 rule to match the boards'
-addresses in their firmware, allows at most one other `toCIDR` rule, a
-`/32` on 80 and 443, and fails if any other Cilium policy under
+The HTTPS rule to the internet (`0.0.0.0/0` on 443) excepts the private
+ranges, so it reaches no LAN device. `tests/test_home_energy.py` requires
+the 6053 rule to match the boards' addresses in their firmware, the Hue
+bridge's rule, at most one other `toCIDR` rule, a `/32` on 80 and 443, and
+the private ranges excepted; it fails if any other Cilium policy under
 `infrastructure/network-policies/` or `apps/` names `192.168.1.23`. No
 ingress rule and no LoadBalancer.
 

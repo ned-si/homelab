@@ -141,22 +141,39 @@ def test_recorder_keeps_what_the_dashboard_reads():
         assert not any(fnmatch.fnmatchcase(entity, g) for g in exclude["entity_globs"]), entity
 
 
-def test_policy_allows_exactly_the_readers():
+HTTPS = [{"ports": [{"port": "443", "protocol": "TCP"}]}]
+HUE = {"toCIDR": ["192.168.1.185/32"], "toPorts": HTTPS}
+PRIVATE = ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "169.254.0.0/16", "127.0.0.0/8"]
+
+
+def egress() -> list[dict]:
     out = subprocess.run(["yq", "-o=json", ".", str(POLICY)], check=True, capture_output=True, text=True)
-    egress = json.loads(out.stdout)["spec"]["egress"]
-    rules = [r for r in egress if "toCIDR" in r]
+    return json.loads(out.stdout)["spec"]["egress"]
+
+
+def test_policy_allows_exactly_the_readers():
+    rules = [r for r in egress() if "toCIDR" in r]
     esphome = [r for r in rules if r["toPorts"] == [{"ports": [{"port": "6053", "protocol": "TCP"}]}]]
     assert len(esphome) == 1
     addresses = [f"{load(ESPHOME / f'{b}.yaml')['substitutions']['address']}/32" for b in BOARDS]
     assert esphome[0]["toCIDR"] == addresses
+    assert [r for r in rules if r == HUE] == [HUE]
     # The grid reader's local API, once its reserved address is known (#2006).
-    reader = [r for r in rules if r not in esphome]
+    reader = [r for r in rules if r not in esphome and r != HUE]
     assert len(reader) <= 1
     for r in reader:
         assert len(r["toCIDR"]) == 1 and r["toCIDR"][0].endswith("/32")
         assert r["toCIDR"][0] not in addresses
         assert r["toPorts"] == [{"ports": [{"port": "80", "protocol": "TCP"},
                                            {"port": "443", "protocol": "TCP"}]}]
+
+
+def test_https_egress_excepts_the_lan():
+    """`world` matches LAN hosts too (#2007): a LAN device needs its own toCIDR rule."""
+    rules = egress()
+    assert all(set(r) <= {"toEndpoints", "toCIDR", "toCIDRSet", "toPorts"} for r in rules)
+    (internet,) = [r for r in rules if "toCIDRSet" in r]
+    assert internet == {"toCIDRSet": [{"cidr": "0.0.0.0/0", "except": PRIVATE}], "toPorts": HTTPS}
 
 
 CAR_KEY = re.compile(r"192\.168\.1\.23(?![0-9])")

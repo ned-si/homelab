@@ -159,10 +159,11 @@ and its history kept.
    "the solar inverter", "the utility smart meter", "the solar bridge",
    "the grid reader". (`tests/test_esphome.py`)
 10. THE only `toCIDR` rules of the `home-assistant` egress SHALL be TCP
-    6053 to the solar bridge's address in its firmware and at most one
-    other, the grid reader's `/32` on TCP 80 and 443, which lands with its
-    reserved address (#2006); its `world` rule on 443 also matches LAN
-    hosts (#2007). (`tests/test_home_energy.py`) Home Assistant SHALL keep
+    6053 to the boards' addresses in their firmware, TCP 443 to the Hue
+    bridge's `/32` and at most one other, the grid reader's `/32` on TCP
+    80 and 443; its HTTPS rule to the internet SHALL except the private
+    ranges, so no LAN host is reached without its own rule (#2007).
+    (`tests/test_home_energy.py`) Home Assistant SHALL keep
     no host network, USB or Bluetooth. (Pod Security `restricted` on
     namespace `home`; Kyverno `disallow-host-namespaces`,
     `disallow-host-path` and `disallow-privileged-containers`, with no
