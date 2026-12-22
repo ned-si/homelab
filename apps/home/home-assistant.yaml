@@ -61,6 +61,9 @@ spec:
               for f in automations.yaml scripts.yaml scenes.yaml; do
                 [ -f "/config/$f" ] || echo '[]' > "/config/$f"
               done
+              # Not worth a failed start: the controls only show on the Overview.
+              python3 /git/hide-car-controls.py /config/.storage/core.entity_registry ||
+                echo "warn: car controls not hidden (docs/home-automation.md#dashboards)"
               echo "ok: configuration.yaml, evcc-automations.yaml, .storage/http and .storage/energy from git"
           resources:
             requests:

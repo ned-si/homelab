@@ -55,8 +55,16 @@ flowchart LR
   Assistant's storage, out of the public repo; the nightly restic backup of
   `home-assistant-config` keeps them.
 - The car dashboard leaves out the car's risky controls (locks, openings,
-  horn, lights, software updates, alarm mode, key pairing). The entities
-  still exist: Settings and the auto-generated Overview still show them.
+  horn, lights, software updates, alarm mode, key pairing). The
+  auto-generated Overview skips hidden entities, so the `config` init
+  container runs `apps/home/config/hide-car-controls.py` on every start: it
+  hides every button, cover, lock and switch of the car except its `KEEP`
+  list (wake-up, charger, heated steering, data refresh). The rule names
+  domains, not controls, so no control name reaches the public repo, and a
+  control that a firmware update adds starts hidden. To show one, add it to
+  `KEEP` in a PR; unhiding it in the UI lasts until the next restart.
+- Hiding is not a permission: Settings still lists the controls to admins,
+  and any account can still use them through the API.
 - Outdoor temperature: the core Open-Meteo integration (added in the UI,
   zone Home), and the template sensor `sensor.temperature_exterieure` in
   `configuration.yaml`, which turns its attribute into a sensor with
@@ -479,6 +487,7 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | The grid reader sends no readings out | Its `Cloud connection` switch off (#2006) |
 | The Energy dashboard's statistics exist | No entity of the energy store in the recorder exclusion (`tests/test_home_energy.py`) |
 | The Energy dashboard is git | The `config` init container's overwrite on every start |
+| The Overview shows none of the car's risky controls | `hide-car-controls.py` in the `config` init container on every start (`tests/test_home_car_controls.py`) |
 | Consumption is never public | No grid recording rule (`tests/test_home_energy.py`); the homelab-dashboard collector's allow-list |
 
 ## Charging
