@@ -5,8 +5,9 @@
 # One pod: Grimmory and its MariaDB as a native sidecar, bound to 127.0.0.1.
 # Volumes:
 #   grimmory (iSCSI)  mariadb/, data/ (covers, settings) and secrets/, the
-#                     database and local admin passwords the init container
-#                     generates once. Disposable: no backup during the trial.
+#                     database root, database user and local admin passwords
+#                     the init container generates once. Disposable: no
+#                     backup during the trial.
 #   NFS share         books/ebooks and books/audiobooks, read-only.
 ---
 apiVersion: apps/v1
@@ -40,7 +41,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         # Creates the subPath directories as uid 1000 (the kubelet would make
-        # them root's) and the two passwords, never in git.
+        # them root's) and the passwords, never in git or in a log.
         - name: prepare
           # renovate: datasource=docker depName=mariadb
           image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
@@ -50,9 +51,9 @@ spec:
             - -c
             - |
               set -eu
-              mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/db /pvc/secrets/admin
+              mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/root /pvc/secrets/db /pvc/secrets/admin
               umask 077
-              for f in /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
+              for f in /pvc/secrets/root/ROOT_PASSWORD /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
                 if [ ! -s "$f" ]; then
                   tr -dc A-Za-z0-9 </dev/urandom | head -c 40 > "$f.tmp"
                   mv "$f.tmp" "$f"
@@ -80,8 +81,10 @@ spec:
           restartPolicy: Always
           args: ["mariadbd", "--bind-address=127.0.0.1", "--skip-name-resolve"]
           env:
-            - name: MARIADB_RANDOM_ROOT_PASSWORD
-              value: "1"
+            # A file, not MARIADB_RANDOM_ROOT_PASSWORD: the entrypoint prints
+            # a random one to the log.
+            - name: MARIADB_ROOT_PASSWORD_FILE
+              value: /run/secrets/grimmory-root/ROOT_PASSWORD
             - name: MARIADB_DATABASE
               value: grimmory
             - name: MARIADB_USER
@@ -125,6 +128,11 @@ spec:
             - name: data
               mountPath: /run/secrets/grimmory-db
               subPath: secrets/db
+              readOnly: true
+            # Only here: Grimmory imports secrets/db as Spring properties.
+            - name: data
+              mountPath: /run/secrets/grimmory-root
+              subPath: secrets/root
               readOnly: true
             - name: mariadb-run
               mountPath: /run/mysqld
@@ -182,13 +190,20 @@ spec:
                       [ "$i" -lt 120 ] || exit 1
                       sleep 5
                     done
-                    if wget -q -O - "$url/setup/status" | grep -q '"data":false'; then
-                      body=/tmp/setup.json
-                      (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
-                        "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
-                      wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
-                      rm -f "$body"
-                    fi
+                    # Fails closed: an unreadable status restarts the
+                    # container instead of turning the pod Ready.
+                    status=$(wget -q -O - "$url/setup/status")
+                    case "$status" in
+                      *'"data":true'*) ;;
+                      *'"data":false'*)
+                        body=/tmp/setup.json
+                        (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
+                          "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
+                        wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
+                        rm -f "$body"
+                        ;;
+                      *) exit 1 ;;
+                    esac
           # Probes start after the hook, which waits for the healthcheck.
           startupProbe:
             httpGet:

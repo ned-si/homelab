@@ -66,13 +66,20 @@ spec:
                   [ "$i" -lt 120 ] || exit 1
                   sleep 5
                 done
-                if wget -q -O - "$url/setup/status" | grep -q '"data":false'; then
-                  body=/tmp/setup.json
-                  (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
-                    "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
-                  wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
-                  rm -f "$body"
-                fi
+                # Fails closed: an unreadable status restarts the
+                # container instead of turning the pod Ready.
+                status=$(wget -q -O - "$url/setup/status")
+                case "$status" in
+                  *'"data":true'*) ;;
+                  *'"data":false'*)
+                    body=/tmp/setup.json
+                    (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
+                      "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
+                    wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
+                    rm -f "$body"
+                    ;;
+                  *) exit 1 ;;
+                esac
         livenessProbe:
           failureThreshold: 5
           httpGet:
@@ -140,9 +147,9 @@ spec:
         - -c
         - |
           set -eu
-          mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/db /pvc/secrets/admin
+          mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/root /pvc/secrets/db /pvc/secrets/admin
           umask 077
-          for f in /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
+          for f in /pvc/secrets/root/ROOT_PASSWORD /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
             if [ ! -s "$f" ]; then
               tr -dc A-Za-z0-9 </dev/urandom | head -c 40 > "$f.tmp"
               mv "$f.tmp" "$f"
@@ -171,8 +178,8 @@ spec:
         - --bind-address=127.0.0.1
         - --skip-name-resolve
         env:
-        - name: MARIADB_RANDOM_ROOT_PASSWORD
-          value: "1"
+        - name: MARIADB_ROOT_PASSWORD_FILE
+          value: /run/secrets/grimmory-root/ROOT_PASSWORD
         - name: MARIADB_DATABASE
           value: grimmory
         - name: MARIADB_USER
@@ -228,6 +235,10 @@ spec:
           name: data
           readOnly: true
           subPath: secrets/db
+        - mountPath: /run/secrets/grimmory-root
+          name: data
+          readOnly: true
+          subPath: secrets/root
         - mountPath: /run/mysqld
           name: mariadb-run
         - mountPath: /tmp

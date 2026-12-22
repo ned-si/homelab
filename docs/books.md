@@ -146,9 +146,10 @@ Read-only by construction:
 One pod, Deployment `grimmory`: Grimmory and MariaDB 11.8 as a native
 sidecar, listening on `127.0.0.1` only. PVC `grimmory` (iSCSI) holds
 `mariadb/`, `data/` (covers, thumbnails) and `secrets/`. On the first start
-the init container `prepare` writes two random passwords there, never in
-git: `secrets/db/DATABASE_PASSWORD` (MariaDB user `grimmory`) and
-`secrets/admin/ADMIN_PASSWORD` (Grimmory's local `admin`).
+the init container `prepare` writes three random passwords there, never in
+git or in a log: `secrets/root/ROOT_PASSWORD` (MariaDB `root`, mounted only
+into the `mariadb` sidecar), `secrets/db/DATABASE_PASSWORD` (MariaDB user
+`grimmory`) and `secrets/admin/ADMIN_PASSWORD` (Grimmory's local `admin`).
 
 Until it has an account, Grimmory lets anyone create the first admin
 (`POST /api/v1/setup`). The container's `postStart` hook creates `admin`
