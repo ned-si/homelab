@@ -215,7 +215,7 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       send each signal to its Grafana store only; `o11y-loadgen` back to
       one replica; `OTEL_SDK_DISABLED` removed from both roles; the
       image of task 14 in both Deployments;
-      `DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`
+      `DASHBOARD_FAULT=fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z`
       on the web role; the HTTPRoute removes `X-Homelab-Synthetic`; the
       fan-out tests; docs. Not live by
       2026-12-23 21:00Z: the fallback of

@@ -45,7 +45,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_PROTOCOL
           value: http/protobuf
         - name: DASHBOARD_FAULT
-          value: fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z
+          value: fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z
         - name: K8S_POD_NAME
           valueFrom:
             fieldRef:

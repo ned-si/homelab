@@ -760,8 +760,8 @@ Starts only after the operator's go on report A (Requirement 10), given
 on 2026-12-21: the Grafana stack (logs, metrics, traces) against
 Honeycomb (traces only, free plan). SigNoz is out of B and not repaired
 for it: ClickHouse has been in CrashLoopBackOff since about 10:30Z that
-day. The operator signs up to Honeycomb and checks B's dashboards on
-2026-12-24 (Requirement 11.10).
+day. The operator signed up to Honeycomb on 2026-12-22 and checks B's
+dashboards on 2026-12-23, after the fault window (Requirement 11.10).
 
 ### Honeycomb set-up
 
@@ -907,22 +907,19 @@ label, not the cause. At start the web role logs one INFO record
 the matcher. The ground truth for the report is the `DASHBOARD_FAULT`
 value and the matcher's Go tests.
 
-Timing (operator, 2026-12-21). Honeycomb can receive nothing before the
-signup on 2026-12-24, so the fault runs that day, after the Honeycomb
-export is live:
-`DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`,
-set by task 15, so no later merge starts or stops it. This replaces the
-earlier rule (the first weekday after task 15's merge day), which would
-put the fault before Honeycomb exists.
+Timing (operator, 2026-12-22). The Honeycomb keys came early and the
+export went live on 2026-12-22 09:56Z, so the fault runs the next
+morning and the operator checks that afternoon:
+`DASHBOARD_FAULT=fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z`,
+set by a pull request merged the evening before, so no later merge
+starts or stops it. Honeycomb gets 21 h of normal traffic before the
+fault instead of about 48 h. This replaces the earlier plan (2026-12-24
+10:00-16:00Z, after a signup that day).
 
-- Task 15 goes live in weekday daytime, `scripts/pr-merge.sh` started
-  Monday to Wednesday before 19:00Z, between 2026-12-21 17:00Z and
-  2026-12-23 21:00Z.
-- Task 15a, the Honeycomb export, goes live on 2026-12-24 by 09:45Z.
+- Task 15 went live on 2026-12-22 08:04Z, task 15a on 2026-12-22 09:56Z.
 - B's measurement window is `W0` = task 15's go-live rounded up to the
-  hour, `W1` = `W0` + 72 h. With that go-live, `W1` falls on 2026-12-24
-  17:00Z or later, and the fault window and the hunt range lie inside
-  `[W0, W1)`.
+  hour, `W1` = `W0` + 72 h: 2026-12-22 09:00Z to 2026-12-25 09:00Z, with
+  the fault window and the hunt range inside it.
 - `--window` for B exits 2 unless it contains the whole fault window,
   which the script reads from the live `DASHBOARD_FAULT` of Deployment
   `homelab-dashboard-web`.
@@ -950,8 +947,9 @@ Fallbacks:
 Started from the symptom only: "the SLO dashboard shows bad requests on
 <fault day>; find what they have in common". The hunt range is
 `[H0, fault end + 1 h)`, where `H0` is the first whole hour with
-Honeycomb spans; both contenders use the same range (2026-12-24 10:00Z
-to 17:00Z on the plan's timing). Bad requests are the SLO's bad events:
+Honeycomb spans or the fault start, whichever is later (so the bad
+requests are the fault day's, not two days of visitor traffic); both
+contenders use the same range, 2026-12-23 07:00Z to 14:00Z. Bad requests are the SLO's bad events:
 `http.request` spans (or request records) answered 5xx or slower than
 100 ms. The measuring session knows the fault from this spec, so the
 protocol is mechanical: the same fixed steps and stopping rule give the
@@ -1036,7 +1034,7 @@ pair:
 | A1, A5 | availability, fast | never true: 2.25% at most is under 7.2% |
 | A2, A6 | availability, slow | never true: 2.25% at most is under 3% |
 | A3, A7 | latency, fast | not true, unless other traffic stays under 30 requests an hour (about 6.3% against 7.2%) |
-| A4, A8 | latency, slow | true from 12:25-12:55Z (the 6 h window crosses 3% after 2.4 h of fault at 7.5%, 2.9 h at 6.3%) to about 16:15Z (the 30 m window drops under 3%) |
+| A4, A8 | latency, slow | true from 09:25-09:55Z (the 6 h window crosses 3% after 2.4 h of fault at 7.5%, 2.9 h at 6.3%) to about 13:15Z (the 30 m window drops under 3%) |
 
 Honeycomb's trigger-shaped rows over the windows ending at the fault end
 read the same way: below their threshold for A8's two windows; A7's 5 m
@@ -1101,7 +1099,7 @@ complete by step 1's rule, `W1` at most 13 days after B's go-live and at
 most 59 days after A's go-live, else the Loki, Tempo and Prometheus disk
 lines are `invalid` ([Retention](#components-in-o11y-compare)).
 
-After the hunt range ends (2026-12-24 17:00Z on the plan's timing):
+After the hunt range ends (2026-12-23 14:00Z):
 
 1. `--check --go-live-a <t> --go-live-b <t>`: the Grafana stack's
    periods as in A. Honeycomb's completeness is kept apart: its period
@@ -1179,7 +1177,7 @@ outside it, apart from real slow visitor requests.
 | Latency SLI | Honeycomb | the saved query's URL | `sli_fast` over the range, the dip in the fault window | the same |
 | Error budget left | Honeycomb | the saved query's URL | the budget at 99.5%, lower after the fault window | the same |
 | Burn rate 1 h | Honeycomb | the saved query's URL | a peak in the fault window; fixed 1 h buckets (`granularity` 3600), where Grafana's burn rate is a rolling window | the same |
-| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak; fixed 6 h buckets (`granularity` 21600), so the 10:00-16:00Z fault can split across two buckets and peak lower than Grafana's rolling 6 h: not a disagreement | the same |
+| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak; fixed 6 h buckets (`granularity` 21600), so the 07:00-13:00Z fault can split across two buckets and peak lower than Grafana's rolling 6 h: not a disagreement | the same |
 | Bad requests per minute | Honeycomb | the saved query's URL | about one a minute in the window, near zero outside | the same |
 | BubbleUp on the latency heatmap | Honeycomb | from the latency SLI query: Heatmap, select the slow band in the fault window, BubbleUp | `app.lang=fr` and `app.theme=light` at the top | the same |
 | A5 availability fast, 1 h window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 1 h ending at the fault end, and whether it is below 0.928; set against Grafana's A5 in `alerts.json` | the same |

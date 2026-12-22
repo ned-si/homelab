@@ -126,7 +126,7 @@ on stderr. A rerun is safe.
 
 The Grafana stack (logs, metrics, traces) against Honeycomb (traces only,
 free plan, EU), with the fault
-`DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z` on
+`DASHBOARD_FAULT=fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z` on
 Deployment `homelab-dashboard/homelab-dashboard-web`. No B command reads
 ClickHouse or a SigNoz pod. Design:
 [Measurement, experiment B](../../.kiro/specs/observability-stack-choice/design.md#measurement-experiment-b).
@@ -140,8 +140,8 @@ needed):
   `W1` more than 59 days after `--go-live-a` marks the Loki, Tempo and
   Prometheus disk lines `invalid`: the stores keep 60 days.
 - The hunt range `<H0>/<H1>`: `H0` is the first whole hour with Honeycomb
-  spans, `H1` the fault end + 1 h. With Honeycomb's export live by 09:45Z
-  it is `2026-12-24T10:00:00Z/2026-12-24T17:00:00Z`. If Honeycomb left B,
+  spans or the fault start, whichever is later, `H1` the fault end + 1 h:
+  `2026-12-23T07:00:00Z/2026-12-23T14:00:00Z`. If Honeycomb left B,
   `H0` is the fault day's 00:00Z.
 - For the board: `platform/secrets/o11y-honeycomb-config.sops.yaml`
   sealed, and dataset `homelab-dashboard-web` in Honeycomb (it appears
@@ -221,8 +221,8 @@ needed):
    `last_true`, `minutes_true_inside` and `minutes_true_outside` the fault
    window. Exit 2 with `no DASHBOARD_FAULT` when the web role has no fault
    set. With the fault's intensity, only `A4` and `A8` (latency, slow
-   pair) are expected to be true, from about 12:30-13:00Z to about
-   16:15Z; the other six are expected to stay `first_true: null` (design,
+   pair) are expected to be true, from about 09:30-10:00Z to about
+   13:15Z; the other six are expected to stay `first_true: null` (design,
    Alerts as span queries, expected outcomes).
 
 7. Pause: the operator checks every row of
@@ -305,7 +305,7 @@ from real slow visitor requests.
 | Latency SLI (within 100 ms) | Honeycomb | the saved query's URL | `sli_fast` over the range, the dip in the fault window | the same |
 | Error budget left at 99.5% | Honeycomb | the saved query's URL | the budget, lower after the fault window | the same |
 | Burn rate 1 h | Honeycomb | the saved query's URL | a peak in the fault window; fixed 1 h buckets, where Grafana's burn rate is a rolling window | the same |
-| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak; fixed 6 h buckets, so the 10:00-16:00Z fault can split across two buckets and peak lower than Grafana's rolling 6 h: not a disagreement | the same |
+| Burn rate 6 h | Honeycomb | the saved query's URL | a lower, longer peak; fixed 6 h buckets, so the 07:00-13:00Z fault can split across two buckets and peak lower than Grafana's rolling 6 h: not a disagreement | the same |
 | Bad requests per minute | Honeycomb | the saved query's URL | about one a minute in the window, near zero outside | the same |
 | BubbleUp on the latency heatmap | Honeycomb | from the latency SLI query, the steps below | `app.lang=fr` and `app.theme=light` at the top | the same |
 | A5 availability fast, 1 h window | Honeycomb | the saved query's URL | `AVG(sli_available)` over the 1 h ending at the fault end, and whether it is below 0.928; set against Grafana's A5 in `alerts.json` | the same |
@@ -320,10 +320,10 @@ from real slow visitor requests.
 BubbleUp, in three steps:
 
 1. Open the saved query "Latency SLI (within 100 ms)", set the time range
-   to the hunt range (2026-12-24 10:00 to 17:00 UTC), add
+   to the hunt range (2026-12-23 07:00 to 14:00 UTC), add
    `HEATMAP(duration_ms)` under Visualize and run the query.
 2. On the heatmap, drag a box around the slow band above 100 ms inside the
-   fault window (10:00 to 16:00 UTC).
+   fault window (07:00 to 13:00 UTC).
 3. Open the BubbleUp tab under the chart and read the attributes whose
    selection differs most from the baseline: note the top five with their
    values.
