@@ -3,8 +3,11 @@
 #
 # ACTION=revert:
 #   1. a commit on top of REVERT_PARENT (main when decided, default SHA)
-#      whose tree is REVERT_TREE (SHA reverted on it), created through the
-#      Git Data API with BOT_TOKEN and no author, so GitHub signs it;
+#      whose tree is REVERT_TREE (SHA reverted on it, checked here) plus, for
+#      a Renovate update, the block of the reverted version in
+#      .github/renovate.json5 (scripts/lib/auto_rollback.sh); blobs, tree
+#      and commit go through the Git Data API with BOT_TOKEN and no author,
+#      so GitHub signs it;
 #   2. branch auto-revert/<sha12>; if it exists, another run handled it;
 #   3. a pull request titled PR_TITLE, label `auto-rollback`, opened with
 #      PR_TOKEN (a pull request opened by GITHUB_TOKEN would not start CI),
@@ -15,6 +18,7 @@
 #
 # Environment: ACTION, APP, TRIGGER, SHA, SUBJECT, PR_TITLE, REVERT_TREE,
 # REVERT_PARENT, REASON, STATEFUL, REPO (owner/name), BOT_TOKEN, PR_TOKEN, RUN_URL.
+# Runs in a full clone of the repository (fetch-depth 0).
 #
 # The backticks in the printf formats below are Markdown code spans.
 # shellcheck disable=SC2016
@@ -43,12 +47,21 @@ REVERT_PARENT=${REVERT_PARENT:-$SHA}
 
 bot() { GH_TOKEN=$BOT_TOKEN gh "$@"; }
 owner() { GH_TOKEN=$PR_TOKEN gh "$@"; }
+# shellcheck source=scripts/lib/auto_rollback.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/auto_rollback.sh"
 
 branch="auto-revert/${SHA:0:12}"
 
+# The decide job's trees are not in this clone: build the revert again.
+out=$(git merge-tree --write-tree --no-messages --merge-base="$SHA" "$REVERT_PARENT" "$SHA^") ||
+  die "the revert of ${SHA:0:12} does not apply on ${REVERT_PARENT:0:12}"
+[ "${out%%$'\n'*}" = "$REVERT_TREE" ] || die "the revert of ${SHA:0:12} on ${REVERT_PARENT:0:12} is not REVERT_TREE"
+ar_block_tree "$SHA" "$REVERT_TREE"
+ar_push_tree "$(git rev-parse "$REVERT_PARENT^{tree}")" "$AR_TREE"
+
 message=$(printf '%s\n\nThis reverts commit %s.\n\nArgo CD reported %s for %s after this commit was deployed.\n' \
   "$PR_TITLE" "$SHA" "$TRIGGER" "$APP")
-commit=$(jq -n --arg m "$message" --arg t "$REVERT_TREE" --arg p "$REVERT_PARENT" \
+commit=$(jq -n --arg m "$message" --arg t "$AR_TREE" --arg p "$REVERT_PARENT" \
     '{message: $m, tree: $t, parents: [$p]}' \
   | bot api "repos/$REPO/git/commits" --input - --jq '.sha')
 echo "auto-rollback-act: revert commit $commit"
@@ -62,6 +75,11 @@ fi
 body=$(printf 'Automatic revert of %s (`%s`).\n\nArgo CD reported `%s` for `%s` after it was deployed. Auto-merge is on: this merges once CI is green.\n\n- Application: https://argo.lilalala.com/applications/argo/%s\n- Decision: %s.\n' \
   "$SHA" "$SUBJECT" "$TRIGGER" "$APP" "$APP" "$REASON")
 [ -n "$RUN_URL" ] && body=$(printf '%s\n- Workflow run: %s\n' "$body" "$RUN_URL")
+while read -r dep v; do
+  [ -n "$v" ] || continue
+  echo "auto-rollback-act: Renovate block $dep $v"
+  body=$(printf '%s\n- Renovate: `%s` `%s` is blocked in `.github/renovate.json5`, so it is not merged again.\n' "$body" "$dep" "$v")
+done <<<"$AR_BLOCKED"
 if [ "$STATEFUL" = true ]; then
   body=$(printf '%s\n\n`%s` keeps state in a database. Reverting the image does not undo a schema migration the new version may already have run: if the app still fails after the revert, restore its database from the latest backup (docs/backups.md).\n' \
     "$body" "$APP")

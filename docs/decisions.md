@@ -286,7 +286,8 @@ then opens a revert pull request titled `revert: <title> (auto)`, label
 later commit changed a file of that Application, it was merged under an hour
 ago, it changed a file of that Application or the `enforce-default-deny`
 switch of its destination namespace (a network-policy flip, #1012), the Application is not `cilium`,
-`democratic-csi` or `tuppr` (except a `cilium` chart patch update, below), it would not be a second automatic revert in a row, the
+`democratic-csi` or `tuppr` (except a `cilium` chart patch update, below), it would not be a second automatic revert in a row
+(except, once, the same update merged again, below), the
 revert applies on `main` without a conflict, and there is no outage.
 Otherwise it does nothing and writes the reason to the run summary.
 
@@ -310,12 +311,28 @@ merge, which slows every update to catch the rare broken one. For the apps with 
 pull request says a revert does not undo a schema migration: restore from
 backup.
 
+A revert of a Renovate update also blocks the version it took back. The
+revert commit adds a rule to `.github/renovate.json5`, above the line
+`auto-rollback: blocks go above this line`: `matchDepNames` of the
+annotation, `matchNewValue` of that one version, `enabled: false`
+(`scripts/lib/auto_rollback.sh`). Later releases still come. Without it,
+Renovate opened the same update again as soon as the revert merged and
+automerged it: ClickHouse 26.12.2 on 2026-12-21 (#2694, reverted by #2705,
+merged again as #2706). A digest-only update, or a version outside an
+annotated `<key>: <value>` or `image: <repo>:<tag>` line, blocks nothing; for
+those the loop guard lets one more revert through when the commit right after
+an automatic revert is the change it took back (same patch-id), and only
+once. Rejected: closing Renovate's new pull request, which races the train's
+automerge, and an `allowedVersions` rule, which would replace the cap another
+rule sets for the same package (kubectl, mini-racer).
+
 `main` requires an up-to-date `ci`, so any other merge leaves the revert
 BEHIND and auto-merge waits forever (#989). The same run then checks the pull
 request once a minute for up to an hour (`scripts/ci/auto-rollback-keep.sh`):
 each time `main` moves, it rebuilds the revert on the new `main` (`git
-merge-tree`, then blobs, tree and commit through the Git Data API, so GitHub
-signs it) and moves the branch with `AUTO_ROLLBACK_TOKEN`, so `ci` runs again.
+merge-tree` and the Renovate block, then blobs, tree and commit through the
+Git Data API, so GitHub signs it; the first revert commit is built the same
+way) and moves the branch with `AUTO_ROLLBACK_TOKEN`, so `ci` runs again.
 It stops when the pull request merges or closes, closes it when `main`
 already undoes the commit, and fails the run when the revert no longer
 applies or an hour has passed. Rejected: the "update branch" API (unsigned

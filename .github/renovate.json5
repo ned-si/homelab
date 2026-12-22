@@ -718,6 +718,12 @@
       matchManagers: ['terraform'],
       rangeStrategy: 'pin',
     },
+    // AUTO-ROLLBACK BLOCKS. An automatic revert of a Renovate update adds a
+    // rule here that drops the version it took back, so Renovate does not
+    // merge it again (scripts/lib/auto_rollback.sh). Later releases still
+    // come. Last in the list, so no other rule turns them back on; delete one
+    // once a later version is deployed.
+    // auto-rollback: blocks go above this line
   ],
 
   vulnerabilityAlerts: {

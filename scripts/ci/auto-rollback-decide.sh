@@ -27,7 +27,11 @@
 #      is the fix (postmortem 2026-10-23, gitops-delivery 5.6);
 #   4. no two automatic reverts in a row: the commit is not itself a revert,
 #      and the commit before it is not an automatic revert (subject ending in
-#      `(auto)`) from the last LOOP_WINDOW seconds (default 24 h);
+#      `(auto)`) from the last LOOP_WINDOW seconds (default 24 h). Except,
+#      once, the same change merged again: the automatic revert names the
+#      commit it reverted, that commit has the same patch-id, and it did not
+#      follow an automatic revert itself (Renovate re-merging the version a
+#      revert took back, #2708);
 #   5. the commit changed a file of that app: a path segment `<app>/`, a file
 #      `<app>.yaml` or `application-<app>.yaml`, and `<layer>/secrets/` for
 #      `secrets-<layer>`. So the failure is pinned on the merge that deployed
@@ -42,6 +46,8 @@
 #      the cluster, not the merge.
 # Anything else is a skip, with the reason. Apps in STATEFUL_APPS get a note
 # in the revert pull request that a revert does not undo a schema migration.
+# A revert of a Renovate update lists the versions it blocks in Renovate
+# (scripts/lib/auto_rollback.sh; auto-rollback-act.sh adds the blocks).
 #
 # Environment: APP, TRIGGER (on-sync-failed | on-health-degraded |
 # on-health-progressing), REVISION
@@ -68,6 +74,8 @@ OUTAGE_CHECK=${OUTAGE_CHECK:-}
 GUARD_WAIT=${GUARD_WAIT:-0}
 
 die() { echo "auto-rollback-decide: $*" >&2; exit 1; }
+# shellcheck source=scripts/lib/auto_rollback.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/auto_rollback.sh"
 
 # The payload is data from outside the workflow: accept only what an Argo CD
 # Application name and the two triggers can be.
@@ -104,6 +112,20 @@ cilium_patch_bump() {
 # Drop the " (#123)" suffixes squash merges add, so a revert of a revert does
 # not collect them.
 strip_pr() { sed -E 's/( \(#[0-9]+\))+$//' <<<"$1"; }
+
+patch_id() { git show --format= "$1" | git patch-id --stable | cut -d' ' -f1; }
+
+# Is the commit the change its parent, an automatic revert, took back, merged
+# again for the first time? The revert names the commit in its message.
+merged_again() {
+  local sha=$1 reverted
+  reverted=$(git log -1 --format=%B "$sha^" | sed -nE 's/^This reverts commit ([0-9a-f]{40})\.$/\1/p' | head -n1)
+  [ -n "$reverted" ] || return 1
+  git cat-file -e "$reverted^{commit}" 2>/dev/null || return 1
+  git rev-parse --verify -q "$reverted^" >/dev/null || return 1
+  [[ "$(strip_pr "$(git log -1 --format=%s "$reverted^")")" != *"(auto)" ]] || return 1
+  [ "$(patch_id "$sha")" = "$(patch_id "$reverted")" ]
+}
 
 # Does any of the files (one per line on stdin) belong to the app?
 touches_app() {
@@ -191,7 +213,7 @@ else
     reason="$APP is never reverted automatically"
   elif [[ "$lower" == revert* ]]; then
     reason="the commit is itself a revert"
-  elif [[ "$prev_subject" == *"(auto)" ]] && [ "$prev_age" -lt "$LOOP_WINDOW" ]; then
+  elif [[ "$prev_subject" == *"(auto)" ]] && [ "$prev_age" -lt "$LOOP_WINDOW" ] && ! merged_again "$sha"; then
     reason="the previous commit is an automatic revert; never two in a row"
   elif [ -z "$why" ]; then
     reason="the commit changes no file of $APP"
@@ -204,6 +226,9 @@ else
     revert_tree=${out%%$'\n'*}
     revert_parent=$main
     later=$(git rev-list --count "$sha..$main")
+    if [[ "$prev_subject" == *"(auto)" ]] && merged_again "$sha"; then
+      why="$why, merged again after its automatic revert"
+    fi
     if [ "$later" -eq 0 ]; then
       reason="newest commit on main, merged ${age}s ago, $why"
     else
@@ -235,6 +260,12 @@ echo "app=$APP trigger=$TRIGGER dry_run=$DRY_RUN"
 echo "revision=${sha:-none} subject=${subject:-n/a}"
 echo "decision: $action ($reason)"
 [ -n "$pr_title" ] && echo "revert pull request: $pr_title"
+if [ "$action" = revert ]; then
+  while read -r dep v; do
+    [ -n "$v" ] || continue
+    echo "renovate block: $dep $v"
+  done <<<"$(ar_updates "$sha")"
+fi
 [ "$action" = skip ] && echo "no revert and no issue; the Argo CD alerts report the failure"
 [ "$DRY_RUN" = true ] && echo "dry run: nothing is created"
 

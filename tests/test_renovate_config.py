@@ -72,10 +72,11 @@ FIELDS = {"matchPackageNames": "packageName", "matchDepNames": "depName", "match
           "matchCurrentValue": "currentValue", "matchNewValue": "newValue"}
 
 
-def effective(**dep):
+def effective(cfg=None, **dep):
+    cfg = cfg or CFG
     dep.setdefault("depName", dep.get("packageName"))
-    out = {"enabled": True, "labels": list(CFG.get("labels", []))}
-    for rule in CFG["packageRules"]:
+    out = {"enabled": True, "labels": list(cfg.get("labels", []))}
+    for rule in cfg["packageRules"]:
         keys = [k for k in rule if k.startswith(("match", "exclude"))]
         unknown = set(keys) - set(FIELDS) - {"matchCurrentVersion"}
         assert not unknown, f"extend effective() for {unknown}"
@@ -209,3 +210,16 @@ def test_renovate_train_runs_after_every_ci_run_2095():
     assert trigger["workflows"] == ["ci", "renovate-render"] and trigger["types"] == ["completed"]
     # A branch filter would drop the pull request runs.
     assert "branches" not in trigger and "branches-ignore" not in trigger
+
+
+def test_auto_rollback_blocks_only_the_reverted_version_2708():
+    # #2708: Renovate merged ClickHouse 26.12.2 again right after its automatic revert.
+    out = subprocess.run(["bash", "-c", '. scripts/lib/auto_rollback.sh && ar_block_rules "$0" "$1"',
+                          "0" * 40, "mini-racer 0.12.4"],
+                         cwd=REPO, input=CONFIG.read_text(), capture_output=True, text=True, check=True).stdout
+    cfg = json5(out)
+    assert cfg["packageRules"][:-1] == CFG["packageRules"]
+    dep = {"packageName": "mini-racer", "datasource": "pypi", "updateType": "patch"}
+    assert effective(cfg, newValue="0.12.4", **dep)["enabled"] is False
+    later = effective(cfg, newValue="0.12.5", **dep)
+    assert later["enabled"] is True and later["allowedVersions"] == "<0.13.0"
