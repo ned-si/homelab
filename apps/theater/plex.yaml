@@ -26,7 +26,7 @@ spec:
       containers:
         - name: plex
           # renovate: datasource=docker depName=plexinc/pms-docker
-          image: plexinc/pms-docker:1.43.7.11114-4b588ea35@sha256:531ad94c469748dcaa9d6f3d6c6160ad3598617a55319d389e7d08216bc680a7
+          image: plexinc/pms-docker:1.43.6.11212-fa660d0cd@sha256:78be67b5a53da4ca21c9c78614486b9e54a39715f2c4eb558b451c7ff49e02ff
           imagePullPolicy: Always
           env:
             - name: TZ
