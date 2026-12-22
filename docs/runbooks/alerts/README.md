@@ -117,7 +117,7 @@ that application's failing conditions and resources.
 
 ## Expired credentials and accounts
 
-- [CertificateExpiringSoon](CertificateExpiringSoon.md): a certificate expires in under 21 days
+- [CertificateExpiringSoon](CertificateExpiringSoon.md): a certificate expires in under 21 days and its renewal is overdue
 - [CertificateExpiringVerySoon](CertificateExpiringVerySoon.md): a certificate expires in under 7 days
 - [CertificateNotReady](CertificateNotReady.md): a certificate not Ready for an hour
 - [NASExporterFailing](NASExporterFailing.md): the TrueNAS API refuses the exporter
