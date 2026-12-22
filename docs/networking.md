@@ -371,7 +371,48 @@ dig +short MX lilalala.com @1.1.1.1
 Expected: the same address twice, then `mail.protonmail.ch` and
 `mailsec.protonmail.ch`.
 
-Records for removed hostnames stay in Cloudflare until deleted by hand.
+There is no `*.lilalala.com` record: a name resolves only when an HTTPRoute
+or an annotated Service publishes it, or when it is set by hand like the
+apex.
+
+```sh
+dig +short zz-nothere-8812.lilalala.com @1.1.1.1
+```
+
+Expected: nothing.
+
+### Deleting a record by hand
+
+`upsert-only` leaves the records of removed hostnames in Cloudflare. Delete
+a record together with its ownership TXT (`a-<name>`, and `<name>` for the
+records of older external-dns versions), after the object that published it
+is gone or opted out; otherwise external-dns recreates it within a minute.
+The external-dns token (Zone Read, DNS Edit on `lilalala.com`) is enough.
+Needs `sops`, `jq` and `curl`; the token stays in a shell variable, out of
+argv and output. From the repository root:
+
+```sh
+TOKEN=$(sops -d --extract '["stringData"]["api-token"]' infrastructure/secrets/cloudflare-external-dns.sops.yaml)
+cf() { curl -sS -m 15 -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$@"; }
+API=https://api.cloudflare.com/client/v4
+ZONE=$(cf "$API/zones?name=lilalala.com" | jq -r '.result[0].id')
+NAME='<name>.lilalala.com'
+cf "$API/zones/$ZONE/dns_records?per_page=500" \
+  | jq -r --arg n "$NAME" '.result[] | select(.name == $n or .name == "a-" + $n)
+      | [.id, .type, .name, .content] | @tsv'
+```
+
+Expected: the A record and its TXT records, one per line, id first. Delete
+each id:
+
+```sh
+cf -X DELETE "$API/zones/$ZONE/dns_records/<id>" | jq .success
+```
+
+Expected: `true` per id. Run the listing again two minutes later: it prints
+nothing (external-dns did not recreate the record). Then `unset TOKEN`.
+`dig +short <name>.lilalala.com @1.1.1.1` prints nothing once the record's
+300 s TTL has passed.
 
 ## Certificates
 
