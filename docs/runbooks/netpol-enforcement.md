@@ -263,6 +263,18 @@ q() { kubectl --request-timeout=20s get --raw "/api/v1/namespaces/monitoring/ser
    (`-f`) rather than reading back. A legitimate flow dropped:
    [break-glass](#the-switch-an-app-lost-a-flow-after-a-flip), hold, revert.
 
+   A drop with no source namespace (`source=""` in `hubble_drop_total`, no
+   `source_namespace` in `hubble_policy_verdicts_total`) into a namespace
+   whose allow-list already covers the client is a new Job pod, not a
+   missing rule. Each Job pod has its own label set
+   (`batch.kubernetes.io/job-name`; Trivy scans add `trivy-operator.resource.*`),
+   so Cilium gives it a new identity, and the destination node drops its
+   first packets until it has learned that identity; TCP retries then get
+   through. It comes in bursts, from a few packets to about 100, when many
+   Jobs start at once (Trivy rescans after a node drain). No allow-list rule
+   matches an identity the node does not know yet except `fromEntities: all`,
+   which removes the allow-list.
+
 7. **Databases.** For `immich` and every namespace with a CloudNativePG
    Cluster, the operator's webhook still answers and every collector is up:
 
