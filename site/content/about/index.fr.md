@@ -19,7 +19,7 @@ Ce sur quoi je travaille quand je ne suis pas au travail :
 - [le homelab](https://github.com/ned-si/homelab) et son
   [tableau de bord](https://homelab.nedsi.io/) : je l'ai construit pour
   régler mes propres problèmes et pour tester les choses correctement. Il
-  défend aussi une idée qui me tient à cœur : une plateforme assez
+  défend aussi une idée qui me tient à coeur : une plateforme assez
   complexe peut être exploitée par très peu de monde, ici une personne et
   une poignée d'agents.
 - des [claviers ergonomiques](https://github.com/ned-si/scylla) et leurs
