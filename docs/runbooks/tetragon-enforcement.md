@@ -4,8 +4,9 @@ The enforcing TracingPolicies live in
 [`platform/tetragon/enforce/`](../../platform/tetragon/enforce/), one file
 each, with their exceptions in `enforce/exceptions.yaml`. Each one is in
 `policy-mode: monitor` (events, no block) or `enforce` (blocks). The vendored
-policies in `platform/tetragon/policies/` never block. Rules and rollout
-order: the spec [tetragon-enforcement](../../.kiro/specs/tetragon-enforcement/).
+policies in `platform/tetragon/policies/` never block. Rules: area spec
+[security, Requirement 13](../../.kiro/specs/security/requirements.md#requirement-13-tetragon-blocks-the-high-confidence-techniques-in-pods);
+reasons: [threat-model.md](../threat-model.md#why-it-is-like-this).
 A block pages as [RuntimeBlocked](alerts/RuntimeBlocked.md).
 
 ## Preconditions

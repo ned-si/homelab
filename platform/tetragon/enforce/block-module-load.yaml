@@ -1,8 +1,8 @@
 # security_kernel_read_file (READING_MODULE) of the vendored
 # monitor-kernel-modules, with Override: the read is refused, so the module
 # never loads and nothing is killed. Covers finit_module only; init_module
-# is #2024. On this kernel Override runs through fmod_ret (spec
-# tetragon-enforcement, design).
+# is #2024. On this kernel Override runs through fmod_ret
+# (docs/threat-model.md, Why it is like this).
 apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:

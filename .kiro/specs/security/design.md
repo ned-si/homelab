@@ -39,8 +39,10 @@ runtime detection pages.
 | `scripts/kyverno-deny-readiness.sh` | The gate before a policy moves to Deny |
 | `.github/workflows/scorecard.yaml`, `.github/workflows/fuzz.yaml`, `tests/fuzz/` | OpenSSF Scorecard; Atheris fuzzing of the repo-policy parsers |
 | `platform/tetragon/` (`values.yaml`, `policies/` with `SOURCE` and `controls.yaml`) | Tetragon, the vendored library policies, the export and metric labels |
-| `routes/tetragon-alerts.yaml` | The four technique alerts with their allowlists, `TetragonAgentMissing` |
-| `tests/test_security_controls.py` | Mapping completeness, ID formats, no enforcement action in a vendored TracingPolicy |
+| `platform/tetragon/enforce/` (`block-userns.yaml`, `block-module-load.yaml`, `exceptions.yaml`) | The two enforcing policies and their pod exceptions, the single source of each `podSelector` |
+| `routes/tetragon-alerts.yaml` | The four technique alerts with their allowlists, `RuntimeBlocked` per enforcing policy, `TetragonAgentMissing`; the inhibit rule in `values.yaml` |
+| `scripts/tetragon-observe.sh`, [runbooks/tetragon-enforcement.md](../../../docs/runbooks/tetragon-enforcement.md) | The rollback to `monitor` (runtime, then git); the gate, the flip and the watch |
+| `tests/test_security_controls.py` | Mapping completeness, ID formats, enforcement actions only in `enforce/`, each enforcing policy with its exceptions, `RuntimeBlocked` rule and promtool case |
 | `infrastructure/cilium/values.yaml` (`hubble`), `platform/hubble-access/` | Relay, UI, certgen; `hubble-sso`, the HTTPRoute, the CiliumNetworkPolicies |
 | `infrastructure/network-policies/` | Allow-lists per namespace, the switches in `90-enforcement.yaml` |
 | `routes/netpol.yaml`, `scripts/netpol-observe.sh` | Would-be drops and readiness; observed flows per namespace |
@@ -62,6 +64,7 @@ runtime detection pages.
 | Kyverno webhooks fail open; reports from background scans | [architecture.md](../../../docs/architecture.md#why-it-is-like-this) |
 | Expected findings as PolicyExceptions, not namespace exclusions | [architecture.md](../../../docs/architecture.md#why-it-is-like-this) |
 | Controls traced to CIS, NIST and NSA/CISA; Tetragon pages on four techniques only, allowlists in the rules | [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this) |
+| Two hooks enforced, the rest observed; homelab policies beside the vendored ones; pods only, exceptions by label; `Sigkill` or `Override` per hook; monitor first, then a gated flip; `RuntimeBlocked` pages and inhibits the technique alert; rollback at runtime then in git; the CI check beside the mapping | [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this) |
 | Hubble UI public behind Keycloak; certificates by certgen | [networking.md](../../../docs/networking.md#why-it-is-like-this) |
 | Would-be drops from policy verdicts, not audit mode; allow-lists written by a person from the observed flows | [networking.md](../../../docs/networking.md#why-it-is-like-this) |
 | Pod Security enforces per namespace, Kyverno audits; the restricted set blocks in CI for enforced namespaces; the flip gate, explicit labels, the break-glass; operator releases page and merge on weekdays | [architecture.md](../../../docs/architecture.md#why-it-is-like-this) |
@@ -83,6 +86,8 @@ runtime detection pages.
 | A vendored file differs from its `SOURCE` sha256 | `scripts/vendor-upstream.sh --check` fails CI; re-vendor, never patch |
 | A runtime alert fires on a known-good actor | add the tuple to the allowlist in `tetragon-alerts.yaml` with a promtool case; never silence by hand |
 | The Tetragon agent is missing on a node | `TetragonAgentMissing` on the Alerts dashboard |
+| An enforcing policy blocks a legitimate workload | `RuntimeBlocked` pages and names it; `scripts/tetragon-observe.sh` puts the policies in `monitor` on every agent at once and opens the PR that keeps them there; the cause becomes an exception PR or an issue ([runbooks/tetragon-enforcement.md](../../../docs/runbooks/tetragon-enforcement.md)) |
+| A Tetragon agent restarts (upgrade, reboot) | nothing is enforced on that node until it has reloaded its policies, a few seconds; a runtime `monitor` set by the rollback is lost, which is why the rollback also changes git |
 | Relay certificates expire or are signed by the wrong CA | `HubbleRelayPeersNotReady`; re-issue with the certgen CronJob ([networking.md](../../../docs/networking.md#hubble-certificates)) |
 | Keycloak down | the Hubble UI is unavailable; `hubble observe` through a port-forward still works |
 | A canary touched | `CanaryTokenTouched` pages through quiet hours ([alerts/CanaryTokenTouched.md](../../../docs/runbooks/alerts/CanaryTokenTouched.md)); a false positive is fixed in `decoys.yaml`, never silenced |

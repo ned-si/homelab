@@ -1,6 +1,6 @@
 # create_user_ns of the vendored privileges-raise, with Sigkill: Override
 # cannot attach to a function that is neither a system call nor a security
-# check (spec tetragon-enforcement, design).
+# check (docs/threat-model.md, Why it is like this).
 apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:

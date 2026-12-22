@@ -40,6 +40,24 @@ Non-goals:
   (Escape to Host), T1068 (Exploitation for Privilege Escalation),
   T1547.006 (Kernel Modules and Extensions) or T1014 (Rootkit, an
   unexpected BPF program load).
+- **Enforcing policy**: a homelab-written TracingPolicy in
+  `platform/tetragon/enforce/` whose selector carries `Sigkill` or
+  `Override`, on one hook that a vendored policy also observes.
+- **Policy mode**: Tetragon's per-policy switch, `spec.options`
+  `policy-mode`: `enforce` runs the action, `monitor` skips it and still
+  emits the event. `tetra tracingpolicy set-mode` sets it at runtime, and
+  that wins over the spec until the agent restarts.
+- **Block**: an event of an enforcing policy; in `enforce` mode the process
+  was killed (`Sigkill`) or the call failed (`Override`).
+- **Baseline exceptions**: the pods every enforcing policy leaves alone:
+  pods labelled `cnpg.io/cluster`, the CloudNativePG operator, the Barman
+  Cloud plugin, democratic-csi, and the namespaces `kube-system` and
+  `tetragon`.
+- **Host process**: a process outside any pod (runc, the kubelet's
+  `mount`/`mount.nfs`, udevadm, the kernel).
+- **Gate**: the zero-hit condition an enforcing policy meets before it
+  moves from `monitor` to `enforce`
+  ([runbooks/tetragon-enforcement.md](../../../docs/runbooks/tetragon-enforcement.md#the-gate-before-a-flip)).
 - **Allow-list**: a CiliumNetworkPolicy with rules in both directions and
   `enableDefaultDeny: {ingress: false, egress: false}`: it allows and denies
   nothing until the namespace's switch turns default-deny on.
@@ -638,3 +656,106 @@ day.
     `docs/pentest/scope.yaml`) or an oauth2-proxy upstream behind one of them
     selects its pods. (`platform/vuln-enrich/`, `tests/test_vuln_enrich.py`,
     `tests/prometheus/vuln_enrich_test.yaml`)
+
+### Requirement 13: Tetragon blocks the high-confidence techniques in pods
+
+**User story:** As the operator, I want Tetragon to block the techniques
+that never happen legitimately here, with a page on each block and a
+rollback in seconds, so that an attack is stopped without killing a
+workload that behaves normally.
+
+#### Acceptance criteria
+
+1. THE cluster SHALL enforce exactly two hooks, each in its own enforcing
+   policy with `policy-mode: enforce`: `homelab-block-userns` kills
+   (`Sigkill`) a pod process that calls `create_user_ns` without
+   `CAP_SYS_ADMIN` (T1611), and `homelab-block-module-load` refuses
+   (`Override`, `argError: -1`) `security_kernel_read_file` with
+   `READING_MODULE` in a pod, which covers module loads from a file
+   (`finit_module`), not `init_module` (#2024) (T1547.006).
+   (`platform/tetragon/enforce/`; `tests/test_security_controls.py`;
+   `scripts/tetragon-observe.sh --status`: both `enforce` and `enabled` on
+   every node)
+2. EVERY other hook of the vendored policies SHALL only record
+   (`security_capset`, the uid/gid-to-0 hooks,
+   `security_kernel_module_request`, every `bpf-library-policy` hook,
+   `loader`), each with its reason in
+   [threat-model.md](../../../docs/threat-model.md#why-it-is-like-this).
+   (4.2; review)
+3. IF the kernel or the agent can no longer run `Override` on
+   `security_kernel_read_file` (through `fmod_ret` on this kernel), THEN
+   `homelab-block-module-load` SHALL go back to `monitor` with a `deferred`
+   issue and SHALL NOT fall back to `Sigkill`. (review)
+4. EVERY enforcing policy SHALL apply to pods only, through a
+   `podSelector` and no `hostSelector`, and SHALL carry the baseline
+   exceptions. EACH exception SHALL be written once in
+   `platform/tetragon/enforce/exceptions.yaml` with its reason and its
+   `metric` matchers (the same pods in the labels of
+   `tetragon_policy_events_total`), and the `podSelector` SHALL exclude
+   exactly those exceptions. An exception SHALL name a workload by pod
+   label; the only namespace exceptions SHALL be `kube-system` and
+   `tetragon`. (`tests/test_security_controls.py`: `check_entry`, the
+   hard-coded `BASELINE`)
+5. Adding an exception SHALL be one pull request that changes
+   `exceptions.yaml`, the policy and the tests together, never a change in
+   the cluster. (review)
+6. WHEN an enforcing policy emits an event, `RuntimeBlocked` SHALL fire
+   with the policy, hook, namespace, workload, binary and node,
+   `severity: critical`, `category: security`, `action: human` (the
+   policy's `page`, which accepts `human` only) and the policy's
+   `mitre_technique`, following the quiet hours of the other security
+   pages; IT SHALL inhibit `RuntimeEscapeToHost` and
+   `RuntimeKernelModuleLoad` for the same hook, namespace, workload,
+   binary and node, so that one block sends one notification. A later
+   `review`-class block SHALL get its own alert name,
+   `RuntimeBlockedReview`. (`routes/tetragon-alerts.yaml`, the inhibit
+   rule in `platform/kube-prometheus-stack/values.yaml`;
+   `tests/prometheus/tetragon_test.yaml`: each policy fires, a
+   vendored-policy event alone does not; `tests/alertmanager/runtime-blocked.json`,
+   `tests/alertmanager/routes.txt`; `scripts/ci/alertmanager-test.sh`: one
+   `action` per alert name)
+7. THE runbook [RuntimeBlocked](../../../docs/runbooks/alerts/RuntimeBlocked.md)
+   SHALL say how to read the mode on the node and what to do, and the
+   runbooks of `RuntimeEscapeToHost` and `RuntimeKernelModuleLoad` SHALL
+   say how to tell whether their event was blocked. (review)
+8. A new enforcing policy, or one put back in `monitor`, SHALL sync in
+   `monitor` mode first and move to `enforce` only after its gate (no
+   event of the policy since it synced, none of the observed hook from
+   pods outside its exceptions over 30 days and since 00:00Z), in its own
+   pull request that records the gate values, merged on a weekday with
+   merge, sync and the 30-minute watch ending by 21:00Z; the next flip
+   SHALL wait for a passed watch, and a gate SHALL NOT be waived.
+   ([runbooks/tetragon-enforcement.md](../../../docs/runbooks/tetragon-enforcement.md); review)
+9. `scripts/tetragon-observe.sh [<policy>]` SHALL set every enforcing
+   policy (or the one named) to `monitor` on every agent within a minute
+   with `tetra tracingpolicy set-mode --domain k8s`, print each node's
+   modes, exit non-zero while a node still reports `enforce`, then open
+   the pull request that sets `monitor` in git and merge it with
+   `scripts/pr-merge.sh`, and open none when git already says `monitor`.
+   IT SHALL run at any time of day; `--status` SHALL only read and
+   `--dry-run` SHALL print the commands and the diff.
+   (`tests/bash/test_tetragon_observe.sh`)
+10. IF a TracingPolicy outside `platform/tetragon/enforce/` has an
+    enforcement action, or an enforcing policy has no entry in
+    `exceptions.yaml`, misses a baseline exception, has an exception
+    without a reason or `metric` matchers, a `page` other than `human`, a
+    `podSelector` that differs from its exceptions, a `hostSelector`, no
+    explicit `policy-mode`, an action other than its entry's, no
+    `RuntimeBlocked` rule selecting it or no promtool case expecting
+    `RuntimeBlocked` with its name, THEN the `tests` job of `ci` SHALL
+    fail, and each failure message SHALL have a unit test.
+    (`tests/test_security_controls.py`)
+11. EACH enforcing policy SHALL map to its MITRE ATT&CK technique and to
+    DE.CM-09 in `platform/tetragon/policies/controls.yaml` (3.2).
+    (`tests/test_security_controls.py`)
+12. THE public pages SHALL never say "observe mode" and SHALL say "blocks"
+    only for what a policy in `enforce` mode blocks; the dashboard's
+    Security card SHALL count a block once, `runtime_detections` leaving
+    `RuntimeBlocked` out (inhibition does not change `ALERTS`), and show
+    the blocks on their own tile, `runtime_blocked`.
+    (`TestSignalQueries`, `TestRollingWindows`; the Tetragon reason in
+    `techradar/entries.yaml`: review)
+13. `docs/observability.md` (Runtime), `docs/threat-model.md` and the
+    header comments of `platform/tetragon/` and
+    `clusters/homelab/platform/tetragon.yaml` SHALL say which policies
+    enforce, in the pull request that changes it. (review)
