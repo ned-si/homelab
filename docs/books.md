@@ -162,22 +162,59 @@ curl -s https://library.lilalala.com/api/v1/setup/status
 
 ### Login
 
-Keycloak client `grimmory` (realm `homelab`, confidential, PKCE S256, the
-`groups` scope), created by `keycloak-realm-settings` from `platform.conf`
-`proxy_clients`; groups `admins` and `household` (`access.conf`). Its secret
-is the one Keycloak generated. Grimmory keeps its OIDC settings in its
-database, so they are set once as `admin` in Settings, Authentication:
+Grimmory signs in through Keycloak only: https://library.lilalala.com goes
+straight to the Keycloak sign-in page. Keycloak client `grimmory` (realm
+`homelab`, confidential, PKCE S256, the `groups` scope), created by
+`keycloak-realm-settings` from `platform.conf` `proxy_clients`. Only groups
+`admins` and `household` get in (`access.conf`); Keycloak refuses anyone
+else. Its secret is the one Keycloak generated: no SOPS file holds a
+`GRIMMORY_CLIENT_SECRET`, so the Job leaves it as is.
 
-- Issuer URI `https://auth.lilalala.com/realms/homelab`, client ID
-  `grimmory`, client secret from Keycloak (Clients, grimmory, Credentials),
-  scopes `openid profile email groups`.
-- Auto-provisioning on; default permissions: read and download only (no
-  upload, metadata edit, delete or e-mail).
-- Group mapping: `admins` to the admin role.
+Grimmory keeps its OIDC settings in its database, set as `admin` in
+Settings, Authentication:
 
-The local `admin` stays as the break-glass login. Its password is the file
-`/run/secrets/grimmory-admin/ADMIN_PASSWORD` in the `grimmory` container;
-read it over the tailnet and keep it in the password manager.
+| Setting | Value |
+|---|---|
+| OIDC | on, OIDC-only mode on (no local login form on `/`) |
+| Provider | name `Keycloak`, issuer URI `https://auth.lilalala.com/realms/homelab`, client ID `grimmory`, scopes `openid profile email groups` |
+| Claims | username `preferred_username`, name `name`, e-mail `email`, groups `groups` |
+| Client secret | from Keycloak (Clients, grimmory, Credentials) |
+| Session | 168 hours |
+| Auto-provisioning | on, no linking to local accounts; new accounts get read and download on both libraries |
+| Group sync | on every login |
+
+Group mapping (Settings, Authentication, group mappings):
+
+| Keycloak group | Grimmory role | Libraries |
+|---|---|---|
+| `admins` | admin | Ebooks, Audiobooks |
+| `household` | read and download; no upload, metadata edit, delete, e-mail, Kobo or KOReader sync | Ebooks, Audiobooks |
+
+`GET /api/v1/settings` returns the client secret in clear to any Grimmory
+admin: never save or paste that response. To rotate it: Keycloak, realm
+`homelab`, Clients, grimmory, Credentials, Regenerate; then Grimmory,
+Settings, Authentication, client secret, Save. Check: a private window on
+https://library.lilalala.com reaches the Dashboard after the Keycloak
+sign-in.
+
+Break-glass: https://library.lilalala.com/login?local=true shows the local
+login form despite the OIDC-only mode. Account `admin`, password in the
+file `/run/secrets/grimmory-admin/ADMIN_PASSWORD` in the `grimmory`
+container; read it over the tailnet and keep it in the password manager:
+
+```sh
+kubectl -n books exec deploy/grimmory -c grimmory -- cat /run/secrets/grimmory-admin/ADMIN_PASSWORD
+```
+
+### Libraries
+
+| Library | Folder | Holds |
+|---|---|---|
+| Ebooks | `/books/ebooks` (the Calibre library) | ebooks and manga, with authors and series from the metadata Calibre wrote |
+| Audiobooks | `/books/audiobooks` (the Audiobookshelf library) | audiobooks; a multi-file audiobook becomes one Grimmory book per file |
+
+Neither watches its folder: a book added later appears after a rescan
+(the library's menu in the sidebar, Re-scan Library, as an admin).
 
 ### Trial data
 
