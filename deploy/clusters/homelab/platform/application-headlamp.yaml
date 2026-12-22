@@ -34,7 +34,7 @@ spec:
       valueFiles:
       - $values/platform/headlamp/values.yaml
     repoURL: https://kubernetes-sigs.github.io/headlamp/
-    targetRevision: 0.46.0
+    targetRevision: 0.47.0
   - ref: values
     repoURL: https://github.com/ned-si/homelab.git
     targetRevision: main
