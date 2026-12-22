@@ -108,6 +108,12 @@ spec:
               key: PORTAL_CLIENT_SECRET
               name: keycloak-portal-client
               optional: true
+        - name: KOMGA_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: KOMGA_CLIENT_SECRET
+              name: keycloak-komga-client
+              optional: true
         image: quay.io/keycloak/keycloak:26.8.4@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
         name: kcadm
         resources:
@@ -137,7 +143,7 @@ spec:
           type: RuntimeDefault
       volumes:
       - configMap:
-          name: keycloak-realm-settings-52g4c6884m
+          name: keycloak-realm-settings-8798dgm62k
         name: realm
       - emptyDir: {}
         name: tmp

@@ -1,0 +1,298 @@
+# Komga, on trial (#2798): a read-only manga and comics reader over the
+# Calibre library. https://comics.lilalala.com, login through Keycloak
+# (docs/books.md#komga).
+#
+# Volumes:
+#   komga (iSCSI)  config/ (SQLite databases, thumbnails, search index) and
+#                  secrets/admin, the local admin password the init container
+#                  generates once. Disposable: no backup during the trial.
+#   NFS share      books/ebooks, read-only.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: komga
+  name: komga
+  namespace: books
+spec:
+  replicas: 1
+  # One RWO volume: a rolling update would hang on the attach.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: komga
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: komga
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Creates the subPath directories as uid 1000 (the kubelet would make
+        # them root's) and the admin password, never in git or in a log.
+        - name: prepare
+          # renovate: datasource=docker depName=gotson/komga
+          image: gotson/komga:1.30.3@sha256:3585021bc37f2a6dd4247c7501c918cf5d760f4e20aaded6cbdc02730369e115
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /pvc/config /pvc/secrets/admin
+              umask 077
+              f=/pvc/secrets/admin/ADMIN_PASSWORD
+              if [ ! -s "$f" ]; then
+                tr -dc A-Za-z0-9 </dev/urandom | head -c 40 > "$f.tmp"
+                mv "$f.tmp" "$f"
+              fi
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /pvc
+      containers:
+        - name: komga
+          # renovate: datasource=docker depName=gotson/komga
+          image: gotson/komga:1.30.3@sha256:3585021bc37f2a6dd4247c7501c918cf5d760f4e20aaded6cbdc02730369e115
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Zurich
+            # Half the limit as heap; the JVM default is a quarter.
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=50
+            # Keycloak sign-in. Komga matches the verified e-mail of the
+            # Keycloak account to a Komga user and creates one on the first
+            # login: read and download only, every library.
+            - name: KOMGA_OAUTH2ACCOUNTCREATION
+              value: "true"
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_PROVIDER
+              value: keycloak
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENTNAME
+              value: Keycloak
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENTID
+              value: komga
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENTSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: komga-oidc
+                  key: client-secret
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_AUTHORIZATIONGRANTTYPE
+              value: authorization_code
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_SCOPE
+              value: openid,email
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_REDIRECTURI
+              value: https://comics.lilalala.com/login/oauth2/code/keycloak
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUERURI
+              value: https://auth.lilalala.com/realms/homelab
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_USERNAMEATTRIBUTE
+              value: sub
+            # Komga admins would read the client secret (env, configprops),
+            # memory (heapdump) and request headers, the claim's included
+            # (httpexchanges).
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_EXCLUDE
+              value: env,configprops,heapdump,httpexchanges,shutdown
+          ports:
+            - name: http
+              containerPort: 25600
+              protocol: TCP
+          # Until it has a user, Komga lets anyone claim it as admin
+          # (POST /api/v1/claim). The hook claims it as the local admin before
+          # the pod is Ready, so the Gateway never routes to an unclaimed
+          # server, then creates the library once, with every option that
+          # rewrites files off (docs/books.md#komga). Credentials go to curl
+          # on stdin, never in argv.
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    set -eu
+                    url=http://127.0.0.1:25600
+                    user=admin@komga.invalid
+                    i=0
+                    until curl -fsS -o /dev/null "$url/actuator/health"; do
+                      i=$((i + 1))
+                      [ "$i" -lt 120 ] || exit 1
+                      sleep 5
+                    done
+                    pw=$(cat /run/secrets/komga-admin/ADMIN_PASSWORD)
+                    # Fails closed: an unreadable status restarts the
+                    # container instead of turning the pod Ready.
+                    status=$(curl -fsS "$url/api/v1/claim")
+                    case "$status" in
+                      *'"isClaimed":true'*) ;;
+                      *'"isClaimed":false'*)
+                        printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$user" "$pw" |
+                          curl -fsS -o /dev/null -K - -X POST "$url/api/v1/claim"
+                        ;;
+                      *) exit 1 ;;
+                    esac
+                    libs=$(printf 'user = "%s:%s"\n' "$user" "$pw" | curl -fsS -K - "$url/api/v1/libraries")
+                    if [ "$libs" = "[]" ]; then
+                      lib='{"name": "Comics", "root": "/books/ebooks",
+                        "scanCbx": true, "scanPdf": false, "scanEpub": false,
+                        "repairExtensions": false, "convertToCbz": false,
+                        "emptyTrashAfterScan": false}'
+                      printf 'user = "%s:%s"\n' "$user" "$pw" |
+                        curl -fsS -o /dev/null -K - -H 'Content-Type: application/json' \
+                          -d "$lib" "$url/api/v1/libraries"
+                    fi
+          # Probes start after the hook, which waits for the health endpoint.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /config
+              subPath: config
+            - name: data
+              mountPath: /run/secrets/komga-admin
+              subPath: secrets/admin
+              readOnly: true
+            - name: library
+              mountPath: /books/ebooks
+              subPath: books/ebooks
+              readOnly: true
+            # The JVM, image conversion and SQLite temp files.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: komga
+        # Inline, like the other book apps. SITE-SPECIFIC: the NAS address.
+        - name: library
+          nfs:
+            server: 192.168.1.228
+            path: /mnt/homelab/k8s/nfs
+            readOnly: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: komga
+  namespace: books
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # Thumbnails of every book and the databases.
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: komga
+  name: komga
+  namespace: books
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 25600
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: komga
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: komga
+  namespace: books
+spec:
+  # group/kind/weight and the catch-all match are the API server's defaults,
+  # spelled out so that Argo CD's diff sees no drift.
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shared
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - comics.lilalala.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: "nosniff"
+              - name: Permissions-Policy
+                value: "camera=(), microphone=(), payment=(), usb=()"
+              - name: Referrer-Policy
+                value: "strict-origin-when-cross-origin"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: komga
+          port: 25600
+          weight: 1
+      # Downloads and the server-sent events stream are long requests.
+      timeouts:
+        request: 0s
