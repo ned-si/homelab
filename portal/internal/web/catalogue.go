@@ -77,10 +77,10 @@ var apps = []app{
 
 // notTiles are the access.conf clients that are deliberately not tiles: the
 // operator tools, the download apps, the portal itself, evcc (no tile
-// while it runs at 0 replicas, spec solar-surplus-charging) and grimmory (on
-// trial, #2765). A new client fails catalogue_test.go until it is a tile or
-// listed here.
-var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "signoz", "syncthing", "portal", "evcc", "grimmory"}
+// while it runs at 0 replicas, spec solar-surplus-charging), grimmory (on
+// trial, #2765) and komga (on trial, #2798). A new client fails
+// catalogue_test.go until it is a tile or listed here.
+var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "signoz", "syncthing", "portal", "evcc", "grimmory", "komga"}
 
 func same(name string) map[string]string {
 	return map[string]string{"en": name, "fr": name, "es": name}

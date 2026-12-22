@@ -8,6 +8,7 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 | Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
 | Calibre-Web Automated | https://read.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
 | Grimmory (on trial, #2765) | https://library.lilalala.com | The ebooks by author and series, read in the browser; read-only ([below](#grimmory)) |
+| Komga (on trial, #2798) | https://comics.lilalala.com | Manga and comics reader over the CBZ and CBR books; read-only ([below](#komga)) |
 
 ## Storage
 
@@ -19,7 +20,7 @@ next to `media/` and `torrents/`, as an inline NFS volume in each Deployment
 |---|---|
 | `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`) |
 | `books/podcasts` | Audiobookshelf library "Podcasts" (`/podcasts`) |
-| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Grimmory (`/books/ebooks`, read-only) |
+| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Grimmory and Komga (`/books/ebooks`, read-only) |
 | `books/ingest` | Calibre-Web Automated drop folder (`/cwa-book-ingest`): files put here are imported into the library, then deleted |
 
 Every directory belongs to uid 1000, gid 0, like `media/`. The NAS squashes
@@ -302,6 +303,85 @@ names the column). EPUBs converted from MOBI carry a 36-character
 field is locked on those books (book, Edit metadata, lock icon; or
 `PUT /api/v1/books/metadata/toggle-field-locks`). A newly converted book
 needs the same lock before the next refresh.
+
+## Komga
+
+Komga (`apps/books/komga.yaml`) is on trial (#2798) as a manga and comics
+reader over the Calibre library, to compare its reader with Calibre-Web's.
+Calibre-Web Automated stays the library and the source of the metadata.
+
+Read-only by construction:
+
+- The NFS volume and the mount are `readOnly`: the kernel refuses every
+  write to `books/ebooks`, metadata included. Komga never writes metadata
+  into book files; its edits stay in its own database.
+- The library is created with the two options that rewrite files off:
+  `convertToCbz` (CBR to CBZ) and `repairExtensions` (renames).
+  Deleting a book or a duplicate page from the UI fails on the read-only
+  mount.
+
+Deployment `komga`, PVC `komga` (iSCSI): `config/` (the SQLite databases,
+thumbnails and search index) and `secrets/admin/ADMIN_PASSWORD`, the local
+admin's password, which the init container `prepare` writes once, never in
+git or in a log.
+
+Until it has a user, Komga lets anyone claim it as admin
+(`POST /api/v1/claim`). The container's `postStart` hook claims it as
+`admin@komga.invalid` with that password before the pod turns Ready, so the
+Gateway never routes to an unclaimed server. Check (expected
+`{"isClaimed":true}`):
+
+```sh
+curl -s https://comics.lilalala.com/api/v1/claim
+```
+
+### Login
+
+Keycloak client `komga` (realm `homelab`, confidential, the `groups`
+scope), created by `keycloak-realm-settings` from `platform.conf`
+`proxy_clients`, without PKCE (`no_pkce_clients`): Komga's Spring Security
+sends PKCE for public clients only. Its secret is `client-secret` in
+`platform/secrets/komga-sso.sops.yaml`, in Secret `books/komga-oidc` for
+Komga and `keycloak/keycloak-komga-client` for the Job. Only groups `admins`
+and `household` get in (`access.conf`); Keycloak refuses anyone else.
+
+The login page has a Keycloak button and Komga's own form. Komga matches the
+Keycloak account's verified e-mail to a Komga user and creates one on the
+first login (`KOMGA_OAUTH2ACCOUNTCREATION`), with read and download on every
+library. Keycloak groups do not map to Komga roles: to make an account admin,
+sign in as `admin@komga.invalid` (Server, Users). That local form is the
+break-glass login; read the password over the tailnet and keep it in the
+password manager:
+
+```sh
+kubectl -n books exec deploy/komga -- cat /run/secrets/komga-admin/ADMIN_PASSWORD
+```
+
+The actuator endpoints that would show the client secret, memory or request
+headers to a Komga admin (`env`, `configprops`, `heapdump`, `httpexchanges`)
+and `shutdown` are not exposed.
+
+### Library and series
+
+One library, "Comics", over `/books/ebooks`: CBZ and CBR only, so the
+EPUB and PDF ebooks stay out (both are a switch in the library's settings).
+It is rescanned every 6 hours.
+
+Komga makes one series per folder and does not merge folders. The Calibre
+layout, `<Author>/<Title> (<id>)/<file>.cbz`, gives one series per volume:
+`ComicInfo.xml` names each one after its series (`Series`, `Number`,
+`LanguageISO`), but a series of 25 volumes stays 25 series of one book.
+Komga groups volumes into a series only when they share a folder,
+`<Series>/<volume>.cbz` (one folder per series and language). Calibre
+cannot keep its library that way, so that layout would be a second tree
+outside it.
+
+### Trial data
+
+Nothing in the PVC is backed up: users, reading progress and the scan come
+back from a rescan and a first login. Dropping the trial means removing
+`komga.yaml` and its lines, then deleting PVC `books/komga` by hand
+(`Prune=false` keeps it). Keeping it means a backup first.
 
 ## Acquisition
 

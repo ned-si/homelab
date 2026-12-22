@@ -129,6 +129,13 @@ spec:
                   name: keycloak-portal-client
                   key: PORTAL_CLIENT_SECRET
                   optional: true
+            # platform/secrets/komga-sso.sops.yaml.
+            - name: KOMGA_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-komga-client
+                  key: KOMGA_CLIENT_SECRET
+                  optional: true
           resources:
             requests:
               cpu: 50m

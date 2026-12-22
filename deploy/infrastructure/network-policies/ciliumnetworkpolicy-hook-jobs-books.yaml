@@ -37,6 +37,13 @@ spec:
     - ports:
       - port: "6060"
         protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: komga
+    toPorts:
+    - ports:
+      - port: "25600"
+        protocol: TCP
   enableDefaultDeny:
     egress: false
     ingress: false

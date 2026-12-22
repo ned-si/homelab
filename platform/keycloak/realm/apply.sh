@@ -811,17 +811,24 @@ for pc in $(conf proxy_clients); do
   if [ -n "$(name_id groups "$g")" ]; then got=present; else got=absent; fi
   check "group $g" present "$got"
 
+  pkce=S256
+  case " $(conf no_pkce_clients) " in *" $c "*) pkce="" ;; esac
   if [ -z "$(client_id "$c")" ]; then
     echo "creating client $c"
     kc create clients -r "$REALM" -s clientId="$c" -s protocol=openid-connect \
       -s publicClient=false -s standardFlowEnabled=true -s directAccessGrantsEnabled=false \
       -s implicitFlowEnabled=false -s serviceAccountsEnabled=false \
-      -s 'attributes."pkce.code.challenge.method"=S256' >/dev/null
+      -s "attributes.\"pkce.code.challenge.method\"=$pkce" >/dev/null
   fi
   id=$(client_id "$c")
   if [ -z "$id" ]; then
     check "client $c" present ""
     continue
+  fi
+  if [ -z "$pkce" ]; then
+    kc update "clients/$id" -r "$REALM" -s 'attributes."pkce.code.challenge.method"='
+    got=$(kc get "clients/$id" -r "$REALM" | sed -n 's/^ *"pkce\.code\.challenge\.method" : "\(.*\)",\{0,1\}$/\1/p')
+    check "client $c pkce.code.challenge.method" none "${got:-none}"
   fi
 
   # The secret is never printed: only whether the live one matches.
