@@ -1,9 +1,8 @@
 # o11y-compare: the Grafana-stack stores and the fan-out collector of spec
-# observability-stack-choice (#801), next to SigNoz, fed the same telemetry.
+# observability-stack-choice (#801), experiment B. SigNoz is out of B.
 # Docs: docs/observability.md#stack-comparison.
 #
-#     homelab-dashboard --OTLP--> otel-fanout --> SigNoz (signoz-otel-collector)
-#                                             \-> Loki, Tempo, Prometheus o11y-compare
+#     homelab-dashboard --OTLP--> otel-fanout --> Loki, Tempo, Prometheus o11y-compare
 #
 # Multi-source: the three charts, their values from this repo, and the
 # rendered Prometheus, ServiceMonitors, network policies and Grafana data

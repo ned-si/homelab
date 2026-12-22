@@ -30,6 +30,10 @@ spec:
       port: 8080
       weight: 1
     filters:
+    - requestHeaderModifier:
+        remove:
+        - X-Homelab-Synthetic
+      type: RequestHeaderModifier
     - responseHeaderModifier:
         set:
         - name: Content-Security-Policy
