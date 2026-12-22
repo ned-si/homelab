@@ -303,11 +303,11 @@ spec:
       annotations:
         description: 'Its renewal time has passed and cert-manager has not renewed
           it, so a renewal has already failed silently. Check the Certificate''s conditions
-          and the ClusterIssuer''s Secret reference: kubectl -n {{ $labels.namespace
+          and the ClusterIssuer''s Secret reference: kubectl -n {{ $labels.exported_namespace
           }} describe certificate {{ $labels.name }}'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
-        summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in
-          under 21 days
+        summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires
+          in under 21 days
       expr: |
         (certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 24 * 3600)
         unless on (namespace, exported_namespace, name)
@@ -322,8 +322,8 @@ spec:
           on the shared Gateway. When this expires, everything breaks at once. Let's
           Encrypt rate-limits, so do not fix it by deleting and recreating in a loop.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringVerySoon.md
-        summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in
-          under 7 days
+        summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires
+          in under 7 days
       expr: |
         certmanager_certificate_expiration_timestamp_seconds - time() < 7 * 24 * 3600
       for: 1h
@@ -336,7 +336,8 @@ spec:
           after 7 days and then never completes, so a stuck Certificate does not recover
           on its own -- it has to be deleted and reissued.
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateNotReady.md
-        summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready
+        summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} is
+          not Ready
       expr: |
         certmanager_certificate_ready_status{condition=~"True|true"} == 0
       for: 1h

@@ -40,8 +40,8 @@ ntfy alertname=NodeFilesystemReadOnly severity=critical instance=192.168.1.240:9
 ntfy alertname=PersistentVolumeNearlyFull severity=warning namespace=immich persistentvolumeclaim=immich-db-1
 ntfy alertname=LANDeviceUnreachable severity=warning device=bmc
 # Expired credentials and accounts.
-ntfy alertname=CertificateExpiringSoon severity=warning namespace=gateway name=wildcard
-ntfy alertname=CertificateNotReady severity=warning namespace=gateway name=wildcard
+ntfy alertname=CertificateExpiringSoon severity=warning namespace=cert-manager exported_namespace=gateway name=wildcard
+ntfy alertname=CertificateNotReady severity=warning namespace=cert-manager exported_namespace=gateway name=wildcard
 ntfy alertname=NASExporterFailing severity=warning
 # A user-facing SLO burn that outlasted the remediation window.
 ntfy alertname=SLOErrorBudgetBurnFastPersistent severity=critical app=auth namespace=keycloak

@@ -13,6 +13,9 @@ expiry) fire only once it has passed. Every public hostname is served from
 `gateway/wildcard-lilalala` (ClusterIssuer `letsencrypt`, DNS-01 through
 Cloudflare).
 
+`<namespace>` below is the alert's `exported_namespace` label, the
+Certificate's namespace; its `namespace` label is always `cert-manager`.
+
 ## Confirm
 
 ```sh

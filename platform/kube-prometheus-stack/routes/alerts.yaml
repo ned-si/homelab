@@ -382,6 +382,8 @@ spec:
               (`task talos:etcd-snapshot`).
 
     # =====================================================================
+    # The Certificate's namespace is `exported_namespace`; `namespace` is
+    # the scrape target's, always `cert-manager`.
     - name: homelab.certificates.rules
       rules:
         - alert: CertificateExpiringSoon
@@ -400,12 +402,12 @@ spec:
             action: human
           annotations:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
-            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 21 days"
+            summary: "Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in under 21 days"
             description: >-
               Its renewal time has passed and cert-manager has not renewed it,
               so a renewal has already failed silently. Check the Certificate's
               conditions and the ClusterIssuer's Secret reference:
-              kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}
+              kubectl -n {{ $labels.exported_namespace }} describe certificate {{ $labels.name }}
 
         - alert: CertificateExpiringVerySoon
           expr: |
@@ -416,7 +418,7 @@ spec:
             action: human
           annotations:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringVerySoon.md
-            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 7 days"
+            summary: "Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in under 7 days"
             description: >-
               Every published hostname is served from the wildcard certificate on
               the shared Gateway. When this expires, everything breaks at once.
@@ -434,7 +436,7 @@ spec:
             action: human
           annotations:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateNotReady.md
-            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready"
+            summary: "Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready"
             description: >-
               An order or challenge is failing. A Let's Encrypt order expires
               after 7 days and then never completes, so a stuck Certificate does

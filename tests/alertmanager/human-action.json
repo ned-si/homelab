@@ -1,14 +1,15 @@
 {
-  "description": "Things only a person can fix, one of each kind: a certificate renewal that failed, a failing disk, a stalled Talos upgrade page, one notification per alert name; the milder alert of the same certificate is inhibited. No restore test on record, a new device on the LAN and indexers with an expired login are action: review: no notification, still uninhibited for the Alerts dashboard.",
+  "description": "Things only a person can fix, one of each kind: a certificate renewal that failed, a failing disk, a stalled Talos upgrade page, one notification per alert name; the milder alert of the same certificate is inhibited, a certificate of the same name in another namespace is not. No restore test on record, a new device on the LAN and indexers with an expired login are action: review: no notification, still uninhibited for the Alerts dashboard.",
   "alerts": [
-    {"alertname": "CertificateExpiringVerySoon", "severity": "critical", "namespace": "gateway", "name": "wildcard"},
-    {"alertname": "CertificateExpiringSoon", "severity": "warning", "namespace": "gateway", "name": "wildcard"},
+    {"alertname": "CertificateExpiringVerySoon", "severity": "critical", "namespace": "cert-manager", "exported_namespace": "gateway", "name": "wildcard"},
+    {"alertname": "CertificateExpiringSoon", "severity": "warning", "namespace": "cert-manager", "exported_namespace": "gateway", "name": "wildcard"},
+    {"alertname": "CertificateNotReady", "severity": "warning", "namespace": "cert-manager", "exported_namespace": "website", "name": "wildcard"},
     {"alertname": "BackupVerifyMissing", "severity": "warning", "check": "mariadb"},
     {"alertname": "LANNewDeviceSeen", "severity": "warning", "mac": "00:11:22:33:44:55"},
     {"alertname": "NASPoolDeviceErrors", "severity": "warning", "pool": "homelab", "role": "data", "disk": "sdc", "type": "checksum"},
     {"alertname": "ArrIndexersFailing", "severity": "warning", "namespace": "theater", "source": "IndexerLongTermStatusCheck"},
     {"alertname": "TalosUpgradeStuck", "severity": "warning", "name": "cluster"}
   ],
-  "notifications": ["ntfy CertificateExpiringVerySoon", "ntfy NASPoolDeviceErrors", "ntfy TalosUpgradeStuck"],
-  "uninhibited": ["ArrIndexersFailing", "BackupVerifyMissing", "CertificateExpiringVerySoon", "LANNewDeviceSeen", "NASPoolDeviceErrors", "TalosUpgradeStuck"]
+  "notifications": ["ntfy CertificateExpiringVerySoon", "ntfy CertificateNotReady", "ntfy NASPoolDeviceErrors", "ntfy TalosUpgradeStuck"],
+  "uninhibited": ["ArrIndexersFailing", "BackupVerifyMissing", "CertificateExpiringVerySoon", "CertificateNotReady", "LANNewDeviceSeen", "NASPoolDeviceErrors", "TalosUpgradeStuck"]
 }
