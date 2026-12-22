@@ -89,7 +89,7 @@ recipes and the books.
    | `home-assistant` | Home Assistant (home.lilalala.com) | `admins` `HomeAssistantAdmins` `household` |
    | `immich` | Immich (media.lilalala.com) | `admins` `household` `relatives` `friends` |
    | `audiobookshelf` | Audiobookshelf (audiobooks.lilalala.com) | `admins` `household` `relatives` `friends` |
-   | `calibre-web` | Calibre-Web (ebooks.lilalala.com) | `admins` `household` `relatives` `friends` |
+   | `calibre-web` | Calibre-Web (read.lilalala.com) | `admins` `household` `relatives` `friends` |
    | `mealie` | Mealie (cook.lilalala.com) | `admins` `household` `relatives` `friends` |
    | `paperless` | Paperless (archive.lilalala.com) | `admins` `household` |
 

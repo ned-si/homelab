@@ -15,7 +15,7 @@ metadata:
   namespace: books
 spec:
   hostnames:
-  - ebooks.lilalala.com
+  - read.lilalala.com
   parentRefs:
   - group: gateway.networking.k8s.io
     kind: Gateway

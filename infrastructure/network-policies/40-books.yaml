@@ -93,7 +93,7 @@ spec:
     ingress: false
     egress: false
   ingress:
-    # ebooks.lilalala.com -> calibre-web :8083 (web, OPDS, Kobo sync).
+    # read.lilalala.com -> calibre-web :8083 (web, OPDS, Kobo sync).
     # apps/books/calibre-web.yaml -- HTTPRoute `calibre-web`.
     - fromEntities:
         - ingress

@@ -1387,8 +1387,8 @@ data:
     audiobookshelf.redirectUris=https://audiobooks.lilalala.com/auth/openid/callback https://audiobooks.lilalala.com/auth/openid/mobile-redirect
     audiobookshelf.webOrigins=https://audiobooks.lilalala.com
 
-    calibre-web.redirectUris=https://ebooks.lilalala.com/login/generic/authorized
-    calibre-web.webOrigins=https://ebooks.lilalala.com
+    calibre-web.redirectUris=https://read.lilalala.com/login/generic/authorized https://ebooks.lilalala.com/login/generic/authorized
+    calibre-web.webOrigins=https://read.lilalala.com https://ebooks.lilalala.com
 
     # Grimmory on trial (apps/books/grimmory.yaml), the web login only.
     grimmory.redirectUris=https://library.lilalala.com/oauth2-callback
@@ -1647,5 +1647,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-5h2m7th9h8
+  name: keycloak-realm-settings-52g4c6884m
   namespace: keycloak

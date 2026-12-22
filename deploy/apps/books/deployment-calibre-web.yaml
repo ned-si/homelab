@@ -105,6 +105,7 @@ spec:
           set -e
           if [ -f /config/app.db ]; then
             sqlite3 /config/app.db "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+            sqlite3 /config/app.db "UPDATE settings SET config_oauth_redirect_host = 'https://read.lilalala.com';"
           fi
           if [ -f /config/cwa.db ]; then
             sqlite3 /config/cwa.db "UPDATE cwa_settings SET auto_convert_ignored_formats='cbz', auto_backup_imports=0;"

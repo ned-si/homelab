@@ -289,7 +289,7 @@ app's scripts or styles. Per host, what the app keeps:
 
 | Host | Left to the app |
 | --- | --- |
-| `argo`, `ebooks` | CSP, `X-Frame-Options` |
+| `argo`, `read` | CSP, `X-Frame-Options` |
 | `audiobooks` | CSP, Referrer-Policy |
 | `archive` | Referrer-Policy (`same-origin`), `X-Frame-Options` |
 | `auth` | CSP, `X-Frame-Options`, Referrer-Policy: Keycloak sets them per page, and its `login-status-iframe` must stay frameable |
@@ -297,6 +297,9 @@ app's scripts or styles. Per host, what the app keeps:
 | `home` | Referrer-Policy, `X-Frame-Options`, Permissions-Policy (Assist uses the microphone) |
 | `syncthing` | `X-Frame-Options` |
 | `theater` `/arr/qbittorrent` | CSP, Referrer-Policy |
+
+`ebooks` answers a 302 to `read` until 2027-03-31; the Gateway sets HSTS,
+`nosniff`, `X-Frame-Options` and the CSP on that redirect.
 
 ```sh
 STRICT_HEADERS=1 scripts/tls-check.sh
