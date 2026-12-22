@@ -504,7 +504,7 @@ runs.
 Experiment B is running: `o11y-loadgen` runs one replica and both
 `homelab-dashboard` roles export. The stores keep 60 days, so experiment
 A's data (from 2026-12-09) stays until 2027-02-07. The web role sets
-`DASHBOARD_FAULT=fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`: in
+`DASHBOARD_FAULT=fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z`: in
 that window, synthetic requests for a French page with the `light` theme wait
 1.5 s and three in ten of them answer 500. Visitors and the blackbox
 probes never send the synthetic header, so they never see it, and no

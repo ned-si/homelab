@@ -49,7 +49,9 @@ traces) against Honeycomb (traces only, free plan); B adds three checks:
 the SLO dashboards built from spans in Honeycomb, alerts written as span
 queries, and the events a month the whole homelab would send against the
 free plan's 20 million; the soak stays 72 hours; he signs up to Honeycomb
-and checks B's dashboards on 2026-12-24.
+and checks B's dashboards on 2026-12-24. On 2026-12-22, with the
+Honeycomb keys already in place, he moved the fault and his check to
+2026-12-23.
 
 ## Glossary
 
@@ -82,10 +84,10 @@ and checks B's dashboards on 2026-12-24.
   report there, never into git.
 - **Weekday window**: Monday to Friday, 08:00-21:00Z.
 - **Fault window**: the six hours in which experiment B's fault is on,
-  2026-12-24T10:00:00Z to 2026-12-24T16:00:00Z unless a fallback of
+  2026-12-23T07:00:00Z to 2026-12-23T13:00:00Z unless a fallback of
   [design, The fault](design.md#the-fault) moves it.
 - **Hunt range**: `[H0, fault end + 1 h)`, where `H0` is the first whole
-  hour with Honeycomb spans; the range every B figure about the fault
+  hour with Honeycomb spans or the fault start, whichever is later; the range every B figure about the fault
   (hunt, SLO agreement, alerts) refers to, the same for both contenders.
 
 ## Requirements
@@ -353,7 +355,7 @@ alerts, and what each costs in space, time and events.
    over the hunt range.
 4. A fault SHALL be injected in the web role for synthetic requests only,
    in the fixed window
-   `fr-light@2026-12-24T10:00:00Z/2026-12-24T16:00:00Z`, which starts
+   `fr-light@2026-12-23T07:00:00Z/2026-12-23T13:00:00Z`, which starts
    after the Honeycomb export is live and lies inside experiment B's
    measurement window, and SHALL be looked for in each contender over the
    hunt range with the hunt protocol of
@@ -391,11 +393,8 @@ alerts, and what each costs in space, time and events.
    [design, Events per month](design.md#events-per-month) against its
    separate 100,000,000.
 10. THE operator SHALL sign up to Honeycomb and check B's dashboards on
-    2026-12-24. IF the B pipelines (task 15) are not live by
-    2026-12-23 21:00Z, or the Honeycomb export (task 15a) is not live by
-    2026-12-24 09:45Z, THEN the fault window SHALL move as
-    [design, The fault](design.md#the-fault) says, and the operator SHALL
-    be told what his check on the 24th will not show. IF the free plan
+    2026-12-23, after the fault window (both pipelines live since
+    2026-12-22, [design, The fault](design.md#the-fault)). IF the free plan
     needs a card, THEN Requirement 11.2 applies and B runs on the Grafana
     stack alone.
 
