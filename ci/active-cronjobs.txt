@@ -28,6 +28,7 @@ theater/theater-config-backup-bazarr
 books/books-config-backup-audiobookshelf
 books/books-config-backup-calibre-web
 books/books-configs-prune
+books/calibre-language-tags
 home/home-assistant-backup
 home/home-prune
 theater/qbittorrent-private-seed
