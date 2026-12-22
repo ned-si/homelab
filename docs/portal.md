@@ -151,7 +151,7 @@ fails when:
    above;
 3. an `access.conf` client is neither an entry nor in `notTiles` (`argocd`,
    `grafana-oauth`, `theater-sso`, `headlamp`, `hubble`, `signoz`,
-   `syncthing`, `portal`, `grimmory`, `komga`), so a new client fails CI
+   `syncthing`, `portal`, `komga`), so a new client fails CI
    until it is a tile or listed on purpose;
 4. an entry links `theater.lilalala.com` or any name or description matches
    `sonarr|radarr|lidarr|prowlarr|bazarr|lazylibrarian|qbittorrent`.

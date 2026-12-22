@@ -7,7 +7,6 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 |---|---|---|
 | Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
 | Calibre-Web Automated | https://read.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
-| Grimmory (on trial, #2765) | https://library.lilalala.com | The ebooks by author and series, read in the browser; read-only ([below](#grimmory)) |
 | Komga (on trial, #2798) | https://comics.lilalala.com | Manga and comics reader over the CBZ and CBR books; read-only ([below](#komga)) |
 
 ## Storage
@@ -20,7 +19,7 @@ next to `media/` and `torrents/`, as an inline NFS volume in each Deployment
 |---|---|
 | `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`) |
 | `books/podcasts` | Audiobookshelf library "Podcasts" (`/podcasts`) |
-| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Grimmory and Komga (`/books/ebooks`, read-only) |
+| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Komga (`/books/ebooks`, read-only) |
 | `books/ingest` | Calibre-Web Automated drop folder (`/cwa-book-ingest`): files put here are imported into the library, then deleted |
 
 Every directory belongs to uid 1000, gid 0, like `media/`. The NAS squashes
@@ -134,118 +133,11 @@ Until then the exporter leaves both sources out
 (`usage_source_configured` 0) and the dashboard's Books tiles read "No
 data".
 
-## Grimmory
-
-Grimmory (`apps/books/grimmory.yaml`) is on trial (#2765) as a second
-browser over the ebook files: authors, series, a reader in the browser.
-Calibre-Web Automated and Audiobookshelf stay as they are; audiobooks are
-only in Audiobookshelf.
-
-Read-only by construction:
-
-- The NFS volume and its one mount, `books/ebooks`, are `readOnly`: the
-  kernel refuses every write, metadata included.
-- `DISK_TYPE=NETWORK` turns off delete, move and rename in the UI.
-- The BookDrop folder is an `emptyDir` that nothing writes to.
-
-One pod, Deployment `grimmory`: Grimmory and MariaDB 11.8 as a native
-sidecar, listening on `127.0.0.1` only. PVC `grimmory` (iSCSI) holds
-`mariadb/`, `data/` (covers, thumbnails) and `secrets/`. On the first start
-the init container `prepare` writes three random passwords there, never in
-git or in a log: `secrets/root/ROOT_PASSWORD` (MariaDB `root`, mounted only
-into the `mariadb` sidecar), `secrets/db/DATABASE_PASSWORD` (MariaDB user
-`grimmory`) and `secrets/admin/ADMIN_PASSWORD` (Grimmory's local `admin`).
-
-Until it has an account, Grimmory lets anyone create the first admin
-(`POST /api/v1/setup`). The container's `postStart` hook creates `admin`
-with the generated password before the pod turns Ready, so the Gateway never
-routes to an open setup. Check (expected `{"data":true,...}`):
-
-```sh
-curl -s https://library.lilalala.com/api/v1/setup/status
-```
-
-### Login
-
-Grimmory signs in through Keycloak only: https://library.lilalala.com goes
-straight to the Keycloak sign-in page. Keycloak client `grimmory` (realm
-`homelab`, confidential, PKCE S256, the `groups` scope), created by
-`keycloak-realm-settings` from `platform.conf` `proxy_clients`. Only groups
-`admins` and `household` get in (`access.conf`); Keycloak refuses anyone
-else. Its secret is the one Keycloak generated: no SOPS file holds a
-`GRIMMORY_CLIENT_SECRET`, so the Job leaves it as is.
-
-Grimmory keeps its OIDC settings in its database, set as `admin` in
-Settings, Authentication:
-
-| Setting | Value |
-|---|---|
-| OIDC | on, OIDC-only mode on (no local login form on `/`) |
-| Provider | name `Keycloak`, issuer URI `https://auth.lilalala.com/realms/homelab`, client ID `grimmory`, scopes `openid profile email groups` |
-| Claims | username `preferred_username`, name `name`, e-mail `email`, groups `groups` |
-| Client secret | from Keycloak (Clients, grimmory, Credentials) |
-| Session | 168 hours |
-| Auto-provisioning | on, no linking to local accounts; new accounts get read and download on the Ebooks library |
-| Group sync | on every login |
-
-Group mapping (Settings, Authentication, group mappings):
-
-| Keycloak group | Grimmory role | Libraries |
-|---|---|---|
-| `admins` | admin | Ebooks |
-| `household` | read and download; no upload, metadata edit, delete, e-mail, Kobo or KOReader sync | Ebooks |
-
-`GET /api/v1/settings` returns the client secret in clear to any Grimmory
-admin: never save or paste that response. To rotate it: Keycloak, realm
-`homelab`, Clients, grimmory, Credentials, Regenerate; then Grimmory,
-Settings, Authentication, client secret, Save. Check: a private window on
-https://library.lilalala.com reaches the Dashboard after the Keycloak
-sign-in.
-
-Break-glass: https://library.lilalala.com/login?local=true shows the local
-login form despite the OIDC-only mode. Account `admin`, password in the
-file `/run/secrets/grimmory-admin/ADMIN_PASSWORD` in the `grimmory`
-container; read it over the tailnet and keep it in the password manager:
-
-```sh
-kubectl -n books exec deploy/grimmory -c grimmory -- cat /run/secrets/grimmory-admin/ADMIN_PASSWORD
-```
-
-### Libraries
-
-| Library | Folder | Holds |
-|---|---|---|
-| Ebooks | `/books/ebooks` (the Calibre library) | ebooks and manga, with authors, series, languages and tags from the metadata in the files ([Library metadata](#library-metadata)) |
-
-The Audiobooks library was removed: it made one Grimmory book per file of
-a multi-file audiobook and listed narrators as authors. Audiobooks stay in
-Audiobookshelf, and the `books/audiobooks` mount is gone, so the library
-cannot come back by mistake.
-
-The library does not watch its folder: a book added later appears after a
-rescan (the library's menu in the sidebar, Re-scan Library, as an admin).
-
-Author pictures and bios come from Audnexus: Authors, select all,
-Auto-match. Grimmory keeps them in its database and under `/app/data` on
-PVC `grimmory`, never in the book files. Nothing matches new authors on a
-schedule: run Auto-match again after an import. Auto-match takes the first
-result with the exact name, so check the bios: a namesake gets Unmatch; an
-empty page (no picture, no bio) gets a match by hand from the author's
-metadata search, where the real page often has a differently spaced name.
-
-### Trial data
-
-Nothing in the PVC is backed up: users, shelves, reading progress and the
-scan come back from a rescan of the library. Dropping the trial means
-removing `grimmory.yaml` and its lines, then deleting PVC `books/grimmory`
-by hand (`Prune=false` keeps it). Keeping it means a database backup first.
-
 ## Library metadata
 
-Calibre's `metadata.db` is the source. Calibre-Web reads it; Grimmory reads
-the metadata inside the files: the OPF of an EPUB, `ComicInfo.xml` in a
-CBZ. A change in Calibre reaches Grimmory only once it is written into the
-file.
+Calibre's `metadata.db` is the source, and Calibre-Web reads it. A
+downloaded file carries only the metadata written into it: the OPF of an
+EPUB, `ComicInfo.xml` in a CBZ.
 
 Series:
 
@@ -262,9 +154,8 @@ Series:
 
 Languages: every book has its language set (`eng`, `fra`, `spa`) and the
 matching tag `EN`, `FR` or `ES` next to its other tags, like the recipe
-tags in Mealie. Both apps filter on them: Calibre-Web under Categories and
-Languages, Grimmory under Categories and Language. New imports get no tag
-yet (#2794).
+tags in Mealie. Calibre-Web filters on them under Categories and
+Languages. New imports get no tag yet (#2794).
 
 By hand, as an admin in Calibre-Web: the book, Edit metadata, then Tags
 (add `EN`, `FR` or `ES`), Language, Series and its number; Save. Then write
@@ -275,34 +166,10 @@ kubectl -n books exec deploy/calibre-web -c calibre-web -- s6-setuidgid abc env 
   calibredb embed_metadata --only-formats EPUB <id> --with-library /calibre-library
 ```
 
-`embed_metadata` leaves an older `<opf:meta name="calibre:series">` in
-place next to the `<meta>` it writes, and Grimmory reads the older one: a
-series that stays wrong in Grimmory after a refresh is that line in the
-EPUB's OPF.
-
-`embed_metadata` does not write CBZ files. Grimmory reads a CBZ's series,
-author, language and tags only from `ComicInfo.xml` (`Series`, `Number`,
+`embed_metadata` does not write CBZ files. A CBZ carries its series,
+author, language and tags in `ComicInfo.xml` (`Series`, `Number`,
 `Writer`, `LanguageISO`, `Genre`); the volumes in the library have one,
 `manga-ingest` does not write it yet (#2795).
-
-Grimmory, as `admin`, after a metadata change:
-
-1. Ebooks library menu, Re-scan Library: picks up new, removed and changed
-   files. A file that moved to a new folder can be missed on the first
-   pass; compare the book count with Calibre's and rescan once more if it
-   is short.
-2. Settings, Tasks, Refresh Metadata, mode "Replace All Metadata
-   (Overwrite Existing)", Run: re-reads the metadata of every file
-   (API: `POST /api/v1/tasks/start`, `REFRESH_LIBRARY_METADATA` with
-   `updateMetadataFromFiles` and `REPLACE_ALL`).
-
-The task runs in one database transaction: a single value too long for
-its column fails it and nothing is saved (the task shows FAILED, the log
-names the column). EPUBs converted from MOBI carry a 36-character
-`mobi-asin` identifier and Grimmory's ASIN column holds 10, so the ASIN
-field is locked on those books (book, Edit metadata, lock icon; or
-`PUT /api/v1/books/metadata/toggle-field-locks`). A newly converted book
-needs the same lock before the next refresh.
 
 ## Komga
 

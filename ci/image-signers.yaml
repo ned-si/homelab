@@ -47,8 +47,6 @@
   subjectRegExp: '^https://github\.com/cloudnative-pg/postgres-containers/\.github/workflows/.+$'
 - repository: ghcr.io/democratic-csi/csi-grpc-proxy
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
-- repository: ghcr.io/grimmory-tools/grimmory
-  unsigned: no signature published (inventory 2026-12-22)
 - repository: ghcr.io/headlamp-k8s/headlamp
   issuer: https://token.actions.githubusercontent.com
   subjectRegExp: '^https://github\.com/(kubernetes-sigs|headlamp-k8s)/headlamp/\.github/workflows/.+$'
@@ -123,8 +121,6 @@
 - repository: grafana/tempo
   issuer: https://token.actions.githubusercontent.com
   subjectRegExp: '^https://github\.com/grafana/tempo/\.github/workflows/sign-and-attest\.yml@refs/tags/v.+$'
-- repository: mariadb
-  unsigned: no signature published (inventory 2026-12-22)
 - repository: mirror.gcr.io/aquasec/trivy
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
 - repository: mirror.gcr.io/aquasec/trivy-operator

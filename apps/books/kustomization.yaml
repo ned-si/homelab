@@ -6,7 +6,6 @@ namespace: books
 resources:
   - audiobookshelf.yaml
   - calibre-web.yaml
-  - grimmory.yaml
   - komga.yaml
   # restic CronJobs for the config volumes and the ebook library, plus the
   # monthly prune.
@@ -24,7 +23,6 @@ patches:
         value:
           - http://audiobookshelf:13378/healthcheck
           - http://calibre-web:8083/login
-          - http://grimmory:6060/api/v1/healthcheck
           - http://komga:25600/actuator/health
   # The pod-token canary (components/canary-plant): the decoy token at the
   # token path, the label Tetragon's homelab-canary-files policy selects.
