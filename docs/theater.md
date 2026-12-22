@@ -616,6 +616,19 @@ freeleech releases, because other automatic grabs break its ratio rules.
   `ArrIndexersFailing` fired. Its home page still passes Prowlarr's Test, so
   Test is no proof. Prowlarr needs FlareSolverr for it, which the cluster
   does not run (#2244). It keeps the profile `Standard` and the tag `books`.
+- Prowlarr runs its HTTP client on HTTP/1.1 only
+  (`DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` in
+  `apps/theater/prowlarr.yaml`). Since 2026-12-15 the Cloudflare edge of
+  `c411.org` announces an HTTP/2 header table size of 0, and .NET's HTTP/2
+  client gets `GOAWAY COMPRESSION_ERROR` from it, so every C411 request
+  failed (#2811). Remove the variable when the edge announces 4096 again
+  (`nghttp` is in Homebrew's `nghttp2`):
+
+  ```sh
+  nghttp -nv https://c411.org/ | grep -m1 SETTINGS_HEADER_TABLE_SIZE
+  ```
+
+  Expected today: `[SETTINGS_HEADER_TABLE_SIZE(0x01):0]`.
 
 Prowlarr keeps this in its database, not in git. Check it after adding an
 indexer (read-only):

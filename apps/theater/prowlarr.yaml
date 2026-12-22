@@ -211,6 +211,10 @@ spec:
             # (10-theater.yaml). The API still requires the API key.
             - name: PROWLARR__AUTH__METHOD
               value: External
+            # HTTP/1.1 only: C411's Cloudflare edge rejects .NET's HTTP/2
+            # with COMPRESSION_ERROR (docs/theater.md "Indexers", #2811).
+            - name: DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT
+              value: "false"
           ports:
             - name: http
               containerPort: 9696
