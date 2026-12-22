@@ -1,5 +1,5 @@
 # Calibre-Web Automated: the ebook library in the browser, OPDS and Kobo sync.
-# https://ebooks.lilalala.com, login through Keycloak (docs/books.md).
+# https://read.lilalala.com, login through Keycloak (docs/books.md).
 # /calibre-library is books/ebooks; /cwa-book-ingest is a drop folder CWA
 # empties. The s6-overlay image starts as root, so Pod Security `baseline`.
 ---
@@ -31,7 +31,8 @@ spec:
       # account may read in the browser and download (ROLE_DOWNLOAD |
       # ROLE_VIEWER = 258), never admin or upload. Calibre-Web keeps the
       # default role in app.db only, so it is set on every start; accounts
-      # with no rights at all (role 0) get the same. docs/books.md#login.
+      # with no rights at all (role 0) get the same. The OAuth redirect host
+      # is in app.db too, so the public name lives here. docs/books.md#login.
       # cwa.db: CBZ is never converted and imports are not copied to
       # /config/processed_books (docs/books.md#storage). A failed update
       # (settings renamed by an upgrade) stops the pod on purpose.
@@ -47,6 +48,7 @@ spec:
               set -e
               if [ -f /config/app.db ]; then
                 sqlite3 /config/app.db "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
+                sqlite3 /config/app.db "UPDATE settings SET config_oauth_redirect_host = 'https://read.lilalala.com';"
               fi
               if [ -f /config/cwa.db ]; then
                 sqlite3 /config/cwa.db "UPDATE cwa_settings SET auto_convert_ignored_formats='cbz', auto_backup_imports=0;"
@@ -194,7 +196,7 @@ spec:
       namespace: gateway
       sectionName: https
   hostnames:
-    - ebooks.lilalala.com
+    - read.lilalala.com
   rules:
     - matches:
         - path:
@@ -221,3 +223,43 @@ spec:
       # Uploads and conversions are long requests.
       timeouts:
         request: 0s
+---
+# The old name redirects to read.lilalala.com, path and query kept, until
+# 2027-03-31 (#2792). 302: browsers do not cache it, so a revert works.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: calibre-web-old-name
+  namespace: books
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shared
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - ebooks.lilalala.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        # The Gateway answers the redirect itself; scripts/tls-check.sh
+        # gates on all four.
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: "nosniff"
+              - name: X-Frame-Options
+                value: "SAMEORIGIN"
+              - name: Content-Security-Policy
+                value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+        - type: RequestRedirect
+          requestRedirect:
+            hostname: read.lilalala.com
+            statusCode: 302

@@ -248,7 +248,7 @@ person before that login, because their Immich account does not exist yet.
 | Mealie | `https://cook.lilalala.com` | the web app |
 | Paperless | `https://archive.lilalala.com` | the web app |
 | Audiobookshelf | `https://audiobooks.lilalala.com`, "Login with Keycloak" | Audiobookshelf (Android; the iOS app is a full TestFlight beta): server `https://audiobooks.lilalala.com`, "Login with Keycloak". Third-party apps cannot do OpenID: the server allows only `audiobookshelf://oauth` |
-| Calibre-Web | `https://ebooks.lilalala.com`, the OAuth login button | the web app; OPDS and KOReader sync need a local password, which SSO accounts lack, and Kobo sync is off |
+| Calibre-Web | `https://read.lilalala.com`, the OAuth login button | the web app; OPDS and KOReader sync need a local password, which SSO accounts lack, and Kobo sync is off |
 | Home Assistant | `https://home.lilalala.com` | Home Assistant Companion: server `https://home.lilalala.com`, then the device code at `/auth/oidc/device` in a browser |
 
 Immich, Mealie, Paperless and Home Assistant send the browser straight to

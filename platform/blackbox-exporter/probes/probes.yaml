@@ -40,7 +40,7 @@ spec:
         - https://cook.lilalala.com/api/app/about
         - https://syncthing.lilalala.com/rest/noauth/health
         - https://audiobooks.lilalala.com/healthcheck
-        - https://ebooks.lilalala.com/login
+        - https://read.lilalala.com/login
         - https://home.lilalala.com/manifest.json
         # The landing page, the blog, the dashboard, the tech radar and the
         # drum charts: `app` is `nedsi`, `blog`, `homelab`, `techradar` and

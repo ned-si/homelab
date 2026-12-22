@@ -6,8 +6,8 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 | App | URL | Purpose |
 |---|---|---|
 | Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
-| Calibre-Web Automated | https://ebooks.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
-| Grimmory (on trial, #2765) | https://library.lilalala.com | Both libraries by author and series, read in the browser; read-only ([below](#grimmory)) |
+| Calibre-Web Automated | https://read.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
+| Grimmory (on trial, #2765) | https://library.lilalala.com | The ebooks by author and series, read in the browser; read-only ([below](#grimmory)) |
 
 ## Storage
 
@@ -86,8 +86,11 @@ account's local password, which an OAuth account does not have
 and Kobo sync is off: SSO users read in the browser or download.
 
 Calibre-Web Automated: Keycloak client `calibre-web` (confidential, redirect
-URI `https://ebooks.lilalala.com/login/generic/authorized`). Its OAuth settings
-are also in its database: Admin, Edit Basic Configuration, Feature
+URI `https://read.lilalala.com/login/generic/authorized`). The redirect host
+`https://read.lilalala.com` is in its database, set by the init container
+`default-role` on every start. The old name `ebooks.lilalala.com` answers a
+302 to `read.lilalala.com` until 2027-03-31; Keycloak keeps its redirect URI
+until then. Its other OAuth settings are also in its database: Admin, Edit Basic Configuration, Feature
 Configuration, Login type "Use OAuth", provider "Generic", metadata URL
 `https://auth.lilalala.com/realms/homelab/.well-known/openid-configuration`,
 client ID `calibre-web`, client secret from Keycloak, scopes

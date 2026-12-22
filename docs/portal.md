@@ -125,7 +125,7 @@ groups:
 | `immich` | Immich | `https://media.lilalala.com` | `admins household relatives friends` |
 | `mealie` | Mealie | `https://cook.lilalala.com` | `admins household relatives friends` |
 | `audiobookshelf` | Audiobookshelf | `https://audiobooks.lilalala.com` | `admins household relatives friends` |
-| `calibre-web` | Calibre-Web | `https://ebooks.lilalala.com` | `admins household relatives friends` |
+| `calibre-web` | Calibre-Web | `https://read.lilalala.com` | `admins household relatives friends` |
 | `paperless` | Paperless | `https://archive.lilalala.com` | `admins household relatives friends` |
 | `home-assistant` | Home Assistant | `https://home.lilalala.com` | `admins HomeAssistantAdmins household` |
 | `plex` | Plex | `https://app.plex.tv` | `admins household relatives friends` |

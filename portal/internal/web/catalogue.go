@@ -38,7 +38,7 @@ var apps = []app{
 		Desc:   map[string]string{"en": "Audiobooks", "fr": "Livres audio", "es": "Audiolibros"},
 	},
 	{
-		ID: "calibre-web", ClientID: "calibre-web", URL: "https://ebooks.lilalala.com",
+		ID: "calibre-web", ClientID: "calibre-web", URL: "https://read.lilalala.com",
 		Groups: []string{"admins", "household", "relatives", "friends"},
 		Name:   same("Calibre-Web"),
 		Desc: map[string]string{"en": "E-books to read or download", "fr": "Livres numériques à lire ou à télécharger",
