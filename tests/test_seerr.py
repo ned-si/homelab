@@ -3,7 +3,7 @@
 Seerr has no Keycloak gate (its own Plex sign-in only) and no public route
 before its settings Job, which makes the owner user 1; the pod runs hardened
 under Pod Security `restricted`
-(.kiro/specs/friends-media-requests/design.md#invariants).
+(docs/seerr.md#sign-in).
 """
 from __future__ import annotations
 

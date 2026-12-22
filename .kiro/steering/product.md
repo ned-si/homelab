@@ -20,7 +20,7 @@ one Keycloak single sign-on, and it is public as an implementation example.
 | Area | Services |
 | --- | --- |
 | Photos | Immich |
-| Films, series, music | Plex, Jellyfin, Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Recyclarr, qBittorrent |
+| Films, series, music | Plex, Jellyfin, Seerr (requests from people with a Plex share), Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Recyclarr, qBittorrent |
 | Books | Audiobookshelf, Calibre-Web, LazyLibrarian |
 | Documents | Paperless-ngx |
 | Recipes | Mealie |
@@ -33,7 +33,8 @@ one Keycloak single sign-on, and it is public as an implementation example.
 
 The current list with namespaces and hostnames is the Services table in
 [README.md](../../README.md#services). Plex and Jellyfin stay off SSO so the
-TV apps can sign in.
+TV apps can sign in; Seerr has only its own Plex sign-in
+([decisions](../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk)).
 
 ## Service level
 

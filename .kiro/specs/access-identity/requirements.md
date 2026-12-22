@@ -225,3 +225,30 @@ and automation keeps working.
    both realms SHALL keep login and admin events for 7 days.
    (`platform.conf` `master_fields`, `events_expiration`; read back by
    `keycloak-realm-settings`)
+
+### Requirement 8: Apps with their own sign-in
+
+**User story:** As the operator, I want the few apps outside Keycloak to
+admit only the people I share them with, so that skipping SSO opens
+nothing else.
+
+#### Acceptance criteria
+
+1. Plex and Jellyfin SHALL stay off SSO, with their own accounts, so the
+   TV apps can sign in; access to Plex SHALL be a plex.tv share the owner
+   grants. ([add-a-person](../../../docs/runbooks/add-a-person.md#9-plex))
+2. Seerr SHALL have no Keycloak client and no gate: its only login SHALL
+   be "Sign in with Plex", admitting only plex.tv accounts the Plex server
+   is shared with; local, Jellyfin and Emby sign-ins SHALL be off. An
+   accepted risk
+   ([decisions.md](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk)).
+   (`GET /api/v1/settings/public`; `tests/test_seerr.py`: no `seerr-sso`
+   object, no client `seerr` in `platform/keycloak/`)
+3. Seerr's admin SHALL be the owner only, created by the settings Job from
+   the owner's Plex token before any route publishes Seerr; the Job's API
+   key SHALL be sealed in `apps/secrets/seerr.sops.yaml`.
+   (`tests/test_seerr.py`; `ci/secret-rotation.tsv`)
+4. No invitee's name, email or Plex username SHALL be in git, issues or
+   pull requests: the invitation list is a git-ignored `*.local.*` file and
+   the invite script's output stays on the Mac.
+   ([add-a-person](../../../docs/runbooks/add-a-person.md#9-plex))

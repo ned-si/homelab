@@ -447,6 +447,18 @@ under `/data/media/films-4k` and its torrent with its files.
 Check the shares with the command in [Plex `Anime` library](#plex-anime-library).
 Expected: exactly one line lists `Films 4K`, the other adult's share.
 
+## Requests and Plex for friends
+
+Friends and relatives get a Plex share of `Movies` and `TV Shows` from
+`scripts/plex-invite.py`
+([add-a-person, Plex](runbooks/add-a-person.md#9-plex)), and ask for
+titles in Seerr at `https://wishlist.lilalala.com`
+([seerr.md](seerr.md)). An approved request reaches Radarr or Sonarr as a
+new title on `HD-Original` and is searched at once, like a watchlist
+addition; each user has 3 films and 3 seasons per 7 days. A friend's own
+Plex watchlist starts nothing. Remote streams are capped per user (next
+section).
+
 ## Plex remote streams
 
 Plex transcodes in software here (the RK3588 has no hardware transcoding

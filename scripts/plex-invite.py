@@ -23,8 +23,7 @@ helper sends only GET, and POST only to the server's shared_servers URL.
 The output names invitees: keep it on the Mac, never in git, issues or PRs.
 Exit 0 when done, 1 when an invitation or a read failed, 2 on an invalid
 list (nothing sent), 3 when PLEX_TOKEN is missing or refused (nothing sent).
-Stdlib only. Spec: .kiro/specs/friends-media-requests (design.md "Plex
-invitations").
+Stdlib only. Docs: docs/runbooks/add-a-person.md, section "9. Plex".
 """
 from __future__ import annotations
 

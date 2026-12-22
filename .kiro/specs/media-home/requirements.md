@@ -13,7 +13,8 @@ qBittorrent, Bazarr, Recyclarr, LazyLibrarian); `books` holds Audiobookshelf
 and Calibre-Web Automated; `home` holds Home Assistant, Mosquitto and
 Zigbee2MQTT; `paperless` holds Paperless-ngx, a private document space per person;
 `jamulus` holds the Jamulus server for playing music together live
-(Requirement 10).
+(Requirement 10); `seerr` holds Seerr, where people with a Plex share ask
+for films and series (Requirement 11).
 The household reaches these apps from the portal at `lilalala.com`
 (namespace `portal`, [first-party-sites](../first-party-sites/requirements.md#requirement-5-the-household-portal)
 Requirement 5, [docs/portal.md](../../../docs/portal.md)),
@@ -24,7 +25,8 @@ This spec records what they do today. Detail:
 [docs/books.md](../../../docs/books.md),
 [docs/home-automation.md](../../../docs/home-automation.md),
 [docs/paperless.md](../../../docs/paperless.md),
-[docs/jamulus.md](../../../docs/jamulus.md).
+[docs/jamulus.md](../../../docs/jamulus.md),
+[docs/seerr.md](../../../docs/seerr.md).
 
 Non-goals:
 - Backing up the media library or the audiobook files (re-acquirable).
@@ -450,3 +452,54 @@ internet only when the operator chooses.
    `action: review`, routed to `null`. Jamulus SHALL carry no SLO
    ([sre.md](../../../docs/sre.md)). (`tests/prometheus/jamulus_test.yaml`,
    `tests/test_jamulus_probe.py`, `tests/alertmanager/routes.txt`)
+
+### Requirement 11: Plex for friends and their requests
+
+**User story:** As the operator, I want friends and relatives on Plex with
+the libraries I choose, asking for films and series that download on their
+own within limits, without opening the download stack to them.
+([docs/seerr.md](../../../docs/seerr.md),
+[add-a-person](../../../docs/runbooks/add-a-person.md#9-plex))
+
+#### Acceptance criteria
+
+1. `scripts/plex-invite.py` SHALL read the operator's git-ignored list
+   (`plex-invites.local.tsv`) and SHALL send a plex.tv invitation only with
+   `--apply`; an invitation SHALL share exactly the listed libraries,
+   `Movies` and `TV Shows` when none is listed, with downloads (sync),
+   camera upload and channels off. THE script SHALL send only GET and POST,
+   and SHALL skip an invitee plex.tv already knows for the server or with a
+   pending invitation, so no existing share (the managed child account's
+   label filter included) changes. Nobody is invited by default.
+   (`tests/test_plex_invite.py`)
+2. Plex SHALL allow at most 2 simultaneous remote streams per user, set by
+   the `arr-import-lists` Job. (its log: `plex: WanPerUserStreamCount=2`)
+3. Seerr SHALL be public at `https://wishlist.lilalala.com` with its own
+   "Sign in with Plex" only: no Keycloak gate or client, local, Jellyfin
+   and Emby sign-ins off, and only plex.tv accounts the server is shared
+   with admitted. (`GET /api/v1/settings/public`: `localLogin: false`,
+   `mediaServerLogin: true`, `newPlexLogin: true`, `mediaServerType: 1`,
+   `initialized: true`; `tests/test_seerr.py`)
+4. No HTTPRoute SHALL render for Seerr without the settings Job, which
+   makes the owner Seerr's user 1 from the owner's Plex token on a new
+   database. (`tests/test_seerr.py`)
+5. THE PostSync Job `seerr-settings` SHALL write on every sync the Plex
+   server, exactly the libraries `Movies`, `TV Shows` and `Anime`, one
+   default non-4K film and series manager on `HD-Original` with no
+   external URL, default permissions 160 (Request and Auto-approve),
+   quotas of 3 films and 3 seasons per 7 days, locale `en`, regions `CH`,
+   the network options and every notification agent off, and a second run
+   SHALL print only `ok` lines. (`kubectl -n seerr logs
+   job/seerr-settings`; `tests/test_seerr_settings.py`)
+6. Requests SHALL use the indexers as they are. (`scripts/check-indexers.sh`)
+7. Seerr's data SHALL be the CloudNativePG cluster `seerr-postgresql`, with
+   WAL and a daily base backup to S3, the PreSync backup guard and the
+   weekly restore test; the config volume holds nothing the Job cannot
+   rebuild. (`platform/backup-verify/scripts/postgres-targets.txt`)
+8. `wishlist` SHALL carry the 99.5% SLO, tier 2, from the public probe of
+   `/api/v1/status`; the namespace SHALL be enforced by its network policy
+   and run under Pod Security `restricted`. (`tests/prometheus/slo_test.yaml`,
+   `infrastructure/network-policies/57-seerr.yaml`, `90-enforcement.yaml`)
+9. THE public dashboard and the tech radar SHALL NOT name Seerr or
+   `wishlist`. (`dashboard/internal/snapshot/shown.go` `hidden`,
+   `techradar/internal/radar/model.go` `denied`, their Go tests)

@@ -45,6 +45,8 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `esphome/`, `scripts/esphome.sh`, `scripts/ci/esphome-check.sh` | The solar bridge's firmware, its build and flash from the Mac, the `esphome` CI job ([home-automation.md](../../../docs/home-automation.md#firmware)) |
 | `jamulus/`, `.github/workflows/jamulus-publish.yaml`, `apps/jamulus/` | The Jamulus image from the upstream .deb, its signed publish, the server on `192.168.1.202` UDP 41124 ([jamulus.md](../../../docs/jamulus.md)) |
 | `platform/jamulus-probe/` | Protocol ping exporter for `JamulusDown` |
+| `apps/seerr/` | Seerr, its database `seerr-postgresql` with backups, the HTTPRoute on `wishlist.lilalala.com`, the PostSync `seerr-settings` ([seerr.md](../../../docs/seerr.md)) |
+| `scripts/plex-invite.py` | Plex invitations from the operator's local list, GET and POST only ([add-a-person](../../../docs/runbooks/add-a-person.md#9-plex)) |
 | `apps/paperless/` | Paperless-ngx on SQLite, Valkey, the taxonomy as code (`config/`, PostSync `paperless-apply`, nightly `paperless-apply-nightly`), `paperless-backup` with the export, `paperless-canary` |
 | `scripts/paperless-import.py` | One-off import of existing files from the Mac, as the editor |
 | `platform/backup-verify/restore-paperless.yaml` | Monthly restore of the export into a throwaway Paperless |
@@ -73,6 +75,8 @@ Runbooks: [arr-qbittorrent](../../../docs/runbooks/arr-qbittorrent.md),
 | Zigbee coordinator on a Pi over TCP, recorder on CNPG, no `hostNetwork`, hass-oidc-auth | [home-automation.md](../../../docs/home-automation.md#why-it-is-like-this) |
 | The inverter through an ESPHome board, the meter through a ready-made P1 reader, firmware built on the Mac, the vendor part encrypted, the Energy dashboard from git, review-only energy alerts | [home-automation.md](../../../docs/home-automation.md#why-it-is-like-this) |
 | Jamulus: a central server over SonoBus, our image from the upstream .deb, port 41124, unlisted with the internet behind the router rule, the DNS name from external-dns's `service` source, our own UDP probe, no SLO | [jamulus.md](../../../docs/jamulus.md#why-it-is-like-this) |
+| Seerr: Plex sign-in only without a Keycloak gate (an accepted risk), auto-approval within a quota, English by default, no notifications, hidden from the public pages | [seerr.md](../../../docs/seerr.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#seerr-one-plex-login-an-accepted-risk) |
+| Plex invitations only from the operator's list, never changing an existing share; no downloads for invitees | [add-a-person](../../../docs/runbooks/add-a-person.md#9-plex), [decisions.md](../../../docs/decisions.md#no-plex-downloads-for-invitees) |
 | The media library is not backed up | [backups.md](../../../docs/backups.md#why-it-is-like-this) |
 | Paperless: the web app as the only way in, git owns the taxonomy, a private space per person (`members`) with the editor's documents shared with `readers` unless `private`, a nightly plain-file export, SQLite kept | [paperless.md](../../../docs/paperless.md#why-it-is-like-this), [decisions.md](../../../docs/decisions.md#paperless-a-private-space-for-everyone) |
 

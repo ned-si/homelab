@@ -31,6 +31,12 @@ needs one ([README](../README.md)).
 - [x] 26. TOTP for `admins` and the Keycloak admin; the realm Job on its own
       master client; enrol, reset and break-glass runbook. [7.1-7.5] (#546)
 
+- [x] 30. Seerr's Plex-only sign-in without a Keycloak client (the gate
+      and its client dropped, #1971 closed unmerged), its owner from the
+      settings Job before the public route; Plex invitations from a local
+      list (change spec
+      [friends-media-requests](https://github.com/ned-si/homelab/tree/70b0436e6b40f154f5545ea30bca3e9a35492867/.kiro/specs/friends-media-requests/)).
+      [8.1-8.4] (#1969, #1975, #1998)
 ## Moved to the backlog (2026-10-26)
 
 Wave 3 synced the Cilium policies unenforced, with Hubble to see drops

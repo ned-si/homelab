@@ -68,6 +68,14 @@ needs one ([README](../README.md)).
       [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/).
       [5.6-5.12] (#2010, #2015, #2018, #2020, #2110)
 
+- [x] 30. Plex for friends and Seerr for their requests: the invite
+      script, Seerr hidden on the public pages, the app with its database
+      and backups, its settings as code, the remote-stream cap, the public
+      route, the probe, SLO and enforcement, the docs; no invitation sent
+      by default (change spec
+      [friends-media-requests](https://github.com/ned-si/homelab/tree/70b0436e6b40f154f5545ea30bca3e9a35492867/.kiro/specs/friends-media-requests/),
+      #731 superseded by #1949). [11.1-11.9] (#1969, #1970, #1972, #2014,
+      #1975, #1973, #1998, #2047)
 ## Moved to the backlog (2026-10-26)
 
 - 15. Moved to the backlog: #728 (Zigbee2MQTT to one replica).

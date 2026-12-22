@@ -673,7 +673,7 @@ OIDC (security-sensitive code to write and maintain, and it changes the
 login of everyone who uses Plex); a local fork of Seerr (the known
 advisories are fixed upstream, a fork cannot fix the bugs nobody has found
 yet, and it adds a rebase on every release).
-Details: [spec friends-media-requests, Sign-in](../.kiro/specs/friends-media-requests/design.md#sign-in).
+Details: [seerr.md](seerr.md#sign-in).
 
 ## No Plex downloads for invitees
 
