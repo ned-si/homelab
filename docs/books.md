@@ -7,7 +7,7 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 |---|---|---|
 | Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
 | Calibre-Web Automated | https://read.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
-| Grimmory (on trial, #2765) | https://library.lilalala.com | Both libraries by author and series, read in the browser; read-only ([below](#grimmory)) |
+| Grimmory (on trial, #2765) | https://library.lilalala.com | The ebooks by author and series, read in the browser; read-only ([below](#grimmory)) |
 
 ## Storage
 
