@@ -14,6 +14,9 @@ cd "$ROOT" || exit 1
 # shellcheck source=scripts/lib/helm_pin.sh
 . scripts/lib/helm_pin.sh
 helm_pin "$ROOT" || exit 1
+# shellcheck source=scripts/lib/kubectl_pin.sh
+. scripts/lib/kubectl_pin.sh
+kubectl_pin "$ROOT" || exit 1
 out=$(mktemp -d "${TMPDIR:-/tmp}/render-validate.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 rc=0

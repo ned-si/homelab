@@ -14,7 +14,8 @@
 # single source of the embedded version (ci.yaml pins the matching
 # KUBECTL_VERSION). A mismatch is fatal in --check mode, because a byte diff
 # from the wrong renderer looks like a missed render. Unrelated to
-# K8S_VERSION, which tracks the cluster.
+# K8S_VERSION, which tracks the cluster. On an Apple silicon Mac,
+# scripts/lib/kubectl_pin.sh puts CI's kubectl first on PATH.
 #
 # Kustomizations with a remote URL (gateway-api, barman-cloud-plugin) are
 # retried with backoff, and a final failure is labelled NETWORK.
@@ -39,6 +40,11 @@ MODE=render
 # formatting-only difference is something you are about to see in the diff
 # anyway).
 # ---------------------------------------------------------------------------
+# A failed download leaves PATH alone; the identity check below reports it.
+# shellcheck source=scripts/lib/kubectl_pin.sh
+. scripts/lib/kubectl_pin.sh
+kubectl_pin "$PWD" || true
+
 renderer_problem=""
 if ! command -v kubectl >/dev/null 2>&1; then
   renderer_problem="kubectl not found on PATH"
