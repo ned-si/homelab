@@ -76,13 +76,13 @@ clickhouse:
       registry: docker.io
       repository: altinity/clickhouse-operator
       # renovate: datasource=docker depName=docker.io/altinity/clickhouse-operator
-      tag: 0.28.1@sha256:b054769d31e135349aafd23d9ebccdb36835806592c577aa5100aaef295c1f54
+      tag: 0.28.1@sha256:918f5fbe7f70f2de6779c40e45fa985afbf04eb87236d01f3e8638bc171148e6
     metricsExporter:
       image:
         registry: docker.io
         repository: altinity/metrics-exporter
         # renovate: datasource=docker depName=docker.io/altinity/metrics-exporter
-        tag: 0.28.1@sha256:533abc321a848d67bb86f985a93f96dd5bd9b3141508c0d9f88e30cd565dcee4
+        tag: 0.28.1@sha256:106e90d5dcce9488d2e880a54e2d2db1c26ffe47ef5885aa9cfb4594363b86dd
       resources:
         requests:
           cpu: 10m
