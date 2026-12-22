@@ -110,10 +110,21 @@ In Radarr, `HD-Original` and its two edition pins also score
 `HD Bluray + WEB` profile leaves it out (Sonarr's `WEB-1080p` has it), so a
 foreign-language Bluray replaced an original-language WEB-DL as a quality
 upgrade (#2574). The format reads the release name at grab time: a name with
-no language tag counts as the original language and still qualifies (#2588
-tracks that gap). Once imported, the file's audio languages decide, so a file
-without the original language scores -10000 and the next original-language
-release of the same quality replaces it.
+no language tag counts as the original language. Once imported, the file's
+audio languages decide, so a file without the original language scores -10000
+and the next original-language release of the same quality replaces it.
+
+The same three profiles score `No-RlsGroup` at -50, where TRaSH has -10000.
+Dubbed releases named `<Title> (<Year>) [Bluray 1080p][Esp]` on one public
+indexer carry no language tag Radarr reads and no release group, so they
+scored 0. Bluray-1080p ranks above WEB 1080p and Radarr compares scores only
+within one quality, so they replaced original-language WEB-DLs (#2588). At -50
+such a release falls below the minimum of 0. A release without a group still
+qualifies with an `x264` (+50) or surround (+100) tag. Over the 30 days to
+2026-12-22, -50 would have blocked 18 of the 211 `HD-Original` grabs (10 of
+them `[Esp]`), -10000 would have blocked 103. A dubbed release whose name
+carries a codec or audio tag still gets through; after import it scores
+-10000 and is replaced as above.
 
 In Sonarr, `Anime` scores `x265 (HD)` at -1900: HEVC is a fallback (it
 streamed badly to the household's players), though much anime is released in
