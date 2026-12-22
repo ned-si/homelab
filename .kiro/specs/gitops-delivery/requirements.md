@@ -155,7 +155,8 @@ without me, but never during an outage it did not cause.
    `auto-rollback` SHALL open `revert: <title> (auto)` with auto-merge, only
    if the commit is the newest on `main`, under an hour old, touched that
    app or the `enforce-default-deny` switch of its namespace, is not `cilium` (except a chart patch update, Requirement 5.6),
-   `democratic-csi` or `tuppr`, and is not a second automatic revert. (`scripts/ci/auto-rollback-decide.sh`, `tests/bash/test_auto_rollback.sh`)
+   `democratic-csi` or `tuppr`, and is not a second automatic revert
+   (except once, criterion 6). (`scripts/ci/auto-rollback-decide.sh`, `tests/bash/test_auto_rollback.sh`)
 3. IF 3 or more apps failed within 10 minutes, a node is NotReady or the NAS
    is unreachable, THEN THE workflow SHALL hold the revert back.
    (`scripts/ci/auto-rollback-guard.sh`)
@@ -167,6 +168,12 @@ without me, but never during an outage it did not cause.
    signs, for up to an hour; IF the revert no longer applies, THEN the run
    SHALL fail. (`scripts/ci/auto-rollback-keep.sh`,
    `tests/bash/test_auto_rollback.sh`)
+6. WHEN the workflow reverts a Renovate update, THE revert SHALL add a rule
+   to `.github/renovate.json5` that disables that one version; AND WHEN the
+   commit right after an automatic revert is the same change again, THE
+   workflow SHALL revert it again, the first time only. (#2708;
+   `scripts/lib/auto_rollback.sh`, `tests/bash/test_auto_rollback.sh`,
+   `tests/test_renovate_config.py`)
 
 ### Requirement 5: Cilium changes are rehearsed, timed and undo themselves
 

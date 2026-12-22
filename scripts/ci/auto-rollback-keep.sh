@@ -19,7 +19,10 @@
 #                          2. a conflict: stop and fail, the revert no longer
 #                             applies; the same tree as main: main already
 #                             undoes SHA, so the pull request is closed;
-#                          3. otherwise the changed blobs, the tree and a
+#                          3. otherwise the Renovate block of a reverted
+#                             update is added again
+#                             (scripts/lib/auto_rollback.sh), and the
+#                             changed blobs, the tree and a
 #                             commit with main as its parent go through the
 #                             Git Data API with BOT_TOKEN and no author, so
 #                             GitHub signs the commit; the tree GitHub builds
@@ -61,11 +64,11 @@ BASE=${BASE:-$SHA}
 
 bot() { GH_TOKEN=$BOT_TOKEN gh "$@"; }
 owner() { GH_TOKEN=$PR_TOKEN gh "$@"; }
+# shellcheck source=scripts/lib/auto_rollback.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/auto_rollback.sh"
 
 branch="auto-revert/${SHA:0:12}"
 parent=$(git rev-parse --verify "$SHA^^{commit}") || die "$SHA has no parent here; check out with fetch-depth 0"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 
 # The main the pull request's head is built on.
 head=$HEAD_SHA base=$BASE message=""
@@ -74,7 +77,7 @@ head=$HEAD_SHA base=$BASE message=""
 # Sets closed=true when the pull request is closed instead; dies on a conflict.
 closed=false
 rebuild() {
-  local main=$1 out tree main_tree meta path omode nmode nsha status type got e entries
+  local main=$1 out tree main_tree
   git merge-base --is-ancestor "$SHA" "$main" || die "${SHA:0:12} is no longer on main"
   out=$(git merge-tree --write-tree --no-messages --merge-base="$SHA" "$main" "$parent") ||
     die "the revert of ${SHA:0:12} no longer applies on main ${main:0:12} (conflict); #$PR left as is"
@@ -88,32 +91,9 @@ rebuild() {
     return 0
   fi
 
-  entries='[]'
-  git diff-tree -r -z --no-renames "$main_tree" "$tree" > "$work/diff"
-  while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
-    # ":<old mode> <new mode> <old sha> <new sha> <status>"
-    # shellcheck disable=SC2086
-    set -- $meta
-    omode=${1#:} nmode=$2 nsha=$4 status=$5
-    if [ "$status" = D ]; then
-      type=blob
-      [ "$omode" = 160000 ] && type=commit
-      e=$(jq -n --arg p "$path" --arg m "$omode" --arg t "$type" '{path: $p, mode: $m, type: $t, sha: null}')
-    elif [ "$nmode" = 160000 ]; then
-      e=$(jq -n --arg p "$path" --arg s "$nsha" '{path: $p, mode: "160000", type: "commit", sha: $s}')
-    else
-      git cat-file blob "$nsha" | base64 | tr -d '\n' > "$work/blob"
-      got=$(jq -n --rawfile c "$work/blob" '{content: $c, encoding: "base64"}' |
-        bot api "repos/$REPO/git/blobs" --input - --jq '.sha')
-      [ "$got" = "$nsha" ] || die "GitHub stored $path as $got, expected $nsha"
-      e=$(jq -n --arg p "$path" --arg m "$nmode" --arg s "$nsha" '{path: $p, mode: $m, type: "blob", sha: $s}')
-    fi
-    entries=$(jq -c --argjson e "$e" '. + [$e]' <<<"$entries")
-  done < "$work/diff"
-
-  got=$(jq -n --arg b "$main_tree" --argjson t "$entries" '{base_tree: $b, tree: $t}' |
-    bot api "repos/$REPO/git/trees" --input - --jq '.sha')
-  [ "$got" = "$tree" ] || die "GitHub built tree $got, expected $tree"
+  ar_block_tree "$SHA" "$tree"
+  tree=$AR_TREE
+  ar_push_tree "$main_tree" "$tree"
 
   [ -n "$message" ] || message=$(bot api "repos/$REPO/git/commits/$HEAD_SHA" --jq '.message')
   head=$(jq -n --arg m "$message" --arg t "$tree" --arg p "$main" \

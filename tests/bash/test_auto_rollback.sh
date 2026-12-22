@@ -302,6 +302,74 @@ expect_eq "stuck Progressing: trigger passed on" on-health-progressing "$(get tr
 o=$(run_decide APP=kube-prometheus-stack TRIGGER=on-health-progressing REVISION="$c_v94" NOW=$((T0 + 840 + 3600)))
 expect_eq "stuck Progressing: the age limit still applies" skip "$(get action "$o")"
 
+echo "decide: Renovate merged the reverted version again (#2708)"
+# 2026-12-21: ClickHouse 26.12.2 broke SigNoz, was reverted (#2705), merged
+# again by Renovate (#2706), and the loop guard skipped the second revert.
+D1=$(printf 'a%.0s' $(seq 64)) D2=$(printf 'b%.0s' $(seq 64))
+# Split, or scripts/renovate-dryrun.js takes it for an annotation of this file.
+ANN="# renovate"":"
+mkdir -p .github platform/foo
+printf '{\n  packageRules: [\n    // %s\n  ],\n}\n' 'auto-rollback: blocks go above this line' > .github/renovate.json5
+# foo_tag <tag@digest>: the annotated image tag of app foo.
+foo_tag() {
+  printf 'image:\n  %s datasource=docker depName=docker.io/foo/bar\n  tag: %s\n  pullPolicy: IfNotPresent\n' "$ANN" "$1" \
+    > platform/foo/values.yaml
+}
+foo_tag "1.2.3@sha256:$D1"
+git add -A
+GIT_AUTHOR_DATE="@$((T0 + 850)) +0000" GIT_COMMITTER_DATE="@$((T0 + 850)) +0000" git commit -qm "chore: foo"
+# renovate <epoch> <subject> <tag@digest>: a squash-merged Renovate update.
+renovate() {
+  foo_tag "$3"
+  git add -A
+  GIT_AUTHOR_NAME='renovate[bot]' GIT_AUTHOR_EMAIL='29139614+renovate[bot]@users.noreply.github.com' \
+    GIT_AUTHOR_DATE="@$1 +0000" GIT_COMMITTER_DATE="@$1 +0000" git commit -qm "$2"
+  git rev-parse HEAD
+}
+# auto_revert <epoch> <sha> <pr>: the squash merge of the automatic revert.
+auto_revert() {
+  git revert --no-commit "$2"
+  GIT_AUTHOR_DATE="@$1 +0000" GIT_COMMITTER_DATE="@$1 +0000" \
+    git commit -qm "revert: $(git log -1 --format=%s "$2" | sed -E 's/ \(#[0-9]+\)$//') (auto) (#$3)" \
+    -m "This reverts commit $2."
+  git rev-parse HEAD
+}
+c_rb=$(renovate $((T0 + 860)) "chore(deps): update foo/bar to v1.2.4 (#60)" "1.2.4@sha256:$D2")
+git update-ref refs/remotes/origin/main HEAD
+o=$(run_decide APP=foo TRIGGER=on-health-degraded REVISION="$c_rb" NOW=$((T0 + 900)))
+expect_eq "Renovate update: revert" revert "$(get action "$o")"
+s=$(env NOW=$((T0 + 900)) APP=foo TRIGGER=on-health-degraded REVISION="$c_rb" "$DECIDE" 2>&1)
+expect_contains "Renovate update: the summary names the version it blocks" \
+  "renovate block: docker.io/foo/bar 1.2.4" "$s"
+c_dg=$(renovate $((T0 + 862)) "chore(deps): update foo/bar digest (#59)" "1.2.4@sha256:$D1")
+s=$(env MAIN_REF="$c_dg" NOW=$((T0 + 900)) APP=foo TRIGGER=on-health-degraded REVISION="$c_dg" "$DECIDE" 2>&1)
+expect_contains "digest update: still a revert" "decision: revert" "$s"
+check "digest update: no block" [ -z "$(grep 'renovate block' <<<"$s")" ]
+git reset -q --hard "$c_rb"
+
+c_rbr=$(auto_revert $((T0 + 870)) "$c_rb" 61)
+c_rb2=$(renovate $((T0 + 880)) "chore(deps): update foo/bar to v1.2.4 (#62)" "1.2.4@sha256:$D2")
+git update-ref refs/remotes/origin/main HEAD
+o=$(run_decide APP=foo TRIGGER=on-health-degraded REVISION="$c_rb2" NOW=$((T0 + 900)))
+expect_eq "the same update merged again after its revert: revert" revert "$(get action "$o")"
+expect_contains "merged again: reason" "merged again after its automatic revert" "$(get reason "$o")"
+expect_eq "merged again: the revert undoes it" "$(git rev-parse "$c_rbr^{tree}")" "$(get revert_tree "$o")"
+
+auto_revert $((T0 + 885)) "$c_rb2" 63 >/dev/null
+c_rb3=$(renovate $((T0 + 890)) "chore(deps): update foo/bar to v1.2.4 (#64)" "1.2.4@sha256:$D2")
+git update-ref refs/remotes/origin/main HEAD
+o=$(run_decide APP=foo TRIGGER=on-health-degraded REVISION="$c_rb3" NOW=$((T0 + 900)))
+expect_eq "merged again a second time: skip" skip "$(get action "$o")"
+expect_contains "second time: loop guard" "never two in a row" "$(get reason "$o")"
+
+git reset -q --hard "$c_rbr"
+c_other=$(renovate $((T0 + 880)) "chore(deps): update foo/bar to v1.2.5 (#65)" "1.2.5@sha256:$D2")
+git update-ref refs/remotes/origin/main HEAD
+o=$(run_decide APP=foo TRIGGER=on-health-degraded REVISION="$c_other" NOW=$((T0 + 900)))
+expect_eq "another version after the revert: skip" skip "$(get action "$o")"
+git reset -q --hard "$c_rb3"
+git update-ref refs/remotes/origin/main HEAD
+
 echo "guard"
 # Fake gh (the run list) and curl (the ntfy topic) for auto-rollback-guard.sh.
 GUARD="$REPO_ROOT/scripts/ci/auto-rollback-guard.sh"
@@ -362,6 +430,15 @@ printf '%s\n' "$*" > "$GH_LOG/$n.args"
 printf '%s\n' "$GH_TOKEN" > "$GH_LOG/$n.token"
 case " $* " in *" --input - "*) cat > "$GH_LOG/$n.stdin" ;; esac
 case "$*" in
+  # Blobs and trees go to the scratch repository act runs in.
+  "api repos/o/r/git/blobs --input - --jq .sha")
+    jq -r .content "$GH_LOG/$n.stdin" | base64 --decode | git hash-object -w --stdin ;;
+  "api repos/o/r/git/trees --input - --jq .sha")
+    idx="$GH_LOG/index.$n"
+    env GIT_INDEX_FILE="$idx" git read-tree "$(jq -r .base_tree "$GH_LOG/$n.stdin")"
+    jq -r '.tree[] | if .sha == null then "0 0000000000000000000000000000000000000000\t\(.path)" else "\(.mode) \(.sha)\t\(.path)" end' "$GH_LOG/$n.stdin" |
+      env GIT_INDEX_FILE="$idx" git update-index --index-info
+    env GIT_INDEX_FILE="$idx" git write-tree ;;
   "api repos/o/r/git/commits --input - --jq .sha") echo revertcommit ;;
   "api repos/o/r/git/refs --input -")
     [ "${REF_EXISTS:-}" = 1 ] && { echo "Reference already exists" >&2; exit 1; }
@@ -408,8 +485,17 @@ m=$(call 'pr merge')
 expect_eq "auto-merge uses the owner token" owner-token "$(cat "$m.token")"
 check "revert: no issue is opened" [ -z "$(grep -lE 'repos/o/r/issues --input|issues\?state|/comments' "$tmp/log"/*.args 2>/dev/null)" ]
 
+t=$(call 'git/trees')
+expect_eq "the revert tree is built on GitHub with the bot token" bot-token "$(cat "$t.token")"
+expect_eq "the revert tree is built on the parent's tree" "$(git rev-parse "$c_immich^{tree}")" "$(jq -r .base_tree "$t.stdin")"
+check "not a Renovate update: no block in the body" [ -z "$(jq -r .body "$p.stdin" | grep Renovate)" ]
+
 reset_log
-out=$(env "${act_env[@]}" ACTION=revert REVERT_PARENT="$c_pw" "$ACT" 2>&1) || bad "revert on a later main failed: $out"
+out=$(env "${act_env[@]}" ACTION=revert REVERT_PARENT="$c_pw" \
+  REVERT_TREE="$(git merge-tree --write-tree --merge-base="$c_immich" "$c_pw" "$c_immich^")" "$ACT" 2>&1) ||
+  bad "revert on a later main failed: $out"
+expect_eq "later main: the tree GitHub builds is the revert on main" \
+  "$(git merge-tree --write-tree --merge-base="$c_immich" "$c_pw" "$c_immich^")" "$(jq -r .tree "$(call 'git/commits').stdin")"
 expect_eq "later main: the revert commit sits on it" "$c_pw" "$(jq -r '.parents | join(",")' "$(call 'git/commits').stdin")"
 expect_eq "later main: branch still named after the reverted commit" "refs/heads/auto-revert/${c_immich:0:12}" \
   "$(jq -r .ref "$(call 'git/refs').stdin")"
@@ -419,6 +505,13 @@ if env "${act_env[@]}" ACTION=revert REVERT_PARENT=main "$ACT" >/dev/null 2>&1; 
 else
   ok "a REVERT_PARENT that is no SHA is refused"
 fi
+reset_log
+if env "${act_env[@]}" ACTION=revert REVERT_PARENT="$c_pw" "$ACT" >/dev/null 2>&1; then
+  bad "a REVERT_TREE that is not the revert on REVERT_PARENT was accepted"
+else
+  ok "a REVERT_TREE that is not the revert on REVERT_PARENT is refused"
+fi
+check "wrong REVERT_TREE: no API call" [ -z "$(ls "$tmp/log")" ]
 
 reset_log
 out=$(env "${act_env[@]}" ACTION=revert LABEL_FAIL=1 "$ACT" 2>&1) || bad "label failure stopped the revert: $out"
@@ -447,6 +540,27 @@ else
   ok "missing AUTO_ROLLBACK_TOKEN fails"
 fi
 check "missing token: no API call" [ -z "$(ls "$tmp/log")" ]
+
+echo "act: a Renovate update is blocked in the revert (#2708)"
+reset_log
+out=$(env "${act_env[@]}" ACTION=revert APP=foo SHA="$c_rb" STATEFUL=false \
+  SUBJECT="chore(deps): update foo/bar to v1.2.4" PR_TITLE="revert: chore(deps): update foo/bar to v1.2.4 (auto)" \
+  REVERT_TREE="$(git rev-parse "$c_rb^^{tree}")" "$ACT" 2>&1) || bad "Renovate revert failed: $out"
+t=$(jq -r .tree "$(call 'git/commits').stdin")
+expect_eq "Renovate revert: the image is back" "$(git show "$c_rb^:platform/foo/values.yaml")" \
+  "$(git show "$t:platform/foo/values.yaml")"
+cfg=$(git show "$t:.github/renovate.json5")
+expect_contains "Renovate revert: the version is blocked" "matchDepNames: ['docker.io/foo/bar']," "$cfg"
+expect_contains "Renovate revert: that version only" "matchNewValue: '/^1\\\\.2\\\\.4\$/'," "$cfg"
+expect_contains "Renovate revert: the rule disables it" "enabled: false," "$cfg"
+expect_eq "Renovate revert: nothing else changes" \
+  "$({ git diff --name-only "$c_rb" "$c_rb^"; echo .github/renovate.json5; } | sort)" \
+  "$(git diff --name-only "$c_rb" "$t" | sort)"
+b=$(call 'git/blobs')
+expect_eq "Renovate revert: the new config is uploaded" "$(git rev-parse "$t:.github/renovate.json5")" \
+  "$(jq -r .content "$b.stdin" | base64 --decode | git hash-object --stdin)"
+expect_contains "Renovate revert: the body says so" \
+  'Renovate: `docker.io/foo/bar` `1.2.4` is blocked' "$(jq -r .body "$(call 'repos/o/r/pulls').stdin")"
 
 echo "keep"
 # A fake GitHub: the repository $UP stands for the one on GitHub, the fake gh
@@ -505,9 +619,11 @@ vals other v9 > "$tmp/vals.conflict"
 # keep_setup <name>: a fresh GitHub repository $K/up with main at the bad
 # commit (line 2 changed, app/new.yaml added), the revert commit act made on
 # branch auto-revert/<sha12>, and the runner's clone $K/work.
+# keep_setup <name> renovate: the bad commit is also a Renovate update of an
+# annotated image tag, and the base has the block marker in renovate.json5.
 keep_setup() {
   K="$tmp/keep-$1"
-  mkdir -p "$K/up/app" "$K/log" "$K/hooks"
+  mkdir -p "$K/up/app" "$K/up/.github" "$K/log" "$K/hooks"
   (
     cd "$K/up"
     git init -q -b main
@@ -516,9 +632,17 @@ keep_setup() {
     git config commit.gpgsign false
     cp "$tmp/vals.base" app/values.yaml
     echo one > other.txt
+    if [ "${2:-}" = renovate ]; then
+      printf '{\n  packageRules: [\n    // auto-rollback: blocks go above this line\n  ],\n}\n' > .github/renovate.json5
+      printf '%s datasource=docker depName=foo/bar\ntag: 1.0.0\n' "$ANN" > app/image.yaml
+    fi
     git add -A && git commit -qm "chore: base"
     cp "$tmp/vals.bad" app/values.yaml
     echo new > app/new.yaml
+    if [ "${2:-}" = renovate ]; then
+      printf '%s datasource=docker depName=foo/bar\ntag: 1.0.1\n' "$ANN" > app/image.yaml
+      export GIT_AUTHOR_NAME='renovate[bot]' GIT_AUTHOR_EMAIL='29139614+renovate[bot]@users.noreply.github.com'
+    fi
     git add -A && git commit -qm "feat(app): break it (#5)"
   )
   k_bad=$(git -C "$K/up" rev-parse main)
@@ -561,6 +685,16 @@ p=$(kcall 'PATCH' | head -n 1)
 expect_eq "rebuild: branch moved with the owner token, so ci runs" owner-token "$(cat "$p.token")"
 expect_eq "rebuild: branch moved with force" true "$(jq -r .force "$p.stdin")"
 expect_eq "rebuild: blobs use the bot token" bot-token "$(cat "$(kcall 'git/blobs' | head -n 1).token")"
+
+keep_setup renovate renovate
+hook 2 "$(on_main "$tmp/vals.later" "echo two > other.txt" "fix(other): unrelated (#6)")"
+hook 4 'echo MERGED > "$KLOG/state"'
+out=$(keep) || bad "Renovate update: keep failed: $out"
+h=$(head_of)
+expect_contains "rebuilt Renovate revert keeps the block" "matchNewValue: '/^1\\\\.0\\\\.1\$/'," \
+  "$(git -C "$K/up" show "$h:.github/renovate.json5")"
+expect_eq "rebuilt Renovate revert undoes the tag" 'tag: 1.0.0' "$(git -C "$K/up" show "$h:app/image.yaml" | tail -n 1)"
+expect_eq "rebuilt Renovate revert keeps the later change" two "$(git -C "$K/up" show "$h:other.txt")"
 
 keep_setup still
 hook 3 'echo MERGED > "$KLOG/state"'
