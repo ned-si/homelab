@@ -32,6 +32,7 @@ spec:
       - args:
         - http://audiobookshelf:13378/healthcheck
         - http://calibre-web:8083/login
+        - http://grimmory:6060/api/v1/healthcheck
         command:
         - /bin/sh
         - -c

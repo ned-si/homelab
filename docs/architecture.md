@@ -420,7 +420,7 @@ a user who keeps opening an app they are not in can lock their account.
 | Group | Apps |
 | --- | --- |
 | `admins` | every app; admin in Argo CD (`role:admin`), Grafana (org Admin) and the theater admin UIs; a normal user in Home Assistant |
-| `household` | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless, Home Assistant |
+| `household` | Immich, Audiobookshelf, Calibre-Web, Grimmory (trial), Mealie, Paperless, Home Assistant |
 | `relatives` | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless |
 | `friends` | Immich, Audiobookshelf, Calibre-Web, Mealie, Paperless |
 | `ArgoCDAdmins` | Argo CD, `role:admin` |

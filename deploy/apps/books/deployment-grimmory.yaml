@@ -1,0 +1,275 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/books
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/books and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: grimmory
+  name: grimmory
+  namespace: books
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: grimmory
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: grimmory
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - command:
+        - java
+        - --enable-native-access=ALL-UNNAMED
+        - --enable-preview
+        - -XX:-UseBASE64Intrinsics
+        - -jar
+        - /app/app.jar
+        env:
+        - name: TZ
+          value: Europe/Zurich
+        - name: DATABASE_URL
+          value: jdbc:mariadb://127.0.0.1:3306/grimmory?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+        - name: DATABASE_USERNAME
+          value: grimmory
+        - name: SPRING_CONFIG_IMPORT
+          value: configtree:/run/secrets/grimmory-db/
+        - name: DISK_TYPE
+          value: NETWORK
+        - name: ALLOWED_ORIGINS
+          value: https://library.lilalala.com
+        image: ghcr.io/grimmory-tools/grimmory:v3.7.0@sha256:aab055e8fe7ab34d5821b7ab3ad7b2b118f9aa8dfdd7e74764f9ea3aa35cc241
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          postStart:
+            exec:
+              command:
+              - sh
+              - -c
+              - |
+                set -eu
+                url=http://127.0.0.1:6060/api/v1
+                i=0
+                until wget -q -O /dev/null "$url/healthcheck"; do
+                  i=$((i + 1))
+                  [ "$i" -lt 120 ] || exit 1
+                  sleep 5
+                done
+                # Fails closed: an unreadable status restarts the
+                # container instead of turning the pod Ready.
+                status=$(wget -q -O - "$url/setup/status")
+                case "$status" in
+                  *'"data":true'*) ;;
+                  *'"data":false'*)
+                    body=/tmp/setup.json
+                    (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
+                      "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
+                    wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
+                    rm -f "$body"
+                    ;;
+                  *) exit 1 ;;
+                esac
+        livenessProbe:
+          failureThreshold: 5
+          httpGet:
+            path: /api/v1/healthcheck
+            port: http
+          periodSeconds: 30
+          timeoutSeconds: 5
+        name: grimmory
+        ports:
+        - containerPort: 6060
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /api/v1/healthcheck
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            memory: 1536Mi
+          requests:
+            cpu: 100m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /api/v1/healthcheck
+            port: http
+          periodSeconds: 10
+        volumeMounts:
+        - mountPath: /app/data
+          name: data
+          subPath: data
+        - mountPath: /run/secrets/grimmory-db
+          name: data
+          readOnly: true
+          subPath: secrets/db
+        - mountPath: /run/secrets/grimmory-admin
+          name: data
+          readOnly: true
+          subPath: secrets/admin
+        - mountPath: /books/ebooks
+          name: library
+          readOnly: true
+          subPath: books/ebooks
+        - mountPath: /books/audiobooks
+          name: library
+          readOnly: true
+          subPath: books/audiobooks
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /bookdrop
+          name: bookdrop
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - |
+          set -eu
+          mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/root /pvc/secrets/db /pvc/secrets/admin
+          umask 077
+          for f in /pvc/secrets/root/ROOT_PASSWORD /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
+            if [ ! -s "$f" ]; then
+              tr -dc A-Za-z0-9 </dev/urandom | head -c 40 > "$f.tmp"
+              mv "$f.tmp" "$f"
+            fi
+          done
+        image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        imagePullPolicy: IfNotPresent
+        name: prepare
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /pvc
+          name: data
+      - args:
+        - mariadbd
+        - --bind-address=127.0.0.1
+        - --skip-name-resolve
+        env:
+        - name: MARIADB_ROOT_PASSWORD_FILE
+          value: /run/secrets/grimmory-root/ROOT_PASSWORD
+        - name: MARIADB_DATABASE
+          value: grimmory
+        - name: MARIADB_USER
+          value: grimmory
+        - name: MARIADB_PASSWORD_FILE
+          value: /run/secrets/grimmory-db/DATABASE_PASSWORD
+        image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          exec:
+            command:
+            - healthcheck.sh
+            - --connect
+          failureThreshold: 5
+          periodSeconds: 30
+          timeoutSeconds: 5
+        name: mariadb
+        readinessProbe:
+          exec:
+            command:
+            - healthcheck.sh
+            - --connect
+            - --innodb_initialized
+          failureThreshold: 3
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        restartPolicy: Always
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          exec:
+            command:
+            - healthcheck.sh
+            - --connect
+            - --innodb_initialized
+          failureThreshold: 60
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /var/lib/mysql
+          name: data
+          subPath: mariadb
+        - mountPath: /run/secrets/grimmory-db
+          name: data
+          readOnly: true
+          subPath: secrets/db
+        - mountPath: /run/secrets/grimmory-root
+          name: data
+          readOnly: true
+          subPath: secrets/root
+        - mountPath: /run/mysqld
+          name: mariadb-run
+        - mountPath: /tmp
+          name: mariadb-tmp
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: grimmory
+      - name: library
+        nfs:
+          path: /mnt/homelab/k8s/nfs
+          readOnly: true
+          server: 192.168.1.228
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: tmp
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: bookdrop
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
+        name: mariadb-run
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: mariadb-tmp

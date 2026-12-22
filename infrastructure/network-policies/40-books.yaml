@@ -1,5 +1,5 @@
-# books: Audiobookshelf and Calibre-Web Automated (apps/books/), their restic
-# CronJobs and the PostSync smoke Job. LazyLibrarian runs in `theater` and
+# books: Audiobookshelf, Calibre-Web Automated and Grimmory (apps/books/), the
+# restic CronJobs and the PostSync smoke Job. LazyLibrarian runs in `theater` and
 # reaches the library through the NFS share only (10-theater.yaml).
 #
 # From the manifests in apps/books/: no live flows to start from, because
@@ -142,6 +142,62 @@ spec:
             - port: "443"
               protocol: TCP
 ---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: grimmory
+  namespace: books
+spec:
+  description: >-
+    Grimmory: HTTP from the Gateway and the smoke Job, egress to Keycloak and
+    the metadata providers over HTTPS. Its MariaDB is on the pod's loopback.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: grimmory
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # library.lilalala.com -> grimmory :6060.
+    # apps/books/grimmory.yaml -- HTTPRoute `grimmory`.
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "6060"
+              protocol: TCP
+    # apps/books/kustomization.yaml -- postsync-smoke
+    # http://grimmory:6060/api/v1/healthcheck.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: postsync-smoke
+      toPorts:
+        - ports:
+            - port: "6060"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # OIDC at https://auth.lilalala.com (`world`; clients.conf --
+    # `grimmory`) and the metadata providers. No SMTP yet: send-to-Kindle
+    # would need 587 and a mail login.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
 # The restic CronJobs (apps/books/backup.yaml): two nightly backups and the
 # monthly prune, all to S3. They read volumes and talk to nothing in the
 # cluster. Selector as in 10-theater.yaml: job-name Exists.
@@ -189,7 +245,7 @@ metadata:
   namespace: books
 spec:
   description: >-
-    The PostSync smoke Job calls both apps once after a sync.
+    The PostSync smoke Job calls each app once after a sync.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: postsync-smoke
@@ -197,7 +253,7 @@ spec:
     ingress: false
     egress: false
   egress:
-    # apps/books/kustomization.yaml -- the two smoke URLs.
+    # apps/books/kustomization.yaml -- the smoke URLs.
     - toEndpoints:
         - matchLabels:
             app.kubernetes.io/name: audiobookshelf
@@ -211,4 +267,11 @@ spec:
       toPorts:
         - ports:
             - port: "8083"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: grimmory
+      toPorts:
+        - ports:
+            - port: "6060"
               protocol: TCP
