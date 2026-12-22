@@ -26,6 +26,7 @@ expected output, rollback. Pages for paging alerts are in
 | [immich-upgrade.md](immich-upgrade.md) | Immich server and database upgrades |
 | [arr-qbittorrent.md](arr-qbittorrent.md) | The *arr apps cannot reach qBittorrent |
 | [subtitles.md](subtitles.md) | Subtitles keep switching themselves off |
+| [auto-rollback-review.md](auto-rollback-review.md) | An automatic revert opened a review issue for a Renovate version: find the cause, merge it by hand or skip it |
 | [jamulus.md](jamulus.md) | Open Jamulus to remote players and close it; check, restart, upgrade; abuse |
 | [esphome-devices.md](esphome-devices.md) | Build, flash and debug the solar bridge and the car key board; add them to Home Assistant; rotate their keys; pair the car key |
 | [car-charging.md](car-charging.md) | evcc: change its config, its settings in `evcc.db`, fast mode and evcc restarts, evcc down for long, the supervised control test, the wall charger's address change, the MQTT password rotation |

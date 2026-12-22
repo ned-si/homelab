@@ -1,8 +1,8 @@
 #!/bin/bash
 # test_auto_rollback.sh -- scripts/ci/auto-rollback-decide.sh against a scratch
 # repository, scripts/ci/auto-rollback-act.sh and scripts/ci/auto-rollback-guard.sh against
-# a stubbed `gh` and `curl`, and scripts/ci/auto-rollback-keep.sh against a
-# fake GitHub backed by a scratch repository.
+# a stubbed `gh` and `curl`, and scripts/ci/auto-rollback-keep.sh and
+# -lift.sh against a fake GitHub backed by a scratch repository.
 #
 # The keep hooks are commands for the hook's own shell: single quotes.
 # shellcheck disable=SC2016
@@ -309,7 +309,7 @@ D1=$(printf 'a%.0s' $(seq 64)) D2=$(printf 'b%.0s' $(seq 64))
 # Split, or scripts/renovate-dryrun.js takes it for an annotation of this file.
 ANN="# renovate"":"
 mkdir -p .github platform/foo
-printf '{\n  packageRules: [\n    // %s\n  ],\n}\n' 'auto-rollback: blocks go above this line' > .github/renovate.json5
+printf '{\n  packageRules: [\n    // %s\n  ],\n}\n' 'auto-rollback: review gates go above this line' > .github/renovate.json5
 # foo_tag <tag@digest>: the annotated image tag of app foo.
 foo_tag() {
   printf 'image:\n  %s datasource=docker depName=docker.io/foo/bar\n  tag: %s\n  pullPolicy: IfNotPresent\n' "$ANN" "$1" \
@@ -339,12 +339,12 @@ git update-ref refs/remotes/origin/main HEAD
 o=$(run_decide APP=foo TRIGGER=on-health-degraded REVISION="$c_rb" NOW=$((T0 + 900)))
 expect_eq "Renovate update: revert" revert "$(get action "$o")"
 s=$(env NOW=$((T0 + 900)) APP=foo TRIGGER=on-health-degraded REVISION="$c_rb" "$DECIDE" 2>&1)
-expect_contains "Renovate update: the summary names the version it blocks" \
-  "renovate block: docker.io/foo/bar 1.2.4" "$s"
+expect_contains "Renovate update: the summary names the version it gates" \
+  "renovate gate: docker.io/foo/bar 1.2.4 (no automerge" "$s"
 c_dg=$(renovate $((T0 + 862)) "chore(deps): update foo/bar digest (#59)" "1.2.4@sha256:$D1")
 s=$(env MAIN_REF="$c_dg" NOW=$((T0 + 900)) APP=foo TRIGGER=on-health-degraded REVISION="$c_dg" "$DECIDE" 2>&1)
 expect_contains "digest update: still a revert" "decision: revert" "$s"
-check "digest update: no block" [ -z "$(grep 'renovate block' <<<"$s")" ]
+check "digest update: no gate" [ -z "$(grep 'renovate gate' <<<"$s")" ]
 git reset -q --hard "$c_rb"
 
 c_rbr=$(auto_revert $((T0 + 870)) "$c_rb" 61)
@@ -440,9 +440,18 @@ case "$*" in
       env GIT_INDEX_FILE="$idx" git update-index --index-info
     env GIT_INDEX_FILE="$idx" git write-tree ;;
   "api repos/o/r/git/commits --input - --jq .sha") echo revertcommit ;;
+  "api repos/o/r/git/ref/heads/auto-revert/"*)
+    [ "${REF_EXISTS:-}" = 1 ] && { echo '{}'; exit 0; }
+    echo '{"message":"Not Found"}'; exit 1 ;;
   "api repos/o/r/git/refs --input -")
-    [ "${REF_EXISTS:-}" = 1 ] && { echo "Reference already exists" >&2; exit 1; }
+    [ "${REF_EXISTS:-}${REF_RACE:-}" != "" ] && { echo "Reference already exists" >&2; exit 1; }
     echo '{}' ;;
+  "api repos/o/r/issues --input - --jq .number") echo 88 ;;
+  "project item-add 1 --owner o --url https://github.com/o/r/issues/88")
+    [ "${BOARD_FAIL:-}" = 1 ] && exit 1
+    echo '{}' ;;
+  "issue comment 88 --repo o/r --body "*) ;;
+  "issue close 88 --repo o/r --reason not planned --comment "*) ;;
   "api repos/o/r/pulls --input - --jq .number") echo 77 ;;
   "api repos/o/r/issues/77/labels --input -")
     [ "${LABEL_FAIL:-}" = 1 ] && exit 1
@@ -483,12 +492,12 @@ l=$(call 'issues/77/labels')
 expect_eq "label auto-rollback" auto-rollback "$(jq -r '.labels | join(",")' "$l.stdin")"
 m=$(call 'pr merge')
 expect_eq "auto-merge uses the owner token" owner-token "$(cat "$m.token")"
-check "revert: no issue is opened" [ -z "$(grep -lE 'repos/o/r/issues --input|issues\?state|/comments' "$tmp/log"/*.args 2>/dev/null)" ]
+check "revert: no issue is opened" [ -z "$(grep -lE 'repos/o/r/issues --input|issues\?state|/comments|^issue ' "$tmp/log"/*.args 2>/dev/null)" ]
 
 t=$(call 'git/trees')
 expect_eq "the revert tree is built on GitHub with the bot token" bot-token "$(cat "$t.token")"
 expect_eq "the revert tree is built on the parent's tree" "$(git rev-parse "$c_immich^{tree}")" "$(jq -r .base_tree "$t.stdin")"
-check "not a Renovate update: no block in the body" [ -z "$(jq -r .body "$p.stdin" | grep Renovate)" ]
+check "not a Renovate update: no gate in the body" [ -z "$(jq -r .body "$p.stdin" | grep Renovate)" ]
 
 reset_log
 out=$(env "${act_env[@]}" ACTION=revert REVERT_PARENT="$c_pw" \
@@ -527,6 +536,7 @@ reset_log
 out=$(env "${act_env[@]}" ACTION=revert REF_EXISTS=1 "$ACT" 2>&1) || bad "existing branch run failed: $out"
 check "existing branch: no second pull request" [ -z "$(call 'repos/o/r/pulls')" ]
 expect_contains "existing branch: said so" "already exists" "$out"
+check "existing branch: nothing created" [ -z "$(grep -lE -- '--input' "$tmp/log"/*.args 2>/dev/null)" ]
 
 reset_log
 out=$(env "${act_env[@]}" ACTION=skip STATEFUL=false "$ACT" 2>&1) || bad "skip run failed: $out"
@@ -541,26 +551,71 @@ else
 fi
 check "missing token: no API call" [ -z "$(ls "$tmp/log")" ]
 
-echo "act: a Renovate update is blocked in the revert (#2708)"
+echo "act: a Renovate update is gated and gets a review issue (#2788)"
+rb_env=(ACTION=revert APP=foo SHA="$c_rb" STATEFUL=false
+  SUBJECT="chore(deps): update foo/bar to v1.2.4" PR_TITLE="revert: chore(deps): update foo/bar to v1.2.4 (auto)"
+  REVERT_TREE="$(git rev-parse "$c_rb^^{tree}")")
 reset_log
-out=$(env "${act_env[@]}" ACTION=revert APP=foo SHA="$c_rb" STATEFUL=false \
-  SUBJECT="chore(deps): update foo/bar to v1.2.4" PR_TITLE="revert: chore(deps): update foo/bar to v1.2.4 (auto)" \
-  REVERT_TREE="$(git rev-parse "$c_rb^^{tree}")" "$ACT" 2>&1) || bad "Renovate revert failed: $out"
+: > "$tmp/act.out"
+out=$(env "${act_env[@]}" "${rb_env[@]}" GITHUB_OUTPUT="$tmp/act.out" "$ACT" 2>&1) || bad "Renovate revert failed: $out"
 t=$(jq -r .tree "$(call 'git/commits').stdin")
 expect_eq "Renovate revert: the image is back" "$(git show "$c_rb^:platform/foo/values.yaml")" \
   "$(git show "$t:platform/foo/values.yaml")"
 cfg=$(git show "$t:.github/renovate.json5")
-expect_contains "Renovate revert: the version is blocked" "matchDepNames: ['docker.io/foo/bar']," "$cfg"
+expect_contains "Renovate revert: the version is gated" "matchDepNames: ['docker.io/foo/bar']," "$cfg"
 expect_contains "Renovate revert: that version only" "matchNewValue: '/^1\\\\.2\\\\.4\$/'," "$cfg"
-expect_contains "Renovate revert: the rule disables it" "enabled: false," "$cfg"
+expect_contains "Renovate revert: no automerge" "automerge: false," "$cfg"
+expect_contains "Renovate revert: the train skips it" "addLabels: ['no-automerge']," "$cfg"
+check "Renovate revert: the version is not disabled" [ -z "$(grep 'enabled: false' <<<"$cfg")" ]
+expect_contains "Renovate revert: the gate names its issue" "description: 'auto-rollback gate: docker.io/foo/bar 1.2.4, review #88'," "$cfg"
+expect_contains "Renovate revert: the gate names the reverted commit" "// Reverted automatically: $c_rb." "$cfg"
 expect_eq "Renovate revert: nothing else changes" \
   "$({ git diff --name-only "$c_rb" "$c_rb^"; echo .github/renovate.json5; } | sort)" \
   "$(git diff --name-only "$c_rb" "$t" | sort)"
 b=$(call 'git/blobs')
 expect_eq "Renovate revert: the new config is uploaded" "$(git rev-parse "$t:.github/renovate.json5")" \
   "$(jq -r .content "$b.stdin" | base64 --decode | git hash-object --stdin)"
-expect_contains "Renovate revert: the body says so" \
-  'Renovate: `docker.io/foo/bar` `1.2.4` is blocked' "$(jq -r .body "$(call 'repos/o/r/pulls').stdin")"
+i=$(call 'repos/o/r/issues --input')
+expect_eq "review issue: opened with the bot token" bot-token "$(cat "$i.token")"
+expect_eq "review issue: labels" "area/delivery,type/task" "$(jq -r '.labels | join(",")' "$i.stdin")"
+expect_eq "review issue: title" "Review the reverted update: chore(deps): update foo/bar to v1.2.4" "$(jq -r .title "$i.stdin")"
+ib=$(jq -r .body "$i.stdin")
+expect_contains "review issue: what was reverted" "reverted ${c_rb:0:12} (\`chore(deps): update foo/bar to v1.2.4\`)" "$ib"
+expect_contains "review issue: why" "Argo CD reported \`on-health-degraded\` for \`foo\`" "$ib"
+expect_contains "review issue: the gated version" '- `docker.io/foo/bar` `1.2.4`' "$ib"
+expect_contains "review issue: the app" "https://argo.lilalala.com/applications/argo/foo" "$ib"
+expect_contains "review issue: the reverted commit" "https://github.com/o/r/commit/$c_rb" "$ib"
+expect_contains "review issue: its pull request" "Its pull request: #60" "$ib"
+expect_contains "review issue: the run" "Workflow run: https://example.invalid/run/1" "$ib"
+expect_contains "review issue: the decision" "Decision: newest commit." "$ib"
+expect_contains "review issue: the runbook" "docs/runbooks/auto-rollback-review.md" "$ib"
+check "review issue: opened before the commit" [ "${i##*/}" -lt "$(c=$(call 'git/commits'); echo "${c##*/}")" ]
+expect_eq "review issue: on the board with the owner token" owner-token "$(cat "$(call 'project item-add').token")"
+c=$(call 'issue comment 88')
+expect_contains "review issue: links the revert" "Revert pull request: #77." "$(cat "$c.args")"
+pb=$(jq -r .body "$(call 'repos/o/r/pulls').stdin")
+expect_contains "Renovate revert: the body links the review" "Review: #88" "$pb"
+expect_contains "Renovate revert: the body names the gate" \
+  'Renovate: `docker.io/foo/bar` `1.2.4` no longer automerges' "$pb"
+expect_eq "Renovate revert: outputs the issue for keep" 88 "$(sed -n 's/^issue=//p' "$tmp/act.out")"
+
+reset_log
+out=$(env "${act_env[@]}" "${rb_env[@]}" BOARD_FAIL=1 "$ACT" 2>&1) || bad "board failure stopped the revert: $out"
+expect_contains "board failure: warned" "could not add #88 to the board" "$out"
+check "board failure: auto-merge still on" [ -n "$(call 'pr merge')" ]
+
+reset_log
+out=$(env "${act_env[@]}" "${rb_env[@]}" REF_RACE=1 "$ACT" 2>&1) || bad "branch race failed: $out"
+check "branch race: no pull request" [ -z "$(call 'repos/o/r/pulls')" ]
+expect_contains "branch race: the issue is closed as a duplicate" "Duplicate" "$(cat "$(call 'issue close 88').args")"
+
+reset_log
+out=$(env "${act_env[@]}" "${rb_env[@]}" DRY_RUN=1 BOT_TOKEN= PR_TOKEN= "$ACT" 2>&1) || bad "dry run failed: $out"
+check "dry run: no API call at all" [ -z "$(ls "$tmp/log")" ]
+expect_contains "dry run: the issue it would open" 'would open issue "Review the reverted update: chore(deps): update foo/bar to v1.2.4"' "$out"
+expect_contains "dry run: the gate" "+      automerge: false," "$out"
+expect_contains "dry run: the pull request" "would open pull request" "$out"
+expect_contains "dry run: said so" "dry run: nothing is created" "$out"
 
 echo "keep"
 # A fake GitHub: the repository $UP stands for the one on GitHub, the fake gh
@@ -620,7 +675,7 @@ vals other v9 > "$tmp/vals.conflict"
 # commit (line 2 changed, app/new.yaml added), the revert commit act made on
 # branch auto-revert/<sha12>, and the runner's clone $K/work.
 # keep_setup <name> renovate: the bad commit is also a Renovate update of an
-# annotated image tag, and the base has the block marker in renovate.json5.
+# annotated image tag, and the base has the gate marker in renovate.json5.
 keep_setup() {
   K="$tmp/keep-$1"
   mkdir -p "$K/up/app" "$K/up/.github" "$K/log" "$K/hooks"
@@ -633,7 +688,7 @@ keep_setup() {
     cp "$tmp/vals.base" app/values.yaml
     echo one > other.txt
     if [ "${2:-}" = renovate ]; then
-      printf '{\n  packageRules: [\n    // auto-rollback: blocks go above this line\n  ],\n}\n' > .github/renovate.json5
+      printf '{\n  packageRules: [\n    // auto-rollback: review gates go above this line\n  ],\n}\n' > .github/renovate.json5
       printf '%s datasource=docker depName=foo/bar\ntag: 1.0.0\n' "$ANN" > app/image.yaml
     fi
     git add -A && git commit -qm "chore: base"
@@ -689,10 +744,11 @@ expect_eq "rebuild: blobs use the bot token" bot-token "$(cat "$(kcall 'git/blob
 keep_setup renovate renovate
 hook 2 "$(on_main "$tmp/vals.later" "echo two > other.txt" "fix(other): unrelated (#6)")"
 hook 4 'echo MERGED > "$KLOG/state"'
-out=$(keep) || bad "Renovate update: keep failed: $out"
+out=$(keep ISSUE=88) || bad "Renovate update: keep failed: $out"
 h=$(head_of)
-expect_contains "rebuilt Renovate revert keeps the block" "matchNewValue: '/^1\\\\.0\\\\.1\$/'," \
+expect_contains "rebuilt Renovate revert keeps the gate" "matchNewValue: '/^1\\\\.0\\\\.1\$/'," \
   "$(git -C "$K/up" show "$h:.github/renovate.json5")"
+expect_contains "rebuilt Renovate revert keeps its issue" "review #88'," "$(git -C "$K/up" show "$h:.github/renovate.json5")"
 expect_eq "rebuilt Renovate revert undoes the tag" 'tag: 1.0.0' "$(git -C "$K/up" show "$h:app/image.yaml" | tail -n 1)"
 expect_eq "rebuilt Renovate revert keeps the later change" two "$(git -C "$K/up" show "$h:other.txt")"
 
@@ -753,5 +809,144 @@ if out=$(keep MAX_POLLS=2); then bad "timeout: keep succeeded"; else ok "timeout
 expect_contains "timeout: said so" "still open after 2 checks" "$out"
 
 if keep SHA=nope >/dev/null; then bad "bad SHA accepted"; else ok "bad SHA refused"; fi
+if keep ISSUE='1;x' >/dev/null; then bad "bad ISSUE accepted"; else ok "bad ISSUE refused"; fi
+
+echo "lift (#2788)"
+# A fake GitHub on the scratch repository lift runs in: issue states in
+# $LLOG/issue.<n> (default OPEN), the lift branch as a local ref, one pull
+# request (number 99) once opened.
+LIFT="$REPO_ROOT/scripts/ci/auto-rollback-lift.sh"
+mkdir -p "$tmp/lbin"
+cat > "$tmp/lbin/gh" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+n=$(( $(ls "$LLOG" | grep -c args || true) + 1 ))
+printf '%s\n' "$*" > "$LLOG/$n.args"
+printf '%s\n' "$GH_TOKEN" > "$LLOG/$n.token"
+in=""
+case " $* " in *" --input - "*) in=$(cat); printf '%s' "$in" > "$LLOG/$n.stdin" ;; esac
+ref=refs/heads/auto-rollback/lift-gates
+case "$*" in
+  "issue view "*" --repo o/r --json state --jq .state") cat "$LLOG/issue.$3" 2>/dev/null || echo OPEN ;;
+  "issue close "*" --repo o/r --reason "*) echo CLOSED > "$LLOG/issue.$3" ;;
+  "api repos/o/r/git/ref/heads/auto-rollback/lift-gates --jq .object.sha")
+    git rev-parse -q --verify "$ref" || { echo '{"message":"Not Found"}'; exit 1; } ;;
+  "api repos/o/r/git/commits/"*" --jq "*)
+    c=${2##*/}
+    echo "$(git rev-parse "$c^{tree}") $(git rev-parse "$c^")" ;;
+  "api repos/o/r/git/blobs --input - --jq .sha")
+    jq -r .content <<<"$in" | base64 --decode | git hash-object -w --stdin ;;
+  "api repos/o/r/git/trees --input - --jq .sha")
+    idx="$LLOG/index.$n"
+    env GIT_INDEX_FILE="$idx" git read-tree "$(jq -r .base_tree <<<"$in")"
+    jq -r '.tree[] | "\(.mode) \(.sha)\t\(.path)"' <<<"$in" | env GIT_INDEX_FILE="$idx" git update-index --index-info
+    env GIT_INDEX_FILE="$idx" git write-tree ;;
+  "api repos/o/r/git/commits --input - --jq .sha")
+    git commit-tree "$(jq -r .tree <<<"$in")" -p "$(jq -r '.parents[0]' <<<"$in")" -m "$(jq -r .message <<<"$in")" ;;
+  "api repos/o/r/git/refs --input -") git update-ref "$(jq -r .ref <<<"$in")" "$(jq -r .sha <<<"$in")" ;;
+  "api -X PATCH repos/o/r/git/refs/heads/auto-rollback/lift-gates --input -") git update-ref "$ref" "$(jq -r .sha <<<"$in")" ;;
+  "pr list --repo o/r --head auto-rollback/lift-gates --state open --json number --jq "*) cat "$LLOG/pr" 2>/dev/null || true ;;
+  "api repos/o/r/pulls --input - --jq .number") echo 99 > "$LLOG/pr"; echo 99 ;;
+  "pr merge 99 --repo o/r --auto --squash") ;;
+  "api -X PATCH repos/o/r/pulls/99 --input -") ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/lbin/gh"
+
+L="$tmp/lift"
+mkdir -p "$L/repo/.github" "$L/repo/app" "$L/log"
+cd "$L/repo"
+git init -q -b main
+git config user.email t@example.invalid
+git config user.name t
+git config commit.gpgsign false
+printf '{\n  packageRules: [\n    // auto-rollback: review gates go above this line\n  ],\n}\n' > .github/renovate.json5
+lift_tag() {
+  printf '%s datasource=docker depName=foo/bar\ntag: %s\n%s datasource=docker depName=baz/qux\ntag: 3.0.0\n' "$ANN" "$1" "$ANN" > app/image.yaml
+}
+lift_tag 1.0.0
+git add -A && git commit -qm "chore: base"
+l_base=$(git rev-parse HEAD)
+lift_renovate() {
+  lift_tag "$1"
+  git add -A
+  GIT_AUTHOR_NAME='renovate[bot]' GIT_AUTHOR_EMAIL='29139614+renovate[bot]@users.noreply.github.com' \
+    git commit -qm "chore(deps): update foo/bar to v$1 (#$2)"
+  git rev-parse HEAD
+}
+l_bad=$(lift_renovate 1.0.1 70)
+# The automatic revert: the tag back, gates for foo/bar 1.0.1 (#81) and
+# baz/qux 3.0.1 (#82).
+lift_tag 1.0.0
+# shellcheck source=scripts/lib/auto_rollback.sh
+(. "$REPO_ROOT/scripts/lib/auto_rollback.sh" &&
+  ar_gate_rules "$l_bad" 81 "foo/bar 1.0.1" < .github/renovate.json5 |
+  ar_gate_rules "$l_bad" 82 "baz/qux 3.0.1") > "$L/cfg"
+/bin/cp -f "$L/cfg" .github/renovate.json5
+git add -A && git commit -qm "revert: chore(deps): update foo/bar to v1.0.1 (auto) (#71)"
+lift() { env PATH="$tmp/lbin:$PATH" LLOG="$L/log" REPO=o/r MAIN_REF=main BOT_TOKEN=bot-token PR_TOKEN=owner-token "$@" "$LIFT" 2>&1; }
+lcall() { { grep -l -- "$1" "$L/log"/*.args 2>/dev/null || true; } | sed 's/\.args$//'; }
+lreset() { rm -f "$L/log"/*.args "$L/log"/*.token "$L/log"/*.stdin; }
+lcfg() { git show "auto-rollback/lift-gates:.github/renovate.json5"; }
+
+out=$(lift) || bad "lift, issues open: failed: $out"
+expect_contains "issues open, nothing moved: nothing is done" "no review gate is done" "$out"
+check "issues open: only reads" [ -z "$(grep -lvE '^issue view ' "$L/log"/*.args)" ]
+
+lreset
+echo CLOSED > "$L/log/issue.82"
+out=$(lift) || bad "lift, #82 closed: failed: $out"
+expect_contains "#82 closed: pull request opened" "pull request #99, auto-merge on" "$out"
+check "#82 closed: its gate is gone" [ -z "$(lcfg | grep 'baz/qux')" ]
+expect_contains "#82 closed: the other gate stays" "review #81'," "$(lcfg)"
+expect_eq "#82 closed: the lift sits on main" "$(git rev-parse main)" "$(git rev-parse 'auto-rollback/lift-gates^')"
+expect_eq "#82 closed: only the config changes" .github/renovate.json5 "$(git diff --name-only main auto-rollback/lift-gates)"
+c=$(lcall 'git/commits --input')
+expect_eq "lift: commit with the bot token" bot-token "$(cat "$c.token")"
+expect_eq "lift: commit has no author, so GitHub signs it" false "$(jq -r 'has("author") or has("committer")' "$c.stdin")"
+check "lift: commit subject passes check-title.sh" "$REPO_ROOT/scripts/ci/check-title.sh" "$(git log -1 --format=%s auto-rollback/lift-gates)"
+expect_eq "lift: branch with the owner token, so ci runs" owner-token "$(cat "$(lcall 'git/refs --input').token")"
+p=$(lcall 'repos/o/r/pulls --input')
+expect_eq "lift: pull request with the owner token" owner-token "$(cat "$p.token")"
+check "lift: title passes check-title.sh" "$REPO_ROOT/scripts/ci/check-title.sh" "$(jq -r .title "$p.stdin")"
+expect_contains "lift: the body says why" '`baz/qux` `3.0.1` (#82): review #82 is closed.' "$(jq -r .body "$p.stdin")"
+check "#82 closed: no issue closed by lift" [ -z "$(lcall 'issue close')" ]
+
+lreset
+out=$(lift) || bad "lift again: failed: $out"
+expect_contains "same main, same lift: left alone" "already this lift" "$out"
+check "same main: no new commit" [ -z "$(lcall 'git/commits --input')" ]
+
+lreset
+l_new=$(lift_renovate 1.0.2 72)
+out=$(lift) || bad "lift, later version: failed: $out"
+expect_contains "later version merged: #81 closed" "closed #81: foo/bar moved to 1.0.2" "$out"
+c=$(lcall 'issue close 81')
+expect_eq "later version: closed as not planned" "not planned" "$(sed -nE 's/.* --reason (not planned|completed) .*/\1/p' "$c.args")"
+expect_contains "later version: the comment names the commit" "in ${l_new:0:12}" "$(cat "$c.args")"
+expect_eq "later version: closed with the bot token" bot-token "$(cat "$c.token")"
+expect_contains "later version: pull request rebuilt" "pull request #99 rebuilt" "$out"
+expect_eq "later version: rebuilt on the new main" "$l_new" "$(git rev-parse 'auto-rollback/lift-gates^')"
+expect_eq "every gate lifted: the config is the base's" "$(git show "$l_base:.github/renovate.json5")" "$(lcfg)"
+expect_eq "later version: branch moved with the owner token" owner-token \
+  "$(cat "$(lcall 'PATCH repos/o/r/git/refs').token")"
+check "later version: no second pull request" [ -z "$(lcall 'repos/o/r/pulls --input')" ]
+
+git reset -q --hard "$l_new^"
+git update-ref -d refs/heads/auto-rollback/lift-gates
+rm -f "$L/log/pr" "$L/log/issue.81"
+lreset
+lift_renovate 1.0.1 73 >/dev/null
+out=$(lift DRY_RUN=1 PR_TOKEN=) || bad "lift dry run: failed: $out"
+expect_contains "dry run: the gated version merged by hand closes as completed" "would close #81 (completed)" "$out"
+expect_contains "dry run: the diff" "-      description: 'auto-rollback gate: foo/bar 1.0.1, review #81'," "$out"
+check "dry run: only reads" [ -z "$(grep -lvE '^issue view ' "$L/log"/*.args)" ]
+check "dry run: no branch" [ -z "$(git for-each-ref refs/heads/auto-rollback)" ]
+
+git reset -q --hard "$l_base"
+out=$(lift) || bad "lift, no gate: failed: $out"
+expect_contains "no gate: said so" "no review gate on main" "$out"
+cd "$repo"
 
 finish

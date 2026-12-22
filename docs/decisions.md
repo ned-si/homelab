@@ -311,26 +311,44 @@ merge, which slows every update to catch the rare broken one. For the apps with 
 pull request says a revert does not undo a schema migration: restore from
 backup.
 
-A revert of a Renovate update also blocks the version it took back. The
-revert commit adds a rule to `.github/renovate.json5`, above the line
-`auto-rollback: blocks go above this line`: `matchDepNames` of the
-annotation, `matchNewValue` of that one version, `enabled: false`
-(`scripts/lib/auto_rollback.sh`). Later releases still come. Without it,
-Renovate opened the same update again as soon as the revert merged and
-automerged it: ClickHouse 26.12.2 on 2026-12-21 (#2694, reverted by #2705,
-merged again as #2706). A digest-only update, or a version outside an
-annotated `<key>: <value>` or `image: <repo>:<tag>` line, blocks nothing; for
-those the loop guard lets one more revert through when the commit right after
-an automatic revert is the change it took back (same patch-id), and only
-once. Rejected: closing Renovate's new pull request, which races the train's
-automerge, and an `allowedVersions` rule, which would replace the cap another
-rule sets for the same package (kubectl, mini-racer).
+A revert of a Renovate update also holds the version it took back for a
+review. The revert commit adds a gate to `.github/renovate.json5`, above the
+line `auto-rollback: review gates go above this line`: `matchDepNames` of the
+annotation, `matchNewValue` of that one version, `automerge: false`, label
+`no-automerge` (the Renovate train skips it) and a note in the pull request
+body (`scripts/lib/auto_rollback.sh`). Renovate still opens that update, so it
+is one click away once the cause is known. The run also opens a review issue
+(`area/delivery`, `type/task`): what was reverted, the failing Application and
+trigger, links to Argo CD, the commit, its pull request and the run. An agent
+or the operator follows
+[auto-rollback-review.md](runbooks/auto-rollback-review.md): merge the
+version by hand, or close Renovate's pull request to skip it, then close the
+issue with the reason. `.github/workflows/auto-rollback-lift.yaml`
+(`scripts/ci/auto-rollback-lift.sh`, after each push to `main`, each closed
+issue and once a day) removes a gate through an auto-merged pull request once
+its issue is closed or a later Renovate commit moved the package; in that
+case it closes the issue itself. So the file holds only open gates. Later
+releases are never gated.
+
+Without a gate, Renovate opened the same update again as soon as the revert
+merged and automerged it: ClickHouse 26.12.2 on 2026-12-21 (#2694, reverted
+by #2705, merged again as #2706). A digest-only update, or a version outside
+an annotated `<key>: <value>` or `image: <repo>:<tag>` line, gets no gate and
+no issue; for those the loop guard lets one more revert through when the
+commit right after an automatic revert is the change it took back (same
+patch-id), and only once. Rejected: `enabled: false` for the version (#2771),
+which drops it for good with nobody asked to look and leaves a rule per
+revert in the file; closing Renovate's new pull request, which races the
+train's automerge; an `allowedVersions` rule, which would replace the cap
+another rule sets for the same package (kubectl, mini-racer); and keeping
+the gate state outside the file (a label set on Renovate's pull request by a
+workflow), which races Renovate's own platform automerge.
 
 `main` requires an up-to-date `ci`, so any other merge leaves the revert
 BEHIND and auto-merge waits forever (#989). The same run then checks the pull
 request once a minute for up to an hour (`scripts/ci/auto-rollback-keep.sh`):
 each time `main` moves, it rebuilds the revert on the new `main` (`git
-merge-tree` and the Renovate block, then blobs, tree and commit through the
+merge-tree` and the review gate, then blobs, tree and commit through the
 Git Data API, so GitHub signs it; the first revert commit is built the same
 way) and moves the branch with `AUTO_ROLLBACK_TOKEN`, so `ci` runs again.
 It stops when the pull request merges or closes, closes it when `main`
@@ -348,10 +366,12 @@ ntfy.sh guard topic, the Actions secret `NTFY_TOPIC` plus `-guard`, which
 quiet hours do not mute). In an outage every app
 degrades at once and the last merge is not the cause.
 
-No GitHub issues: the failure is an alert (`homelab-argocd`,
+No GitHub issue for the failure itself: it is an alert (`homelab-argocd`,
 [observability.md](observability.md#argo-cd-alerts)) that resolves on its own,
-and the revert pull request is the record. Rejected: an issue per failure. It
-stays open after the app recovers, and an outage opens one per app.
+and the revert pull request is the record. The only issue is the review of a
+reverted Renovate version, which asks for a decision. Rejected: an issue per
+failure. It stays open after the app recovers, and an outage opens one per
+app.
 
 Test without side effects: `gh workflow run auto-rollback.yaml -f app=<app>
 -f revision=<sha>` (dry run by default) prints the decision and creates

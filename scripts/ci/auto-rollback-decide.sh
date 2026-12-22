@@ -46,8 +46,9 @@
 #      the cluster, not the merge.
 # Anything else is a skip, with the reason. Apps in STATEFUL_APPS get a note
 # in the revert pull request that a revert does not undo a schema migration.
-# A revert of a Renovate update lists the versions it blocks in Renovate
-# (scripts/lib/auto_rollback.sh; auto-rollback-act.sh adds the blocks).
+# A revert of a Renovate update lists the versions it gates in Renovate
+# (scripts/lib/auto_rollback.sh; auto-rollback-act.sh opens the review issue
+# and adds the gates).
 #
 # Environment: APP, TRIGGER (on-sync-failed | on-health-degraded |
 # on-health-progressing), REVISION
@@ -263,7 +264,7 @@ echo "decision: $action ($reason)"
 if [ "$action" = revert ]; then
   while read -r dep v; do
     [ -n "$v" ] || continue
-    echo "renovate block: $dep $v"
+    echo "renovate gate: $dep $v (no automerge until its review issue is closed)"
   done <<<"$(ar_updates "$sha")"
 fi
 [ "$action" = skip ] && echo "no revert and no issue; the Argo CD alerts report the failure"

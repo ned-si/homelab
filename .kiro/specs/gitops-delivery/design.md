@@ -31,7 +31,8 @@ check, policies, merge, revert) is a script with fixed inputs, run in CI.
 | `.github/renovate.json5` | Automerge, caps with reasons, variant keeps, digest grouping |
 | `.github/workflows/renovate-render.yaml`, `scripts/ci/commit-render.sh` | Re-render on Renovate branches |
 | `components/postsync-smoke` | Deploy-time probe Job per user-facing app |
-| `.github/workflows/auto-rollback.yaml`, `scripts/ci/auto-rollback-{decide,guard,act,keep}.sh` | Revert decision, outage guard, revert PR, kept on top of `main` until it merges |
+| `.github/workflows/auto-rollback.yaml`, `scripts/ci/auto-rollback-{decide,guard,act,keep}.sh` | Revert decision, outage guard, revert PR (with the review issue and Renovate gate of a reverted update), kept on top of `main` until it merges |
+| `.github/workflows/auto-rollback-lift.yaml`, `scripts/ci/auto-rollback-lift.sh` | Removes a Renovate review gate once its issue is closed or a later version merged |
 | `scripts/pr-merge.sh`, `scripts/lib/merge_lock.sh` | Auto-merge on a green `ci`, requested inside the merge lock after a signed rebase |
 | `.github/workflows/renovate-next.yaml`, `scripts/ci/renovate-next.sh` | The Renovate train: one Renovate pull request rebased at a time, held while another merge is in flight |
 | `infrastructure/cilium-smoke`, `scripts/ci/talos-upgrade-rehearsal.sh`, `GatewayDown` | A Cilium change proves the Gateway before and after it merges |
