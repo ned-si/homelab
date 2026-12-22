@@ -1,32 +1,38 @@
 # shellcheck shell=bash
-# auto_rollback.sh -- shared by auto-rollback-decide.sh, -act.sh and
-# -keep.sh; sourced, not run.
+# auto_rollback.sh -- shared by auto-rollback-decide.sh, -act.sh, -keep.sh
+# and -lift.sh; sourced, not run.
 #
-# A revert of a Renovate update also blocks the version it took back
-# (#2708): otherwise Renovate opens the same update again as soon as the
-# revert merges, and it automerges on green CI. The block is a packageRule in
+# A revert of a Renovate update gates the version it took back (#2708,
+# #2788): otherwise Renovate opens the same update again as soon as the
+# revert merges, and it automerges on green CI. The gate is a packageRule in
 # .github/renovate.json5, added in the revert commit itself, above the line
-# AR_MARKER:
+# AR_MARKER, with the review issue act opens:
 #
-#   matchDepNames: ['<depName>'], matchNewValue: '/^<version>$/', enabled: false
+#   // Reverted automatically: <sha>.
+#   description: 'auto-rollback gate: <depName> <version>, review #<issue>'
+#   matchDepNames: ['<depName>'], matchNewValue: '/^<version>$/'
+#   automerge: false, addLabels: ['no-automerge'], prBodyNotes: [...]
 #
-# It drops that one update; the next release is not blocked. A Renovate
+# Renovate still opens that one update, without automerge; the next release
+# is not gated. auto-rollback-lift.sh removes the rule once the issue is
+# closed or a later Renovate update of the package merged. A Renovate
 # update is a commit authored by renovate[bot]; its versions are the values
 # under a `renovate:` annotation (datasource=<ds> depName=<name>) it changed,
 # in the shapes the regex managers of renovate.json5 read: `<key>: <value>`
 # (tag, version, targetRevision, ... or an UPPER_CASE variable) and
 # `image: <repo>:<value>`, a digest after `@` dropped. A digest-only update and
-# the other shapes (release URLs, go.mod, Dockerfiles) block nothing.
+# the other shapes (release URLs, go.mod, Dockerfiles) gate nothing.
 #
 # ar_push_tree builds a local tree on GitHub, which knows none of the trees
-# git merge-tree or ar_block_tree write. Callers define `die` and `bot` (gh
+# git merge-tree or ar_gate_tree write. Callers define `die` and `bot` (gh
 # with the bot token) and set REPO.
 #
-# AR_TREE and AR_BLOCKED are results for the callers.
+# AR_TREE and AR_GATED are results for the callers.
 # shellcheck disable=SC2034
 
 AR_CONFIG=.github/renovate.json5
-AR_MARKER='// auto-rollback: blocks go above this line'
+AR_MARKER='// auto-rollback: review gates go above this line'
+AR_GATE='auto-rollback gate: '
 AR_RENOVATE='29139614+renovate[bot]@users.noreply.github.com'
 
 # ar_updates <sha>: "<depName> <version>" per version a Renovate commit
@@ -61,55 +67,97 @@ ar_updates() {
     grep -E '^[A-Za-z0-9._/@-]+ [A-Za-z0-9._+-]+$' | sort -u || true
 }
 
-# ar_block_rules <sha> <updates>: the config on stdin with a rule per update
-# ("<depName> <version>" lines) above AR_MARKER. Fails without the marker.
-ar_block_rules() {
-  local sha=$1 updates=$2 dep v rules=""
+# ar_gates: "<issue> <sha> <depName> <version>" per gate in the config on
+# stdin.
+ar_gates() {
+  AR_GATE=$AR_GATE awk '
+    /^    \{$/ { sha = ""; next }
+    /^      \/\/ Reverted automatically: [0-9a-f]+\.$/ { sha = $NF; sub(/\.$/, "", sha); next }
+    index($0, "      description: \047" ENVIRON["AR_GATE"]) == 1 {
+      s = substr($0, length("      description: \047" ENVIRON["AR_GATE"]) + 1)
+      if (match(s, /^[^ ]+ [^ ,]+, review #[0-9]+\047,$/)) {
+        split(s, f, /[ ,#\047]+/)
+        print f[4], (sha == "" ? "-" : sha), f[1], f[2]
+      }
+    }'
+}
+
+# ar_drop_gates <prefix>...: the config on stdin without the gate blocks
+# whose description starts with one of the prefixes (after
+# "description: '").
+ar_drop_gates() {
+  local IFS=$'\n'
+  AR_DROP="$*" awk '
+    BEGIN { n = split(ENVIRON["AR_DROP"], drop, "\n") }
+    !inb && /^    \{$/ { inb = 1; buf = $0 "\n"; skip = 0; next }
+    inb {
+      buf = buf $0 "\n"
+      if ($0 ~ /^      description: \047/) {
+        s = substr($0, length("      description: \047") + 1)
+        for (i = 1; i <= n; i++) if (drop[i] != "" && index(s, drop[i]) == 1) skip = 1
+      }
+      if ($0 ~ /^    \},$/) { if (!skip) printf "%s", buf; inb = 0 }
+      next
+    }
+    { print }
+    END { if (inb) printf "%s", buf }'
+}
+
+# ar_gate_rules <sha> <issue> <updates>: the config on stdin with a gate per
+# update ("<depName> <version>" lines) above AR_MARKER, in place of any
+# gate of the same version. Fails without the marker.
+ar_gate_rules() {
+  local sha=$1 issue=$2 updates=$3 dep v rules="" drops=()
   while read -r dep v; do
     [ -n "$v" ] || continue
+    drops+=("$AR_GATE$dep $v, ")
     rules+="    {
-      // Reverted automatically in ${sha:0:12}.
-      description: 'auto-rollback: skip $dep $v',
+      // Reverted automatically: $sha.
+      description: '$AR_GATE$dep $v, review #$issue',
       matchDepNames: ['$dep'],
       matchNewValue: '/^$(sed -E 's/[.+]/\\\\&/g' <<<"$v")\$/',
-      enabled: false,
+      automerge: false,
+      addLabels: ['no-automerge'],
+      prBodyNotes: ['Held for review after an automatic revert: #$issue (docs/runbooks/auto-rollback-review.md).'],
     },
 "
   done <<<"$updates"
   # ENVIRON, not -v: awk would read the backslashes as escapes.
-  AR_MARKER=$AR_MARKER AR_RULES=$rules awk '
+  ar_drop_gates "${drops[@]}" | AR_MARKER=$AR_MARKER AR_RULES=$rules awk '
     index($0, ENVIRON["AR_MARKER"]) && !done { printf "%s", ENVIRON["AR_RULES"]; done = 1 }
     { print }
     END { exit !done }'
 }
 
-# ar_block_tree <sha> <tree>: AR_TREE is <tree> with a Renovate block for
-# each version the commit moved to that is not blocked yet, AR_BLOCKED those
-# "<depName> <version>" lines. Nothing to block, or no marker: AR_TREE is
-# <tree>, AR_BLOCKED empty; a block never stops the revert.
-ar_block_tree() {
-  local sha=$1 tree=$2 updates="" dep v mode blob dir
-  AR_TREE=$tree AR_BLOCKED=""
+# ar_set_config <tree> <file>: AR_TREE is <tree> with <file> as AR_CONFIG.
+ar_set_config() {
+  local tree=$1 file=$2 mode blob dir
   mode=$(git ls-tree "$tree" -- "$AR_CONFIG" | cut -d' ' -f1)
-  [ -n "$mode" ] || return 0
+  blob=$(git hash-object -w "$file")
+  dir=$(mktemp -d)
+  GIT_INDEX_FILE="$dir/index" git read-tree "$tree"
+  GIT_INDEX_FILE="$dir/index" git update-index --cacheinfo "${mode:-100644},$blob,$AR_CONFIG"
+  AR_TREE=$(GIT_INDEX_FILE="$dir/index" git write-tree)
+  rm -rf "$dir"
+}
+
+# ar_gate_tree <sha> <tree> <issue>: AR_TREE is <tree> with a review gate
+# for each version the commit moved to, AR_GATED those "<depName> <version>"
+# lines. Nothing to gate, or no marker: AR_TREE is <tree>, AR_GATED empty; a
+# gate never stops the revert.
+ar_gate_tree() {
+  local sha=$1 tree=$2 issue=$3 updates dir
+  AR_TREE=$tree AR_GATED=""
+  updates=$(ar_updates "$sha")
+  [ -n "$updates" ] || return 0
+  [ -n "$(git ls-tree "$tree" -- "$AR_CONFIG")" ] || return 0
   dir=$(mktemp -d)
   git show "$tree:$AR_CONFIG" > "$dir/old"
-  while read -r dep v; do
-    [ -n "$v" ] || continue
-    grep -qF -- "description: 'auto-rollback: skip $dep $v'" "$dir/old" || updates+="$dep $v"$'\n'
-  done <<<"$(ar_updates "$sha")"
-  if [ -z "$updates" ]; then
-    rm -rf "$dir"
-    return 0
-  fi
-  if ar_block_rules "$sha" "$updates" < "$dir/old" > "$dir/new"; then
-    blob=$(git hash-object -w "$dir/new")
-    GIT_INDEX_FILE="$dir/index" git read-tree "$tree"
-    GIT_INDEX_FILE="$dir/index" git update-index --cacheinfo "$mode,$blob,$AR_CONFIG"
-    AR_TREE=$(GIT_INDEX_FILE="$dir/index" git write-tree)
-    AR_BLOCKED=${updates%$'\n'}
+  if ar_gate_rules "$sha" "$issue" "$updates" < "$dir/old" > "$dir/new"; then
+    ar_set_config "$tree" "$dir/new"
+    AR_GATED=$updates
   else
-    echo "::warning::auto-rollback: no '$AR_MARKER' in $AR_CONFIG; ${sha:0:12} is not blocked in Renovate" >&2
+    echo "::warning::auto-rollback: no '$AR_MARKER' in $AR_CONFIG; ${sha:0:12} is not gated in Renovate" >&2
   fi
   rm -rf "$dir"
 }

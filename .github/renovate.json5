@@ -592,12 +592,6 @@
       allowedVersions: '<1.39.0',
     },
     {
-      // The 26.12.2 image has no /bin/bash: StartError, SigNoz down (#2706).
-      description: 'Skip ClickHouse server 26.12.2',
-      matchPackageNames: ['docker.io/clickhouse/clickhouse-server'],
-      allowedVersions: '!/^26\\.12\\.2$/',
-    },
-    {
       // From 0.13.0 the musllinux aarch64 wheel of mini-racer is glibc-linked
       // (needs ld-linux-aarch64.so.1), so V8 does not load in the Alpine
       // Home Assistant image (apps/home/home-assistant.yaml). Lift when a
@@ -718,12 +712,13 @@
       matchManagers: ['terraform'],
       rangeStrategy: 'pin',
     },
-    // AUTO-ROLLBACK BLOCKS. An automatic revert of a Renovate update adds a
-    // rule here that drops the version it took back, so Renovate does not
-    // merge it again (scripts/lib/auto_rollback.sh). Later releases still
-    // come. Last in the list, so no other rule turns them back on; delete one
-    // once a later version is deployed.
-    // auto-rollback: blocks go above this line
+    // AUTO-ROLLBACK REVIEW GATES. An automatic revert of a Renovate update
+    // adds a rule here: that one version still gets its pull request, without
+    // automerge, until its review issue is closed or a later version merges;
+    // auto-rollback-lift.yaml then removes the rule. Last, so no rule above
+    // turns automerge back on. Not edited by hand
+    // (docs/runbooks/auto-rollback-review.md).
+    // auto-rollback: review gates go above this line
   ],
 
   vulnerabilityAlerts: {

@@ -168,12 +168,19 @@ without me, but never during an outage it did not cause.
    signs, for up to an hour; IF the revert no longer applies, THEN the run
    SHALL fail. (`scripts/ci/auto-rollback-keep.sh`,
    `tests/bash/test_auto_rollback.sh`)
-6. WHEN the workflow reverts a Renovate update, THE revert SHALL add a rule
-   to `.github/renovate.json5` that disables that one version; AND WHEN the
-   commit right after an automatic revert is the same change again, THE
-   workflow SHALL revert it again, the first time only. (#2708;
-   `scripts/lib/auto_rollback.sh`, `tests/bash/test_auto_rollback.sh`,
-   `tests/test_renovate_config.py`)
+6. WHEN the workflow reverts a Renovate update, THE revert SHALL add a gate
+   to `.github/renovate.json5` that turns automerge off for that one version
+   and keeps its pull request, AND THE workflow SHALL open a review issue
+   with the reverted commit, the failing app and the evidence links; AND
+   WHEN the commit right after an automatic revert is the same change again,
+   THE workflow SHALL revert it again, the first time only. (#2708, #2788;
+   `scripts/lib/auto_rollback.sh`, `scripts/ci/auto-rollback-act.sh`,
+   `tests/bash/test_auto_rollback.sh`, `tests/test_renovate_config.py`)
+7. WHEN a gate's review issue is closed, or a later Renovate commit moved
+   its package, THE workflow `auto-rollback-lift` SHALL remove the gate
+   through an auto-merged pull request, and close the issue in the second
+   case. (#2788; `scripts/ci/auto-rollback-lift.sh`,
+   `tests/bash/test_auto_rollback.sh`)
 
 ### Requirement 5: Cilium changes are rehearsed, timed and undo themselves
 

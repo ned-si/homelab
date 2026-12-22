@@ -19,8 +19,8 @@
 #                          2. a conflict: stop and fail, the revert no longer
 #                             applies; the same tree as main: main already
 #                             undoes SHA, so the pull request is closed;
-#                          3. otherwise the Renovate block of a reverted
-#                             update is added again
+#                          3. otherwise the review gate of a reverted
+#                             Renovate update (ISSUE) is added again
 #                             (scripts/lib/auto_rollback.sh), and the
 #                             changed blobs, the tree and a
 #                             commit with main as its parent go through the
@@ -37,7 +37,8 @@
 #
 # Environment: REPO (owner/name), PR (number), SHA (the reverted commit),
 # HEAD_SHA (the revert commit auto-rollback-act.sh created), BASE (its
-# parent, the main it was built on; default SHA), BOT_TOKEN,
+# parent, the main it was built on; default SHA), ISSUE (the review issue
+# act opened for a Renovate update, else empty), BOT_TOKEN,
 # PR_TOKEN, POLL (default 60), MAX_POLLS (default 60), REMOTE (default
 # origin). Runs in a full clone of the repository (fetch-depth 0).
 #
@@ -59,6 +60,8 @@ die() { echo "::error::auto-rollback-keep: $*" >&2; exit 1; }
 [[ "${HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || die "bad HEAD_SHA"
 BASE=${BASE:-$SHA}
 [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || die "bad BASE"
+ISSUE=${ISSUE:-}
+[[ "$ISSUE" =~ ^[0-9]*$ ]] || die "bad ISSUE"
 [[ "$POLL" =~ ^[0-9]+$ ]] || die "bad POLL"
 [[ "$MAX_POLLS" =~ ^[0-9]+$ ]] || die "bad MAX_POLLS"
 
@@ -91,8 +94,10 @@ rebuild() {
     return 0
   fi
 
-  ar_block_tree "$SHA" "$tree"
-  tree=$AR_TREE
+  if [ -n "$ISSUE" ]; then
+    ar_gate_tree "$SHA" "$tree" "$ISSUE"
+    tree=$AR_TREE
+  fi
   ar_push_tree "$main_tree" "$tree"
 
   [ -n "$message" ] || message=$(bot api "repos/$REPO/git/commits/$HEAD_SHA" --jq '.message')

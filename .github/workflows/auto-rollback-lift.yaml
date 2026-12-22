@@ -1,0 +1,52 @@
+---
+# Lift the review gates an automatic revert put in .github/renovate.json5
+# once their review issue is closed or a later Renovate update of the package
+# merged (scripts/ci/auto-rollback-lift.sh,
+# docs/decisions.md#automatic-rollback). Runs after each push to main and
+# each closed issue; the daily schedule catches a merge or a close that fired
+# no event. Without a gate that is done it changes nothing. The pull request
+# uses the AUTO_ROLLBACK_TOKEN secret, so ci runs on it.
+name: auto-rollback-lift
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [closed]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One lift at a time; a push during a run queues behind it.
+concurrency:
+  group: auto-rollback-lift
+  cancel-in-progress: false
+
+jobs:
+  lift:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      # The lift commit (signed by GitHub).
+      contents: write
+      # Reads the review issues, closes the ones a later version made moot.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # A gate is done when a Renovate commit after the reverted one moved
+          # its package.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lift
+        env:
+          REPO: ${{ github.repository }}
+          BOT_TOKEN: ${{ github.token }}
+          PR_TOKEN: ${{ secrets.AUTO_ROLLBACK_TOKEN }}
+        run: |
+          set -euo pipefail
+          scripts/ci/auto-rollback-lift.sh | tee -a "$GITHUB_STEP_SUMMARY"

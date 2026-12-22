@@ -212,14 +212,42 @@ def test_renovate_train_runs_after_every_ci_run_2095():
     assert "branches" not in trigger and "branches-ignore" not in trigger
 
 
-def test_auto_rollback_blocks_only_the_reverted_version_2708():
-    # #2708: Renovate merged ClickHouse 26.12.2 again right after its automatic revert.
-    out = subprocess.run(["bash", "-c", '. scripts/lib/auto_rollback.sh && ar_block_rules "$0" "$1"',
-                          "0" * 40, "mini-racer 0.12.4"],
-                         cwd=REPO, input=CONFIG.read_text(), capture_output=True, text=True, check=True).stdout
-    cfg = json5(out)
+def gate(updates, issue="42", config=None):
+    """The config with the review gates auto-rollback adds for `updates` ("<depName> <version>" lines)."""
+    return subprocess.run(["bash", "-c", '. scripts/lib/auto_rollback.sh && ar_gate_rules "$0" "$1" "$2"',
+                           "0" * 40, issue, updates],
+                          cwd=REPO, input=config or CONFIG.read_text(), capture_output=True, text=True,
+                          check=True).stdout
+
+
+@pytest.mark.parametrize("dep, pkg, current, version, later", [
+    # #2708: ClickHouse 26.12.2 automerged again right after its automatic revert.
+    ("docker.io/clickhouse/clickhouse-server", {"datasource": "docker"}, "26.11.26", "26.12.2", "26.12.3"),
+    # The gate keeps the cap another rule sets for the same package.
+    ("mini-racer", {"datasource": "pypi"}, "0.12.3", "0.12.4", "0.12.5"),
+])
+def test_auto_rollback_gates_only_the_reverted_version_2788(dep, pkg, current, version, later):
+    # #2788: the reverted version waits for a review instead of being disabled.
+    cfg = json5(gate(f"{dep} {version}"))
     assert cfg["packageRules"][:-1] == CFG["packageRules"]
-    dep = {"packageName": "mini-racer", "datasource": "pypi", "updateType": "patch"}
-    assert effective(cfg, newValue="0.12.4", **dep)["enabled"] is False
-    later = effective(cfg, newValue="0.12.5", **dep)
-    assert later["enabled"] is True and later["allowedVersions"] == "<0.13.0"
+    d = {"packageName": dep, "updateType": "patch", "currentValue": current, **pkg}
+    held = effective(cfg, newValue=version, **d)
+    assert held["enabled"] is True and held["automerge"] is False
+    assert "no-automerge" in held["labels"] and "#42" in held["prBodyNotes"][0]
+    nxt = effective(cfg, newValue=later, **d)
+    assert nxt == effective(newValue=later, **d) and nxt["automerge"] is True
+
+
+def test_auto_rollback_gate_is_lifted_cleanly_2788():
+    # Lifting the last gate gives the file back as it was; a second gate of the same version replaces the first.
+    text = CONFIG.read_text()
+    one = gate("docker.io/foo/bar 1.2.4\nfoo 2.0.0")
+    two = gate("docker.io/foo/bar 1.2.4", issue="43", config=one)
+    gates = subprocess.run(["bash", "-c", ". scripts/lib/auto_rollback.sh && ar_gates"], cwd=REPO, input=two,
+                           capture_output=True, text=True, check=True).stdout.split("\n")
+    assert gates[:2] == [f"42 {'0' * 40} foo 2.0.0", f"43 {'0' * 40} docker.io/foo/bar 1.2.4"]
+    lifted = subprocess.run(["bash", "-c", '. scripts/lib/auto_rollback.sh && ar_drop_gates "$@"', "x",
+                             "auto-rollback gate: docker.io/foo/bar 1.2.4, review #43'",
+                             "auto-rollback gate: foo 2.0.0, review #42'"],
+                            cwd=REPO, input=two, capture_output=True, text=True, check=True).stdout
+    assert lifted == text

@@ -7,7 +7,9 @@
 # rails (scripts/ci/auto-rollback-decide.sh) and the outage guard
 # (scripts/ci/auto-rollback-guard.sh). `act` runs only for a revert: an
 # auto-merged revert pull request labelled `auto-rollback`, kept up to date
-# with main until it merges (scripts/ci/auto-rollback-act.sh, -keep.sh).
+# with main until it merges (scripts/ci/auto-rollback-act.sh, -keep.sh). A
+# revert of a Renovate update also opens a review issue and gates that
+# version in .github/renovate.json5; auto-rollback-lift.yaml lifts the gate.
 # Anything else is a skip in the run summary; the failure is an alert.
 #
 # Manual test: `gh workflow run auto-rollback.yaml -f app=<app>
@@ -104,6 +106,8 @@ jobs:
     permissions:
       # The revert commit (signed by GitHub) and its branch.
       contents: write
+      # The review issue of a reverted Renovate update.
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,6 +144,7 @@ jobs:
           HEAD_SHA: ${{ steps.revert.outputs.commit }}
           SHA: ${{ needs.decide.outputs.sha }}
           BASE: ${{ needs.decide.outputs.revert_parent }}
+          ISSUE: ${{ steps.revert.outputs.issue }}
           REPO: ${{ github.repository }}
           BOT_TOKEN: ${{ github.token }}
           PR_TOKEN: ${{ secrets.AUTO_ROLLBACK_TOKEN }}
