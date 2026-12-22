@@ -1901,3 +1901,124 @@ def test_outside_probe(tmp_path, targets, interval, extra, want):
 
 def test_outside_probe_real_targets():
     assert len(json.loads((REPO / "bootstrap/outside-probe/lambda/targets.json").read_text())) == 12
+
+
+def sealed(name, ns="home"):
+    return (f"apiVersion: v1\nkind: Secret\nmetadata:\n  name: {name}\n  namespace: {ns}\n"
+            "stringData:\n  password: ENC[AES256_GCM,data:x,type:str]\nsops:\n  version: 3.11.0\n")
+
+
+def ha_pod(**ref):
+    """A Home Assistant Deployment; `ref` is one of env, envFrom, volume, projected, with the Secret name."""
+    (how, secret), = ref.items()
+    optional = how.endswith("_optional")
+    how = how.removesuffix("_optional")
+    c = {"name": "app", "image": "x"}
+    pod = {"containers": [c], "volumes": []}
+    if how == "env":
+        c["env"] = [{"name": "P", "valueFrom": {"secretKeyRef": {"name": secret, "key": "password",
+                                                                  "optional": optional}}}]
+    elif how == "envFrom":
+        c["envFrom"] = [{"secretRef": {"name": secret}}]
+    elif how == "volume":
+        pod["volumes"] = [{"name": "s", "secret": {"secretName": secret, "optional": optional}}]
+    elif how == "projected":
+        pod["volumes"] = [{"name": "s", "projected": {"sources": [{"secret": {"name": secret}}]}}]
+    return {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "home-assistant", "namespace": "home"},
+            "spec": {"template": {"spec": pod}}}
+
+
+def ha_deploy(pod):
+    return {"deploy/apps/home/deployment-home-assistant.yaml": json.dumps(pod) + "\n"}
+
+
+def secret_policy(tmp_path, before, after, pod, *extra):
+    """Commit `before` as the base, write `after`, run with --base HEAD over a render holding `pod`."""
+    root = tmp_path / "repo"
+    policy(tmp_path, files=before, renders=[("home", "3", "apps", "home", [pod])])
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org",
+                    "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], check=True)
+    for rel, text in after.items():
+        write(root, rel, text)
+    r = subprocess.run([sys.executable, str(SCRIPTS / "repo_policy.py"), "--render", str(tmp_path / "render"),
+                        "--repo-root", str(root), "--base", "HEAD", *extra], capture_output=True, text=True)
+    return [f for f in fails(r) if "secret-before-consumer" in f], r
+
+
+BASE_SECRETS = {"apps/secrets/seerr.sops.yaml": sealed("seerr")}
+
+
+@pytest.mark.parametrize("how", ["env", "envFrom", "volume", "projected"])
+def test_secret_before_consumer_same_pr(tmp_path, how):
+    """#2672 added Secret home/evohome and Home Assistant's use of it in one PR; the pod waited 5 min (#2681)."""
+    pod = ha_pod(**{how: "evohome"})
+    after = {"apps/secrets/evohome.sops.yaml": sealed("evohome"), **ha_deploy(pod)}
+    got, r = secret_policy(tmp_path, BASE_SECRETS, after, pod)
+    assert got == ["FAIL secret-before-consumer: home: Deployment home/home-assistant needs Secret home/evohome, "
+                   "which apps/secrets/evohome.sops.yaml adds in this pull request; secrets-apps can sync minutes "
+                   "after the app, so its pod waits in CreateContainerConfigError. Merge the Secret in its own "
+                   "pull request first (#2672, #2681)"], r.stdout
+
+
+@pytest.mark.parametrize("before,after,pod", [
+    # The Secret merged first: the consumer follows in its own PR.
+    ({**BASE_SECRETS, "apps/secrets/evohome.sops.yaml": sealed("evohome")}, ha_deploy(ha_pod(env="evohome")),
+     ha_pod(env="evohome")),
+    # The Secret alone.
+    (BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome")}, ha_pod(env="seerr")),
+    # An optional reference starts without it.
+    (BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome"), **ha_deploy(ha_pod(env_optional="evohome"))},
+     ha_pod(env_optional="evohome")),
+    (BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome"),
+                    **ha_deploy(ha_pod(volume_optional="evohome"))}, ha_pod(volume_optional="evohome")),
+    # Same name, other namespace.
+    (BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome", ns="evcc"),
+                    **ha_deploy(ha_pod(env="evohome"))}, ha_pod(env="evohome")),
+    # A Secret moved between sealed files is not new.
+    ({"apps/secrets/a.sops.yaml": sealed("evohome")},
+     {"apps/secrets/a.sops.yaml": sealed("seerr"), "apps/secrets/b.sops.yaml": sealed("evohome"),
+      **ha_deploy(ha_pod(env="evohome"))}, ha_pod(env="evohome")),
+    # A deploy/ pod on the base already needed it: the Secret only moves into git.
+    ({**BASE_SECRETS, **ha_deploy(ha_pod(envFrom="evohome"))},
+     {"apps/secrets/evohome.sops.yaml": sealed("evohome")}, ha_pod(envFrom="evohome")),
+    # A Helm chart's pod (not in deploy/) whose base values name it.
+    ({**BASE_SECRETS, "apps/home/values.yaml": "existingSecret: evohome\n"},
+     {"apps/secrets/evohome.sops.yaml": sealed("evohome")}, ha_pod(env="evohome")),
+])
+def test_secret_before_consumer_passes(tmp_path, before, after, pod):
+    got, r = secret_policy(tmp_path, before, after, pod)
+    assert got == [], r.stdout
+    assert "secret-before-consumer" in r.stdout
+
+
+def test_secret_before_consumer_checks_the_base_namespace(tmp_path):
+    """A base deploy/ pod in another namespace does not make home/evohome exist."""
+    other = ha_pod(env="evohome")
+    other["metadata"]["namespace"] = "evcc"
+    before = {**BASE_SECRETS, "deploy/apps/evcc/deployment-evcc.yaml": json.dumps(other) + "\n"}
+    pod = ha_pod(env="evohome")
+    got, r = secret_policy(tmp_path, before, {"apps/secrets/evohome.sops.yaml": sealed("evohome"), **ha_deploy(pod)},
+                           pod)
+    assert len(got) == 1, r.stdout
+
+
+def test_secret_before_consumer_helm_pod_without_base_reference(tmp_path):
+    got, r = secret_policy(tmp_path, BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome")},
+                           ha_pod(env="evohome"))
+    assert len(got) == 1, r.stdout
+
+
+@pytest.mark.parametrize("extra", [["--pr-title", "revert: feat(home): evohome (auto)"],
+                                   ["--pr-branch", "auto-revert/2b89d9b8"]])
+def test_secret_before_consumer_reverts_are_exempt(tmp_path, extra):
+    pod = ha_pod(env="evohome")
+    got, r = secret_policy(tmp_path, BASE_SECRETS, {"apps/secrets/evohome.sops.yaml": sealed("evohome"),
+                                                    **ha_deploy(pod)}, pod, *extra)
+    assert got == [] and "secret-before-consumer: skipped" in r.stdout, r.stdout
+
+
+def test_secret_before_consumer_needs_base(tmp_path):
+    pod = ha_pod(env="evohome")
+    r = policy(tmp_path, files={"apps/secrets/evohome.sops.yaml": sealed("evohome"), **ha_deploy(pod)},
+               renders=[("home", "3", "apps", "home", [pod])])
+    assert "secret-before-consumer" not in r.stdout

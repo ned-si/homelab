@@ -233,6 +233,10 @@ Regression rules, each failing on a bug that reached main (the PR is in its mess
                         deploy/ gains a command, args or env line while the sources of that image (its
                         publish workflow's on.push.paths) change in the PR, or changed on the base after
                         the image's last digest bump and the PR bumps no digest of it
+  secret-before-consumer  (--base only, reverts exempt) no rendered pod needs (without `optional`) a
+                        Secret that a sealed file under */secrets/ adds in the PR, unless a pod on the
+                        base already needed it; sync waves order only a parent's sync, so the app can
+                        start before secrets-<layer> syncs
 
 Every image rule accepts a line that carries `# image-policy: allow <reason>`.
 """
@@ -455,6 +459,9 @@ PORTAL_CATALOGUE = "portal/internal/web/catalogue.go"
 PORTAL_I18N = "portal/internal/web/i18n.go"
 # Files whose oauth2-proxy configs sit inside a ConfigMap, not an sso-alpha-config.yaml.
 SSO_CONFIGMAPS = ("apps/theater/sso.yaml",)
+# The sealed Secrets the secrets-<layer> Applications sync (docs/secrets.md).
+SECRET_DIRS = ("infrastructure/secrets/", "platform/secrets/", "apps/secrets/")
+SEALED_FILE = re.compile(r"^(infrastructure|platform|apps)/secrets/[^/]+\.sops\.ya?ml$")
 
 
 class Policy:
@@ -2282,6 +2289,67 @@ class Policy:
             return ""
         return src_sha
 
+    def rule_secret_before_consumer(self) -> None:
+        rule = "secret-before-consumer"
+        if not self.base:
+            return
+        if self.pr_title.lower().startswith("revert") or self.pr_branch.startswith("auto-revert/"):
+            print(f"{rule}: skipped, the pull request is a revert")
+            return
+        if self.git("cat-file", "-e", f"{self.base}^{{commit}}").returncode != 0:
+            return  # image-variant reports a base missing from the checkout
+        self.on(rule)
+        changed = set(self.git("diff", "--name-only", "-z", self.base, "--", *SECRET_DIRS).stdout.split("\0"))
+        changed |= set(self.git("ls-files", "-z", "--others", "--exclude-standard", "--", *SECRET_DIRS)
+                       .stdout.split("\0"))
+        added = {}
+        for rel in sorted(changed):
+            if SEALED_FILE.match(rel) and (self.root / rel).is_file():
+                for key in secrets_of(yaml_file_docs(self.root / rel)):
+                    added[key] = rel
+        if not added:
+            return
+        listed = self.git("ls-tree", "-r", "--name-only", self.base, "--", *SECRET_DIRS).stdout.splitlines()
+        for rel in listed:
+            if SEALED_FILE.match(rel):
+                for key in secrets_of(yaml_text_docs(self.git("show", f"{self.base}:{rel}").stdout)):
+                    added.pop(key, None)
+        deployed = set()
+        for rel in self.tracked():
+            if rel.startswith("deploy/") and rel.endswith(".yaml") and (self.root / rel).is_file():
+                deployed |= {(self.ns_of(d, {}), d.get("kind"), self.name_of(d))
+                             for d in yaml_file_docs(self.root / rel) if pod_spec_of(d) is not None}
+        for e in self.entries():
+            for d in self.docs_of(e):
+                pod = pod_spec_of(d)
+                if pod is None:
+                    continue
+                ns, kind, name = self.ns_of(d, e), d.get("kind"), self.name_of(d)
+                for secret in sorted(secret_refs(pod)):
+                    rel = added.get((ns, secret))
+                    if rel is None or self.referenced_at_base(ns, secret, (ns, kind, name) in deployed):
+                        continue
+                    self.fail(rule, f"{e['app']}: {kind} {ns}/{name} needs Secret {ns}/{secret}, which {rel} "
+                                    f"adds in this pull request; secrets-{SEALED_FILE.match(rel).group(1)} can "
+                                    "sync minutes after the app, so its pod waits in CreateContainerConfigError. "
+                                    "Merge the Secret in its own pull request first (#2672, #2681)")
+
+    def referenced_at_base(self, ns: str, secret: str, in_deploy: bool) -> bool:
+        """Whether a pod on the base already needs `secret`: it exists in the cluster outside git and only
+        moves into a sealed file. deploy/ pods are read from the base deploy/; a Helm chart's pods, which
+        the base has no render of, count when a source line outside the secrets directories names it."""
+        if in_deploy:
+            files = self.git("grep", "-l", "-F", "-e", secret, self.base, "--", "deploy/").stdout.splitlines()
+            for hit in files:
+                for d in yaml_text_docs(self.git("show", hit).stdout):
+                    pod = pod_spec_of(d)
+                    if pod is not None and self.ns_of(d, {}) == ns and secret in secret_refs(pod):
+                        return True
+            return False
+        value = "[:][[:space:]]*['\"]?" + re.sub(r"([.])", r"[\1]", secret) + "['\"]?[[:space:]]*$"
+        return self.git("grep", "-q", "-E", "-e", value, self.base, "--", "platform/", "infrastructure/",
+                        "apps/", ":(exclude)*/secrets/*").returncode == 0
+
     def run(self) -> int:
         for rule in (self.rule_lan, self.rule_wan, self.rule_immich_db, self.rule_finalizer, self.rule_pvc,
                      self.rule_static_pv_resize, self.rule_exclude_annotation, self.rule_wildcard_routes, self.rule_route_headers,
@@ -2307,7 +2375,8 @@ class Policy:
                      self.rule_tailscale_ingress_backend, self.rule_bootstrap_tracks_main,
                      self.rule_paperless_env, self.rule_grafana_admin_secret, self.rule_argo_stated_defaults,
                      self.rule_auth_route_timeout, self.rule_no_lscr, self.rule_restic_readonly_root,
-                     self.rule_deleting_policy_filters, self.rule_smoke_after_image):
+                     self.rule_deleting_policy_filters, self.rule_smoke_after_image,
+                     self.rule_secret_before_consumer):
             rule()
         for f in self.fails:
             print(f)
@@ -2547,6 +2616,25 @@ def pod_spec_of(doc: dict) -> dict | None:
     if kind == "Pod":
         return spec
     return None
+
+
+def secret_refs(pod: dict) -> set[str]:
+    """Names of the Secrets a pod cannot start without; optional references are left out."""
+    refs = []
+    for c in [*(pod.get("initContainers") or []), *(pod.get("containers") or [])]:
+        refs += [(e.get("valueFrom") or {}).get("secretKeyRef") for e in c.get("env") or []]
+        refs += [e.get("secretRef") for e in c.get("envFrom") or []]
+    for v in pod.get("volumes") or []:
+        if v.get("secret"):
+            refs.append({"name": v["secret"].get("secretName"), "optional": v["secret"].get("optional")})
+        refs += [s.get("secret") for s in (v.get("projected") or {}).get("sources") or []]
+    return {str(r["name"]) for r in refs if r and r.get("name") and not r.get("optional")}
+
+
+def secrets_of(docs: list[dict]) -> set[tuple[str, str]]:
+    """(namespace, name) of the Secrets among `docs`."""
+    return {(str((d.get("metadata") or {}).get("namespace") or ""), str((d.get("metadata") or {}).get("name")))
+            for d in docs if d.get("kind") == "Secret"}
 
 
 def deletes_pods(policy: dict) -> bool:
