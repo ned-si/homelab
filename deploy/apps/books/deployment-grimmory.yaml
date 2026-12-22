@@ -133,10 +133,6 @@ spec:
           name: library
           readOnly: true
           subPath: books/ebooks
-        - mountPath: /books/audiobooks
-          name: library
-          readOnly: true
-          subPath: books/audiobooks
         - mountPath: /tmp
           name: tmp
         - mountPath: /bookdrop

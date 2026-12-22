@@ -1,6 +1,6 @@
-# Grimmory, on trial (#2765): a read-only browser over the ebook and
-# audiobook libraries. https://library.lilalala.com, login through Keycloak
-# (docs/books.md#grimmory).
+# Grimmory, on trial (#2765): a read-only browser over the ebook library.
+# Audiobooks stay in Audiobookshelf. https://library.lilalala.com, login
+# through Keycloak (docs/books.md#grimmory).
 #
 # One pod: Grimmory and its MariaDB as a native sidecar, bound to 127.0.0.1.
 # Volumes:
@@ -8,7 +8,7 @@
 #                     database root, database user and local admin passwords
 #                     the init container generates once. Disposable: no
 #                     backup during the trial.
-#   NFS share         books/ebooks and books/audiobooks, read-only.
+#   NFS share         books/ebooks, read-only.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -253,10 +253,6 @@ spec:
               mountPath: /books/ebooks
               subPath: books/ebooks
               readOnly: true
-            - name: library
-              mountPath: /books/audiobooks
-              subPath: books/audiobooks
-              readOnly: true
             # PDFium unpacks its native library here.
             - name: tmp
               mountPath: /tmp
@@ -359,6 +355,6 @@ spec:
           name: grimmory
           port: 6060
           weight: 1
-      # Downloads, audiobook streams and the websocket are long requests.
+      # Downloads and the websocket are long requests.
       timeouts:
         request: 0s

@@ -17,7 +17,7 @@ next to `media/` and `torrents/`, as an inline NFS volume in each Deployment
 
 | Directory | Used by |
 |---|---|
-| `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`); Grimmory (`/books/audiobooks`, read-only) |
+| `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`) |
 | `books/podcasts` | Audiobookshelf library "Podcasts" (`/podcasts`) |
 | `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Grimmory (`/books/ebooks`, read-only) |
 | `books/ingest` | Calibre-Web Automated drop folder (`/cwa-book-ingest`): files put here are imported into the library, then deleted |
@@ -136,13 +136,14 @@ data".
 ## Grimmory
 
 Grimmory (`apps/books/grimmory.yaml`) is on trial (#2765) as a second
-browser over the same files: authors, series, a reader in the browser.
-Calibre-Web Automated and Audiobookshelf stay as they are.
+browser over the ebook files: authors, series, a reader in the browser.
+Calibre-Web Automated and Audiobookshelf stay as they are; audiobooks are
+only in Audiobookshelf.
 
 Read-only by construction:
 
-- The NFS volume and both mounts are `readOnly`: the kernel refuses every
-  write to `books/ebooks` and `books/audiobooks`, metadata included.
+- The NFS volume and its one mount, `books/ebooks`, are `readOnly`: the
+  kernel refuses every write, metadata included.
 - `DISK_TYPE=NETWORK` turns off delete, move and rename in the UI.
 - The BookDrop folder is an `emptyDir` that nothing writes to.
 
@@ -183,15 +184,15 @@ Settings, Authentication:
 | Claims | username `preferred_username`, name `name`, e-mail `email`, groups `groups` |
 | Client secret | from Keycloak (Clients, grimmory, Credentials) |
 | Session | 168 hours |
-| Auto-provisioning | on, no linking to local accounts; new accounts get read and download on both libraries |
+| Auto-provisioning | on, no linking to local accounts; new accounts get read and download on the Ebooks library |
 | Group sync | on every login |
 
 Group mapping (Settings, Authentication, group mappings):
 
 | Keycloak group | Grimmory role | Libraries |
 |---|---|---|
-| `admins` | admin | Ebooks, Audiobooks |
-| `household` | read and download; no upload, metadata edit, delete, e-mail, Kobo or KOReader sync | Ebooks, Audiobooks |
+| `admins` | admin | Ebooks |
+| `household` | read and download; no upload, metadata edit, delete, e-mail, Kobo or KOReader sync | Ebooks |
 
 `GET /api/v1/settings` returns the client secret in clear to any Grimmory
 admin: never save or paste that response. To rotate it: Keycloak, realm
@@ -213,18 +214,94 @@ kubectl -n books exec deploy/grimmory -c grimmory -- cat /run/secrets/grimmory-a
 
 | Library | Folder | Holds |
 |---|---|---|
-| Ebooks | `/books/ebooks` (the Calibre library) | ebooks and manga, with authors and series from the metadata Calibre wrote |
-| Audiobooks | `/books/audiobooks` (the Audiobookshelf library) | audiobooks; a multi-file audiobook becomes one Grimmory book per file |
+| Ebooks | `/books/ebooks` (the Calibre library) | ebooks and manga, with authors, series, languages and tags from the metadata in the files ([Library metadata](#library-metadata)) |
 
-Neither watches its folder: a book added later appears after a rescan
-(the library's menu in the sidebar, Re-scan Library, as an admin).
+The Audiobooks library was removed: it made one Grimmory book per file of
+a multi-file audiobook and listed narrators as authors. Audiobooks stay in
+Audiobookshelf, and the `books/audiobooks` mount is gone, so the library
+cannot come back by mistake.
+
+The library does not watch its folder: a book added later appears after a
+rescan (the library's menu in the sidebar, Re-scan Library, as an admin).
+
+Author pictures and bios come from Audnexus: Authors, select all,
+Auto-match. Grimmory keeps them in its database and under `/app/data` on
+PVC `grimmory`, never in the book files. Nothing matches new authors on a
+schedule: run Auto-match again after an import. Auto-match takes the first
+result with the exact name, so check the bios: a namesake gets Unmatch; an
+empty page (no picture, no bio) gets a match by hand from the author's
+metadata search, where the real page often has a differently spaced name.
 
 ### Trial data
 
 Nothing in the PVC is backed up: users, shelves, reading progress and the
-scan come back from a rescan of the libraries. Dropping the trial means
+scan come back from a rescan of the library. Dropping the trial means
 removing `grimmory.yaml` and its lines, then deleting PVC `books/grimmory`
 by hand (`Prune=false` keeps it). Keeping it means a database backup first.
+
+## Library metadata
+
+Calibre's `metadata.db` is the source. Calibre-Web reads it; Grimmory reads
+the metadata inside the files: the OPF of an EPUB, `ComicInfo.xml` in a
+CBZ. A change in Calibre reaches Grimmory only once it is written into the
+file.
+
+Series:
+
+- One series name per universe. A universe found under several series
+  names gets one series, named after its main series, and every book of it
+  joins: prequels, sequels, side novels, short stories, translations,
+  omnibus editions. A universe with one series name keeps it.
+- Index: publication order of the original first edition, novels 1, 2,
+  3, ... A translation takes the index of its original. A short story takes
+  the index of the universe's last novel published in or before its year,
+  plus 0.5. An omnibus takes its own publication slot.
+- Manga: the series is the text before `, Vol.` or `, Tome`, the index the
+  volume number.
+
+Languages: every book has its language set (`eng`, `fra`, `spa`) and the
+matching tag `EN`, `FR` or `ES` next to its other tags, like the recipe
+tags in Mealie. Both apps filter on them: Calibre-Web under Categories and
+Languages, Grimmory under Categories and Language. New imports get no tag
+yet (#2794).
+
+By hand, as an admin in Calibre-Web: the book, Edit metadata, then Tags
+(add `EN`, `FR` or `ES`), Language, Series and its number; Save. Then write
+it into the EPUB, `<id>` being the Calibre book id:
+
+```sh
+kubectl -n books exec deploy/calibre-web -c calibre-web -- s6-setuidgid abc env HOME=/tmp \
+  calibredb embed_metadata --only-formats EPUB <id> --with-library /calibre-library
+```
+
+`embed_metadata` leaves an older `<opf:meta name="calibre:series">` in
+place next to the `<meta>` it writes, and Grimmory reads the older one: a
+series that stays wrong in Grimmory after a refresh is that line in the
+EPUB's OPF.
+
+`embed_metadata` does not write CBZ files. Grimmory reads a CBZ's series,
+author, language and tags only from `ComicInfo.xml` (`Series`, `Number`,
+`Writer`, `LanguageISO`, `Genre`); the volumes in the library have one,
+`manga-ingest` does not write it yet (#2795).
+
+Grimmory, as `admin`, after a metadata change:
+
+1. Ebooks library menu, Re-scan Library: picks up new, removed and changed
+   files. A file that moved to a new folder can be missed on the first
+   pass; compare the book count with Calibre's and rescan once more if it
+   is short.
+2. Settings, Tasks, Refresh Metadata, mode "Replace All Metadata
+   (Overwrite Existing)", Run: re-reads the metadata of every file
+   (API: `POST /api/v1/tasks/start`, `REFRESH_LIBRARY_METADATA` with
+   `updateMetadataFromFiles` and `REPLACE_ALL`).
+
+The task runs in one database transaction: a single value too long for
+its column fails it and nothing is saved (the task shows FAILED, the log
+names the column). EPUBs converted from MOBI carry a 36-character
+`mobi-asin` identifier and Grimmory's ASIN column holds 10, so the ASIN
+field is locked on those books (book, Edit metadata, lock icon; or
+`PUT /api/v1/books/metadata/toggle-field-locks`). A newly converted book
+needs the same lock before the next refresh.
 
 ## Acquisition
 
