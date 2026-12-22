@@ -27,7 +27,9 @@ tetragon:
   # Metrics only, never exported (docs/observability.md#runtime-tetragon):
   # exec on the host ("") and in the system namespaces; host runc raising to
   # root (every container start and exec probe, allowlisted by the alerts);
-  # runc's own init in a container; then fixed polling loops, one filter each,
+  # runc's own init in a container; the exec events the agent makes from /proc
+  # at start for the processes already running (flag procFS), which carry the
+  # process start as their time (#2181); then fixed polling loops, one filter each,
   # matched on namespace, container, binary, parent and arguments: the
   # democratic-csi node plugin, CNPG's pg_isready, jamulus-ping, Calibre-Web's
   # sleep, Immich's network statistics and the eMMC wear collector. A change
@@ -37,6 +39,7 @@ tetragon:
     {"event_set":["PROCESS_EXEC"], "namespace":["", "kube-system", "tetragon"]}
     {"event_set":["PROCESS_KPROBE"], "policy_names":["privileges-raise"], "namespace":[""], "binary_regex":["^/usr/bin/runc$"]}
     {"event_set":["PROCESS_EXEC"], "binary_regex":["^/proc/self/fd/6$"], "parent_binary_regex":["^/usr/bin/runc$"], "arguments_regex":["^init$"]}
+    {"event_set":["PROCESS_EXEC"], "cel_expression":["process_exec.process.flags.contains('procFS')"]}
     {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^csi-driver$"],
      "binary_regex":["^/usr/bin/(findmnt|realpath|lsblk|df)$"], "parent_binary_regex":["^/usr/local/bin/node$"]}
     {"event_set":["PROCESS_EXEC"], "namespace":["democratic-csi"], "container_name_regex":["^csi-driver$"],
@@ -100,6 +103,13 @@ export:
     limits:
       memory: 128Mi
   stdout:
+    # The image's script without the default last 10 lines: the file on /run
+    # outlives the pod, so a new sidecar would ship them again (#2181).
+    commandOverride:
+      - /bin/sh
+      - -c
+      - exec /usr/bin/tail -q -n 0 -F "$@" 2> /dev/null
+      - hubble-export-stdout
     image:
       repository: quay.io/cilium/hubble-export-stdout
       # renovate: datasource=docker depName=quay.io/cilium/hubble-export-stdout

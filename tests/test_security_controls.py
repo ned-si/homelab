@@ -549,7 +549,7 @@ def export_deny_list() -> list[dict]:
 
 
 def test_export_deny_list_keeps_detections():
-    """The export drops only host exec, host runc's privileges-raise and exact polling loops (#2165)."""
+    """The export drops only host exec, host runc's privileges-raise, the /proc snapshot and exact polling loops (#2165)."""
     for f in export_deny_list():
         assert set(f) <= FILTER_FIELDS, f"unknown filter field(s) {sorted(set(f) - FILTER_FIELDS)} in {f}"
         for key in REGEX_FIELDS & set(f):
@@ -564,7 +564,19 @@ def test_export_deny_list_keeps_detections():
             # Only host runc's own setuid/setgid/capset: every alert allowlists it.
             assert f == {"event_set": ["PROCESS_KPROBE"], "policy_names": ["privileges-raise"],
                          "namespace": [""], "binary_regex": ["^/usr/bin/runc$"]}, f
+        elif "cel_expression" in f:
+            # The agent's start-up snapshot of running processes (#2181).
+            assert f == {"event_set": ["PROCESS_EXEC"],
+                         "cel_expression": ["process_exec.process.flags.contains('procFS')"]}, f
         elif "binary_regex" in f:
             assert "parent_binary_regex" in f, f"exec filter without a parent: {f}"
         else:
             assert f == {"event_set": ["PROCESS_EXEC"], "namespace": ["", "kube-system", "tetragon"]}, f
+
+
+def test_export_stdout_starts_at_end():
+    """A new export-stdout sidecar ships only lines written after it starts (#2181)."""
+    stdout = docs(REPO / "platform" / "tetragon" / "values.yaml")[0]["export"]["stdout"]
+    assert stdout["commandOverride"] == ["/bin/sh", "-c", 'exec /usr/bin/tail -q -n 0 -F "$@" 2> /dev/null',
+                                         "hubble-export-stdout"]
+    assert not stdout.get("argsOverride"), "the chart's default args pass the export file as $1"

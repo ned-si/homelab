@@ -351,6 +351,10 @@ drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
     on every container start and exec probe, which the Runtime* alerts
     allowlist;
   - runc's own `init` exec in a container (`/proc/self/fd/6`);
+  - the exec events the agent makes from `/proc` at start for the
+    processes already running (flag `procFS`): their `time` is the
+    process start, days old after a restart, and the live exec was
+    exported when it happened;
   - fixed polling loops, each matched on namespace, container, binary,
     parent and arguments: the democratic-csi node plugin, CNPG's
     `pg_isready`, `jamulus-ping`, Calibre-Web's `sleep 5`, Immich's network
@@ -358,7 +362,9 @@ drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
 
   The metrics count every event before these lists, so the alerts, the
   canary and the dashboards see the dropped ones too. The export file is on
-  the `/run` tmpfs, 10 MiB and two rotated copies.
+  the `/run` tmpfs, 10 MiB and two rotated copies. It outlives the pod, so
+  the sidecar starts at its end (`tail -n 0`): a new pod ships only events
+  written after it starts.
 - Metrics: the chart's ServiceMonitor, labels `namespace`, `workload` and
   `binary`.
 
