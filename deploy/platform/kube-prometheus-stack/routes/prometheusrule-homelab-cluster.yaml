@@ -301,15 +301,17 @@ spec:
     rules:
     - alert: CertificateExpiringSoon
       annotations:
-        description: 'cert-manager should have renewed this at 30 days remaining,
-          so a renewal has already failed silently. Check the Certificate''s conditions
+        description: 'Its renewal time has passed and cert-manager has not renewed
+          it, so a renewal has already failed silently. Check the Certificate''s conditions
           and the ClusterIssuer''s Secret reference: kubectl -n {{ $labels.namespace
           }} describe certificate {{ $labels.name }}'
         runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
         summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in
           under 21 days
       expr: |
-        certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 24 * 3600
+        (certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 24 * 3600)
+        unless on (namespace, exported_namespace, name)
+        (certmanager_certificate_renewal_timestamp_seconds > time())
       for: 1h
       labels:
         action: human

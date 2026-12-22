@@ -386,11 +386,14 @@ spec:
       rules:
         - alert: CertificateExpiringSoon
           # cert-manager keeps the old certificate when renewal fails and only
-          # logs it. 90-day Let's Encrypt certificates renew at 30 days left, so
-          # under 21 days means at least one renewal has failed, with three
-          # weeks left to fix DNS-01.
+          # logs it. Under 21 days with the renewal time past means a renewal
+          # failed (Let's Encrypt renews at 30 days); certificates that renew
+          # later (self-signed, 15 days) wait for their renewal time. A
+          # missing renewal metric still fires.
           expr: |
-            certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 24 * 3600
+            (certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 24 * 3600)
+            unless on (namespace, exported_namespace, name)
+            (certmanager_certificate_renewal_timestamp_seconds > time())
           for: 1h
           labels:
             severity: warning
@@ -399,8 +402,8 @@ spec:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
             summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 21 days"
             description: >-
-              cert-manager should have renewed this at 30 days remaining, so a
-              renewal has already failed silently. Check the Certificate's
+              Its renewal time has passed and cert-manager has not renewed it,
+              so a renewal has already failed silently. Check the Certificate's
               conditions and the ClusterIssuer's Secret reference:
               kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}
 

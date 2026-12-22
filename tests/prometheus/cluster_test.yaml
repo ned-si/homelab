@@ -561,12 +561,20 @@ tests:
                 (`task talos:etcd-snapshot`).
 
   # ------------------------------------------------------------ certificates
-  # wildcard expires in 10 days, auth in 3 days, fresh in 60 days; auth is
-  # also not Ready.
+  # wildcard expires in 10 days, its renewal time long past (a failed Let's
+  # Encrypt renewal); auth in 3 days, no renewal metric; fresh in 60 days;
+  # barman (self-signed) in 20 days, renewal due in 5 days, not late yet.
+  # auth is also not Ready.
   - interval: 1m
     input_series:
       - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="gateway", name="wildcard"}'
         values: '864000x90'
+      - series: 'certmanager_certificate_renewal_timestamp_seconds{namespace="gateway", name="wildcard"}'
+        values: '0x90'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="immich", name="barman"}'
+        values: '1728000x90'
+      - series: 'certmanager_certificate_renewal_timestamp_seconds{namespace="immich", name="barman"}'
+        values: '432000x90'
       - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="gateway", name="auth"}'
         values: '259200x90'
       - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="gateway", name="fresh"}'
@@ -591,8 +599,8 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
               summary: "Certificate gateway/auth expires in under 21 days"
               description: >-
-                cert-manager should have renewed this at 30 days remaining, so a
-                renewal has already failed silently. Check the Certificate's
+                Its renewal time has passed and cert-manager has not renewed it,
+                so a renewal has already failed silently. Check the Certificate's
                 conditions and the ClusterIssuer's Secret reference:
                 kubectl -n gateway describe certificate auth
           - exp_labels:
@@ -604,8 +612,8 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CertificateExpiringSoon.md
               summary: "Certificate gateway/wildcard expires in under 21 days"
               description: >-
-                cert-manager should have renewed this at 30 days remaining, so a
-                renewal has already failed silently. Check the Certificate's
+                Its renewal time has passed and cert-manager has not renewed it,
+                so a renewal has already failed silently. Check the Certificate's
                 conditions and the ClusterIssuer's Secret reference:
                 kubectl -n gateway describe certificate wildcard
       - eval_time: 65m

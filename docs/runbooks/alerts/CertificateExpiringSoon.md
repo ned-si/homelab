@@ -5,9 +5,11 @@ Shell: [Before you start](README.md#before-you-start).
 
 ## What it means
 
-Certificate `namespace/name` expires in under 21 days. cert-manager renews
-Let's Encrypt certificates at 30 days left, so at least one renewal has
-failed silently. Every public hostname is served from
+Certificate `namespace/name` expires in under 21 days and its renewal time
+has passed. cert-manager renews Let's Encrypt certificates at 30 days left,
+so at least one renewal has failed silently. Certificates with a later
+renewal time (the self-signed `immich/barman-cloud-*`, 15 days before
+expiry) fire only once it has passed. Every public hostname is served from
 `gateway/wildcard-lilalala` (ClusterIssuer `letsencrypt`, DNS-01 through
 Cloudflare).
 
@@ -19,8 +21,9 @@ kubectl -n <namespace> get certificaterequests,orders.acme.cert-manager.io,chall
 kubectl -n cert-manager logs deploy/cert-manager --since=24h | grep -iE 'error|fail' | tail -20
 ```
 
-Expected while it fires: `Not After` under 21 days away, and a failed
-CertificateRequest, Order or Challenge with its reason.
+Expected while it fires: `Not After` under 21 days away, `Renewal Time` in
+the past, and a failed CertificateRequest, Order or Challenge with its
+reason.
 
 ## Fix
 
