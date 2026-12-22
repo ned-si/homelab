@@ -1,0 +1,349 @@
+# Grimmory, on trial (#2765): a read-only browser over the ebook and
+# audiobook libraries. https://library.lilalala.com, login through Keycloak
+# (docs/books.md#grimmory).
+#
+# One pod: Grimmory and its MariaDB as a native sidecar, bound to 127.0.0.1.
+# Volumes:
+#   grimmory (iSCSI)  mariadb/, data/ (covers, settings) and secrets/, the
+#                     database and local admin passwords the init container
+#                     generates once. Disposable: no backup during the trial.
+#   NFS share         books/ebooks and books/audiobooks, read-only.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: grimmory
+  name: grimmory
+  namespace: books
+spec:
+  replicas: 1
+  # One RWO volume: a rolling update would hang on the attach.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: grimmory
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: grimmory
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Creates the subPath directories as uid 1000 (the kubelet would make
+        # them root's) and the two passwords, never in git.
+        - name: prepare
+          # renovate: datasource=docker depName=mariadb
+          image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /pvc/mariadb /pvc/data /pvc/secrets/db /pvc/secrets/admin
+              umask 077
+              for f in /pvc/secrets/db/DATABASE_PASSWORD /pvc/secrets/admin/ADMIN_PASSWORD; do
+                if [ ! -s "$f" ]; then
+                  tr -dc A-Za-z0-9 </dev/urandom | head -c 40 > "$f.tmp"
+                  mv "$f.tmp" "$f"
+                fi
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /pvc
+        # Native sidecar: Grimmory starts once the database answers.
+        - name: mariadb
+          # renovate: datasource=docker depName=mariadb
+          image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          args: ["mariadbd", "--bind-address=127.0.0.1", "--skip-name-resolve"]
+          env:
+            - name: MARIADB_RANDOM_ROOT_PASSWORD
+              value: "1"
+            - name: MARIADB_DATABASE
+              value: grimmory
+            - name: MARIADB_USER
+              value: grimmory
+            - name: MARIADB_PASSWORD_FILE
+              value: /run/secrets/grimmory-db/DATABASE_PASSWORD
+          # healthcheck.sh fails while the first-start server runs with
+          # skip-networking, so Grimmory waits for the real one.
+          startupProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: mariadb
+            - name: data
+              mountPath: /run/secrets/grimmory-db
+              subPath: secrets/db
+              readOnly: true
+            - name: mariadb-run
+              mountPath: /run/mysqld
+            - name: mariadb-tmp
+              mountPath: /tmp
+      containers:
+        - name: grimmory
+          # renovate: datasource=docker depName=ghcr.io/grimmory-tools/grimmory
+          image: ghcr.io/grimmory-tools/grimmory:v3.7.0@sha256:aab055e8fe7ab34d5821b7ab3ad7b2b118f9aa8dfdd7e74764f9ea3aa35cc241
+          imagePullPolicy: IfNotPresent
+          # The image's CMD without its entrypoint, which needs root to
+          # su-exec to the same uid 1000.
+          command:
+            - java
+            - --enable-native-access=ALL-UNNAMED
+            - --enable-preview
+            - -XX:-UseBASE64Intrinsics
+            - -jar
+            - /app/app.jar
+          env:
+            - name: TZ
+              value: Europe/Zurich
+            - name: DATABASE_URL
+              value: jdbc:mariadb://127.0.0.1:3306/grimmory?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+            - name: DATABASE_USERNAME
+              value: grimmory
+            # DATABASE_PASSWORD, read from the file of that name.
+            - name: SPRING_CONFIG_IMPORT
+              value: configtree:/run/secrets/grimmory-db/
+            # No delete, move or rename from the UI; the library mounts are
+            # read-only anyway.
+            - name: DISK_TYPE
+              value: NETWORK
+            - name: ALLOWED_ORIGINS
+              value: https://library.lilalala.com
+          ports:
+            - name: http
+              containerPort: 6060
+              protocol: TCP
+          # The first-user setup endpoint is open to anyone until an account
+          # exists. The hook makes the local `admin` before the pod is Ready,
+          # so the Gateway never routes to an open setup (docs/books.md#grimmory).
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    set -eu
+                    url=http://127.0.0.1:6060/api/v1
+                    i=0
+                    until wget -q -O /dev/null "$url/healthcheck"; do
+                      i=$((i + 1))
+                      [ "$i" -lt 120 ] || exit 1
+                      sleep 5
+                    done
+                    if wget -q -O - "$url/setup/status" | grep -q '"data":false'; then
+                      body=/tmp/setup.json
+                      (umask 077; printf '{"username":"admin","name":"Admin","email":"admin@grimmory.invalid","password":"%s"}' \
+                        "$(cat /run/secrets/grimmory-admin/ADMIN_PASSWORD)" > "$body")
+                      wget -q -O /dev/null --header 'Content-Type: application/json' --post-file "$body" "$url/setup"
+                      rm -f "$body"
+                    fi
+          # Probes start after the hook, which waits for the healthcheck.
+          startupProbe:
+            httpGet:
+              path: /api/v1/healthcheck
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/v1/healthcheck
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthcheck
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            # The JVM takes 60 % of it as heap (the image's MaxRAMPercentage).
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+              subPath: data
+            - name: data
+              mountPath: /run/secrets/grimmory-db
+              subPath: secrets/db
+              readOnly: true
+            - name: data
+              mountPath: /run/secrets/grimmory-admin
+              subPath: secrets/admin
+              readOnly: true
+            - name: library
+              mountPath: /books/ebooks
+              subPath: books/ebooks
+              readOnly: true
+            - name: library
+              mountPath: /books/audiobooks
+              subPath: books/audiobooks
+              readOnly: true
+            # PDFium unpacks its native library here.
+            - name: tmp
+              mountPath: /tmp
+            # The BookDrop folder Grimmory watches; nothing drops into it.
+            - name: bookdrop
+              mountPath: /bookdrop
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: grimmory
+        # Inline, like the other book apps. SITE-SPECIFIC: the NAS address.
+        - name: library
+          nfs:
+            server: 192.168.1.228
+            path: /mnt/homelab/k8s/nfs
+            readOnly: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: bookdrop
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: mariadb-run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: mariadb-tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grimmory
+  namespace: books
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # Covers and thumbnails of every book, and the database.
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: grimmory
+  name: grimmory
+  namespace: books
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 6060
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: grimmory
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grimmory
+  namespace: books
+spec:
+  # group/kind/weight and the catch-all match are the API server's defaults,
+  # spelled out so that Argo CD's diff sees no drift.
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: shared
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - library.lilalala.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: "nosniff"
+              - name: Permissions-Policy
+                value: "camera=(), microphone=(), payment=(), usb=()"
+              - name: Referrer-Policy
+                value: "strict-origin-when-cross-origin"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: grimmory
+          port: 6060
+          weight: 1
+      # Downloads, audiobook streams and the websocket are long requests.
+      timeouts:
+        request: 0s

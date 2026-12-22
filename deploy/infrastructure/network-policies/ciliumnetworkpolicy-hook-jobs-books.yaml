@@ -14,7 +14,7 @@ metadata:
   name: hook-jobs
   namespace: books
 spec:
-  description: The PostSync smoke Job calls both apps once after a sync.
+  description: The PostSync smoke Job calls each app once after a sync.
   egress:
   - toEndpoints:
     - matchLabels:
@@ -29,6 +29,13 @@ spec:
     toPorts:
     - ports:
       - port: "8083"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: grimmory
+    toPorts:
+    - ports:
+      - port: "6060"
         protocol: TCP
   enableDefaultDeny:
     egress: false

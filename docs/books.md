@@ -7,6 +7,7 @@ Acquisition (LazyLibrarian) runs in `theater`, see [Acquisition](#acquisition).
 |---|---|---|
 | Audiobookshelf | https://audiobooks.lilalala.com | Audiobooks and podcasts, and the ebooks to browse and read (read-only); Android and iOS apps |
 | Calibre-Web Automated | https://ebooks.lilalala.com | The ebook library: read in the browser, OPDS, Kobo and KOReader sync |
+| Grimmory (on trial, #2765) | https://library.lilalala.com | Both libraries by author and series, read in the browser; read-only ([below](#grimmory)) |
 
 ## Storage
 
@@ -16,9 +17,9 @@ next to `media/` and `torrents/`, as an inline NFS volume in each Deployment
 
 | Directory | Used by |
 |---|---|
-| `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`) |
+| `books/audiobooks` | Audiobookshelf library "Audiobooks" (`/audiobooks`); Grimmory (`/books/audiobooks`, read-only) |
 | `books/podcasts` | Audiobookshelf library "Podcasts" (`/podcasts`) |
-| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only) |
+| `books/ebooks` | The Calibre library of Calibre-Web Automated (`/calibre-library`, `metadata.db` included); Audiobookshelf library "Ebooks" (`/ebooks`, read-only); Grimmory (`/books/ebooks`, read-only) |
 | `books/ingest` | Calibre-Web Automated drop folder (`/cwa-book-ingest`): files put here are imported into the library, then deleted |
 
 Every directory belongs to uid 1000, gid 0, like `media/`. The NAS squashes
@@ -128,6 +129,61 @@ operator:
 Until then the exporter leaves both sources out
 (`usage_source_configured` 0) and the dashboard's Books tiles read "No
 data".
+
+## Grimmory
+
+Grimmory (`apps/books/grimmory.yaml`) is on trial (#2765) as a second
+browser over the same files: authors, series, a reader in the browser.
+Calibre-Web Automated and Audiobookshelf stay as they are.
+
+Read-only by construction:
+
+- The NFS volume and both mounts are `readOnly`: the kernel refuses every
+  write to `books/ebooks` and `books/audiobooks`, metadata included.
+- `DISK_TYPE=NETWORK` turns off delete, move and rename in the UI.
+- The BookDrop folder is an `emptyDir` that nothing writes to.
+
+One pod, Deployment `grimmory`: Grimmory and MariaDB 11.8 as a native
+sidecar, listening on `127.0.0.1` only. PVC `grimmory` (iSCSI) holds
+`mariadb/`, `data/` (covers, thumbnails) and `secrets/`. On the first start
+the init container `prepare` writes two random passwords there, never in
+git: `secrets/db/DATABASE_PASSWORD` (MariaDB user `grimmory`) and
+`secrets/admin/ADMIN_PASSWORD` (Grimmory's local `admin`).
+
+Until it has an account, Grimmory lets anyone create the first admin
+(`POST /api/v1/setup`). The container's `postStart` hook creates `admin`
+with the generated password before the pod turns Ready, so the Gateway never
+routes to an open setup. Check (expected `{"data":true,...}`):
+
+```sh
+curl -s https://library.lilalala.com/api/v1/setup/status
+```
+
+### Login
+
+Keycloak client `grimmory` (realm `homelab`, confidential, PKCE S256, the
+`groups` scope), created by `keycloak-realm-settings` from `platform.conf`
+`proxy_clients`; groups `admins` and `household` (`access.conf`). Its secret
+is the one Keycloak generated. Grimmory keeps its OIDC settings in its
+database, so they are set once as `admin` in Settings, Authentication:
+
+- Issuer URI `https://auth.lilalala.com/realms/homelab`, client ID
+  `grimmory`, client secret from Keycloak (Clients, grimmory, Credentials),
+  scopes `openid profile email groups`.
+- Auto-provisioning on; default permissions: read and download only (no
+  upload, metadata edit, delete or e-mail).
+- Group mapping: `admins` to the admin role.
+
+The local `admin` stays as the break-glass login. Its password is the file
+`/run/secrets/grimmory-admin/ADMIN_PASSWORD` in the `grimmory` container;
+read it over the tailnet and keep it in the password manager.
+
+### Trial data
+
+Nothing in the PVC is backed up: users, shelves, reading progress and the
+scan come back from a rescan of the libraries. Dropping the trial means
+removing `grimmory.yaml` and its lines, then deleting PVC `books/grimmory`
+by hand (`Prune=false` keeps it). Keeping it means a database backup first.
 
 ## Acquisition
 

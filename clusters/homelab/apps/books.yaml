@@ -1,4 +1,5 @@
-# Books: Audiobookshelf (audiobooks, podcasts), Calibre-Web Automated (ebooks).
+# Books: Audiobookshelf (audiobooks, podcasts), Calibre-Web Automated (ebooks),
+# Grimmory (on trial, #2765).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
