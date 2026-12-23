@@ -15,8 +15,8 @@ metadata:
   namespace: home
 spec:
   description: 'home-assistant-postgresql instances: reachable by Home Assistant,
-    the backup Job, backup-verify and the operator; egress to the Kubernetes API and
-    S3.'
+    the backup Job, backup-verify, the operator, Grafana''s statistics datasource
+    and its setup Job; egress to the Kubernetes API and S3.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -105,4 +105,19 @@ spec:
     toPorts:
     - ports:
       - port: "9187"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: grafana
+        io.kubernetes.pod.namespace: monitoring
+    toPorts:
+    - ports:
+      - port: "5432"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: statistics-reader-setup
+    toPorts:
+    - ports:
+      - port: "5432"
         protocol: TCP
