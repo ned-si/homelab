@@ -105,6 +105,7 @@ Change specs, active:
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
+| [kubernetes-api-keycloak-login](kubernetes-api-keycloak-login/) | 2026-12-23 | #711 | task 1: the Keycloak client `kubernetes` and the `oidc:admins` binding, then the control-plane patch (task 2) |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | experiment B (tasks 12-18): the Grafana stack against Honeycomb |
 | [public-pastebin](public-pastebin/) | 2026-12-23 | #2405 | tasks 1-7: the app, its public route, probe and SLO, usage alert, canary, portal tile, docs |
