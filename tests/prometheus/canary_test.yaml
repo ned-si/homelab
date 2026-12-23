@@ -92,6 +92,166 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
               summary: Canary pod-token touched (read)
               description: "/usr/bin/curl in theater/plex on homelab-cp-2."
+  # A 56-minute scrape gap (Prometheus down, 2026-12-06): a counter back with
+  # its old value from the same Tetragon process is no read; a higher value
+  # is a read during the gap and pages until the 5-minute offset has data.
+  - interval: 1m
+    input_series:
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="mealie",workload="mealie",binary="/usr/bin/cat",node="homelab-cp-1",job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '2x60 _x56 2x20'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="theater",workload="plex",binary="/usr/bin/cat",node="homelab-w-1",job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '2x60 _x56 3x20'
+      - series: 'up{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1x60 _x56 1x20'
+      - series: 'up{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 _x56 1x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1000x60 _x56 1000x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1000x60 _x56 1000x20'
+    alert_rule_test:
+      - eval_time: 118m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: theater
+              workload: plex
+              binary: /usr/bin/cat
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: "/usr/bin/cat in theater/plex on homelab-w-1."
+      - eval_time: 125m
+        alertname: CanaryTokenTouched
+        exp_alerts: []
+  # A first read still pages, gap or not: a brand-new series at 1 after the
+  # gap (paperless); a series back at its old value 1 after Tetragon
+  # restarted in the same pod during the gap (immich-server); a series that
+  # Tetragon dropped and recreated at 1 with no scrape gap (mealie).
+  - interval: 1m
+    input_series:
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="paperless",workload="paperless",binary="/usr/bin/cat",node="homelab-cp-1",job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '_x117 1x20'
+      - series: 'up{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1x60 _x56 1x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1000x60 _x56 1000x20'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="immich",workload="immich-server",binary="/usr/bin/cat",node="homelab-w-1",job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 _x56 1x20'
+      - series: 'up{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 _x56 1x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1000x60 _x56 7000x20'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="mealie",workload="mealie",binary="/usr/bin/cat",node="homelab-cp-2",job="tetragon",instance="192.168.1.238:2112",tetragon_pod="tetragon-mqtkc"}'
+        values: '1x60 stale _x56 1x20'
+      - series: 'up{job="tetragon",instance="192.168.1.238:2112",tetragon_pod="tetragon-mqtkc"}'
+        values: '1x137'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.238:2112",tetragon_pod="tetragon-mqtkc"}'
+        values: '1000x137'
+    alert_rule_test:
+      - eval_time: 118m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: paperless
+              workload: paperless
+              binary: /usr/bin/cat
+              node: homelab-cp-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: "/usr/bin/cat in paperless/paperless on homelab-cp-1."
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: immich
+              workload: immich-server
+              binary: /usr/bin/cat
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: "/usr/bin/cat in immich/immich-server on homelab-w-1."
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "false"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: mealie
+              workload: mealie
+              binary: /usr/bin/cat
+              node: homelab-cp-2
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: "/usr/bin/cat in mealie/mealie on homelab-cp-2."
+  # A drill after a scrape gap: the read raises the counter and pages with
+  # drill="true"; the other plant, unchanged across the gap, stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'kube_configmap_created{job="kube-state-metrics",namespace="monitoring",configmap="canary-drill-pod-token"}'
+        values: '_x117 6000x20'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="mealie",workload="mealie",binary="/usr/bin/cat",node="homelab-cp-1",job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '2x60 _x56 3x20'
+      - series: 'tetragon_policy_events_total{policy="homelab-canary-files",hook="kprobe:security_file_permission",namespace="paperless",workload="paperless",binary="/usr/bin/cat",node="homelab-cp-1",job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '2x60 _x56 2x20'
+      - series: 'up{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1x60 _x56 1x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.247:2112",tetragon_pod="tetragon-dlprl"}'
+        values: '1000x60 _x56 1000x20'
+    alert_rule_test:
+      - eval_time: 118m
+        alertname: CanaryTokenTouched
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1552
+              drill: "true"
+              canary: pod-token
+              kind: read
+              policy: homelab-canary-files
+              hook: kprobe:security_file_permission
+              namespace: mealie
+              workload: mealie
+              binary: /usr/bin/cat
+              node: homelab-cp-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/CanaryTokenTouched.md
+              summary: Canary pod-token touched (read)
+              description: "DRILL (scripts/canary-drill.sh): /usr/bin/cat in mealie/mealie on homelab-cp-1."
   # The pod-token marker, made at 0: a read at 10 minutes is a drill; a
   # read at 100 minutes, past the 90-minute window, is real. The marker of
   # one canary leaves the others real: an aws-key use at 10 minutes.
