@@ -98,6 +98,7 @@ Change specs, active:
 | --- | --- | --- | --- |
 | [alert-triage](alert-triage/) | 2026-10-27 | #762 | task 5: the cluster objects and the route |
 | [anime-manga-library](anime-manga-library/) | 2026-12-08 | #2312 | tasks 1-5: the anime profile, indexer, library, batch gate and manga ingest, then the confirmed series and volumes (tasks 6-7) |
+| [api-keys-from-iac](api-keys-from-iac/) | 2026-12-23 | #715 | task 1: the seal script and the bootstrap prompt, then the Cloudflare tokens (tasks 2-3) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | tasks 1-3: the scope classifier, the daily full run, the path-scoped jobs |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
