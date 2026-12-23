@@ -311,9 +311,9 @@ admin is then at `/admin/`.
 If that login fails, set the flag back from the pod, over the tailnet:
 
 ```sh
-kubectl -n paperless exec deploy/paperless -- s6-setuidgid paperless python3 manage.py shell -c \
+kubectl -n paperless exec deploy/paperless -- python3 manage.py shell -c \
   "from django.contrib.auth.models import User; u = User.objects.get(username='nedsi-admin'); u.is_superuser = True; u.is_active = True; u.save(); print('ok')"
-kubectl -n paperless exec -it deploy/paperless -- s6-setuidgid paperless python3 manage.py changepassword nedsi-admin
+kubectl -n paperless exec -it deploy/paperless -- python3 manage.py changepassword nedsi-admin
 ```
 
 Expected: `ok`, then the password prompt. Seal the new password in
