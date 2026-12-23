@@ -718,6 +718,15 @@
     // auto-rollback-lift.yaml then removes the rule. Last, so no rule above
     // turns automerge back on. Not edited by hand
     // (docs/runbooks/auto-rollback-review.md).
+    {
+      // Reverted automatically: c05ead244d3d4c190aa4ab39905ad7af8682d196.
+      description: 'auto-rollback gate: docker.io/clickhouse/clickhouse-server 26.12.5, review #2917',
+      matchDepNames: ['docker.io/clickhouse/clickhouse-server'],
+      matchNewValue: '/^26\\.12\\.5$/',
+      automerge: false,
+      addLabels: ['no-automerge'],
+      prBodyNotes: ['Held for review after an automatic revert: #2917 (docs/runbooks/auto-rollback-review.md).'],
+    },
     // auto-rollback: review gates go above this line
   ],
 
