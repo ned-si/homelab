@@ -30,6 +30,38 @@ spec:
       port: 8000
       weight: 1
     filters:
+    - requestHeaderModifier:
+        remove:
+        - Authorization
+      type: RequestHeaderModifier
+    - responseHeaderModifier:
+        set:
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Permissions-Policy
+          value: camera=(), microphone=(), payment=(), usb=()
+        - name: Content-Security-Policy
+          value: frame-ancestors 'self'; base-uri 'self'; object-src 'none'
+      type: ResponseHeaderModifier
+    matches:
+    - headers:
+      - name: Authorization
+        type: RegularExpression
+        value: ^[Bb][Aa][Ss][Ii][Cc] .*
+      path:
+        type: PathPrefix
+        value: /
+    timeouts:
+      request: 0s
+  - backendRefs:
+    - group: ""
+      kind: Service
+      name: paperless
+      port: 8000
+      weight: 1
+    filters:
     - responseHeaderModifier:
         set:
         - name: Strict-Transport-Security

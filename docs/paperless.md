@@ -112,6 +112,11 @@ creates an account on the first login and puts it into the group `members`
 (`PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS`), so a new login has its own,
 empty space and can upload at once.
 
+The Gateway strips `Authorization: Basic` headers from every request to
+`archive.lilalala.com` (`apps/paperless/httproute.yaml`): Paperless takes
+local passwords over Basic auth on `/api/`, past Keycloak, OTP and its
+lockout (#1033). Sessions and `Token` headers pass unchanged.
+
 Every document and correspondent has an owner: whoever uploaded or created
 it. An account sees what it owns, what was shared with it or with one of
 its groups, and the shared taxonomy. Nothing else.

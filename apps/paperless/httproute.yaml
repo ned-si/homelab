@@ -20,6 +20,42 @@ spec:
   hostnames:
     - archive.lilalala.com
   rules:
+    # Paperless accepts local passwords over Basic auth on /api/, which
+    # bypasses Keycloak, OTP and its brute-force lockout (#1033). Strip the
+    # header so those requests arrive unauthenticated; sessions and Token
+    # headers are untouched, and the in-cluster Jobs call the Service.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+          headers:
+            - type: RegularExpression
+              name: Authorization
+              value: "^[Bb][Aa][Ss][Ii][Cc] .*"
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Authorization
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: "nosniff"
+              - name: Permissions-Policy
+                value: "camera=(), microphone=(), payment=(), usb=()"
+              - name: Content-Security-Policy
+                value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: paperless
+          port: 8000
+          weight: 1
+      timeouts:
+        request: 0s
     - matches:
         - path:
             type: PathPrefix
