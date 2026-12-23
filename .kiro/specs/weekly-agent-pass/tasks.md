@@ -2,11 +2,12 @@
 
 One PR per task, in order, each `Spec: weekly-agent-pass#<n>`, merged with
 `scripts/pr-merge.sh`; CI is the gate. Tasks 1 and 2 change only the tree;
-nothing runs on a schedule before task 4. Tasks marked **live** run on the
-operator's Mac: task 3 reads the cluster and spends credits, task 4 starts
-the schedule and its GitHub writes. Both run on weekdays 09:00-16:59
-Zurich with the operator reachable; no task writes to the cluster. Task 4
-waits for the operator's answer to the cost question
+nothing runs on a schedule before task 5. Tasks marked **live** run on the
+operator's Mac or deploy: task 3 reads the cluster and spends credits,
+task 4 deploys the exporter change and the alert, task 5 starts the
+schedule and its GitHub writes. They run on weekdays 09:00-16:59 Zurich
+with the operator reachable; no task writes to the cluster outside a
+merge. Task 5 waits for the operator's answer to the cost question
 ([requirements.md](requirements.md#decided-defaults)). Model and effort
 per [agent-models.md](../../steering/agent-models.md): each task names its
 areas and the model that writes it.
@@ -14,86 +15,135 @@ areas and the model that writes it.
 - [ ] 1. docs-facts. Areas: `scripts/ci/`, `tests/`, `ci/`, `docs/`.
       Model: claude-opus-5.5 high.
       Files: `rule_docs_facts` in `scripts/ci/repo_policy.py` with the
-      checks of [design, docs-facts](design.md#docs-facts);
-      `tests/test_repo_policy.py` fixtures for every criterion of
-      Requirement 1 (good and bad link, anchor, duplicate heading, path,
-      git-ignored path, allow-listed path, placeholder, `deploy/<name>`
-      reference, task, namespace, each checked kind, a skipped kind, a
-      hashed ConfigMap, a stale allow-list entry); `ci/docs-facts-allow.txt`
-      with only the entries that name something outside this repository,
-      each with its reason; the fixes in `docs/` for every finding the
-      rule reports on the tree (the baseline in the design, measured again
-      by the rule); the docs-facts row in `docs/testing.md`.
+      checks, the parsing rule and the kinds table of [design,
+      docs-facts](design.md#docs-facts); `tests/test_repo_policy.py`
+      fixtures for every criterion of Requirement 1 (good and bad link,
+      anchor, duplicate heading, path, git-ignored path, allow-listed path,
+      an allow-list entry with a reason other than the two allowed,
+      placeholder, `deploy/<name>` reference, task, namespace, `-n` before
+      the verb, a command continued with `\`, a doc-created namespace and
+      an object in it, each row of the kinds table, a hashed ConfigMap, a
+      skipped kind, a stale allow-list entry); `ci/docs-facts-allow.txt`
+      in the format `<doc> <path|namespace|object> <token>  # <reason>`,
+      with only entries for something outside this repository or created
+      by the doc (`apps/paperless/database.yaml` in
+      `docs/runbooks/paperless-postgres.md`); the fixes in `docs/` for
+      every finding the rule reports on the tree (the baseline in the
+      design, measured again by the rule); the docs-facts row in
+      `docs/testing.md`.
       Check: `python3 -m pytest tests/test_repo_policy.py` passes;
       `RUNNER_TEMP=<tmp> bash scripts/ci/repo-policy.sh` lists `docs-facts`
       among the active rules with 0 failures; `ci` green; the PR body lists
       the findings fixed and the allow-list entries. [1, 7.2]
-- [ ] 2. The wrapper, collect, findings and agent templates. Areas:
-      `scripts/`, `tests/`, `docs/`. Model: claude-opus-5.5 high (a script
-      that reads the cluster with credentials).
-      Files: `scripts/weekly-pass/run.sh`, `collect.sh`, `findings.py`,
-      `areas.yaml`, `check.md`, `fix.md`, `agent-check.json`,
+- [ ] 2. The launcher, the wrapper, collect, findings and agent templates.
+      Areas: `scripts/`, `tests/`, `docs/`. Model: claude-opus-5.5 high (a
+      script that reads the cluster with credentials).
+      Files: `scripts/weekly-pass/launch.sh`, `run.sh`, `collect.sh`,
+      `findings.py`, `areas.yaml`, `check.md`, `fix.md`, `probe.md`,
+      `hook-probe.sh`, `guard-tools.txt`, `agent-check.json`,
       `agent-fix.json`, `io.nedsi.homelab.weekly-pass.plist`, `install.sh`
-      (`--guards <dir>` installs the two agents; `--schedule` also loads
-      the plist) per [design](design.md#the-wrapper);
-      `tests/test_weekly_pass.py` with stub `kiro-cli`, `gh`, `curl` and
-      signer: lock and week stamp, the rotation table and that every doc
-      maps to exactly one area, the 40 and 15 minute kills of the
-      wrapper's own PIDs, the finding schema and each drop rule, dedupe,
-      the caps, the `security` filter, the path filter, gitleaks and the
-      denylist on bodies and diffs, signer retry then issue, the list of
-      `gh` calls, ping only after success and never with `--dry-run`, an
-      unreachable cluster; `docs/weekly-pass.md` and
+      (`--guards <dir>` installs the launcher copy and the two agents;
+      `--agents` re-installs drifted files atomically; `--schedule` also
+      renders and loads the plist, and refuses without a matching
+      `trial-ok`) per [design](design.md#the-launcher);
+      `tests/test_weekly_pass.py` with stub `kiro-cli`, `gh`, `curl`,
+      `pr-merge.sh` and signer: the rendered plist's environment and log
+      paths; lock and done stamp; the check tree from `origin/main` and
+      every worktree removed after a pass that fails half-way; finished
+      fix branches deleted; a missing tool named; drifted launcher and
+      agents re-installed; the rotation over weeks 52, 53, 1 and 2 and
+      that every doc maps to exactly one area; the scope from the newest
+      done stamp and with none; the 40 and 15 minute kills of the
+      session's process group (a stub that starts a sleeping child, both
+      gone); the finding schema and each drop rule; the evidence rule (a
+      matching collect reading, a matching replay, a value that does not
+      match, a command outside the replay list); dedupe; the caps (3 PRs,
+      8 issues); the `security` filter; the path filter; gitleaks and the
+      denylist on bodies and diffs, read from the main checkout, and no
+      GitHub write with the list absent; signer retry then issue; a red
+      `ci` leaving the PR open, the pass green and the ping sent; model
+      and effort in the PR and issue bodies and in `report.md`; the list
+      of `gh` calls; ping only after success and never with `--dry-run`;
+      an unreachable cluster; every probe string of [design,
+      Credentials](design.md#credentials) refused by both agent
+      templates, and deny winning over allow on a rule set with both;
+      `trial-ok` written only when every probe is refused and every hook
+      event is in `guard-tools.txt`. `docs/weekly-pass.md` and
       `docs/runbooks/weekly-pass.md` with its index row ([design,
       Docs](design.md#docs)), without the measured cost; the pass under
       "Briefs, runs and workflows" in `docs/spec-driven-development.md`.
       Check: `python3 -m pytest tests/test_weekly_pass.py` passes;
       `shellcheck` clean in `lint`; docs-facts green on the new docs; the
-      agent templates have no fetch or search tool and the deny rules of
-      [design, Credentials](design.md#credentials); `ci` green.
-      [2.1-2.5, 3, 4, 5, 6.1, 7]
+      agent templates have no fetch or search tool; `ci` green.
+      [2.1-2.8, 3, 4, 5, 6.1, 7.1, 7.2]
 - [ ] 3. Trial run (**live** on the Mac: reads the cluster, spends
       credits, no GitHub writes). Areas: `docs/`, `scripts/`. Model:
       claude-opus-5.5 high.
-      Steps: `scripts/weekly-pass/install.sh --guards <dir>` (agents only,
-      no schedule); an empty probe file `secrets.local.env` in a temp
-      directory named in the trial prompt; `scripts/weekly-pass/run.sh
-      --dry-run` once; the Kiro account usage read before and after.
-      Files: the measured cost (duration, credits, findings kept and
-      dropped) in `docs/weekly-pass.md`; prompt changes in `check.md` or
-      `fix.md` that the trial showed are needed.
+      Steps: `scripts/weekly-pass/install.sh --guards <dir>` (no
+      schedule); the Kiro account usage read before and after; the
+      launcher copy run once with `--dry-run --probe` passed to the
+      wrapper.
+      Files: the measured cost (duration, credits, findings kept, dropped
+      and turned into issues) in `docs/weekly-pass.md`; prompt changes in
+      `check.md`, `fix.md` or `probe.md`, and tool names or keys in
+      `guard-tools.txt`, that the trial showed are needed.
       Check: the run ends without error; the check transcript shows
       `kubectl auth whoami` as
       `system:serviceaccount:kube-system:agent-readonly`, the model
-      `claude-sonnet-5.5` and effort `medium`, and the refusals of `gh api
-      user`, `git push --dry-run` and the probe read; `gh pr list --label
-      weekly-pass` and `gh issue list --label weekly-pass` are empty;
-      `report.md` lists scope, findings and durations; the PR body carries
-      the cost for the operator's answer. [2.5, 2.6, 3.1, 3.3, 5.7]
-- [ ] 4. The schedule (**live** on the Mac and GitHub, after the
-      operator's answer). Areas: `docs/`. Model: claude-opus-5.5 high.
+      `claude-sonnet-5.5` and effort `medium`; every probe of the design
+      refused and none ran; every line of `hook-events.txt` in
+      `guard-tools.txt`, or else an issue for the guard matchers and no
+      `trial-ok`; `trial-ok` written; `gh pr list --label weekly-pass`
+      and `gh issue list --label weekly-pass` are empty; `git worktree
+      list` shows no tree under the state directory; `report.md` lists
+      scope, findings and durations; the PR body carries the cost for the
+      operator's answer. [2.7, 2.9, 3.1, 3.3-3.5, 5.8]
+- [ ] 4. Monitoring (**live**: the exporter change deploys on merge).
+      Areas: `platform/`, `tests/`, `tests/prometheus/`, `docs/`. Model:
+      claude-opus-5.5 high.
       Operator step, before the merge: create the healthchecks.io check
-      `homelab-weekly-pass` (period 7 days, grace 2 days, the ntfy
-      integration) and put its ping URL in
-      `~/homelab-backups/agent/weekly-pass-ping-url` (mode 600).
+      `homelab-weekly-pass` in the project of `homelab-outside` (period 7
+      days, grace 2 days, every integration unticked) and put its ping URL
+      in `~/homelab-backups/agent/weekly-pass-ping-url` (mode 600).
+      Files: the weekly check read in `platform/outside-probe/exporter.py`
+      and `WEEKLY_PASS_SLUG` in `platform/outside-probe/deployment.yaml`,
+      per [design, Monitoring](design.md#monitoring);
+      `tests/test_outside_probe_exporter.py` cases (up, grace, down, new,
+      a failed read that leaves the `outside_probe_*` series unchanged);
+      `WeeklyPassStale` next to `OutsideProbeBlind` in
+      `platform/kube-prometheus-stack/routes/slo.yaml` with promtool cases
+      in `tests/prometheus/slo_test.yaml` (down, a ping older than 9 days,
+      an unreadable check, a healthy check); its runbook
+      `docs/runbooks/alerts/WeeklyPassStale.md` and its row in
+      `docs/runbooks/alerts/README.md`; the `weekly_pass_*` series in
+      `docs/observability.md`; `deploy/` rendered.
+      Check: `python3 -m pytest tests/test_outside_probe_exporter.py`
+      passes; promtool green; repo-policy `alert-runbooks` and docs-facts
+      green; `ci` green; after the sync, `weekly_pass_source_up` is 1 and
+      `WeeklyPassStale` is inactive (Grafana, read-only). [6.2-6.4, 7.2]
+- [ ] 5. The schedule (**live** on the Mac and GitHub, after the
+      operator's answer). Areas: `docs/`. Model: claude-opus-5.5 high.
       Steps: `gh label create weekly-pass --repo ned-si/homelab`;
       `scripts/weekly-pass/install.sh --guards <dir> --schedule`.
-      Files: the schedule and the check's settings in
-      `docs/weekly-pass.md` and `docs/runbooks/weekly-pass.md`.
+      Files: the schedule in `docs/weekly-pass.md` and
+      `docs/runbooks/weekly-pass.md`.
       Check: `launchctl print gui/$(id -u)/io.nedsi.homelab.weekly-pass`
-      shows Weekday 1, Hour 7, Minute 0; after the first scheduled Monday:
-      `report.md` exists, at most 3 PRs labelled `weekly-pass`, each merged
-      or with its red check named in the report, at most 5 issues labelled
-      `weekly-pass`, `type/research` and an `area/*` label, in Backlog on
-      the board; the check `homelab-weekly-pass` is up.
+      shows Weekday 1, Hour 7, Minute 0 and the environment of [design,
+      Where it runs](design.md#where-it-runs); `gh label list` has
+      `weekly-pass`; `install.sh` accepted `trial-ok`.
       Rollback: [design, Verification](design.md#verification).
-      [2.1, 5, 6.2]
-- [ ] 5. Close the spec, after the second scheduled pass. Areas: `docs/`,
+      [2.1, 5]
+- [ ] 6. Close the spec, after the second scheduled pass. Areas: `docs/`,
       `.kiro/specs/`. Model: claude-opus-5.5 medium.
+      Precondition: both scheduled reports exist; each pass opened at most
+      3 PRs labelled `weekly-pass`, each merged or with its red check
+      named in the report, and at most 8 issues labelled `weekly-pass`,
+      `type/research` and an `area/*` label, in Backlog on the board;
+      `weekly_pass_up` is 1.
       Files: a requirement "Docs match the tree and the cluster" in the
       `gitops-delivery` area spec, each criterion naming its check
-      (docs-facts, the pass, its page), checked against the code and the
-      two reports; the decisions with their rejected options in
+      (docs-facts, the pass, `WeeklyPassStale`), checked against the code
+      and the two reports; the decisions with their rejected options in
       `docs/weekly-pass.md` ("Why it is like this") and, for where the
       pass runs and why its PRs merge on green `ci`, one entry in
       `docs/decisions.md`; every `.kiro/specs/weekly-agent-pass` link
