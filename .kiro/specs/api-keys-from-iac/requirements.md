@@ -9,9 +9,10 @@ issue: 715
 ## Introduction
 
 The credentials the cluster and CI hold for outside accounts are made by
-hand in web consoles today: two Cloudflare API tokens, one Tailscale OAuth
-client sealed in two places, a second Tailscale OAuth client in Actions
-secrets, and five GitHub personal access tokens. Each rotation is a console
+hand in web consoles today: two Cloudflare API tokens, three Tailscale
+OAuth clients (the operator's, sealed in two places, and two in Actions
+secrets: the policy workflow's and the pentest's), five GitHub personal
+access tokens and the pentest GitHub App. Each rotation is a console
 session, a copy and paste into the git-ignored plaintext file and a re-seal. Issue #715
 asks for every key that has an API to be created by OpenTofu, for a GitHub
 App instead of the fine-grained tokens, and for TrueNAS, Plex and Home
@@ -31,8 +32,8 @@ What the issue already decided:
 
 The issue's "CI with GitHub OIDC" holds where the outside account trusts
 GitHub's OIDC tokens and nothing has to be sealed into git: the tailnet
-policy workflow and a plan of the Tailscale module run on federated
-identities with no stored secret. The two minting modules are applied by
+policy workflow runs on federated identities with no stored secret. The
+two minting modules are applied by
 hand from the Mac, because their outputs must be sealed into SOPS files and
 into the Talos config, Cloudflare has no OIDC trust, and a CI identity that
 may create Tailscale OAuth clients would be the most powerful credential
@@ -115,8 +116,8 @@ each with only its own scopes, so that one leak does not open the others.
 1. THE module `bootstrap/tailscale-keys/` SHALL create the operator's
    OAuth client (scopes `devices:core`, `auth_keys`, `services`; tag
    `tag:k8s-operator`) and a separate nodes' OAuth client (scope
-   `auth_keys`; tag `tag:talos`) (`tofu validate` and the CI plan of
-   2.5).
+   `auth_keys`; tag `tag:talos`) (`tofu validate` in the `ci` job; the
+   plan in the task's PR).
 2. WHEN the clients are applied THE seal script SHALL write the operator's
    client to `platform/secrets/tailscale-operator.sops.yaml`
    (`client_id`, `client_secret`) and the nodes' client secret to
@@ -136,15 +137,18 @@ each with only its own scopes, so that one leak does not open the others.
    `TS_POLICY_OAUTH_SECRET` SHALL be deleted (a green `test` run on the
    task's PR and a green `apply` run after its merge; `gh secret list`
    shows neither).
-5. THE workflow `tofu.yaml` SHALL plan `bootstrap/tailscale-keys` on pull
-   requests, on `main` and daily with a read-only federated identity, as a
-   plan-only module whose pending changes fail the run (the plan in the
-   task's PR comment; `plan_only` in the workflow).
-6. WHEN the nodes have moved THE tailnet policy SHALL leave `tag:talos`
+5. WHEN the nodes have moved THE tailnet policy SHALL leave `tag:talos`
    with no tag owner, so the operator's client can no longer tag a device
    as a Talos node, and the nodes' client SHALL still create a `tag:talos`
    key under that policy (the `test` action on the PR; a live test key
    created and deleted with the nodes' client, recorded in the PR).
+6. THE pentest Tailscale OAuth client SHALL be revoked and the Actions
+   secrets `PENTEST_TS_OAUTH_CLIENT_ID` and `PENTEST_TS_OAUTH_SECRET`
+   deleted, since no workflow reads them; the pentest docs SHALL say that a
+   federated identity of `bootstrap/tailscale-keys` replaces it when the
+   pentest workflow is built (`gh secret list` shows neither; the
+   trust-credential list, names in the PR; review of
+   `docs/pentest/runbooks/stolen-session.md`).
 
 ### Requirement 3: GitHub Apps instead of fine-grained tokens
 
@@ -158,7 +162,8 @@ permissions, so that no long-lived token acts as my account.
    account only, installed on `ned-si/homelab` only, with no webhook:
    `ned-si-homelab-automation` (Contents, Pull requests, Issues: read and
    write), `ned-si-homelab-status` (Commit statuses: read and write) and
-   `ned-si-homelab-reader` (Contents: read) (the App settings pages,
+   `ned-si-homelab-reader` (Contents, Actions, Checks, Commit statuses,
+   Pull requests, Issues: read) (the App settings pages,
    recorded in each PR; `gh api /repos/ned-si/homelab/installation` per
    App).
 2. THE workflows `auto-rollback.yaml` and `auto-rollback-lift.yaml` SHALL
@@ -188,15 +193,18 @@ permissions, so that no long-lived token acts as my account.
    shows `success` runs, recorded in the PR).
 6. THE homelab-dashboard collector and github-exporter SHALL read an
    installation token of `ned-si-homelab-reader` from their existing token
-   path, written by the token sidecar, with no change to their own code
+   path, written by the token sidecar, with no change to their own code,
+   and SHALL start only once the first token is written
    (`homelab_dashboard_github_token_valid` is 1 for an hour, across a token
-   refresh; github-exporter's `starting` line shows `"token": true` and its
-   logs show no `401` for an hour; `go test ./...` in `dashboard/` for the
-   sidecar; all recorded in the PR).
+   refresh; github-exporter's `starting` line shows `"token": true`;
+   neither consumer logs a `401` or a `403` for an hour, and the collector
+   logs no `block failed, last value kept` for a GitHub figure;
+   `lead_time_seconds` is present after a refresh; `go test ./...` in
+   `dashboard/` for the sidecar; all recorded in the PR).
 7. THE Argo CD repository credential `argo/homelab-repo` SHALL use
    `githubAppID`, `githubAppInstallationID` and `githubAppPrivateKey` of
-   `ned-si-homelab-reader`, and `bootstrap/main.tf` SHALL have no
-   `git_token` variable (`tofu validate`; a targeted plan that changes only
+   `ned-si-homelab-reader`, and `bootstrap/variables.tf` SHALL have no
+   `git_username` or `git_token` variable (`tofu validate`; a targeted plan that changes only
    that Secret; Application `root` reconciles the next commit on `main`).
 8. WHEN every consumer of a fine-grained token has moved THE operator SHALL
    delete that token: the four of the inventory other than Scorecard's,
@@ -206,6 +214,12 @@ permissions, so that no long-lived token acts as my account.
 9. THE Scorecard token `SCORECARD_TOKEN` SHALL stay a fine-grained token,
    documented as the one exception with its reason (`docs/secrets.md`,
    review).
+10. THE pentest GitHub App SHALL be listed in `docs/secrets.md` with its
+    source (made in the GitHub UI), the Actions secrets `PENTEST_APP_ID`
+    and `PENTEST_APP_PRIVATE_KEY`, class `api-token` and its rotation; its
+    rotation record SHALL come with the workflow that reads it, because
+    `secret_rotation.py coverage` fails an `actions-secret:` row that no
+    workflow reads (review; `secret_rotation.py coverage`).
 
 ### Requirement 4: Minted values reach SOPS without being seen
 
@@ -220,9 +234,10 @@ rotation leaves nothing to clean up.
    argv, stdout or stderr, and SHALL check each value's shape before
    sealing (`tests/test_tofu_seal.py` with a stub `tofu` and `sops`,
    asserting the outputs and the process arguments hold no value).
-2. IF a value has the wrong shape, the encryption fails or the sealed file
+2. IF a value has the wrong shape, an encryption fails or a sealed file
    does not decrypt with the local identity THEN the seal script SHALL
-   write nothing and exit 1, leaving any existing sealed file unchanged
+   write nothing and exit 1, leaving every existing sealed file of the
+   module unchanged, also when the failure is on its second file
    (`tests/test_tofu_seal.py`).
 3. THE seal script SHALL refuse to replace an existing sealed file without
    `--rotate` (`tests/test_tofu_seal.py`).
@@ -285,13 +300,15 @@ each outside credential comes from and how to rotate it.
 | Cloudflare IP condition | None | The WAN IP is dynamic; external-dns must keep working after it changes |
 | Tailscale nodes' credential | Its own OAuth client, scope `auth_keys`, tag `tag:talos`, no expiry | A tailnet key expires in 90 days at most, and each renewal is a config apply on four nodes |
 | Tailscale policy workflow | Federated identities, no stored secret | gitops-acl-action v1.5.2 takes a client ID and an audience |
-| Tailscale CI plan | Read-only federated identity in `tofu.yaml`, plan-only | Drift shows without a stored secret |
+| Tailscale CI plan | None | The plan job holds the state passphrase on same-repository pull requests, and the state holds the minted client secrets; drift comes only from console edits ([design](design.md#where-the-modules-run)) |
+| Pentest Tailscale client | Revoked, its two Actions secrets deleted | No workflow reads it; a federated identity replaces it when the pentest workflow is built |
+| Pentest GitHub App | Kept, documented in `docs/secrets.md`; rotation record with its workflow | Its key cannot come from an API; `coverage` fails a row no workflow reads |
 | Tailscale operator | OAuth client, sealed | Its federated identity needs a public service-account issuer, which #714 builds |
 | GitHub | Three Apps: automation (Actions), status (Argo CD Notifications), reader (Argo CD repository, dashboard, github-exporter) | A key held in the cluster can mint only its App's permissions; one App would put Contents write in the cluster |
 | GitHub App keys | Created in the GitHub UI by the operator, class `api-token` (180 days) | GitHub has no API to create an App or its private key |
 | GitHub App federation | Not used | The preview of 2026-12-18 supports organisation-owned Apps only; `ned-si` is a user account |
-| Argo CD failure signal | Commit status `argocd-rollback/<app>` from the status App, relayed to the unchanged `argo-degraded` dispatch | The webhook needs a static bearer; an installation token lives one hour |
-| Scorecard | Keeps `SCORECARD_TOKEN`, fine-grained, read-only | Publishing results limits the job to four actions, so it cannot mint a token |
+| Argo CD failure signal | Commit status `argocd-rollback/<app>` from the status App, relayed to the unchanged `argo-degraded` dispatch | A `repository_dispatch` needs Contents write; the status App holds only Commit statuses write, so the cluster cannot write code |
+| Scorecard | Keeps `SCORECARD_TOKEN`, fine-grained, read-only | Publishing results limits the job to five approved actions, none of which mints a token |
 | Token sidecar | A subcommand of the homelab-dashboard binary | One Go implementation for both consumers; Python's standard library cannot sign RS256 |
 | Operator questions | None | The operator's hands-on steps (bootstrap credentials, the three Apps, deleting old tokens) are in the tasks |
 
@@ -304,8 +321,8 @@ each outside credential comes from and how to rotate it.
 - AWS keys: already outputs of `bootstrap/aws-backup`.
 - The Tailscale operator on a federated identity: a new issue once #714 has
   published the cluster's service-account issuer.
-- A pentest Tailscale client: `docs/pentest/runbooks/stolen-session.md`
-  names one, but no workflow or file in the tree uses it.
+- The pentest workflow that would read the pentest credentials: a new
+  issue.
 - Managing the tailnet policy itself with OpenTofu (`tailscale_acl`): the
   policy workflow stays.
 - Organisation-owned Apps to get GitHub App federation.

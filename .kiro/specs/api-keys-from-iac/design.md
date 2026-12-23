@@ -7,18 +7,18 @@ Two new OpenTofu root modules mint the Cloudflare and Tailscale credentials:
 operator applies them by hand from the Mac with `scripts/tofu.sh` and a
 bootstrap credential made for the run, and `scripts/tofu-seal.sh` pipes
 their outputs into the SOPS files the consumers already read. Rotation
-becomes `apply -replace` and a re-seal. The tailnet policy workflow and a
-plan of the Tailscale module move to Tailscale federated identities that
-trust GitHub's OIDC tokens, so no Tailscale secret stays in Actions.
+becomes `apply -replace` and a re-seal. The tailnet policy workflow moves
+to Tailscale federated identities that trust GitHub's OIDC tokens, and the
+unused pentest client is revoked, so no Tailscale secret stays in Actions.
 
 On GitHub, three Apps replace four of the five tokens. Each consumer
 exchanges its App's private key for an installation token that lives one
 hour: Actions with `actions/create-github-app-token`, Argo CD with its
 native GitHub App support, and the dashboard collector and github-exporter
 through a token sidecar that writes the token where they read it today.
-Argo CD Notifications can no longer send the rollback dispatch with a
-static bearer, so it posts a failure commit status and a small workflow
-relays it to the unchanged `argo-degraded` dispatch.
+A `repository_dispatch` needs Contents write, which this design keeps out
+of the cluster, so Argo CD Notifications posts a failure commit status and
+a small workflow relays it to the unchanged `argo-degraded` dispatch.
 
 Technology locked by this design: OpenTofu 1.12 with the providers
 `cloudflare/cloudflare` 5.x (5.30.0 on 2026-12-05), `tailscale/tailscale`
@@ -42,6 +42,8 @@ Read 2026-12-23 in the tree and, read-only, the cluster.
 | Tailscale operator OAuth client | `platform/secrets/tailscale-operator.sops.yaml`, `client_id`, `client_secret` | the operator (`tailscale/k8s-operator:v1.106.6`) | 2026-10-16, due 2027-04-14 | `tailscale_oauth_client.operator` |
 | The same client's secret, as the nodes' auth key | `talos/talenv.sops.yaml`, `TS_OAUTH_SECRET` | the `siderolabs/tailscale` extension on the four nodes (`TS_AUTHKEY=...?ephemeral=false&preauthorized=true`) | 2026-10-16, due 2027-04-14 | `tailscale_oauth_client.talos_nodes`, its own client |
 | Tailscale policy OAuth client | Actions secrets `TS_POLICY_OAUTH_CLIENT_ID`, `TS_POLICY_OAUTH_SECRET` (no rotation record) | `tailscale-policy.yaml` | not recorded | two federated identities, no secret |
+| Tailscale pentest OAuth client (`tag:pentest`) | Actions secrets `PENTEST_TS_OAUTH_CLIENT_ID`, `PENTEST_TS_OAUTH_SECRET` (no rotation record) | none: `docs/pentest/runbooks/stolen-session.md` names it, but no workflow reads it | 2026-11-09 | revoked; a federated identity when the pentest workflow is built (new issue) |
+| Pentest GitHub App key | Actions secrets `PENTEST_APP_ID`, `PENTEST_APP_PRIVATE_KEY` (no rotation record) | none in the tree: `docs/pentest/README.md` names it for a pentest workflow and the agent | 2026-11-09 | stays, documented ([Pentest App](#pentest-app)) |
 | GitHub fine-grained token, automatic rollback | `platform/secrets/argocd-notifications.sops.yaml`, `github-token`, and the Actions secret `AUTO_ROLLBACK_TOKEN` | Argo CD Notifications (webhook `github-dispatch`), `auto-rollback.yaml`, `auto-rollback-lift.yaml` | 2026-10-07, due 2027-04-05 | `ned-si-homelab-status` and `ned-si-homelab-automation` |
 | GitHub fine-grained token, public read | `apps/secrets/homelab-dashboard-github.sops.yaml`, `token` | homelab-dashboard collector | 2026-11-20 | `ned-si-homelab-reader` |
 | GitHub fine-grained token, public read | `platform/secrets/github-exporter-github.sops.yaml`, `token` | github-exporter | 2026-12-22 | `ned-si-homelab-reader` |
@@ -58,8 +60,7 @@ modules it lists in its loop, so a new module is added there.
 
 Decision: both minting modules are applied by hand from the Mac, through
 `scripts/tofu.sh`, like `bootstrap/github-oidc` and `bootstrap/tofu-state`.
-The Tailscale module also gets a plan-only run in `tofu.yaml`; the
-Cloudflare module gets none.
+Neither gets a plan or apply in CI.
 
 Reasons:
 
@@ -83,6 +84,12 @@ The bootstrap credential is made for one run and revoked after it:
 | `cloudflare-tokens` | User API token from the "Create Additional Tokens" template: User, API Tokens, Edit; plus Zone, Zone, Read on `lilalala.com` and `nedsi.io` for the zone and permission-group lookups; TTL to the next day | `CLOUDFLARE_API_TOKEN` |
 | `tailscale-keys` | OAuth client (Settings, Trust credentials) with `oauth_keys` and `federated_keys`, write, and the tags `tag:k8s-operator` and `tag:talos`, so it may hand them to the clients it creates | `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` |
 
+Tailscale's trust-credential docs do not say whether a credential with
+`oauth_keys` and `federated_keys` may create children with scopes it lacks
+(`devices:core`, `auth_keys`, `services`, `policy_file`). If the apply is
+refused for that, the operator gives the bootstrap client the union of the
+child scopes as well and applies again; it is still revoked after the run.
+
 `scripts/tofu.sh` gains one step: for these two modules, when the
 provider's variables are unset, it prompts for them with `read -rs` (no
 echo) and exports them for the `tofu` process only. It never reads them
@@ -100,6 +107,12 @@ Rejected:
   hand-made token to store and rotate, for drift that only a console edit
   can cause, and a deleted token already shows as failing renewals and
   external-dns errors.
+- A CI plan of `tailscale-keys` with a read-only federated identity:
+  `tofu.yaml` plans same-repository pull requests with the plan role and
+  `TOFU_STATE_PASSPHRASE`, so any pull request branch could change the
+  workflow and decrypt the state, which holds `operator_client_secret` and
+  `talos_nodes_client_secret`. Drift comes only from console edits, as for
+  Cloudflare.
 
 ## Cloudflare tokens
 
@@ -150,10 +163,8 @@ Files under `bootstrap/tailscale-keys/`: `providers.tf` (`tailscale`
 pinned, tailnet `ned-si.github`, backend key
 `bootstrap/tailscale-keys/terraform.tfstate`, the encryption block),
 `main.tf`, `variables.tf`, `outputs.tf`, `seal.tsv`, `.terraform.lock.hcl`.
-The provider block holds no credential: locally it reads the bootstrap
-client from the environment, in CI a federated identity
-(`TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_AUDIENCE`, and the runner's OIDC
-token, which the provider discovers).
+The provider block holds no credential: it reads the bootstrap client from
+the environment.
 
 | Resource | Scopes | Tags | Used by |
 | --- | --- | --- | --- |
@@ -161,7 +172,6 @@ token, which the provider discovers).
 | `tailscale_oauth_client.talos_nodes` | `auth_keys` | `tag:talos` | the four nodes' `TS_AUTHKEY` |
 | `tailscale_federated_identity.policy_test` | `policy_file:read`, `devices:core:read`, `devices:posture_attributes:read` | - | `tailscale-policy.yaml` on pull requests |
 | `tailscale_federated_identity.policy_apply` | `policy_file`, `devices:core:read`, `devices:posture_attributes` | - | `tailscale-policy.yaml` on `main` |
-| `tailscale_federated_identity.tofu_plan` | `oauth_keys:read`, `federated_keys:read` | - | `tofu.yaml`, plan of this module |
 
 The extra `devices:*` scopes are the ones Tailscale requires next to
 `policy_file:read` and `policy_file`.
@@ -174,10 +184,9 @@ workflow and event, the same `sub` values `bootstrap/github-oidc` trusts:
 | --- | --- | --- |
 | `policy_test` | `repo:ned-si/homelab:pull_request` | `ned-si/homelab/.github/workflows/tailscale-policy.yaml@*` |
 | `policy_apply` | `repo:ned-si/homelab:ref:refs/heads/main` | `ned-si/homelab/.github/workflows/tailscale-policy.yaml@refs/heads/main` |
-| `tofu_plan` | `repo:ned-si/homelab:*` | `ned-si/homelab/.github/workflows/tofu.yaml@*` |
 
 Pull requests from forks get no OIDC token, as for AWS. Client IDs and
-audiences are not secrets: the task writes them into the two workflows from
+audiences are not secrets: the task writes them into the workflow from
 `tofu output`. Sensitive outputs: `operator_client_secret`,
 `talos_nodes_client_secret`; plain: `operator_client_id` and the IDs and
 audiences of the identities.
@@ -209,6 +218,15 @@ Operator rollout: after `platform/secrets/tailscale-operator.sops.yaml`
 syncs, a `restartedAt` bump on the operator Deployment in a second pull
 request; the API proxy and every Tailscale proxy reconnect.
 
+Pentest client: no workflow reads `PENTEST_TS_OAUTH_CLIENT_ID` or
+`PENTEST_TS_OAUTH_SECRET`, so the operator revokes the client and deletes
+both Actions secrets with the old operator client. The stolen-session
+runbook and the setup-credentials table of `docs/pentest/README.md` then
+say that the pentest workflow, when it is built (a new issue), runs
+`tailscale/github-action` with `oauth-client-id` and `audience` of a
+`tailscale_federated_identity` in this module, tag `tag:pentest`, bound to
+that workflow file.
+
 Rejected: the operator on a federated identity now (it needs the cluster's
 service-account issuer reachable from Tailscale, which #714 builds; a new
 issue then); importing the existing clients (the API never returns a
@@ -225,15 +243,18 @@ generalised by a `seal.tsv` in each module:
 cert_manager_token	infrastructure/secrets/cloudflare-cert-manager.sops.yaml	PUT_THE_CERT_MANAGER_CLOUDFLARE_TOKEN_HERE	^[A-Za-z0-9_-]{40,}$
 ```
 
-For each sealed file named in `seal.tsv`: read the outputs with
-`scripts/tofu.sh <module> output -json` into the Python process on stdin,
-check every value against its pattern, take the file's `.example` from the
-`---` line on, replace each placeholder with its value, pipe the result
-into `sops --encrypt --filename-override <file>`, write a temporary file
-next to the target, check it decrypts with the local identity, and move it
-into place. Then it sets the file's date in `ci/secret-rotation.tsv` to the
-UTC day. It prints only the paths it wrote. Without `--rotate` it refuses
-to replace an existing file; on any failure it writes nothing and exits 1.
+It reads the outputs once with `scripts/tofu.sh <module> output -json`
+into the Python process on stdin and checks every value against its
+pattern. Then, for each sealed file named in `seal.tsv`, it takes the
+file's `.example` from the `---` line on, replaces each placeholder with
+its value, pipes the result into `sops --encrypt --filename-override
+<file>`, writes a temporary file next to the target and checks that it
+decrypts with the local identity. Only when every temporary file of the
+module has passed does it move them all into place, then set their dates
+in `ci/secret-rotation.tsv` to the UTC day. On any failure it removes the
+temporary files, leaves every sealed file as it was and exits 1. It prints
+only the paths it wrote. Without `--rotate` it refuses to replace an
+existing file.
 
 `talos/talenv.sops.yaml` gets a template `talos/talenv.sops.yaml.example`
 (`TS_OAUTH_SECRET: PUT_THE_TALOS_NODES_CLIENT_SECRET_HERE`), like every
@@ -255,10 +276,19 @@ or stored at once, the file deleted after.
 | --- | --- | --- | --- |
 | `ned-si-homelab-automation` | Contents, Pull requests, Issues: read and write | Actions secret `HOMELAB_AUTOMATION_APP_KEY` (`gh secret set` from stdin) | `auto-rollback.yaml`, `auto-rollback-lift.yaml` |
 | `ned-si-homelab-status` | Commit statuses: read and write | `platform/secrets/argocd-notifications.sops.yaml`, `github-privateKey` | Argo CD Notifications |
-| `ned-si-homelab-reader` | Contents: read | `apps/secrets/homelab-dashboard-github.sops.yaml` and `platform/secrets/github-exporter-github.sops.yaml`, `private-key`; the bootstrap state | the collector's and github-exporter's token sidecars; Argo CD's repository credential |
+| `ned-si-homelab-reader` | Contents, Actions, Checks, Commit statuses, Pull requests, Issues: read | `apps/secrets/homelab-dashboard-github.sops.yaml` and `platform/secrets/github-exporter-github.sops.yaml`, `private-key`; the bootstrap state | the collector's and github-exporter's token sidecars; Argo CD's repository credential |
 
 Metadata read comes with every App. App IDs, client IDs and installation
 IDs are not secrets and go into the manifests and workflows.
+
+The reader's permissions are what its consumers call today: the collector
+uses `/search/issues`, `actions/workflows/<wf>/runs` (`github.go`) and
+GraphQL `/graphql` for lead time (`dora.go`: pull requests and
+`mergeCommit.status.contexts`; GraphQL takes no anonymous call);
+github-exporter uses `actions/workflows`, `actions/runs/<id>/jobs`,
+`check-runs/<id>/annotations`, `pulls` and `issues` (`exporter.py`). An
+installation token has only the permissions it is minted with, so
+Contents alone would turn those calls into `403`s.
 
 Why three Apps: whoever holds an App's private key can mint a token with
 every permission of that App. One App would put Contents write in the
@@ -297,7 +327,12 @@ permission without a revert.
 Today `service.webhook.github-dispatch` sends both the success commit
 status and the `argo-degraded` dispatch with `Authorization: Bearer
 $github-token`. The webhook takes only static headers, so an installation
-token cannot go there.
+token cannot go there. The native `github` service of the
+notifications-engine that Argo CD 3.6.7 ships can send a
+`repositoryDispatch` with the App's token, but `POST
+/repos/{owner}/{repo}/dispatches` needs Contents write, which would put
+write to code in the cluster. The status App holds only Commit statuses
+write, and a workflow turns its failure status into the dispatch.
 
 New wiring in `bootstrap/argocd-values.yaml`:
 
@@ -319,6 +354,8 @@ New wiring in `bootstrap/argocd-values.yaml`:
   fallbacks (`syncResult.revision`, this repository's entry of
   `syncResult.revisions`, then `operation.sync.revision` and its list).
   Triggers, conditions and `oncePer` stay as they are.
+- The subscription's recipient becomes `github` (the service, no
+  recipient value) instead of `github-dispatch`; its four triggers stay.
 
 New workflow `.github/workflows/argo-status-relay.yaml`:
 
@@ -344,7 +381,10 @@ writes the only ones today, one per application that synced a new revision.
 The latency added before `decide` is the relay run, well under the
 300-second outage-guard wait.
 
-Rejected: an in-cluster job that mints an installation token into the
+Rejected: the `github` service's `repositoryDispatch` (supported by the
+notifications-engine Argo CD 3.6.7 ships): a dispatch needs Contents write
+on the status App, which would put write to code in the cluster; an
+in-cluster job that mints an installation token into the
 Secret every 50 minutes (Secret write in `argo` and a component that makes
 credentials inside the cluster, which the issue rules out); `deployment` and
 `deployment_status` (each app would appear as an environment on the public
@@ -360,8 +400,11 @@ A new subcommand of the `homelab-dashboard` binary:
 ```text
 homelab-dashboard github-app-token --app-id <id> --installation-id <id> \
   --key-file /var/run/secrets/github-app/private-key \
-  --repository homelab --permissions contents:read \
+  --repository homelab \
+  --permissions contents:read,actions:read,checks:read,statuses:read,pull_requests:read,issues:read \
   --out /var/run/secrets/github/token --every 50m
+
+homelab-dashboard github-app-token --check --out /var/run/secrets/github/token
 ```
 
 It signs an RS256 JWT for the App (issued 60 s in the past, expiring in
@@ -369,10 +412,20 @@ It signs an RS256 JWT for the App (issued 60 s in the past, expiring in
 `POST /app/installations/<id>/access_tokens` limited to the repository and
 permissions given, writes the token to `--out` through a temporary file and
 a rename, and repeats every `--every`, retrying a failure with backoff
-capped at 5 minutes. It logs the expiry, never the token, and exposes no
-port. Standard library only (`crypto/rsa`, `crypto/x509`, `encoding/pem`,
+capped at 5 minutes. When the written token's `expires_at` passes without
+a new one, it removes `--out`, so the consumers fall back to anonymous
+calls instead of sending an expired token and getting `401`. It logs the
+expiry, never the token, and exposes no port.
+
+`--check` exits 0 when `--out` holds a token written less than 55 minutes
+ago (its modification time; a token lives 60 minutes, so it is valid for
+more than 5 minutes more), and 1 otherwise. It is the sidecar's startup
+probe.
+
+Standard library only (`crypto/rsa`, `crypto/x509`, `encoding/pem`,
 `net/http`); tests with `httptest` cover the JWT claims and signature, the
-request body, the atomic write and the retry.
+request body, the atomic write, the retry, the removal of an expired token
+and `--check` on a missing, fresh and old file.
 
 In the collector and github-exporter pods it runs as a native sidecar
 (`initContainers` with `restartPolicy: Always`), from the pinned
@@ -380,8 +433,21 @@ In the collector and github-exporter pods it runs as a native sidecar
 Secret is mounted into the sidecar only; a `medium: Memory` `emptyDir`
 (1Mi) is mounted at `/var/run/secrets/github` in both containers. The
 consumers already read that file before each call and treat a missing file
-as no token, so they need no change and stay anonymous until the first
-token is written. The `--app-id` and `--installation-id` values sit in the
+as no token, so they need no code change. The sidecar has
+
+```yaml
+startupProbe:
+  exec:
+    command: ["/homelab-dashboard", "github-app-token", "--check", "--out", "/var/run/secrets/github/token"]
+  periodSeconds: 2
+  failureThreshold: 150
+```
+
+so the main container starts only once the first token is written (the
+image is distroless, with the binary at `/homelab-dashboard` and no `test`
+binary). github-exporter's `starting` line and its first collection then
+run with a token; after 5 minutes without a token the pod fails to start
+and shows it. The `--app-id` and `--installation-id` values sit in the
 manifests.
 
 Rejected: JWT signing in github-exporter (Python's standard library cannot
@@ -396,12 +462,17 @@ namespace and label, and its data becomes `type`, `url`, `githubAppID`,
 `githubAppInstallationID` and `githubAppPrivateKey`. Variables
 `github_app_id`, `github_app_installation_id` and `github_app_private_key`
 (sensitive, passed as `TF_VAR_github_app_private_key` from the decrypted
-reader key, never a file) replace `git_username` and `git_token`;
-`terraform.tfvars.example` follows.
+reader key, never a file) replace `git_username` and `git_token` in
+`bootstrap/variables.tf`; `terraform.tfvars.example`, the state comment of
+`bootstrap/providers.tf` ("the Git PAT") and the `TF_VAR_git_token` hint
+of `scripts/secrets-inventory.sh` follow.
 
 The apply is targeted: `scripts/tofu.sh bootstrap plan
 -target=kubernetes_secret_v1.repo_credentials` must show only that Secret
-changing in place; then the same `apply`. An untargeted apply of the
+changing in place; then the same `apply`. The root module also needs
+`TF_VAR_sops_age_key` (required, no default; exported as in
+`docs/bootstrap.md`, "OpenTofu alternative") and the admin kubeconfig at
+its default `kubeconfig_path`, which its providers read. An untargeted apply of the
 bootstrap root would also move the Cilium and Argo CD releases, which Argo
 CD owns.
 
@@ -414,9 +485,23 @@ and API traffic shares the home address's rate limit with
 `SCORECARD_TOKEN` stays a fine-grained token, read-only on this
 repository. With `publish_results: true`, Scorecard accepts a job of only
 `actions/checkout`, `actions/upload-artifact`,
-`github/codeql-action/upload-sarif` and `ossf/scorecard-action`: no step
-can mint an App token, and a token cannot pass from another job. It is the
-one documented exception, in `docs/secrets.md`.
+`github/codeql-action/upload-sarif`, `ossf/scorecard-action` and
+`step-security/harden-runner`: no step can mint an App token, and a token
+cannot pass from another job. It is the one documented exception among
+the fine-grained tokens, in `docs/secrets.md`.
+
+### Pentest App
+
+The pentest GitHub App (`docs/pentest/README.md`, Setup credentials) was
+made in the UI on 2026-11-09; its ID and key are the Actions secrets
+`PENTEST_APP_ID` and `PENTEST_APP_PRIVATE_KEY`. It is already an App, so
+nothing replaces it. Task 7 gives it a row in `docs/secrets.md` (source:
+GitHub App, made in the UI; class `api-token`; rotation: a second key in
+the App's settings, store it, delete the old one) among the credentials
+nothing checks yet. Its `actions-secret:PENTEST_APP_PRIVATE_KEY` row in
+`ci/secret-rotation.tsv` comes with the pentest workflow that reads it:
+`secret_rotation.py coverage` fails an `actions-secret:` row no tracked
+workflow reads.
 
 Rejected: dropping `repo_token` (the default token cannot read classic
 branch protection, so the Branch-Protection check would lose its score);
@@ -449,7 +534,9 @@ the class table), `docs/remote-access.md` (Talos API auth key, policy
 workflow), `docs/bootstrap.md` (the repository credential),
 `docs/decisions.md` ("Automatic rollback": the App, the relay),
 `docs/homelab-dashboard.md` and `docs/observability.md` (the sidecar),
-`docs/networking.md` (the zones of the Cloudflare tokens), and the comments
+`docs/networking.md` (the zones of the Cloudflare tokens),
+`docs/pentest/README.md` and `docs/pentest/runbooks/stolen-session.md`
+(the pentest Tailscale client), and the comments
 of `tofu.yaml` and the modules. The last task writes the section "Minted by
 OpenTofu" of `docs/secrets.md` (which credential comes from where, the
 bootstrap credentials, the rotation commands) and its "Why it is like
@@ -466,15 +553,15 @@ this" entries, then closes the spec.
 | `tag:talos` owner | the `test` action, then a test key from the nodes' client | revert the policy line |
 | Actions App | the `token-check` dry run | revert; `AUTO_ROLLBACK_TOKEN` stays until the Argo CD task has merged too |
 | Argo CD Notifications and relay | the next `argocd/<app>` status by the status App; `success` relay runs; a relay `workflow_dispatch` ending in an `auto-rollback` dry run | revert the values and the sealed file; the old PAT still works until deleted |
-| Token sidecar | `homelab_dashboard_github_token_valid` 1 across a refresh; github-exporter `"token": true`, no `401` | revert; consumers fall back to anonymous calls on a missing file |
+| Token sidecar | `homelab_dashboard_github_token_valid` 1 across a refresh; github-exporter `"token": true`; no `401` or `403` in either consumer and no `block failed` warning for a GitHub figure; `lead_time_seconds` after a refresh | revert; consumers fall back to anonymous calls on a missing file |
 | Argo CD repository credential | targeted plan; `root` reconciles the next commit; no repo-server authentication error | re-apply the target with the old PAT, kept until this check passes |
 
 Unit, in CI: `tofu fmt` and `tofu validate` of both modules in the `ci` job;
 `tests/test_tofu_seal.py` and `tests/test_tofu_sh.py` with stubs;
 `tests/test_argocd_notifications.py` for the new templates;
 `tests/test_argo_status_relay.py` for the relay's parsing and refusals;
-the Go tests of the sidecar; `secret_rotation.py coverage`; the CI plan of
-`bootstrap/tailscale-keys`. Live, read-only except the drills named above.
+the Go tests of the sidecar; `secret_rotation.py coverage`. Live,
+read-only except the drills and the `cmctl renew` named above.
 
 Not testable without breaking an app: a real `argo-degraded` from a failing
 sync through the relay. The template tests, the relay tests, the success

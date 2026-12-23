@@ -15,7 +15,8 @@ Operator hands-on steps, which no agent can do: the bootstrap credentials
 and the applies (the AWS login for the state is the operator's), creating
 the three GitHub Apps and their keys, and deleting the old tokens and
 clients in the consoles. Each task lists its steps; the agent prepares the
-PR and the commands and runs the read-only checks. The Cloudflare tasks
+PR and the commands and runs the read-only checks. The one live write an
+agent may run is task 2's `cmctl renew`, with the admin kubeconfig. The Cloudflare tasks
 merge before 2027-04-03, the Tailscale ones before 2027-04-14 and tasks 7-8
 before 2027-04-05, when today's tokens fall due.
 
@@ -34,8 +35,10 @@ each task names its areas and the model that writes it. Defaults:
       and `tests/test_tofu_sh.py` with stub `tofu` and `sops` on `PATH`.
       Check: both tests pass in the `tests` job and assert no value in
       stdout, stderr or any stub's argv, nothing written on a bad shape, a
-      failed encryption or a failed decrypt, a refusal without `--rotate`,
-      and the rotation record set to the UTC day; shellcheck passes.
+      failed encryption or a failed decrypt, both sealed files and the
+      rotation records unchanged and no temporary file left when the
+      second of two files fails, a refusal without `--rotate`, and the
+      rotation record set to the UTC day; shellcheck passes.
       [4.1-4.3, 5.2]
 - [ ] 2. Cloudflare tokens minted and sealed (**live**). Areas:
       `bootstrap/`, `infrastructure/`, `ci/`, `.github/`, `docs/`. Model:
@@ -53,10 +56,15 @@ each task names its areas and the model that writes it. Defaults:
       Check: the plan creates two tokens and two `time_rotating` and
       nothing else; a read of both tokens' policies and `expires_on`, and
       `GET /user/tokens/verify` `active` for each sealed token (`curl -H
-      @<(...)`), recorded in the PR without values; after the sync, a
-      `cmctl renew` of `gateway/techradar-nedsi-io` ends `Ready=True` with
-      a new `notBefore`; `secret_rotation.py coverage` passes. The old
-      tokens stay until task 3.
+      @<(...)`), recorded in the PR without values; after the sync, the
+      operator, or the agent with the admin kubeconfig as this task's one
+      allowed live write, runs `cmctl renew -n gateway techradar-nedsi-io`
+      with `cmctl` v2.7.0 (`cmctl_darwin_arm64` from the
+      `cert-manager/cmctl` release, SHA-256
+      `ef60662d2d1c35077680a65271541e4ea64a552693ab176ce2068c406bed0038`,
+      checked with `shasum -a 256` before use), and the Certificate ends
+      `Ready=True` with a new `notBefore`; `secret_rotation.py coverage`
+      passes. The old tokens stay until task 3.
       [1.1-1.3, 1.5, 4.4, 5.1, 6.2]
 - [ ] 3. external-dns on the new token, the old Cloudflare tokens deleted
       (**live**). Areas: `infrastructure/`, `docs/`. Model:
@@ -70,31 +78,27 @@ each task names its areas and the model that writes it. Defaults:
       already up to date`; after the deletions, the token list shows the
       two minted tokens only (names in the PR).
       [1.4, 5.1]
-- [ ] 4. Tailscale module, its CI plan and the policy workflow on
-      federated identities (**live**). Areas: `bootstrap/`, `platform/`,
-      `talos/`, `ci/`, `.github/`, `docs/`. Model: claude-opus-5.5 high.
+- [ ] 4. Tailscale module and the policy workflow on federated identities
+      (**live**). Areas: `bootstrap/`, `platform/`, `talos/`, `ci/`,
+      `.github/`, `docs/`. Model: claude-opus-5.5 high.
       Files: `bootstrap/tailscale-keys/` ([design, Tailscale
       keys](design.md#tailscale-keys)) with its lock file and `seal.tsv`;
-      the module in the `ci.yaml` validate loop; `tofu.yaml`: the plan of
-      `bootstrap/tailscale-keys` with `TAILSCALE_OAUTH_CLIENT_ID` and
-      `TAILSCALE_AUDIENCE` of `tofu_plan`, a plan-only module, its paths
-      and the comment text; `bootstrap/tailscale-keys` in
-      `planned_modules` of `bootstrap/github-oidc/main.tf` (hand apply);
+      the module in the `ci.yaml` validate loop (no `tofu.yaml` plan);
       `tailscale-policy.yaml` on `policy_test` and `policy_apply`
       (`oauth-client-id`, `audience`, `id-token: write`, no secret); the
       sealed `platform/secrets/tailscale-operator.sops.yaml` and
       `talos/talenv.sops.yaml` with their rotation records; the
       `tailscale-policy` text in `docs/remote-access.md`.
       Operator: create the bootstrap client, `scripts/tofu.sh
-      bootstrap/github-oidc apply`, `scripts/tofu.sh
-      bootstrap/tailscale-keys init`, `plan`, `apply`, `scripts/tofu-seal.sh
-      bootstrap/tailscale-keys --rotate`, push.
-      Check: the github-oidc plan changes only the plan role's state
-      access; the module's plan in the PR comment; a green `test` run on
-      the PR; after the merge, a green `apply` run and a green daily
-      `tofu` plan; `secret_rotation.py coverage` passes. The operator
-      still runs on the old client; the nodes are unchanged.
-      [2.1, 2.2, 2.4, 2.5, 4.4, 5.1, 6.2]
+      bootstrap/tailscale-keys init`, `plan`, `apply` (if Tailscale
+      refuses child scopes the bootstrap client lacks, add them to it and
+      apply again), `scripts/tofu-seal.sh bootstrap/tailscale-keys
+      --rotate`, push.
+      Check: the module's plan, run by the operator, pasted in the PR
+      without sensitive values; a green `test` run on the PR; after the
+      merge, a green `apply` run; `secret_rotation.py coverage` passes.
+      The operator still runs on the old client; the nodes are unchanged.
+      [2.1, 2.2, 2.4, 4.4, 5.1, 6.2]
 - [ ] 5. The operator and the nodes on the new clients, `tag:talos`
       without an owner (**live**, node work). Areas: `platform/`,
       `bootstrap/`, `talos/`, `docs/`. Model: claude-opus-5.5 high.
@@ -102,13 +106,19 @@ each task names its areas and the model that writes it. Defaults:
       `"tag:talos": []` and its comment in
       `bootstrap/tailscale/policy.hujson`; the comment above `nodes:` in
       `talos/talconfig.yaml`; the Talos API section of
-      `docs/remote-access.md`; `task render`.
+      `docs/remote-access.md`; the pentest Tailscale client in
+      `docs/pentest/runbooks/stolen-session.md` and the setup-credentials
+      table of `docs/pentest/README.md` (a federated identity of
+      `bootstrap/tailscale-keys` when the pentest workflow is built; that
+      workflow is a new issue, opened by this task); `task render`.
       After the merge: `task talos:genconfig`, then for each of `cp-1`,
       `cp-2`, `cp-3`, `w-1`: silence, `task talos:apply -- <node>`, check,
       next node.
       Operator, after the checks: revoke the old operator client, the old
-      policy client and the bootstrap client; delete the Actions secrets
-      `TS_POLICY_OAUTH_CLIENT_ID` and `TS_POLICY_OAUTH_SECRET`.
+      policy client, the pentest client and the bootstrap client; delete
+      the Actions secrets `TS_POLICY_OAUTH_CLIENT_ID`,
+      `TS_POLICY_OAUTH_SECRET`, `PENTEST_TS_OAUTH_CLIENT_ID` and
+      `PENTEST_TS_OAUTH_SECRET`.
       Check: operator pod Ready and `kubectl --context <tailnet context>
       get nodes` through the API proxy; the `tag:k8s` proxies online; per
       node, `talosctl -n talos-<node> version` over the tailnet and
@@ -116,8 +126,8 @@ each task names its areas and the model that writes it. Defaults:
       single-use ephemeral `tag:talos` key created with the nodes' client
       and deleted; the trust-credential list shows only the minted
       clients and identities (names in the PR); `gh secret list` without
-      the two secrets.
-      [2.3, 2.4, 2.6, 5.1]
+      the four secrets; repo-policy passes (pentest runbooks).
+      [2.3-2.6, 5.1]
 - [ ] 6. The token sidecar. Areas: `dashboard/`. Model: claude-sonnet-5.5
       medium.
       Files: the subcommand `github-app-token` in
@@ -127,8 +137,11 @@ each task names its areas and the model that writes it. Defaults:
       Check: the `dashboard` CI job (golangci-lint, vet, govulncheck,
       `go test ./...`) passes, with tests for the JWT claims and signature
       against a generated key, the access-token request body (repository
-      and permissions), the atomic write, the refresh interval, the
-      backoff, and no token in the logs.
+      and the six permissions), the atomic write, the refresh interval, the
+      backoff, the removal of `--out` once its token's `expires_at` has
+      passed, `--check` (0 on a fresh file, 1 on a missing or 55-minute-old
+      one), and no token in the logs; `dashboard/Dockerfile` still puts
+      the binary at `/homelab-dashboard`.
       [3.6]
 - [ ] 7. The three GitHub Apps, Actions on the automation App (**live**).
       Areas: `.github/`, `ci/`, `scripts/ci/`, `docs/`. Model:
@@ -142,17 +155,22 @@ each task names its areas and the model that writes it. Defaults:
       Files: `actions/create-github-app-token` pinned by SHA in
       `auto-rollback.yaml` (`act`: one token for `Revert`, one for `Keep`,
       `MAX_POLLS: 55`; the dry-run `token-check` step) and
-      `auto-rollback-lift.yaml`; their header comments;
+      `auto-rollback-lift.yaml`; their header comments; the
+      `AUTO_ROLLBACK_TOKEN` message and comments of
+      `scripts/ci/auto-rollback-act.sh` and `scripts/ci/auto-rollback-keep.sh`
+      and the matching assertion in `tests/bash/test_auto_rollback.sh`;
       `actions-secret:HOMELAB_AUTOMATION_APP_KEY` in
       `ci/secret-rotation.tsv`; the automatic-rollback rows of
-      `docs/secrets.md` and `docs/decisions.md`.
+      `docs/secrets.md` and `docs/decisions.md`; the pentest App's row in
+      `docs/secrets.md` ([design, Pentest App](design.md#pentest-app)).
       Check: each App's settings page (permissions, installation) recorded
       in the PR; a `workflow_dispatch` dry run of `auto-rollback.yaml`
       whose `token-check` creates and deletes
       `auto-rollback/token-check-<run id>`; `rg AUTO_ROLLBACK_TOKEN .github
-      scripts` finds nothing; `secret_rotation.py coverage` passes.
+      scripts tests` finds nothing; `tests/bash/test_auto_rollback.sh`
+      passes; `secret_rotation.py coverage` passes.
       `AUTO_ROLLBACK_TOKEN` stays until task 8 has merged.
-      [3.1, 3.2, 6.2]
+      [3.1, 3.2, 3.10, 6.2]
 - [ ] 8. Argo CD Notifications on the status App and the status relay
       (**live**). Areas: `bootstrap/`, `platform/`, `.github/`,
       `scripts/ci/`, `tests/`, `docs/`. Model: claude-opus-5.5 high.
@@ -187,21 +205,31 @@ each task names its areas and the model that writes it. Defaults:
       in `docs/secrets.md`; `task render`.
       Operator, after the check: delete the two public-read fine-grained
       tokens.
+      The sidecar asks for
+      `contents:read,actions:read,checks:read,statuses:read,pull_requests:read,issues:read`
+      and has the `--check` startup probe of the design.
       Check: both pods Running with the sidecar; the policy reports of
       both namespaces have no `fail`; `homelab_dashboard_github_token_valid`
       is 1 for an hour across a token refresh; github-exporter's
-      `starting` line shows `"token": true` and no `401` for an hour.
+      `starting` line shows `"token": true`; neither consumer logs a `401`
+      or a `403` for an hour and the collector logs no `block failed, last
+      value kept` for a GitHub figure; `lead_time_seconds` is present in
+      the snapshot after a refresh.
       [3.6, 3.8, 6.2]
 - [ ] 10. The Argo CD repository credential on the reader App (**live**).
       Areas: `bootstrap/`, `docs/`. Model: claude-opus-5.5 high.
-      Files: `kubernetes_secret_v1.repo_credentials`, the variables and
-      `terraform.tfvars.example` in `bootstrap/` ([design, Argo CD
+      Files: `kubernetes_secret_v1.repo_credentials` in `bootstrap/main.tf`,
+      the variables in `bootstrap/variables.tf`, `terraform.tfvars.example`
+      and the state comment of `bootstrap/providers.tf` ([design, Argo CD
       repository credential](design.md#argo-cd-repository-credential));
+      the `TF_VAR_git_token` hint of `scripts/secrets-inventory.sh`;
       `docs/bootstrap.md`.
-      Operator: `scripts/tofu.sh bootstrap plan
-      -target=kubernetes_secret_v1.repo_credentials` with
-      `TF_VAR_github_app_private_key` from the decrypted reader key, then
-      the same `apply`; after the check, delete the repository-read token.
+      Operator: with the admin kubeconfig at its default path, export
+      `TF_VAR_sops_age_key` as in `docs/bootstrap.md` ("OpenTofu
+      alternative") and `TF_VAR_github_app_private_key` from the decrypted
+      reader key, run `scripts/tofu.sh bootstrap plan
+      -target=kubernetes_secret_v1.repo_credentials`, then the same
+      `apply`; after the check, delete the repository-read token.
       Check: the targeted plan changes only that Secret, in place; `root`
       reconciles the next commit on `main`; the repo-server logs no
       authentication error for an hour; the fine-grained token list holds
