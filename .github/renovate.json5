@@ -196,6 +196,20 @@
     },
     {
       customType: 'regex',
+      // The dashboard cards' pins (apps/home/config/cards.yaml). The datasource
+      // finds the current asset by its SHA-256 and gives the new release's, so
+      // version and checksum move in one update. Its own annotation keeps the
+      // generic manager above from bumping the version alone.
+      description: 'Dashboard card pins: release version and asset SHA-256 together',
+      managerFilePatterns: ['/^apps/home/config/cards\\.yaml$/'],
+      matchStrings: [
+        '#\\s*renovate-asset:\\s*depName=(?<depName>[^\\s]+)[^\\n]*\\n-\\s*name:[^\\n]*\\n(?:[ \\t]+\\w+:[^\\n]*\\n){0,4}?[ \\t]+version:\\s*(?<currentValue>[^\\s]+)\\s*\\n(?:[ \\t]+\\w+:[^\\n]*\\n){0,4}?[ \\t]+sha256:\\s*(?<currentDigest>[a-f0-9]{64})',
+      ],
+      datasourceTemplate: 'github-release-attachments',
+      versioningTemplate: 'semver-coerced',
+    },
+    {
+      customType: 'regex',
       description: 'Annotated raw.githubusercontent.com URL, for manifests vendored from a TAGGED PATH in a repo rather than published as a release asset -- e.g. the external-snapshotter CRDs. The tag sits mid-path, and it is not a /releases/download/ URL, so neither manager above can reach it. Several URLs usually follow one annotation, and only the first needs to match: Renovate rewrites every occurrence of the old version in the file.',
       managerFilePatterns: ['/\\.ya?ml$/'],
       matchStrings: [
@@ -623,6 +637,13 @@
         'apps/home/home-assistant.yaml',
         'deploy/apps/home/deployment-home-assistant.yaml',
       ],
+      minimumReleaseAge: '3 days',
+    },
+    {
+      // Frontend code every browser loads: the same 3-day margin as the
+      // other Home Assistant pins, for a broken release to be pulled.
+      description: 'Dashboard cards wait 3 days',
+      matchFileNames: ['apps/home/config/cards.yaml'],
       minimumReleaseAge: '3 days',
     },
     {
