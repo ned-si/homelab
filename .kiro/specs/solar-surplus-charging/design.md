@@ -377,13 +377,15 @@ button and a new pairing replace it.
       - name: Mode de charge
         state_topic: evcc/loadpoints/1/mode
         command_topic: evcc/loadpoints/1/mode/set
-        options: ["off", "pv", "minpv", "now"]
+        options: ["off", "smart", "now"]
   ```
 
   Topic names from evcc's `server/mqtt.go` keys; every topic above is in
-  the single list that `tests/test_evcc.py` checks. `minpv` is in the
-  options because evcc's UI still offers it, and a state outside the
-  options would make Home Assistant log an invalid option.
+  the single list that `tests/test_evcc.py` checks. The options are the
+  modes evcc publishes since 0.316 (evcc-io/evcc#32490 renamed `pv` to
+  `smart` and turned `minpv` into the `alwaysCharge` setting): a state
+  outside the options makes Home Assistant log an invalid option and
+  show no mode.
 
   `evcc-automations.yaml` joins the ConfigMap generator of
   `apps/home/kustomization.yaml`, and the `config` init container copies
@@ -595,18 +597,19 @@ only when the operator asks for it. Task 9 sets them.
 
 | Setting | Value | Where it lives |
 | --- | --- | --- |
-| Default mode | `pv` (solar only): the car charges only from the surplus, whatever its state of charge, and not otherwise | loadpoint `mode: pv` in `evcc.yaml` |
+| Default mode | `smart` (solar only): the car charges only from the surplus, whatever its state of charge, and not otherwise | loadpoint `mode: pv` in `evcc.yaml`, the alias that evcc 0.316 and later reads as `smart` with always charge off |
+| Always charge | off: no charging at the minimum power from the grid when the surplus is low | evcc's `alwaysCharge`, in `evcc.db`; it replaced the `minpv` mode and is not reset by an unplug |
 | Manual fast mode | `now` (fast): everything the wall charger gives, grid included, switched on and off by the operator in evcc's UI or Home Assistant | evcc's mode, at runtime; with `mode` set in `evcc.yaml`, evcc does not restore a persisted mode, so an evcc restart (a Renovate image bump, for example) ends a fast session |
-| After a session | evcc returns to `pv` when the car is unplugged, so a fast session never carries over to the next plug-in | evcc applies the loadpoint's configured `mode` on every disconnect; that is the reason the default lives in `evcc.yaml` |
+| After a session | evcc returns to `smart` when the car is unplugged, so a fast session never carries over to the next plug-in | evcc applies the loadpoint's configured `mode` on every disconnect; that is the reason the default lives in `evcc.yaml` |
 | Charge limit | 90% | the car's own charge limit, set once through `number.voiture_charging_limit` and kept by the car without evcc; evcc reads it (`limitsoc`) and sets no limit of its own, so fast mode stops at 90% too |
 | Minimum state of charge from the grid | none | evcc's vehicle `minSoc` stays 0 |
 | Minimum and maximum current | the measured minimum (task 10), 16 A | `evcc.db`, set by `scripts/evcc-config.sh settings` |
 | Grid top-up when the surplus is low | none: `enable.threshold: 0` (start only when the export exceeds the minimum charging power, for 1 minute), `disable.threshold: 0` (stop when the house imports, for 3 minutes, evcc's default delays) | loadpoint `enable` and `disable` in `evcc.yaml` |
 | Charge plans, ready-by targets | none set | evcc's UI; the runbook says not to add one without the operator |
 
-The modes offered in Home Assistant's select are `off`, `pv` and `now`;
-evcc's `minpv` stays reachable in its own UI but is not used (Home
-Assistant's select lists it only so that its state is valid).
+The modes offered in Home Assistant's select are `off`, `smart` and
+`now`. evcc's always charge stays reachable in its own UI but is not
+used, so Home Assistant has no control for it.
 
 In stage 1 the loadpoint's `mode` is `off`: without a grid meter evcc
 cannot compute a surplus, so `pv` would never charge and the operator's

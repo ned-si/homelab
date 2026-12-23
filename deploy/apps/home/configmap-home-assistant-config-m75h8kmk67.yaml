@@ -145,7 +145,8 @@ data:
         - name: Mode de charge
           state_topic: evcc/loadpoints/1/mode
           command_topic: evcc/loadpoints/1/mode/set
-          options: ["off", "pv", "minpv", "now"]
+          # evcc's modes since 0.316; it still takes `pv` and `minpv` on input but reads back `smart`.
+          options: ["off", "smart", "now"]
     # Edited from the UI; created empty when missing, never overwritten.
     automation: !include automations.yaml
     script: !include scripts.yaml
@@ -401,5 +402,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-tbdg52k5kt
+  name: home-assistant-config-m75h8kmk67
   namespace: home

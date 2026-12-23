@@ -542,7 +542,7 @@ Charging defaults (owner, 2026-12-09):
 
 | Setting | Value |
 | --- | --- |
-| Default mode | solar only (`pv`): the car charges only from the surplus, and evcc applies it again on every unplug |
+| Default mode | solar only (`smart`, with always charge off): the car charges only from the surplus, and evcc applies it again on every unplug |
 | Fast mode (`now`) | by hand, in evcc's UI or the select `Mode de charge`; grid power included; ends on unplug or an evcc restart |
 | Grid top-up | none: `enable` and `disable` thresholds 0, evcc's default delays (start after 1 minute of export above the minimum power, stop after 3 minutes of import) |
 | Minimum state of charge from the grid, charge plans | none |
