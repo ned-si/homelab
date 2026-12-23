@@ -1,7 +1,8 @@
 #!/bin/bash
 # scripts/pr-merge.sh against the fake gh of lib.sh and a local git origin:
 # the auto-merge flow, refusals, the freeze and its exemption, the revert
-# wait, the rebase and its push errors (#2775), and gh's stderr hints (#1793).
+# wait, the rebase and its push errors (#2775), gh's stderr hints (#1793),
+# and the rebase only on a conflict while main is not strict.
 set -euo pipefail
 # shellcheck source=tests/bash/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -36,7 +37,9 @@ export HEAD_SHA MERGE_SHA
 
 # gh wrapper: `compare` comes from the origin unless the test set the route;
 # with $FAKE_GH_DIR/live, `pulls/7` follows the origin's feature head (merged
-# on the second read of a rebased head) and `ci` succeeds on any head.
+# on the live-merge-at-th read of a rebased head, default 2; the original
+# head's merge state from live-mstate, default clean) and `ci` succeeds on any
+# head (with live-ci-pending, a rebased head's first read is in progress).
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'FAKE'
 #!/bin/bash
@@ -66,13 +69,23 @@ if [ "$1" = api ] && [ "${3:-}" = --jq ]; then
         h=$(git --git-dir="$ORIGIN" rev-parse refs/heads/feature)
         n=$(( $(cat "$d/reads-$h" 2>/dev/null || echo 0) + 1 ))
         echo "$n" > "$d/reads-$h"
-        if [ "$h" != "$HEAD_SHA" ] && [ "$n" -ge 2 ]; then
+        if [ "$h" != "$HEAD_SHA" ] && [ "$n" -ge "$(cat "$d/live-merge-at" 2>/dev/null || echo 2)" ]; then
           answer "$(prj state=closed merged=true head="$h" am="$(cat "$d/live")")"
         fi
-        answer "$(prj head="$h" am="$(cat "$d/live")")"
+        ms=clean
+        [ "$h" != "$HEAD_SHA" ] || ms=$(cat "$d/live-mstate" 2>/dev/null || echo clean)
+        answer "$(prj head="$h" am="$(cat "$d/live")" mstate="$ms")"
       fi ;;
     repos/ned-si/homelab/actions/workflows/ci.yaml/runs*)
-      [ ! -f "$d/live" ] || answer '{"workflow_runs":[{"status":"completed","conclusion":"success"}]}' ;;
+      if [ -f "$d/live" ]; then
+        h=${2#*head_sha=}
+        h=${h%%&*}
+        if [ -f "$d/live-ci-pending" ] && [ "$h" != "$HEAD_SHA" ] && [ ! -e "$d/ci-seen-$h" ]; then
+          touch "$d/ci-seen-$h"
+          answer '{"workflow_runs":[{"status":"in_progress","conclusion":null}]}'
+        fi
+        answer '{"workflow_runs":[{"status":"completed","conclusion":"success"}]}'
+      fi ;;
     repos/ned-si/homelab/commits/*/check-runs*)
       [ ! -f "$d/live" ] || answer '{"check_runs":[{"name":"ci","status":"completed","conclusion":"success","started_at":"2026-11-27T10:00:00Z"}]}' ;;
   esac
@@ -83,19 +96,21 @@ chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
 # prj [state=open] [am=off] [head=$HEAD_SHA] [draft=false] [base=main] [merged=false] [user=ned-si]
+#     [mergeable=true] [mstate=clean]
 prj() {
   local state=open am=off head=$HEAD_SHA draft=false base=main merged=false user=ned-si kv a
+  local mergeable=true mstate=clean
   for kv in "$@"; do
     case "$kv" in
       state=*) state=${kv#*=} ;; am=*) am=${kv#*=} ;; head=*) head=${kv#*=} ;;
       draft=*) draft=${kv#*=} ;; base=*) base=${kv#*=} ;; merged=*) merged=${kv#*=} ;;
-      user=*) user=${kv#*=} ;;
+      user=*) user=${kv#*=} ;; mergeable=*) mergeable=${kv#*=} ;; mstate=*) mstate=${kv#*=} ;;
     esac
   done
   a=null
   [ "$am" = off ] || a='{"merge_method":"squash"}'
-  printf '{"state":"%s","merged":%s,"draft":%s,"base":{"ref":"%s"},"head":{"ref":"feature","sha":"%s","repo":{"full_name":"ned-si/homelab"}},"user":{"login":"%s"},"auto_merge":%s,"merge_commit_sha":"%s"}\n' \
-    "$state" "$merged" "$draft" "$base" "$head" "$user" "$a" "$MERGE_SHA"
+  printf '{"state":"%s","merged":%s,"draft":%s,"base":{"ref":"%s"},"head":{"ref":"feature","sha":"%s","repo":{"full_name":"ned-si/homelab"}},"user":{"login":"%s"},"auto_merge":%s,"merge_commit_sha":"%s","mergeable":%s,"mergeable_state":"%s"}\n' \
+    "$state" "$merged" "$draft" "$base" "$head" "$user" "$a" "$MERGE_SHA" "$mergeable" "$mstate"
 }
 export -f prj
 
@@ -105,6 +120,7 @@ RUNS="$R/actions/workflows/ci.yaml/runs?head_sha=$HEAD_SHA&event=pull_request&pe
 CHECKS="$R/commits/$HEAD_SHA/check-runs?check_name=ci&per_page=100"
 FREEZE="$R/actions/variables/MERGE_FREEZE"
 REVERTS="$R/issues?state=open&labels=auto-rollback&per_page=20"
+PROT="$R/branches/main/protection/required_status_checks"
 NOW_EPOCH=$(jq -rn '"2026-11-27T12:00:00Z" | fromdateiso8601')
 
 setup() { # name: an open, up-to-date PR 7 with a green ci, auto-merge off
@@ -117,7 +133,9 @@ setup() { # name: an open, up-to-date PR 7 with a green ci, auto-merge off
   api_resp "$FREEZE" 404
   api_resp "$REVERTS" 200 '[]'
   api_resp user 200 '{"login":"ned-si"}'
+  strict true
 }
+strict() { api_resp "$PROT" 200 "{\"strict\":$1,\"contexts\":[\"ci\"]}"; } # <true|false>
 pulls() { # <prj args, one string per read>...: successive reads of pulls/7
   local a=() s
   for s in "$@"; do
@@ -264,8 +282,8 @@ expect_contains "freeze unreadable while waiting -> reason" "MERGE_FREEZE unread
 expect_eq "freeze unreadable while waiting -> auto-merge off" 1 "$(ncalls 'pr merge 7 --repo ned-si/homelab --disable-auto')"
 
 echo "reverts"
-revert() { # <number> <created_at>
-  echo "[{\"number\":$1,\"created_at\":\"$2\",\"pull_request\":{\"url\":\"x\"}}]"
+revert() { # <number> <created_at> [state]
+  echo "[{\"number\":$1,\"state\":\"${3:-open}\",\"created_at\":\"$2\",\"pull_request\":{\"url\":\"x\"}}]"
 }
 setup revert-young
 api_seq "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z)" 200 '[]'
@@ -279,6 +297,12 @@ pulls "" "" "state=closed merged=true"
 run_merge 7
 expect_eq "stale revert -> merged" 0 "$rc"
 expect_contains "stale revert -> logged" "ignoring stale revert #991 (opened 2026-11-27T10:40:00Z)" "$out"
+setup revert-closed
+api_resp "$REVERTS" 200 "$(revert 992 2026-11-27T11:50:00Z closed)"
+pulls "" "" "state=closed merged=true"
+run_merge 7
+expect_eq "closed revert -> merged" 0 "$rc"
+no "closed revert -> not waited for" "waiting for the revert" "$out"
 setup revert-freeze
 api_resp "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z)"
 api_seq "$FREEZE" 404 '{}' 404 '{}' 200 '{"name":"MERGE_FREEZE","value":"stop"}'
@@ -418,6 +442,83 @@ else
   bad "behind -> pushed branch contains main"
 fi
 expect_eq "behind -> rebase worktree removed" 1 "$(git -C "$tmp/work" worktree list | wc -l | tr -d ' ')"
+expect_contains "strict -> rebase mode always" "pr-merge: rebase mode: always" "$out"
+
+echo "not strict (docs/decisions.md#merging-without-an-up-to-date-branch)"
+# The head is still one commit behind main.
+git --git-dir="$ORIGIN" update-ref refs/heads/feature "$HEAD_SHA"
+nostrict() { setup "$1"; strict false; }
+
+nostrict green-behind
+pulls "" "" "am=on" "state=closed merged=true"
+run_merge 7
+expect_eq "green, behind, no conflict -> merged" 0 "$rc"
+expect_contains "not strict -> rebase mode conflict" "pr-merge: rebase mode: conflict" "$out"
+no "green, behind -> no rebase" "rebasing" "$out"
+expect_eq "green, behind -> auto-merge at the green head" 1 "$(ncalls "$AUTO")"
+expect_eq "green, behind -> nothing pushed" "$HEAD_SHA" "$(git --git-dir="$ORIGIN" rev-parse refs/heads/feature)"
+no "green, behind -> no wait for ci" "waiting for ci" "$out"
+
+nostrict dry-green-behind
+run_merge --dry-run 7
+expect_eq "dry run, green, behind -> would merge" 0 "$rc"
+expect_contains "dry run, green, behind -> at the head" "would merge (squash) PR #7 at $HEAD_SHA" "$out"
+: > "$FAKE_GH_DIR/calls.log"
+rc=0; out=$(cd "$tmp/work" && PR_MERGE_REBASE=always bash "$REPO_ROOT/scripts/pr-merge.sh" --dry-run 7 2>&1) || rc=$?
+expect_eq "PR_MERGE_REBASE=always overrides protection -> exit 2" 2 "$rc"
+expect_contains "PR_MERGE_REBASE=always -> rebase first" "refused: up-to-date: head does not contain main ${main_c:0:7}; rebase first" "$out"
+no "PR_MERGE_REBASE set -> protection not read" "$PROT" "$(calls)"
+rc=0; out=$(cd "$tmp/work" && PR_MERGE_REBASE=never bash "$REPO_ROOT/scripts/pr-merge.sh" 7 2>&1) || rc=$?
+expect_eq "bad PR_MERGE_REBASE -> usage" 64 "$rc"
+
+nostrict dry-dirty; api_resp "$R/pulls/7" 200 "$(prj mergeable=false mstate=dirty)"
+refused "dry run, conflict" "refused: up-to-date: head conflicts with main ${main_c:0:7}; rebase first" --dry-run 7
+nostrict dry-behind-state; api_resp "$R/pulls/7" 200 "$(prj mstate=behind)"
+refused "dry run, merge state behind" "refused: up-to-date: GitHub requires the head to contain main ${main_c:0:7}; rebase first" --dry-run 7
+nostrict dry-no-ci; api_resp "$RUNS" 200 '{"workflow_runs":[]}'
+refused "dry run, behind without ci" "refused: up-to-date: no ci on the head, which does not contain main ${main_c:0:7}; rebase first" --dry-run 7
+nostrict dry-unknown; api_resp "$R/pulls/7" 200 "$(prj mergeable=null mstate=unknown)"
+run_merge --dry-run 7
+expect_eq "dry run, mergeability not computed yet -> would merge" 0 "$rc"
+
+nostrict pending-behind
+api_seq "$RUNS" 200 "$(ci_runs in_progress)" 200 "$(ci_runs completed '"success"')"
+pulls "" "" "" "am=on" "state=closed merged=true"
+run_merge 7
+expect_eq "ci running, behind, no conflict -> merged" 0 "$rc"
+expect_contains "ci running, behind -> waited outside the lock" "waiting for ci on ${HEAD_SHA:0:7}" "$out"
+no "ci running, behind -> no rebase" "rebasing" "$out"
+
+nostrict foreign
+pulls "user=renovate" "user=renovate" "user=renovate am=on" "user=renovate state=closed merged=true"
+run_merge 7
+expect_eq "someone else's branch, behind, no conflict -> merged" 0 "$rc"
+no "someone else's branch -> not refused" "refused" "$out"
+nostrict foreign-dirty
+api_resp "$R/pulls/7" 200 "$(prj user=renovate mergeable=false mstate=dirty)"
+refused "someone else's branch with a conflict" "refused: up-to-date: head conflicts with main ${main_c:0:7} and the branch is not ours to rebase (author renovate)" 7
+
+nostrict conflict
+echo on > "$FAKE_GH_DIR/live"
+echo dirty > "$FAKE_GH_DIR/live-mstate"
+echo 4 > "$FAKE_GH_DIR/live-merge-at"
+touch "$FAKE_GH_DIR/live-ci-pending"
+run_merge 7
+new=$(git --git-dir="$ORIGIN" rev-parse refs/heads/feature)
+expect_eq "conflict -> rebased and merged" 0 "$rc"
+expect_contains "conflict -> rebasing, with the reason" "pr-merge: rebasing feature onto origin/main ${main_c:0:7} (head conflicts with main ${main_c:0:7})" "$out"
+expect_contains "conflict -> pushed" "pr-merge: pushed feature at $new" "$out"
+expect_contains "rebased head, ci running -> waits outside the lock" "waiting for ci on ${new:0:7} outside the merge lock; auto-merge stays on" "$out"
+expect_eq "rebased head, ci running -> lock released before the merge" \
+  "pr-merge: released the merge lock|pr-merge: merged PR #7 as $MERGE_SHA" \
+  "$(grep -E '^pr-merge: (released the merge lock|merged PR)' <<<"$out" | paste -sd '|' -)"
+check_lock=$(git -C "$tmp/work" rev-parse --git-common-dir)/pr-merge.lock
+expect_eq "conflict -> no lock left" no "$([ -e "$check_lock" ] && echo yes || echo no)"
+git --git-dir="$ORIGIN" update-ref refs/heads/feature "$HEAD_SHA"
+
+nostrict prot-404; api_resp "$PROT" 404
+refused "protection unreadable -> rebase whenever behind" "refused: up-to-date: head does not contain main ${main_c:0:7}; rebase first" --dry-run 7
+expect_contains "protection unreadable -> said so" "cannot read whether main requires up-to-date branches" "$out"
 
 echo "no porcelain"
 expect_eq "no gh pr view or gh pr checks" "" \

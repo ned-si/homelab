@@ -354,7 +354,8 @@ the "what next". See [Lessons learned](#area-specs-that-never-close).
 3. Tasks: one PR or one recorded check each, mapped to requirement numbers,
    ordered so each PR is safe on its own.
 4. Runs execute the tasks. CI is the gate; [`scripts/pr-merge.sh`](../scripts/pr-merge.sh)
-   merges only on a green `ci`, signed commits and an up-to-date branch.
+   merges only on a green `ci` and signed commits, and rebases only when
+   GitHub needs it ([decisions.md](decisions.md#merging-without-an-up-to-date-branch)).
 5. Each merged task is ticked with its PR number, in the same PR or the next.
    After the last tick the spec closes: what is true now goes into the area
    spec, the decisions and their rejected options into
@@ -476,10 +477,11 @@ files or a read-only look at the cluster was left out. From
 [`gitops-delivery`](../.kiro/specs/gitops-delivery/requirements.md):
 
 ```markdown
-1. THE branch `main` SHALL require the strict status check `ci`, signed
-   commits and linear history, for admins too, with no force push, no
-   deletion and 0 required approvals. (`gh api
-   repos/ned-si/homelab/branches/main/protection`)
+1. THE branch `main` SHALL require the status check `ci`, signed commits
+   and linear history, for admins too, with no force push, no deletion and
+   0 required approvals; up-to-date branches (`strict`) are not required
+   for now ([decisions.md](../../../docs/decisions.md#merging-without-an-up-to-date-branch)).
+   (`gh api repos/ned-si/homelab/branches/main/protection`)
 ```
 
 Its [`tasks.md`](../.kiro/specs/gitops-delivery/tasks.md) turns the area's

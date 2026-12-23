@@ -276,12 +276,15 @@ From an idea to the cluster, every step leaves a record
    through GitHub auto-merge. It refuses a closed, draft or red pull
    request, and any pull request while the `MERGE_FREEZE` variable is set.
    Merges from this machine are serialised by a lock in the git common dir
-   (`.git/pr-merge.lock`): inside it the script rebases a branch that is
-   behind `main` with the operator's signing key, pushes it with
+   (`.git/pr-merge.lock`): inside it the script rebases a branch that
+   needs it with the operator's signing key, pushes it with
    `--force-with-lease`, turns on auto-merge
    (`gh pr merge --auto --squash --match-head-commit <sha>`) and polls the
    REST API until GitHub has merged it, rebasing again (3 times at most) if
-   `main` moves first. A waiting run logs the holder once a minute and gives
+   it needs it again first. While `main` requires up-to-date branches, a
+   branch behind `main` needs it; for now it does not, and only a conflict
+   does ([docs/decisions.md](docs/decisions.md#merging-without-an-up-to-date-branch)).
+   A waiting run logs the holder once a minute and gives
    up after 60 minutes; a lock whose process is gone, or that was not
    refreshed for 30 minutes, is broken. The Renovate train
    ([`renovate-next`](.github/workflows/renovate-next.yaml)) rebases

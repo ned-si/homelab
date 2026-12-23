@@ -4,8 +4,10 @@
 # pull requests from $FAKE/rollback.json, every author's from
 # $FAKE/all.json), `behind_by` from $FAKE/behind/<sha>, the `ci` runs of a
 # head from $FAKE/runs/<sha> and the renovate-render runs of a branch from
-# $FAKE/render/<branch, / as _> (none by default), and a PATCH writes its
-# JSON input to $FAKE/patch-<n>.
+# $FAKE/render/<branch, / as _> (none by default), the merge state of a pull
+# request from $FAKE/mstate/<n> (one line per read, the last repeats;
+# `behind` by default, as under strict), and a PATCH writes its JSON input to
+# $FAKE/patch-<n>.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +18,7 @@ NEXT="$REPO_ROOT/scripts/ci/renovate-next.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 FAKE="$tmp/fake"
-mkdir -p "$FAKE/behind" "$FAKE/runs" "$FAKE/render"
+mkdir -p "$FAKE/behind" "$FAKE/runs" "$FAKE/render" "$FAKE/mstate"
 echo '{"workflow_runs":[]}' >"$FAKE/runs/none"
 echo '{"workflow_runs":[]}' >"$FAKE/render/none"
 cat >"$tmp/gh" <<'EOF'
@@ -31,6 +33,18 @@ case "$1 $2" in
     esac
     ;;
   "api repos/o/r/compare/"*) sha=${2##*...}; cat "$FAKE/behind/$sha" ;;
+  "api repos/o/r/pulls/"*)
+    n=${2##*/}
+    f="$FAKE/mstate/$n"
+    st=behind
+    if [ -e "$f" ]; then
+      i=$(( $(cat "$f.n" 2>/dev/null || echo 0) + 1 ))
+      echo "$i" >"$f.n"
+      st=$(sed -n "${i}p" "$f")
+      [ -n "$st" ] || st=$(tail -n 1 "$f")
+    fi
+    jq -n --arg s "$st" '{mergeable_state: $s}' | jq -r "${@: -1}"
+    ;;
   "api repos/o/r/actions/workflows/ci.yaml/runs?"*)
     q=${2#*head_sha=}
     f="$FAKE/runs/${q%%&*}"
@@ -80,7 +94,7 @@ outro" --argjson d "$draft" --argjson a "$am" --argjson k "$checks" --argjson l 
     '{number: $n, createdAt: $c, headRefName: "renovate/pr-\($n)", headRefOid: $s, body: $b, isDraft: $d, autoMergeRequest: $a, statusCheckRollup: $k, labels: $l}'
 }
 setup() { # <pr json>...
-  rm -f "$FAKE"/patch-* "$FAKE"/merge-* "$FAKE"/comment-*
+  rm -f "$FAKE"/patch-* "$FAKE"/merge-* "$FAKE"/comment-* "$FAKE"/mstate/*
   jq -s . <<<"$*" >"$FAKE/prs.json"
   echo '[]' >"$FAKE/rollback.json"
   echo '[]' >"$FAKE/all.json"
@@ -98,7 +112,8 @@ cr() { # <workflow> <name> <status>: one check run
   jq -n --arg w "$1" --arg n "$2" --arg s "$3" '{__typename: "CheckRun", workflowName: $w, name: $n, status: $s}'
 }
 behind() { echo "$2" >"$FAKE/behind/$1"; }
-run() { REPO=o/r GH="$tmp/gh" NOW="${NOW:-3 10}" "$NEXT" 2>&1; }
+run() { REPO=o/r GH="$tmp/gh" NOW="${NOW:-3 10}" MERGE_STATE_WAIT=0 "$NEXT" 2>&1; }
+mstate() { printf '%s\n' "${@:2}" >"$FAKE/mstate/$1"; } # <n> <state per read>...
 
 echo "renovate-next"
 
@@ -143,7 +158,30 @@ expect_eq "automerge-weekdays waits in the evening" "#12: rebase requested" "$(N
 
 setup "$(pr 13 2026-10-03 c3 FAILURE)"
 expect_eq "nothing behind and nothing running: nothing to do" \
-  "nothing to rebase: every pull request is up to date or failed ci" "$(run)"
+  "nothing to rebase: every pull request is up to date, failed ci or merges as it is" "$(run)"
+
+# Without strict (docs/decisions.md#merging-without-an-up-to-date-branch):
+# a pull request behind main that GitHub can merge as it is gets no tick.
+setup "$(pr 12 2026-10-02 b2 SUCCESS)" "$(pr 11 2026-10-01 a1 SUCCESS)"
+mstate 11 clean
+mstate 12 clean
+expect_eq "not strict: behind and clean, no tick" "#11: behind main, GitHub can merge it as it is (clean); skipped
+#12: behind main, GitHub can merge it as it is (clean); skipped
+nothing to rebase: every pull request is up to date, failed ci or merges as it is" "$(run)"
+expect_eq "not strict: no patch" "no" "$([ -e "$FAKE/patch-11" ] || [ -e "$FAKE/patch-12" ] && echo yes || echo no)"
+setup "$(pr 12 2026-10-02 b2 SUCCESS)" "$(pr 11 2026-10-01 a1 IN_PROGRESS)"
+mstate 11 blocked
+mstate 12 dirty
+expect_eq "not strict: ci running is left alone, a conflict gets the tick" "#11: behind main, GitHub can merge it as it is (blocked); skipped
+#12: rebase requested" "$(run)"
+setup "$(pr 11 2026-10-01 a1 SUCCESS)"
+mstate 11 unknown unknown clean
+expect_eq "merge state read until GitHub knows it" "#11: behind main, GitHub can merge it as it is (clean); skipped
+nothing to rebase: every pull request is up to date, failed ci or merges as it is" "$(run)"
+setup "$(pr 11 2026-10-01 a1 SUCCESS)"
+mstate 11 unknown
+expect_eq "merge state still unknown after the reads: ticked as under strict" "#11: rebase requested" "$(run)"
+expect_eq "merge state read MERGE_STATE_READS times" 5 "$(cat "$FAKE/mstate/11.n")"
 
 setup "$(pr 13 2026-10-03 c3 SUCCESS)" "$(pr 11 2026-10-01 a1 SUCCESS)"
 expect_eq "an up-to-date green pull request does not block (auto-merge owns it)" "#11: rebase requested" "$(run)"

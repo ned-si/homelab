@@ -1,7 +1,8 @@
 ---
-# renovate-next: one Renovate pull request rebased at a time
-# (scripts/ci/renovate-next.sh), after each push to main and each finished
-# `ci` or renovate-render run, and on a schedule GitHub mostly drops (#2095).
+# renovate-next: one Renovate pull request rebased at a time, only one GitHub
+# cannot merge as it is (scripts/ci/renovate-next.sh), after each push to
+# main and each finished `ci` or renovate-render run, and on a schedule
+# GitHub mostly drops (#2095).
 # RENOVATE_TRAIN_PAUSED pauses it by hand.
 name: renovate-next
 

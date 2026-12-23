@@ -2,17 +2,21 @@
 # auto-rollback-keep.sh -- keep an automatic revert pull request mergeable
 # until it merges.
 #
-# main requires an up-to-date `ci`, so a revert pull request falls BEHIND as
-# soon as anything else merges, and GitHub auto-merge then waits forever
-# (#989). The "update branch" API is no way out: it creates unsigned merge
-# commits. auto-rollback-act.sh opens the pull request; this script runs right
-# after it and checks the pull request every POLL seconds, at most MAX_POLLS
-# times:
+# While main requires an up-to-date `ci` (strict), a revert pull request falls
+# BEHIND as soon as anything else merges, and GitHub auto-merge then waits
+# forever (#989). The "update branch" API is no way out: it creates unsigned
+# merge commits. auto-rollback-act.sh opens the pull request; this script runs
+# right after it and checks the pull request every POLL seconds, at most
+# MAX_POLLS times:
 #
 #   merged or closed     done.
 #   head moved by
 #   someone else         stop; never overwrite another push.
-#   main moved           rebuild the revert on the new main:
+#   main moved           GitHub's merge state BEHIND: rebuild the revert on
+#                        the new main (steps 1 to 4); any other state, the
+#                        revert merges as it is (no strict, or ci still
+#                        running): only steps 1 and 2, once per move of main
+#                        (docs/decisions.md#merging-without-an-up-to-date-branch):
 #                          1. `git merge-tree` of main and SHA's parent with
 #                             SHA as the merge base, which is `git revert SHA`
 #                             applied to main, without a work tree;
@@ -73,11 +77,13 @@ owner() { GH_TOKEN=$PR_TOKEN gh "$@"; }
 branch="auto-revert/${SHA:0:12}"
 parent=$(git rev-parse --verify "$SHA^^{commit}") || die "$SHA has no parent here; check out with fetch-depth 0"
 
-# The main the pull request's head is built on.
-head=$HEAD_SHA base=$BASE message=""
+# The main the pull request's head is built on, and the last main checked
+# without a rebuild.
+head=$HEAD_SHA base=$BASE message="" checked="" merge_state=""
 
-# rebuild <main>: point the branch at the revert of SHA on top of <main>.
-# Sets closed=true when the pull request is closed instead; dies on a conflict.
+# rebuild <main> [check]: point the branch at the revert of SHA on top of
+# <main>; with `check`, only check that it still applies. Sets closed=true
+# when the pull request is closed instead; dies on a conflict.
 closed=false
 rebuild() {
   local main=$1 out tree main_tree
@@ -91,6 +97,10 @@ rebuild() {
     owner pr close "$PR" --repo "$REPO" \
       --comment "**[automation]** \`main\` (${main:0:12}) already undoes ${SHA:0:12}: nothing left to revert." >/dev/null
     closed=true
+    return 0
+  fi
+  if [ "${2:-}" = check ]; then
+    say "main moved to ${main:0:12}: #$PR still applies and can merge as it is ($merge_state); not rebuilt"
     return 0
   fi
 
@@ -118,11 +128,12 @@ while :; do
   fi
   [ "$POLL" -gt 0 ] && sleep "$POLL"
 
-  if ! view=$(owner pr view "$PR" --repo "$REPO" --json state,headRefOid --jq '.state + " " + .headRefOid'); then
+  if ! view=$(owner pr view "$PR" --repo "$REPO" --json state,headRefOid,mergeStateStatus \
+    --jq '.state + " " + .headRefOid + " " + .mergeStateStatus'); then
     warn "cannot read #$PR; next check in ${POLL}s"
     continue
   fi
-  read -r state pr_head <<<"$view"
+  read -r state pr_head merge_state <<<"$view"
   case "$state" in
     MERGED) say "#$PR merged"; exit 0 ;;
     CLOSED) say "#$PR was closed; nothing to do"; exit 0 ;;
@@ -138,6 +149,12 @@ while :; do
   fi
   main=$(git rev-parse "refs/remotes/$REMOTE/main")
   [ "$main" = "$base" ] && continue
-  rebuild "$main"
+  # base stays the main the head is built on, so a later BEHIND still rebuilds.
+  if [ "$merge_state" = BEHIND ]; then
+    rebuild "$main"
+  elif [ "$main" != "$checked" ]; then
+    rebuild "$main" check
+    checked=$main
+  fi
   [ "$closed" = true ] && exit 0
 done

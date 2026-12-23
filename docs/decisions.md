@@ -120,7 +120,9 @@ than `GITHUB_TOKEN`, or a GitHub App.
 The merge lock stays: strict protection lets one pull request merge per move
 of `main`, and without the lock N concurrent runs would start up to
 N + (N-1) + ... + 1 `ci` runs instead of N, against GitHub's limit of 20
-concurrent jobs. Rejected: ordering the runs through GitHub state (the
+concurrent jobs. Without strict the lock covers the rebase and the merge
+request, and a run waits for a running `ci` outside it
+([Merging without an up-to-date branch](#merging-without-an-up-to-date-branch)). Rejected: ordering the runs through GitHub state (the
 oldest pull request with auto-merge on goes first), which has no heartbeat,
 so a run that dies leaves its pull request at the head of the order.
 
@@ -141,12 +143,13 @@ revert through.
 Branch protection and the merge settings live in GitHub, not in a file
 (expected values:
 [gitops-delivery](../.kiro/specs/gitops-delivery/requirements.md)
-requirements 2.1 and 2.9). To restore
-them, with an admin token:
+requirements 2.1 and 2.9). `strict` is `false` while
+[Merging without an up-to-date branch](#merging-without-an-up-to-date-branch)
+holds; `true` turns it back on. To restore them, with an admin token:
 
 ```sh
 gh api -X PUT repos/ned-si/homelab/branches/main/protection --input - >/dev/null <<'EOF'
-{"required_status_checks":{"strict":true,"checks":[{"context":"ci","app_id":15368}]},
+{"required_status_checks":{"strict":false,"checks":[{"context":"ci","app_id":15368}]},
  "enforce_admins":true,
  "required_pull_request_reviews":{"dismiss_stale_reviews":true,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":0},
  "restrictions":null,"required_linear_history":true,"allow_force_pushes":false,"allow_deletions":false,
@@ -203,9 +206,11 @@ which raise the score without anyone reviewing.
 
 ## The Renovate train follows every ci run
 
-`main` requires an up-to-date `ci`, and GitHub auto-merge does not update a
-branch. The Renovate train (`.github/workflows/renovate-next.yaml`) brings one
-Renovate pull request up to date at a time. It runs after every push to `main`,
+While `main` requires an up-to-date `ci` (strict), GitHub auto-merge does not
+update a branch. The Renovate train (`.github/workflows/renovate-next.yaml`)
+brings one Renovate pull request up to date at a time. Without strict it
+ticks only a pull request GitHub cannot merge as it is
+([Merging without an up-to-date branch](#merging-without-an-up-to-date-branch)). It runs after every push to `main`,
 after every finished `ci` run (`workflow_run`, pull requests included), and on
 a `*/30` schedule. The `ci` trigger covers the two events that fire no push: a
 merge whose auto-merge the train turned on with `GITHUB_TOKEN`, and a
@@ -221,10 +226,55 @@ Rejected: an update-branch workflow on push to `main`. With `GITHUB_TOKEN`
 the new head starts no `ci`, so auto-merge waits indefinitely; with another token
 Renovate sees a branch edited by someone else and stops updating it. The merge
 form also adds a commit that `pr-metadata` rejects, and the rebase form leaves
-the commits unsigned. Also rejected: dropping "up to date before merging". Each
-update would then be tested against the `main` it was opened on, two updates
-that pass alone but break together would reach `main` untested, and a
-`GITHUB_TOKEN` merge runs no `ci` on `main` afterwards either.
+the commits unsigned. Dropping "up to date before merging" was rejected here
+for its risk: each update is tested against the `main` it was opened on, two
+updates that pass alone but break together reach `main` untested, and a
+`GITHUB_TOKEN` merge runs no `ci` on `main` afterwards either. It is dropped
+for now anyway, for speed, with that risk accepted
+([Merging without an up-to-date branch](#merging-without-an-up-to-date-branch)).
+
+## Merging without an up-to-date branch
+
+Since 2026-12-23, `main` no longer requires branches to be up to date before
+merging: branch protection `required_status_checks.strict` is `false`, `ci`
+is still required. Temporary and reversible: it goes back on when fewer pull
+requests wait at once.
+
+Why: with strict on, every merge left every other green pull request behind
+`main`, so each one needed a rebase and a new `ci` run (11 to 19 minutes on
+2026-12-23) before it could merge. That is one merge per `ci` run, with about
+30 green pull requests waiting. Without strict, a green pull request merges
+as it is unless it conflicts with `main`.
+
+What follows the setting, read at run time:
+
+- `scripts/pr-merge.sh` reads `strict` at the start (`PR_MERGE_REBASE`
+  overrides it: `always` or `conflict`). Without strict it rebases only when
+  GitHub reports a conflict (`mergeable: false`, merge state `dirty`) or the
+  merge state `behind`, or when the head is behind and has no `ci` run; it
+  waits for a running `ci` outside the merge lock, so the next green pull
+  request does not wait for it. With strict, or when the protection is
+  unreadable, it rebases whenever the head is behind, as before.
+- The Renovate train ticks a pull request behind `main` only when its merge
+  state is `behind` (GitHub reports it only under strict), `dirty`, or still
+  unknown after five reads: the workflow token cannot read branch
+  protection.
+- `scripts/ci/auto-rollback-keep.sh` rebuilds an open revert only when GitHub
+  reports it `behind`; otherwise it only checks that the revert still
+  applies, so its `ci` is not restarted by every merge.
+
+Accepted risk: two pull requests that pass alone but break together reach
+`main` with no `ci` run on the pair; the `ci` run of the push to `main` is
+the first to see it, and nothing acts on a red one yet (#2962). Renovate
+updates also keep merging while a revert is open, since their auto-merge no
+longer waits for a rebase.
+
+To go back: set `strict` to `true` (the restore command in
+[Squash merge](#squash-merge)); the scripts follow on their next run.
+
+Rejected: merging the queue by hand as an exception, which skips the
+wrapper's lock, freeze and revert guards; a merge queue, which needs an
+organization ([Squash merge](#squash-merge)).
 
 ## Deterministic first
 
@@ -344,13 +394,16 @@ another rule sets for the same package (kubectl, mini-racer); and keeping
 the gate state outside the file (a label set on Renovate's pull request by a
 workflow), which races Renovate's own platform automerge.
 
-`main` requires an up-to-date `ci`, so any other merge leaves the revert
+While `main` requires an up-to-date `ci`, any other merge leaves the revert
 BEHIND and auto-merge waits forever (#989). The same run then checks the pull
 request once a minute for up to an hour (`scripts/ci/auto-rollback-keep.sh`):
-each time `main` moves, it rebuilds the revert on the new `main` (`git
-merge-tree` and the review gate, then blobs, tree and commit through the
-Git Data API, so GitHub signs it; the first revert commit is built the same
-way) and moves the branch with `AUTO_ROLLBACK_TOKEN`, so `ci` runs again.
+each time `main` moves and GitHub reports the revert BEHIND, it rebuilds the
+revert on the new `main` (`git merge-tree` and the review gate, then blobs,
+tree and commit through the Git Data API, so GitHub signs it; the first
+revert commit is built the same way) and moves the branch with
+`AUTO_ROLLBACK_TOKEN`, so `ci` runs again. Without strict it only checks
+that the revert still applies
+([Merging without an up-to-date branch](#merging-without-an-up-to-date-branch)).
 It stops when the pull request merges or closes, closes it when `main`
 already undoes the commit, and fails the run when the revert no longer
 applies or an hour has passed. Rejected: the "update branch" API (unsigned

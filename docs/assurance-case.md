@@ -92,7 +92,7 @@ CI/CD risks (OWASP Top 10 CI/CD):
 
 | Risk | Control |
 | --- | --- |
-| Insufficient flow control | Branch protection on `main`: required strict `ci`, signed commits, linear history, administrators included |
+| Insufficient flow control | Branch protection on `main`: required `ci` (up-to-date branches not required for now, [decisions.md](decisions.md#merging-without-an-up-to-date-branch)), signed commits, linear history, administrators included |
 | Dependency chain abuse | `go.sum`; CI Python pinned with hashes (`--require-hashes`); tools pinned by version and checksum |
 | Poisoned pipeline execution | No `pull_request_target`; untrusted metadata only through `env:`; `persist-credentials: false`; fork pull requests get no secrets |
 | Insufficient credential hygiene | gitleaks and push protection; GitHub OIDC to AWS for OpenTofu, no long-lived cloud key in GitHub |

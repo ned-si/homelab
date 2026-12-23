@@ -33,6 +33,9 @@ tracks carries a `# renovate:` comment that names its datasource.
   (`scripts/ci/renovate-next.sh`) rebases one pull request after each merge
   and each finished `ci` run, so CI runs on the one that merges next
   ([decisions.md](decisions.md#the-renovate-train-follows-every-ci-run)).
+  While `main` does not require up-to-date branches, it rebases only a pull
+  request GitHub cannot merge as it is
+  ([decisions.md](decisions.md#merging-without-an-up-to-date-branch)).
   It holds while another pull request is in flight (auto-merge on, up to
   date with `main`, `ci` running), and while an `auto-rollback` revert is
   open.
