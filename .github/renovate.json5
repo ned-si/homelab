@@ -712,6 +712,15 @@
       matchManagers: ['terraform'],
       rangeStrategy: 'pin',
     },
+    {
+      // Look providers up where `tofu init` installs them. The default
+      // registry.terraform.io can list a release registry.opentofu.org does
+      // not mirror yet, and modules without a lock file (bootstrap/) then
+      // get a version tofu cannot install (#2201).
+      description: 'Resolve OpenTofu providers on the OpenTofu registry',
+      matchDatasources: ['terraform-provider'],
+      registryUrls: ['https://registry.opentofu.org'],
+    },
     // AUTO-ROLLBACK REVIEW GATES. An automatic revert of a Renovate update
     // adds a rule here: that one version still gets its pull request, without
     // automerge, until its review issue is closed or a later version merges;
