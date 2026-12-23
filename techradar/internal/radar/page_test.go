@@ -74,7 +74,7 @@ func TestLegendMatchesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(files["index.html"])
-	items := regexp.MustCompile(`<li value="(\d+)" id="entry-[a-z0-9-]+">(?:<a href="[^"]*">)?([^<]*)`).FindAllStringSubmatch(page, -1)
+	items := regexp.MustCompile(`<li value="(\d+)" id="entry-[a-z0-9-]+">(?:<a href="[^"]*">|<span class="name">)?([^<]*)`).FindAllStringSubmatch(page, -1)
 	if len(items) != len(r.Entries) {
 		t.Fatalf("legend has %d items, entries.yaml %d", len(items), len(r.Entries))
 	}
@@ -347,5 +347,35 @@ func TestFrenchPage(t *testing.T) {
 	}
 	if chart(en) != chart(frChart) {
 		t.Error("the blips sit in different places in the two languages")
+	}
+}
+
+// TestLegendLinkless holds a legend item without a link to its bare name,
+// with and without a moved marker.
+func TestLegendLinkless(t *testing.T) {
+	r, err := Parse([]byte(clean+`  - name: Plain
+    quadrant: platform
+    ring: assess
+    reason: No link here.
+    reason_fr: Pas de lien ici.
+  - name: Fresh
+    quadrant: platform
+    ring: assess
+    reason: No link, new.
+    reason_fr: Pas de lien, nouveau.
+    moved: new
+`), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := Render(r, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(files["index.html"])
+	for _, want := range []string{`id="entry-plain"><span class="name">Plain</span>:`, `id="entry-fresh"><span class="name">Fresh</span> <span class="moved">`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("legend lacks %q", want)
+		}
 	}
 }

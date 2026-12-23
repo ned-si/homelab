@@ -66,7 +66,7 @@
 {{- if .Entries}}
 <ol>
 {{- range .Entries}}
-<li value="{{.Number}}" id="entry-{{.Slug}}">{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Moved}} <span class="moved">({{.Moved}})</span>{{end}}{{if eq $.Lang.Code "fr"}}&nbsp;:{{else}}:{{end}} {{em .Reason}}</li>
+<li value="{{.Number}}" id="entry-{{.Slug}}">{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}<span class="name">{{.Name}}</span>{{end}}{{if .Moved}} <span class="moved">({{.Moved}})</span>{{end}}{{if eq $.Lang.Code "fr"}}&nbsp;:{{else}}:{{end}} {{em .Reason}}</li>
 {{- end}}
 </ol>
 {{- else}}
