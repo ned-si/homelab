@@ -4,7 +4,7 @@
 # characters), reason_fr (the reason in Swiss French, the same rules),
 # optional link (#<issue> or a repository path) and moved (up, down, new).
 # After a change: task techradar:render.
-updated: 2026-12-21
+updated: 2026-12-23
 entries:
   # Techniques
   - name: GitOps, main is production
@@ -103,6 +103,13 @@ entries:
     reason: "A scoped run against our own names and addresses, findings as issues."
     reason_fr: "Un test cadré contre nos propres noms et adresses, les résultats en *issues*."
     link: "docs/pentest/README.md"
+  - name: Canary tokens
+    quadrant: techniques
+    ring: adopt
+    reason: "Live since 2026-12-04: decoy tokens in exposed app pods and an AWS decoy key page when touched; a script drills them."
+    reason_fr: "En service depuis le 2026-12-04 : *tokens* leurres dans les pods exposés et clé AWS leurre, alerte au moindre usage ; testés par script."
+    link: "docs/runbooks/canary-tokens.md"
+    moved: up
   - name: Default-deny network policies
     quadrant: techniques
     ring: trial
@@ -121,6 +128,20 @@ entries:
     reason: "Short-lived tokens for the pentest workflows; PATs remain elsewhere."
     reason_fr: "Des *tokens* de courte durée pour les *workflows* de *pentest* ; les PAT restent ailleurs."
     link: "docs/pentest/README.md"
+  - name: Automatic power cycle of frozen nodes
+    quadrant: techniques
+    ring: trial
+    reason: "Since 2026-12-11 a node whose NIC froze is power-cycled through the BMC after 10 minutes, at most twice a day."
+    reason_fr: "Depuis le 2026-12-11, un *node* dont la carte réseau a gelé est redémarré via le BMC après 10 minutes, au plus deux fois par jour."
+    link: "docs/decisions.md#a-frozen-nic-is-power-cycled-automatically"
+    moved: new
+  - name: Cheaper coding model where CI is strong
+    quadrant: techniques
+    ring: trial
+    reason: "Since 2026-12-21 Sonnet codes the Go modules CI covers well, from an Opus handoff and with an Opus review; Opus elsewhere."
+    reason_fr: "Depuis le 2026-12-21, Sonnet code les modules Go bien couverts par le CI, d'après un plan d'Opus et relu par Opus ; Opus ailleurs."
+    link: ".kiro/steering/agent-models.md"
+    moved: new
   - name: Chaos experiments tied to SLOs
     quadrant: techniques
     ring: assess
@@ -130,15 +151,9 @@ entries:
   - name: Wide events
     quadrant: techniques
     ring: assess
-    reason: "One rich event per request instead of three signals."
-    reason_fr: "Un événement riche par requête au lieu de trois signaux."
+    reason: "Experiment B, 2026-12-23: wide spans found the fault, yet logs and metrics still earned their place next to them."
+    reason_fr: "Expérience B, 2026-12-23 : les *spans* larges ont trouvé la panne, mais les *logs* et les métriques gardent leur place à côté."
     link: "#734"
-  - name: Canary tokens
-    quadrant: techniques
-    ring: assess
-    reason: "Fake credentials that page when touched."
-    reason_fr: "De faux identifiants qui déclenchent une alerte quand on y touche."
-    link: "#1618"
   - name: Weekly SBOM and CVE scan
     quadrant: techniques
     ring: assess
@@ -157,6 +172,34 @@ entries:
     reason: "Personal API credentials instead of a shared kubeconfig."
     reason_fr: "Des accès API personnels au lieu d'un kubeconfig partagé."
     link: "#711"
+  - name: Pod web identity for AWS
+    quadrant: techniques
+    ring: assess
+    reason: "Pods assume AWS roles with their ServiceAccount token instead of static keys; spec written 2026-12-23."
+    reason_fr: "Les pods endossent des rôles AWS avec leur *token* de ServiceAccount au lieu de clés fixes ; *spec* écrite le 2026-12-23."
+    link: "#714"
+    moved: new
+  - name: Read-only root filesystems
+    quadrant: techniques
+    ring: assess
+    reason: "Ten app containers read-only, with a CI check against regressions; spec written 2026-12-23."
+    reason_fr: "Dix conteneurs d'apps en lecture seule, avec un contrôle CI contre les régressions ; *spec* écrite le 2026-12-23."
+    link: "#1116"
+    moved: new
+  - name: Credentials minted by OpenTofu
+    quadrant: techniques
+    ring: assess
+    reason: "Cloudflare and Tailscale keys minted by OpenTofu, GitHub Apps for most tokens; spec written 2026-12-23."
+    reason_fr: "Les clés Cloudflare et Tailscale émises par OpenTofu, des GitHub Apps pour la plupart des *tokens* ; *spec* écrite le 2026-12-23."
+    link: "#715"
+    moved: new
+  - name: Weekly agent pass
+    quadrant: techniques
+    ring: assess
+    reason: "A docs-facts check in CI, then an agent compares two areas' docs with the cluster each week; spec written 2026-12-23."
+    reason_fr: "Contrôle CI des faits de la doc, puis chaque semaine un agent compare la doc de deux domaines au cluster ; *spec* écrite le 2026-12-23."
+    link: "#727"
+    moved: new
   - name: ADR directory
     quadrant: techniques
     ring: hold
@@ -225,12 +268,6 @@ entries:
     reason: "A weekly score of the repository's supply-chain practice."
     reason_fr: "Une note hebdomadaire des pratiques *supply chain* du dépôt."
     link: "docs/assurance-case.md"
-  - name: talhelper
-    quadrant: tools
-    ring: adopt
-    reason: "The Talos machine configs rendered from one file."
-    reason_fr: "Les configs machine Talos générées depuis un seul fichier."
-    link: "docs/talos.md"
   - name: Kustomize and Helm
     quadrant: tools
     ring: adopt
@@ -291,12 +328,44 @@ entries:
     reason: "The agents that write most pull requests, held to the specs."
     reason_fr: "Les agents qui écrivent la plupart des *pull requests*, tenus par les *specs*."
     link: "docs/spec-driven-development.md"
+  - name: Mushroom cards
+    quadrant: tools
+    ring: assess
+    reason: "Chosen on 2026-12-23 for the Home Assistant dashboards: fully local, the look the built-in tile card grew from; not deployed yet."
+    reason_fr: "Choisi le 2026-12-23 pour les *dashboards* Home Assistant : tout en local, le style d'où vient la carte *tile* ; pas encore déployé."
+    moved: new
+  - name: OpenTelemetry
+    quadrant: tools
+    ring: trial
+    reason: "Since 2026-12-04 the dashboard sends traces, logs and metrics over OTLP to one collector that feeds every stack compared."
+    reason_fr: "Depuis le 2026-12-04, le *dashboard* envoie traces, *logs* et métriques en OTLP à un collecteur qui alimente chaque pile comparée."
+    link: "docs/observability.md#stack-comparison"
+    moved: new
   - name: Lore
     quadrant: tools
     ring: assess
     reason: "Memory for coding agents; not evaluated yet, the exact project first."
     reason_fr: "Une mémoire pour agents de code ; pas encore évalué, d'abord le projet exact."
     link: "#1675"
+  - name: talosctl config patches
+    quadrant: tools
+    ring: assess
+    reason: "Chosen on 2026-12-23 to replace talhelper: byte-identical configs on all four nodes, with a binary already pinned everywhere."
+    reason_fr: "Choisi le 2026-12-23 pour remplacer talhelper : des configs identiques à l'octet sur les quatre *nodes*, un binaire déjà épinglé partout."
+    link: "#2878"
+    moved: new
+  - name: AWS CERT incident response agent
+    quadrant: tools
+    ring: assess
+    reason: "Noted on 2026-12-23: open source agent that works a suspected compromise with the responder, confirmed kept apart from inferred."
+    reason_fr: "Noté le 2026-12-23 : agent open source qui instruit une compromission suspectée avec l'intervenant, le confirmé séparé du supposé."
+    moved: new
+  - name: Visa Vulnerability Agentic Harness
+    quadrant: tools
+    ring: assess
+    reason: "Noted on 2026-12-23: open source harness where context and a threat model guide a model to find, patch and verify a flaw."
+    reason_fr: "Noté le 2026-12-23 : *harness* open source où contexte et modèle de menace guident un modèle pour trouver, corriger et vérifier une faille."
+    moved: new
   - name: Astro and Eleventy
     quadrant: tools
     ring: hold
@@ -315,6 +384,34 @@ entries:
     reason: "Node playbooks replaced by Talos machine configs."
     reason_fr: "Les *playbooks* des *nodes* remplacés par les configs machine Talos."
     link: "docs/decisions.md#talos-built-as-a-new-cluster"
+  - name: talhelper
+    quadrant: tools
+    ring: hold
+    reason: "Archived upstream on 2026-08-26 and refuses Talos 1.15; talosctl patches are to replace it, spec of 2026-12-23."
+    reason_fr: "Archivé en amont le 2026-08-26 et refuse Talos 1.15 ; des *patches* talosctl doivent le remplacer, spec du 2026-12-23."
+    link: "#2878"
+    moved: down
+  - name: topf
+    quadrant: tools
+    ring: hold
+    reason: "Rejected on 2026-12-23: it renders a new config layout and brings apply and upgrade logic that overlaps tuppr."
+    reason_fr: "Écarté le 2026-12-23 : il génère une nouvelle structure de config et apporte sa propre logique de mise à jour, en doublon avec tuppr."
+    link: "#2878"
+    moved: new
+  - name: Bubble Card
+    quadrant: tools
+    ring: hold
+    reason: "Rejected on 2026-12-23: the bundle calls GitHub's API and Google Translate from the browser; native subviews do the same."
+    reason_fr: "Écarté le 2026-12-23 : le *bundle* appelle l'API de GitHub et Google Translate depuis le navigateur ; les sous-vues natives font pareil."
+    link: "docs/home-automation.md#dashboards"
+    moved: new
+  - name: Kindle Comic Converter
+    quadrant: tools
+    ring: hold
+    reason: "Rejected on 2026-12-23: better comic files, but Kindle output needs Kindle Previewer or x86 KindleGen, so no arm64 pod."
+    reason_fr: "Écarté le 2026-12-23 : meilleurs fichiers BD, mais la sortie Kindle exige Kindle Previewer ou KindleGen x86, donc pas de pod arm64."
+    link: "docs/books.md#why-it-is-like-this"
+    moved: new
 
   # Platform
   - name: Argo CD
@@ -455,11 +552,11 @@ entries:
     reason: "Audiobooks and podcasts."
     reason_fr: "Livres audio et podcasts."
     link: "apps/books/audiobookshelf.yaml"
-  - name: Calibre-Web
+  - name: Calibre-Web Automated
     quadrant: platform
     ring: adopt
-    reason: "The e-book library."
-    reason_fr: "La bibliothèque d'*e-books*."
+    reason: "The ebook library, kept after the Grimmory and Komga trials of 2026-12-22."
+    reason_fr: "La bibliothèque d'*e-books*, gardée après les essais de Grimmory et Komga du 2026-12-22."
     link: "apps/books/calibre-web.yaml"
   - name: Home Assistant
     quadrant: platform
@@ -482,17 +579,17 @@ entries:
   - name: ESPHome
     quadrant: platform
     ring: trial
-    reason: "Firmware as code for the energy boards: a local encrypted API to Home Assistant, no cloud."
-    reason_fr: "Le *firmware* des boîtiers d'énergie en code : une API locale chiffrée vers Home Assistant, sans cloud."
+    reason: "Firmware as code for two Bluetooth bridges, the inverter and the car key, since December 2026: a local encrypted API, no cloud."
+    reason_fr: "Le *firmware* de deux ponts Bluetooth en code, l'onduleur et la clé de la voiture, depuis décembre 2026 : API locale chiffrée, sans cloud."
     link: "docs/home-automation.md#energy"
     moved: new
   - name: evcc
     quadrant: platform
-    ring: assess
-    reason: "Charges the car from the solar surplus, local only: MQTT to Home Assistant, a Bluetooth key with the charging-only role."
-    reason_fr: "Charge la voiture avec le surplus solaire, tout en local : MQTT vers Home Assistant, une clé Bluetooth limitée à la charge."
+    ring: trial
+    reason: "Live since 2026-12-14: charges the car from the solar surplus, local only, through a Bluetooth key board and MQTT."
+    reason_fr: "En service depuis le 2026-12-14 : charge la voiture avec le surplus solaire, tout en local, via un boîtier de clé Bluetooth et MQTT."
     link: "docs/home-automation.md#charging"
-    moved: new
+    moved: up
   - name: healthchecks.io
     quadrant: platform
     ring: adopt
@@ -561,27 +658,34 @@ entries:
     reason: "Suits photos and log stores: Loki/Tempo, ClickHouse cold data; revisit when Immich supports S3 natively and the service leaves Early Access."
     reason_fr: "Photos et *logs* : Loki/Tempo, données froides de ClickHouse ; à revoir quand Immich gérera S3 et que le service quittera l'*Early Access*."
     link: "#2401"
+  - name: PrivateBin
+    quadrant: platform
+    ring: assess
+    reason: "A pastebin encrypted in the browser, the server holds only ciphertext; spec merged 2026-12-23, not deployed yet."
+    reason_fr: "Un *pastebin* chiffré dans le navigateur, le serveur ne garde que du texte chiffré ; *spec* mergée le 2026-12-23, pas encore déployé."
+    link: "#2405"
+    moved: new
   - name: Loki
     quadrant: platform
     ring: trial
-    reason: "On trial against SigNoz: the same logs in both stacks, disk and query time compared."
-    reason_fr: "À l'essai face à SigNoz : les mêmes logs dans les deux, place disque et temps de requête comparés."
+    reason: "Kept after experiments A and B, 2026-12-23: half SigNoz's disk per log record, and an agent queries it over the API."
+    reason_fr: "Gardé après les expériences A et B, 2026-12-23 : moitié moins de disque par *log* que SigNoz, et un agent l'interroge par l'API."
     link: "#801"
     moved: up
   - name: Tempo
     quadrant: platform
     ring: trial
-    reason: "On trial against SigNoz: the same traces in both stacks, disk and query time compared."
-    reason_fr: "À l'essai face à SigNoz : les mêmes traces dans les deux, place disque et temps de requête comparés."
+    reason: "Kept after experiments A and B, 2026-12-23: found B's fault in 2 queries, OOM-killed at 1 GiB by repeated day-long comparisons."
+    reason_fr: "Gardé après les expériences A et B, 2026-12-23 : a trouvé la panne de B en 2 requêtes, tué à 1 Gio par des comparaisons répétées sur 24 h."
     link: "#801"
     moved: new
-  - name: Honeycomb
+  - name: Honeywell evohome
     quadrant: platform
     ring: trial
-    reason: "Wide traces and BubbleUp on the free plan, compared with the Grafana stack in experiment B."
-    reason_fr: "Traces larges et BubbleUp sur l'offre gratuite, comparés à la pile Grafana dans l'expérience B."
-    link: "#801"
-    moved: up
+    reason: "Since 2026-12-18 the heating zones in Home Assistant through the core integration, which polls the vendor cloud every 5 minutes."
+    reason_fr: "Depuis le 2026-12-18, les zones de chauffage dans Home Assistant par l'intégration native ; elle lit le cloud du fabricant toutes les 5 min."
+    link: "docs/home-automation.md#devices"
+    moved: new
   - name: Service mesh
     quadrant: platform
     ring: hold
@@ -594,6 +698,27 @@ entries:
     reason: "Removed: Syncthing and Paperless-ngx cover its uses."
     reason_fr: "Retiré : Syncthing et Paperless-ngx couvrent ses usages."
     link: "docs/decisions.md#seafile-removed"
+  - name: Honeycomb
+    quadrant: platform
+    ring: hold
+    reason: "No query API on the free plan for agents; Grafana LGTM did the same diagnosis in experiment B on 2026-12-23."
+    reason_fr: "Pas d'API de requête pour les agents sur l'offre gratuite ; Grafana LGTM a fait le même diagnostic dans l'expérience B le 2026-12-23."
+    link: "#801"
+    moved: down
+  - name: Grimmory
+    quadrant: platform
+    ring: hold
+    reason: "Tried and dropped on 2026-12-22: its browsing did not beat Calibre-Web, and it sees new books only after a rescan."
+    reason_fr: "Essayé et retiré le 2026-12-22 : sa navigation ne faisait pas mieux que Calibre-Web, et il ne voit les nouveaux livres qu'après un *rescan*."
+    link: "docs/decisions.md#book-trials-dropped"
+    moved: new
+  - name: Komga
+    quadrant: platform
+    ring: hold
+    reason: "Tried and dropped on 2026-12-22: one series per folder, and the Calibre layout has a folder per volume."
+    reason_fr: "Essayé et retiré le 2026-12-22 : une série par dossier, et la structure de Calibre a un dossier par tome."
+    link: "docs/decisions.md#book-trials-dropped"
+    moved: new
   - name: Policy Reporter UI
     quadrant: platform
     ring: hold
@@ -669,12 +794,26 @@ entries:
     reason: "Off-site backups with locked object versions."
     reason_fr: "Sauvegardes hors site avec versions d'objets verrouillées."
     link: "docs/backups.md#the-bucket"
+  - name: AWS Lambda
+    quadrant: infrastructure
+    ring: adopt
+    reason: "Since 2026-12-07 the outside probe, on a schedule, within the free tier and a permissions boundary."
+    reason_fr: "Depuis le 2026-12-07, la sonde extérieure, planifiée, dans l'offre gratuite et une *permissions boundary*."
+    link: "docs/decisions.md#one-cloud-aws"
+    moved: new
   - name: Turing Pi 2 with RK1
     quadrant: infrastructure
     ring: trial
     reason: "Four quiet arm64 nodes on one board, which is a single point of failure."
     reason_fr: "Quatre *nodes* arm64 silencieux sur une carte, qui est un point de défaillance unique."
     link: "#985"
+  - name: Ready-made P1 meter reader
+    quadrant: infrastructure
+    ring: trial
+    reason: "Since 2026-12-15 a reader on the smart meter's P1 port feeds Home Assistant locally every 5 seconds, its cloud off."
+    reason_fr: "Depuis le 2026-12-15, un lecteur sur le port P1 du compteur alimente Home Assistant en local toutes les 5 secondes, son cloud coupé."
+    link: "docs/home-automation.md#energy"
+    moved: new
   - name: NVMe per node
     quadrant: infrastructure
     ring: assess
@@ -687,6 +826,24 @@ entries:
     reason: "Another layer under the pods."
     reason_fr: "Une couche de plus sous les pods."
     link: "#737"
+  - name: Kata Containers
+    quadrant: infrastructure
+    ring: assess
+    reason: "Noted on 2026-12-23: containers in lightweight VMs through a RuntimeClass; first check arm64 KVM on Talos."
+    reason_fr: "Noté le 2026-12-23 : des conteneurs dans des VM légères via une RuntimeClass ; d'abord vérifier KVM arm64 sous Talos."
+    moved: new
+  - name: Cloud Hypervisor
+    quadrant: infrastructure
+    ring: assess
+    reason: "Noted on 2026-12-23: a small Rust VMM for microVMs, usable by Kata; test once KVM on the RK1 boards is confirmed."
+    reason_fr: "Noté le 2026-12-23 : un petit VMM en Rust pour microVM, utilisable par Kata ; à tester une fois KVM confirmé sur les cartes RK1."
+    moved: new
+  - name: Flintlock
+    quadrant: infrastructure
+    ring: assess
+    reason: "Noted on 2026-12-23: creates and runs microVMs on bare metal over an API; to test with Kata, mind the RAM of four boards."
+    reason_fr: "Noté le 2026-12-23 : crée et exécute des microVM sur du *bare metal* via une API ; à tester avec Kata, vu la RAM de quatre cartes."
+    moved: new
   - name: TrueNAS CORE
     quadrant: infrastructure
     ring: hold
