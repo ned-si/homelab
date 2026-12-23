@@ -9,15 +9,17 @@ time through the API (a pod delete, or a deny-only CiliumNetworkPolicy),
 watches the affected apps' public probes, restores, and writes one JSON
 line per experiment to its log and to a ConfigMap. Its rights are a few
 verbs in the target namespaces, narrowed further at admission by a
-Kyverno ValidatingPolicy. Everything it measures comes from the SLO
+native ValidatingAdmissionPolicy. Everything it measures comes from the SLO
 series that already exist ([sre.md](../../../docs/sre.md#error-budget-policy)).
 
 Technology locked by this design: Python 3 standard library on the pinned
 `python` Alpine image already used by `iscsi-autorecover`; the
 Kubernetes API through the ServiceAccount token; Prometheus's HTTP API;
 the existing Pushgateway in `backup-verify`; CiliumNetworkPolicy
-`egressDeny`; a Kyverno `ValidatingPolicy` (`policies.kyverno.io/v1`,
-Kyverno 1.20.0 live on 2026-12-23); Kustomize rendered into
+`egressDeny`; a `ValidatingAdmissionPolicy` and its binding
+(`admissionregistration.k8s.io/v1`, evaluated in the API server),
+tested with the `kyverno test` CLI (Kyverno 1.20.0 live on 2026-12-23);
+Kustomize rendered into
 `deploy/platform/chaos/`; pytest, promtool and `kyverno test` in CI.
 
 ### Why no chaos framework
@@ -53,11 +55,19 @@ Rejected:
 - `platform/chaos/`: `kustomization.yaml` (namespace `chaos`,
   `configMapGenerator` `chaos-runner` from `runner.py` and
   `experiments.yaml`), `cronjob.yaml` (both CronJobs, the ServiceAccount,
-  the ConfigMap `chaos-runs`), `rbac.yaml`, `rules.yaml`.
+  the ConfigMap `chaos-runs`), `rbac.yaml`, `admission.yaml`
+  ([Admission policy](#admission-policy)), `rules.yaml`.
+- `clusters/homelab/bootstrap/project-platform.yaml`:
+  `ValidatingAdmissionPolicy` and `ValidatingAdmissionPolicyBinding`
+  (`admissionregistration.k8s.io`) in `clusterResourceWhitelist`, with a
+  comment naming `chaos-runner-scope`. The project already allows
+  `MutatingAdmissionPolicy` and `ValidatingWebhookConfiguration`; today
+  only the `infrastructure` project allows the two kinds.
 - `ci/non-backup-cronjobs.txt` gets `chaos/chaos-runner` and
-  `chaos/chaos-cleanup` while they ship suspended (task 1); task 3 moves
-  them to `ci/active-cronjobs.txt` with `suspend: false`, the
-  `cronjob-active` rule's "first run seen to work".
+  `chaos/chaos-cleanup` while they ship suspended (tasks 1 and 2); task
+  3 moves them to `ci/active-cronjobs.txt` with `suspend: false` and
+  `DRY_RUN` still `1`, the `cronjob-active` rule's "first run seen to
+  work". Only task 4 sets `DRY_RUN` to `0`.
 
 Rejected: the runner in `system-upgrade` beside the autorecovers. That
 namespace is the one Talos grants API access to
@@ -72,15 +82,26 @@ needs no Talos access, and a node reboot is out of scope.
 - `cleanup`: delete every CiliumNetworkPolicy labelled
   `homelab.lilalala.com/chaos-experiment` whose
   `homelab.lilalala.com/chaos-expires-at` (RFC 3339, UTC) has passed, in
-  the target namespaces of the catalogue; push
-  `chaos_experiment_active` 0 for each one deleted.
+  the target namespaces of the catalogue. Then, when no runner Job other
+  than its own is active and no unexpired chaos policy is left, delete
+  the Pushgateway group (`DELETE /metrics/job/chaos-runner-active`): a
+  runner that died during a kill leaves no policy behind, only a stale
+  `chaos_experiment_active` 1.
+
+A runner Job is a Job of namespace `chaos` labelled
+`app.kubernetes.io/component: runner`, the label of the `chaos-runner`
+jobTemplate (`kubectl create job --from=cronjob/chaos-runner` copies
+it); `chaos-cleanup`'s jobTemplate carries `component: cleanup`. Each
+pod knows its own Job from env `JOB_NAME`, set through the downward API
+from `metadata.labels['batch.kubernetes.io/job-name']`.
 
 A run:
 
 1. `cleanup` first, so a leftover of a crashed run never overlaps a new
    fault.
-2. Another Job of namespace `chaos` active (other than its own): log
-   `skip run: concurrent` and exit 0.
+2. Another runner Job active (`status.active` above 0, name not
+   `JOB_NAME`): log `skip run: concurrent` and exit 0. An active
+   `chaos-cleanup` Job does not count.
 3. Choose the mode ([Schedules](#schedules)) and the list of
    experiments.
 4. Per experiment, in order: the [guards](#guards); on a failed guard,
@@ -99,17 +120,24 @@ Kubernetes API calls use `urllib` with the token and CA at
 Pushgateway `http://pushgateway.backup-verify.svc:9091`. Every call has
 a 10-second timeout.
 
-Time: the window is in Europe/Zurich. `zoneinfo` needs a time-zone
-database that the Alpine image may not carry, so the runner computes the
-offset itself: UTC+2 from 01:00 UTC on the last Sunday of March to 01:00
-UTC on the last Sunday of October, UTC+1 otherwise (the EU rule, tested
-on both switch days).
+Time: the window is in Europe/Zurich, read with
+`zoneinfo.ZoneInfo("Europe/Zurich")`. Task 1 checks that the pinned
+image carries the time-zone database: `python3 -c 'import zoneinfo;
+print(zoneinfo.ZoneInfo("Europe/Zurich"))'` in that image prints
+`Europe/Zurich`. If it raises `ZoneInfoNotFoundError`, the runner
+computes the offset itself (UTC+2 from 01:00 UTC on the last Sunday of
+March to 01:00 UTC on the last Sunday of October, UTC+1 otherwise, the
+EU rule) and the task's PR says why. Either way the tests cover both
+switch days.
 
 `DRY_RUN`: `1` evaluates every guard, logs `would inject <experiment>`
 and records `skip`, reason `dry-run`; it deletes nothing and creates
 nothing. It is the off switch in git, like the autorecovers'.
 
-Job spec (both CronJobs): `restartPolicy: Never`, `backoffLimit: 0`
+Job spec (both CronJobs): the jobTemplate label
+`app.kubernetes.io/component` (`runner` or `cleanup`), the pod label
+`app.kubernetes.io/name: chaos-runner`, env `JOB_NAME` from the
+downward API, `restartPolicy: Never`, `backoffLimit: 0`
 (the next schedule is the retry), `activeDeadlineSeconds` 21600 for
 `chaos-runner` (the window is 6 hours) and 120 for `chaos-cleanup`,
 `terminationGracePeriodSeconds: 60` so the SIGTERM handler can restore;
@@ -125,8 +153,23 @@ Renovate comment, the same reference as `iscsi-autorecover`'s.
 `platform/chaos/experiments.yaml`, in run order. `recover_within` (s)
 and `max_failed_probes` come from the rule of Requirement 2.7; task 1
 measures the kills' start-to-Ready times from each target's last restart
-(`status.startTime` to the `Ready` condition's `lastTransitionTime`) and
-writes them in its PR.
+(`status.startTime` to the `Ready` condition's `lastTransitionTime`),
+reads each target's `terminationGracePeriodSeconds`, and writes both in
+its PR. Start-to-Ready alone misses the old pod's termination and, for a
+pod with an RWO iSCSI volume whose replacement lands on another control
+plane (`stateful-on-control-planes` spreads them), the detach and
+attach; the grace period in the formula and the factor 2 cover them, up
+to the 300 s bound.
+
+`probe_covers` says whether the affected apps' public probes exercise
+the fault. Known `false` on 2026-12-23: the four arr
+`cnpg-primary-kill`s (the `theater` probe is
+`https://theater.lilalala.com/oauth2/sign_in`, served by `theater-sso`
+without the arrs) and `egress-immich-db` (the `media` probe is
+`/api/server/ping`). Task 1 sets the field for every experiment from
+its probe's URL in `platform/blackbox-exporter/probes/probes.yaml` and
+lists the probe-blind ones in its PR; the catalogue test pins that
+list. A probe-blind `pass` proves only that the target recovered.
 
 | Id | Kind | Target | Affected apps | Runs |
 | --- | --- | --- | --- | --- |
@@ -145,7 +188,7 @@ writes them in its PR.
 | `egress-mealie-db` | `egress-deny` | `mealie/mealie` to `cnpg.io/cluster=mealie-postgresql`, 5432 | `cook` | weekly, by rotation |
 | `egress-seerr-db` | `egress-deny` | `seerr/seerr` to `cnpg.io/cluster=seerr-postgresql`, 5432 | `wishlist` | weekly, by rotation |
 | `egress-keycloak-db` | `egress-deny` | `keycloak/keycloak` to `cnpg.io/cluster=keycloak-db`, 5432 | `auth` | weekly, by rotation |
-| `egress-paperless-valkey` | `egress-deny` | `paperless/paperless` to `valkey`, 6379 | `archive` | weekly, by rotation |
+| `egress-paperless-valkey` | `egress-deny` | `paperless/paperless` to `app.kubernetes.io/name=valkey`, 6379 | `archive` | weekly, by rotation |
 | `egress-immich-db` | `egress-deny` | `immich/immich-server` to `cnpg.io/cluster=immich-db`, 5432 | `media` | weekly, by rotation |
 | `envoy-gateway` | `envoy-restart` | `kube-system/cilium-envoy` on the Gateway lease holder | every app of `slo:app:info` | game day only |
 
@@ -239,7 +282,7 @@ first failure named in the `skip` line:
 | No fast burn, node or NAS outage | `ALERTS{alertstate="firing", alertname=~"SLOErrorBudgetBurnFast\|HomelabNodeNotReady\|HomelabNASUnreachable"}` | `outage` |
 | Argo CD Applications of the namespace Synced, Healthy, last sync over an hour old | `applications.argoproj.io` in `argo`, `.spec.destination.namespace`, `.status.sync.status`, `.status.health.status`, `.status.operationState.finishedAt` | `argo` |
 | No stream, when `theater`, `watch` or `cinema` is affected | `max_over_time(plex_streams[10m])`, `max_over_time(jellyfin_streams[10m])` (usage-exporter, every 300 s) | `streaming` |
-| No backup Job running in the namespace | Jobs of the namespace, active, name containing `backup` | `backup` |
+| No backup or prune Job running in the namespace | Jobs of the namespace, active, name containing `backup` or `prune` | `backup` |
 
 An unreadable value fails its guard (`unreadable:<guard>`).
 
@@ -268,8 +311,14 @@ sync in the last hour, there is nothing to revert.
 
 Backups run at night: the CNPG ScheduledBackups between 00:00 and 01:20
 UTC, the restic CronJobs between 01:30 and 06:00 UTC, the restore tests
-on weekends (read 2026-12-23). The backup guard covers a late or
-hand-started one.
+on weekends (read 2026-12-23). The monthly restic prunes run on the 1st
+between 12:00 and 13:45 (`syncthing-prune` at 12:00 in
+`apps/syncthing/backup.yaml`, then mealie, paperless, evcc, theater,
+books, `immich-library-prune` and home), inside the window when the 1st
+is a Tuesday. They talk to S3 only, but they hold the repository lock
+for a while, so the guard matches `backup|prune` and skips the
+namespace's experiments while one runs. It also covers a late or
+hand-started backup.
 
 ## Abort and restore
 
@@ -278,10 +327,17 @@ seconds:
 
 - `ALERTS{alertstate="firing", alertname="SLOErrorBudgetBurnFast", app=~"<apps>"}`
   and every page: one that was not firing at the injection aborts.
+- The Argo CD Applications of the target namespace: one whose
+  `.status.operationState.startedAt` is after the injection aborts with
+  reason `argo-sync`. A Renovate automerge that syncs the target during
+  the fault would otherwise get the chaos-caused Degraded pinned on its
+  revision, and auto-rollback reverts it
+  ([decisions.md](../../../docs/decisions.md#automatic-rollback)).
 - The deadline: twice `recover_within` after the injection's end.
 
-Abort: restore, record `abort` with the alert name or `deadline`, stop
-the run. Restore is idempotent: delete `chaos-dns-deny` or
+Abort: restore, record `abort` with the alert name, `argo-sync` or
+`deadline`, and stop the run: no further experiment that run
+(Requirement 4.1). The next run is the next schedule or a hand start. Restore is idempotent: delete `chaos-dns-deny` or
 `chaos-egress-deny` (a 404 is success); kills have nothing to restore.
 
 `SLOErrorBudgetBurnFast` fires when the 1-hour error ratio passes
@@ -290,19 +346,19 @@ one too, for 2 minutes: a backstop behind the deadline, not the first
 signal.
 
 SIGTERM (the Job's deadline, a drain): the handler restores and exits.
-A killed node gives no signal; the CronJob `chaos-cleanup` (`*/5 10-17 *
-* 1-5`, `timeZone: Europe/Zurich`, `runner.py cleanup`) deletes any
-expired chaos policy within 5 minutes of its deadline, and every run
-starts with the same cleanup. Rejected: a Kyverno DeletingPolicy on the
+A killed node gives no signal; the CronJob `chaos-cleanup` (`2-57/5
+10-17 * * 1-5`, `timeZone: Europe/Zurich`, `runner.py cleanup`) deletes
+any expired chaos policy within 5 minutes of its deadline, and every run
+starts with the same cleanup. The offset of 2 minutes keeps it from
+starting at 10:30 together with `chaos-runner`. Rejected: a Kyverno DeletingPolicy on the
 annotation (a second implementation of "expired", outside the runner's
 tests); no dead-man (a DNS deny left by a crashed run would hold an app
 down until the next week).
 
 ## No silence
 
-No experiment is wrapped in `scripts/maintenance-silence.sh`. Corrected
-from plan section S6, which proposed a silence of the target for the
-expected alerts only:
+No experiment is wrapped in `scripts/maintenance-silence.sh`. A silence
+of the target for the expected alerts was considered and rejected:
 
 - The alerts an injection is expected to raise are INFO and notify
   nobody: `PodNotReady`, `ServiceHasNoReadyBackend`,
@@ -332,7 +388,9 @@ expected alerts only:
   `website`, `seerr`, `immich`.
 - Role `chaos-runner-envoy` in `kube-system`: pods `get`, `list`,
   `delete`; `coordination.k8s.io` leases `get` with `resourceNames:
-  [cilium-l2announce-gateway.cilium-gateway-shared]`.
+  [cilium-l2announce-gateway.cilium-gateway-shared]`. The `delete`
+  covers every pod of `kube-system` in RBAC; the admission policy
+  narrows it to `cilium-envoy`.
 - Role `chaos-runner-argo` in `argo`: `argoproj.io` applications `get`,
   `list`.
 - Role `chaos-runner` in `chaos`: configmaps `get`, `update` with
@@ -344,13 +402,40 @@ the admission policy below closes both gaps.
 
 ## Admission policy
 
-`infrastructure/kyverno-policies/chaos-runner-scope.yaml`, a
-`ValidatingPolicy` (`policies.kyverno.io/v1`, `validationActions:
-[Deny]`, `failurePolicy: Fail`), its line in the kustomization, its
-tests in `policies/kyverno/tests/chaos-runner-scope/`. A `matchCondition`
-limits it to `request.userInfo.username ==
-'system:serviceaccount:chaos:chaos-runner'`, so no other request is
-evaluated and nothing else can be blocked by it.
+`platform/chaos/admission.yaml`: a native `ValidatingAdmissionPolicy`
+`chaos-runner-scope` and its `ValidatingAdmissionPolicyBinding`
+(`admissionregistration.k8s.io/v1`). The API server evaluates it in
+process, with no webhook, in every namespace, `kube-system` included.
+The cluster already runs native ones (`gateway.cilium.io`,
+`safe-upgrades.gateway.networking.k8s.io`). Tests in
+`policies/kyverno/tests/chaos-runner-scope/`, run by `kyverno test` in
+the `render` job.
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: chaos-runner-scope}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [DELETE], resources: [pods]}
+      - {apiGroups: [cilium.io], apiVersions: [v2], operations: [CREATE, UPDATE], resources: [ciliumnetworkpolicies]}
+  matchConditions:
+    - name: chaos-runner-only
+      expression: request.userInfo.username == 'system:serviceaccount:chaos:chaos-runner'
+  validations: [] # the three rules below, in CEL
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: chaos-runner-scope}
+spec:
+  policyName: chaos-runner-scope
+  validationActions: [Deny]
+```
+
+The `matchCondition` limits it to the runner's ServiceAccount, so no
+other request is evaluated and nothing else can be blocked by it.
 
 | Request | Admitted only when |
 | --- | --- |
@@ -358,19 +443,31 @@ evaluated and nothing else can be blocked by it.
 | `DELETE` pods anywhere | no volume of `oldObject` has `persistentVolumeClaim.claimName == 'immich-data'` |
 | `CREATE`, `UPDATE` ciliumnetworkpolicies | name `chaos-dns-deny` or `chaos-egress-deny`; the label and the annotation of Requirement 1.5; `spec` has no `ingress`, `egress` or `ingressDeny`; `spec.enableDefaultDeny.ingress` and `.egress` both `false` |
 
-`failurePolicy: Fail`: if Kyverno is down, the runner cannot delete or
-create anything, which is the safe side. The live check of each rule is
-a server-side dry run with impersonation, which runs admission and
-changes nothing: `kubectl delete pod <immich-server pod> -n immich
---dry-run=server --as=system:serviceaccount:chaos:chaos-runner` is
-denied by `chaos-runner-scope`. Task 1 also confirms that the
-`kyverno test` CLI evaluates the `DELETE` cases; if it does not, the
-dry runs are those rules' only check and the task's PR says so.
+`failurePolicy: Fail`: a policy the API server cannot evaluate (a CEL
+error, a missing field) denies the runner's request, the safe side. The
+objects are cluster-scoped: task 1 checks that the render under
+`deploy/platform/chaos/` gives them no `metadata.namespace`. The live
+check of each rule is a server-side dry run with impersonation, which
+runs admission and changes nothing: `kubectl delete pod <immich-server
+pod> -n immich --dry-run=server
+--as=system:serviceaccount:chaos:chaos-runner` is denied by
+`chaos-runner-scope`. Task 1 also confirms that the `kyverno test` CLI
+evaluates the policy with its binding on the `DELETE` cases; if it does
+not, the dry runs are those rules' only check and the task's PR says
+so.
 
-Rejected: RBAC alone (a bug in the runner could delete `coredns` or open
-an allow-list hole with an allow policy); a native
-ValidatingAdmissionPolicy (the same CEL, outside the Kyverno tests and
-policy reports every other admission rule here uses).
+Rejected:
+
+- RBAC alone: a bug in the runner could delete `coredns` or open an
+  allow-list hole with an allow policy.
+- A Kyverno `ValidatingPolicy` in `infrastructure/kyverno-policies/`:
+  Kyverno's webhooks skip `kube-system` (the `namespaceSelector` in
+  `infrastructure/kyverno/values.yaml`), so the Envoy-only rule would
+  never run; that kustomization patches every ValidatingPolicy to
+  `[Audit]` with `failurePolicy: Ignore` unless its name is in the Deny
+  list (kept equal to `BLOCKING` in `scripts/ci/kyverno.sh`); and
+  `forceFailurePolicyIgnore` makes every Kyverno webhook admit
+  everything when Kyverno is down.
 
 ## Network
 
@@ -441,13 +538,15 @@ group `chaos-runner-active` while a fault is injected:
   annotations:
     summary: "Chaos experiment {{ $labels.experiment }} is injecting a fault"
 - alert: ChaosExperimentFailed
-  expr: min by (experiment) (chaos_experiment_success) == 0
+  expr: min by (experiment) (last_over_time(chaos_experiment_success[16d])) == 0
   labels: {severity: warning, action: review, namespace: chaos}
   annotations:
     runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ChaosExperimentFailed.md
     summary: "Chaos experiment {{ $labels.experiment }} disproved its hypothesis or was aborted"
 - alert: ChaosRunsStale
-  expr: (time() - max(chaos_run_last_timestamp_seconds) > 15 * 86400) or absent(chaos_run_last_timestamp_seconds)
+  expr: |
+    (time() - max(max_over_time(chaos_run_last_timestamp_seconds[16d])) > 15 * 86400)
+    or absent_over_time(chaos_run_last_timestamp_seconds[16d])
   for: 1h
   labels: {severity: warning, action: review, namespace: chaos}
   annotations:
@@ -460,8 +559,20 @@ next agent pass; what a person must fix now pages on its own
 (Requirement 4.1). `ChaosExperimentActive` is INFO, so the Homelab /
 Automation dashboard shows the injection as an annotation next to the
 burn it explains. A leftover `chaos_experiment_active` 1 from a crashed
-run is reset by `chaos-cleanup`. Tests: `tests/prometheus/chaos_test.yaml`
-(each alert fires and does not fire), the `tests/alertmanager/routes.txt`
+run is removed by `chaos-cleanup`, which deletes the group
+`chaos-runner-active` ([Runner](#runner)).
+
+The Pushgateway keeps its state in an emptyDir, and a node reboot or a
+Talos upgrade reschedules it with no series. The two review alerts
+therefore read the range functions over Prometheus, the convention of
+`platform/backup-verify/pushgateway.yaml`: 16 days covers the 15-day
+stale threshold and a weekly re-push. `ChaosExperimentActive` reads the
+raw series on purpose: a wiped series means no fault is injected.
+
+Tests: `tests/prometheus/chaos_test.yaml` (each alert fires and does
+not fire; for `ChaosExperimentFailed` and `ChaosRunsStale`, a series
+gap of a Pushgateway restart changes neither alert's state), the
+`tests/alertmanager/routes.txt`
 lines, `docs/runbooks/alerts/ChaosExperimentFailed.md` and
 `ChaosRunsStale.md` with their index rows, the `docs/sre.md` rows
 ("A check or a metric went stale" for `ChaosRunsStale`, "Quality, not an
@@ -534,8 +645,9 @@ before a real failure does).
 | --- | --- | --- |
 | Task 1, runner in dry run | `chaos` Synced and Healthy; a hand-started Job completes, its log has one `would inject` or `skip` line per weekly experiment and no CiliumNetworkPolicy named `chaos-*` exists; the impersonated dry runs of Requirement 1.4 are denied and one of a `cilium-envoy` pod is admitted; `kubectl auth can-i --list` matches Requirement 1.3; the `chaos` policy report has no `fail` | Revert the PR: Argo prunes the namespace's objects; the namespace stays (`Prune=false`) and is empty |
 | Task 2, report | the Pushgateway has `chaos_run_last_timestamp_seconds` after a hand-started dry run; the rules are loaded and inactive except `ChaosExperimentFailed` (none until a real run); the Overview row renders | Revert the PR |
-| Task 3, live | the first live run, started by hand on a weekday in the window with the operator reachable: each line's result, no leftover policy (`kubectl get cnp -A \| grep chaos-` empty), `ChaosExperimentActive` seen on the Automation dashboard; then the Tuesday schedule | `DRY_RUN: "1"` in git (one line), or `kubectl -n chaos delete job <job>` for a run in progress (SIGTERM restores) |
-| Task 4, close | links resolve; the radar shows the entry in `trial` | Revert the PR |
+| Task 3, scheduled dry runs and docs | both CronJobs unsuspended with `DRY_RUN` `1`; the first scheduled `chaos-cleanup` and the Tuesday `chaos-runner` complete; `chaos_run_last_timestamp_seconds` advances; `ChaosRunsStale` inactive; links resolve | `suspend: true` in git, or revert the PR |
+| Task 4, live (only on a "yes") | the first live run, started by hand on a weekday in the window with the operator reachable: each line's result, no leftover policy (`kubectl get cnp -A \| grep chaos-` empty), `ChaosExperimentActive` seen on the Automation dashboard; then the Tuesday schedule | `DRY_RUN: "1"` in git (one line), or `kubectl -n chaos delete job <job>` for a run in progress (SIGTERM restores) |
+| Task 5, close | links resolve; the radar shows the entry in `trial` | Revert the PR |
 
 ## Invariants
 
@@ -544,7 +656,8 @@ before a real failure does).
 | Never a pod with `immich-data`, never a non-Envoy pod in `kube-system` | `chaos-runner-scope`, catalogue test | Admission holds even if the runner or the catalogue is wrong |
 | Only deny-only, expiring chaos policies | `chaos-runner-scope`, `chaos-cleanup` | An allow rule could open an enforced namespace; a leftover deny holds an app down |
 | No experiment on a spent budget, outside the window, during a page or a stream | the runner's guards, tests | The SLO and the household come first |
-| One fault at a time | `concurrencyPolicy: Forbid`, the concurrent-Job check, the settle | Two faults make both results unreadable |
+| One fault at a time | `concurrencyPolicy: Forbid`, the runner-Job check (`component: runner`), the settle | Two faults make both results unreadable |
+| No sync of the target during a fault | the `argo-sync` abort | Auto-rollback must not revert a merge for a chaos-caused Degraded |
 | No silence | the runner has no Alertmanager access | A page during chaos must reach a person |
 
 ## Error handling

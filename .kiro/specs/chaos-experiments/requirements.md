@@ -70,6 +70,9 @@ Non-goals are under [Out of scope](#out-of-scope).
   `recover_within` seconds of the injection's end, and the affected apps'
   public probes fail at most `max_failed_probes` rounds in the
   measurement window.
+- **Probe-blind**: an experiment whose affected apps' public probes do
+  not exercise the injected fault (catalogue field `probe_covers:
+  false`); its verdict is the target's recovery only.
 - **Measurement window**: from the injection to 60 seconds after
   recovery, or to the deadline.
 - **Deadline**: twice `recover_within`, counted from the injection's end;
@@ -124,12 +127,14 @@ cluster's widest door.
    each namespace; `tests/test_chaos_runner.py` RBAC case).
 4. WHEN the ServiceAccount `chaos-runner` deletes a pod in `kube-system`
    that is not labelled `k8s-app=cilium-envoy`, or a pod with a volume of
-   claim `immich-data`, THE Kyverno ValidatingPolicy `chaos-runner-scope`
+   claim `immich-data`, THE ValidatingAdmissionPolicy `chaos-runner-scope`
+   and its binding (`validationActions: [Deny]`, `failurePolicy: Fail`)
    SHALL deny it (`kubectl delete --dry-run=server
    --as=system:serviceaccount:chaos:chaos-runner` of the `immich-server`
    pod and of a `coredns` pod is denied, live; `kyverno test` cases).
 5. WHEN the ServiceAccount `chaos-runner` creates or updates a
-   CiliumNetworkPolicy THE policy `chaos-runner-scope` SHALL deny it
+   CiliumNetworkPolicy THE ValidatingAdmissionPolicy `chaos-runner-scope`
+   SHALL deny it
    unless its name is `chaos-dns-deny` or `chaos-egress-deny`, it carries
    the label `homelab.lilalala.com/chaos-experiment` and the annotation
    `homelab.lilalala.com/chaos-expires-at`, it has no `ingress`,
@@ -155,10 +160,12 @@ expects before it runs, so that a run proves or disproves something.
 #### Acceptance criteria
 
 1. THE catalogue SHALL list for each experiment its id, kind, target,
-   affected apps, `recover_within`, `max_failed_probes` and whether it
-   runs weekly or only on game days (`tests/test_chaos_runner.py`
-   catalogue case: every field present, every affected app exists in
-   `slo:app:info` of `platform/kube-prometheus-stack/routes/slo.yaml`).
+   affected apps, `recover_within`, `max_failed_probes`, `probe_covers`
+   and whether it runs weekly or only on game days
+   (`tests/test_chaos_runner.py` catalogue case: every field present,
+   every affected app exists in `slo:app:info` of
+   `platform/kube-prometheus-stack/routes/slo.yaml`, and the list of
+   probe-blind experiments equals the one the test pins).
 2. THE catalogue SHALL give every app of `slo:app:info` except `media`
    at least one `pod-kill` among its affected apps, and SHALL hold a
    `cnpg-primary-kill` for each CNPG cluster whose app has an SLO, a
@@ -182,15 +189,18 @@ expects before it runs, so that a run proves or disproves something.
    `kube-system/cilium-l2announce-gateway.cilium-gateway-shared`, and
    only on a game day (`tests/test_chaos_runner.py` envoy case).
 7. THE hypothesis values SHALL follow one rule: for a kill,
-   `recover_within` is twice the target's last measured start-to-Ready
-   time, rounded up to 30 seconds and at most 300 seconds; for a deny or
+   `recover_within` is twice the sum of the target's last measured
+   start-to-Ready time and its `terminationGracePeriodSeconds`, rounded
+   up to 30 seconds and at most 300 seconds; for a deny or
    `envoy-restart` it is 60 seconds; and `max_failed_probes` is
    (injection seconds + `recover_within`) / 30 + 1, with 0 injection
    seconds for a kill and 60 for a deny (the task 1 PR lists each
-   measurement; catalogue case checks the rule and the bounds).
+   measurement; catalogue case checks the formula and the bounds).
 8. WHEN every affected app's probe succeeds and the target is Ready
    within `recover_within`, and no affected app exceeds
-   `max_failed_probes`, THE runner SHALL record `pass`, else `fail`
+   `max_failed_probes`, THE runner SHALL record `pass`, else `fail`;
+   for a probe-blind experiment the verdict is the target Ready within
+   `recover_within` only, and the line carries the reason `probe-blind`
    (`tests/test_chaos_runner.py` verdict cases).
 
 ## Requirement 3: Guards before each experiment
@@ -206,10 +216,12 @@ had a bad month.
    THE runner SHALL skip it (`tests/test_chaos_runner.py` window cases, including both
    daylight-saving switches).
 2. THE runner SHALL run one experiment at a time: it SHALL skip the run
-   while another Job of the namespace `chaos` is active, and SHALL wait
-   until every affected app of the previous experiment has had
-   `probe_success` 1 for two minutes before the next
-   (`tests/test_chaos_runner.py` concurrency case).
+   while a Job of the namespace `chaos` labelled
+   `app.kubernetes.io/component: runner`, other than its own (env
+   `JOB_NAME`), is active, and SHALL wait until every affected app of
+   the previous experiment has had `probe_success` 1 for two minutes
+   before the next (`tests/test_chaos_runner.py` concurrency cases,
+   including "an active `chaos-cleanup` Job does not skip the run").
 3. IF the budget remaining of any affected app is under 0.5, THEN THE
    runner SHALL skip the experiment with the reason `budget`
    (`tests/test_chaos_runner.py` budget case).
@@ -232,9 +244,9 @@ had a bad month.
    `max_over_time(jellyfin_streams[10m])` is above 0 or absent, THEN THE
    runner SHALL skip it with the reason `streaming`
    (`tests/test_chaos_runner.py` stream cases).
-8. IF a Job whose name contains `backup` is active in the target
-   namespace, THEN THE runner SHALL skip the experiment
-   (`tests/test_chaos_runner.py` backup case).
+8. IF a Job whose name contains `backup` or `prune` is active in the
+   target namespace, THEN THE runner SHALL skip the experiment
+   (`tests/test_chaos_runner.py` backup cases).
 9. IF Prometheus does not answer or answers without a value the guard
    needs, THEN THE runner SHALL skip the experiment: a guard it cannot
    read is a guard that fails (`tests/test_chaos_runner.py` fail-closed
@@ -248,25 +260,31 @@ does more harm than expected, and never to outlive its run.
 #### Acceptance criteria
 
 1. WHILE an experiment runs THE runner SHALL read, every 15 seconds,
-   `SLOErrorBudgetBurnFast` for the affected apps and every page, and
-   WHEN one of them fires that was not firing at the start, or the
-   deadline passes, THE runner SHALL restore, record `abort` with the
-   reason, and run no further experiment that day
-   (`tests/test_chaos_runner.py` abort cases).
+   `SLOErrorBudgetBurnFast` for the affected apps, every page, and the
+   `.status.operationState.startedAt` of the Argo CD Applications of
+   the target namespace, and WHEN one of those alerts fires that was not
+   firing at the start, a sync of one of those Applications starts after
+   the injection (reason `argo-sync`), or the deadline passes, THE
+   runner SHALL restore, record `abort` with the reason, and run no
+   further experiment that run (`tests/test_chaos_runner.py` abort
+   cases).
 2. Restore SHALL delete the experiment's CiliumNetworkPolicy; a pod kill
    has nothing to restore, its controller recreates the pod
    (`tests/test_chaos_runner.py` restore case).
 3. WHEN the runner receives SIGTERM (the Job's `activeDeadlineSeconds`,
    a node drain) THE runner SHALL restore before it exits
    (`tests/test_chaos_runner.py` signal case).
-4. THE CronJob `chaos-cleanup` SHALL run every 5 minutes from 10:00 to
-   17:55 on weekdays (Europe/Zurich) and delete every
-   CiliumNetworkPolicy labelled `homelab.lilalala.com/chaos-experiment`
-   whose `homelab.lilalala.com/chaos-expires-at` has passed; the runner
-   SHALL set that annotation to the experiment's deadline
-   (`tests/test_chaos_runner.py` cleanup case; live: no `chaos-*`
-   CiliumNetworkPolicy outside a run, `kubectl get cnp -A | grep
-   chaos-`).
+4. THE CronJob `chaos-cleanup` SHALL run every 5 minutes from 10:02 to
+   17:57 on weekdays (Europe/Zurich, `2-57/5 10-17 * * 1-5`) and delete
+   every CiliumNetworkPolicy labelled
+   `homelab.lilalala.com/chaos-experiment` whose
+   `homelab.lilalala.com/chaos-expires-at` has passed; the runner SHALL
+   set that annotation to the experiment's deadline. WHEN no runner Job
+   other than its own is active and no unexpired chaos policy exists,
+   cleanup SHALL delete the Pushgateway group `chaos-runner-active`
+   (`tests/test_chaos_runner.py` cleanup cases, including a runner that
+   died during a kill; live: no `chaos-*` CiliumNetworkPolicy outside a
+   run, `kubectl get cnp -A | grep chaos-`).
 5. THE runner SHALL create no Alertmanager silence: every alert an
    injection is expected to raise is INFO, the pages it could raise have
    a `for` longer than its deadline, and a page that fires anyway is a
@@ -299,9 +317,12 @@ survives.
    days (`tests/test_dashboards.py`; the panels show the first run, live).
 4. WHEN an experiment's latest result is `fail` or `abort`
    THE alert `ChaosExperimentFailed` (`action: review`) SHALL fire, with
-   a runbook (promtool cases).
+   a runbook, and SHALL not clear when the Pushgateway is rescheduled
+   (promtool cases, one with a series gap).
 5. WHEN no run has been recorded for 15 days THE alert `ChaosRunsStale`
-   (`action: review`) SHALL fire, with a runbook (promtool cases).
+   (`action: review`) SHALL fire, with a runbook, and SHALL not fire
+   because the Pushgateway was rescheduled (promtool cases, one with a
+   series gap).
 6. WHILE a fault is injected THE alert `ChaosExperimentActive`
    (`action: auto`) SHALL fire, so the Homelab / Automation dashboard
    marks the injection next to the burn it causes (promtool cases).
@@ -327,7 +348,7 @@ every week and complete once a month, without remembering to start it.
 4. A run started by hand (`kubectl -n chaos create job
    --from=cronjob/chaos-runner chaos-manual-<yyyymmdd>`) SHALL apply the
    same mode choice and every guard (`tests/test_chaos_runner.py` mode
-   cases; the runbook's command, run once in task 3).
+   cases; the runbook's command, run once in task 3 in dry run).
 
 ## Requirement 7: Documented
 
@@ -358,15 +379,16 @@ is broken on purpose, when, and how to stop it.
 | Faults | `pod-kill`, `cnpg-primary-kill`, `dns-deny`, `egress-deny`, `envoy-restart` | What a pod-level runner can inject and undo; each has a recovery path to prove |
 | Not injected | NAS, iSCSI, `immich-data`, node reboot | The issue's rule; pod policy cannot reach host mounts; cp-3 is degrading (#776, #1488) |
 | `media` (Immich) | No `pod-kill`: its server mounts `immich-data` | The volume is never touched beyond reading; `dns-deny` and `egress-deny` still cover Immich |
-| Hypotheses | Kills: `recover_within` = 2 x the measured start-to-Ready, rounded up to 30 s, at most 300 s; denies and `envoy-restart`: 60 s | Evidence, not a guess; a kill's deadline (at most 600 s) stays under the 30-minute `for` of the pages one app can raise, and `envoy-restart`'s (120 s) under `GatewayDown`'s 5 minutes |
-| Window | Weekdays 10:00-16:00 Europe/Zurich, the run on Tuesdays at 10:30 | The operator is around; nightly backups run between 00:00 and 06:00 UTC |
+| Admission | A native ValidatingAdmissionPolicy `chaos-runner-scope` in `platform/chaos/`, `failurePolicy: Fail`, binding `[Deny]` | Evaluated in the API server, `kube-system` included; Kyverno's webhooks skip `kube-system`, ValidatingPolicies here ship in Audit unless listed, and `forceFailurePolicyIgnore` fails open ([design, Admission policy](design.md#admission-policy)) |
+| Hypotheses | Kills: `recover_within` = 2 x (the measured start-to-Ready + `terminationGracePeriodSeconds`), rounded up to 30 s, at most 300 s; denies and `envoy-restart`: 60 s; probe-blind experiments judged on the target's recovery only | Evidence, not a guess; a kill's deadline (at most 600 s) stays under the 30-minute `for` of the pages one app can raise, and `envoy-restart`'s (120 s) under `GatewayDown`'s 5 minutes |
+| Window | Weekdays 10:00-16:00 Europe/Zurich, the run on Tuesdays at 10:30 | The operator is around; nightly backups run between 00:00 and 06:00 UTC; the monthly prunes on the 1st at midday are skipped by the backup guard |
 | Budget guard | Skip when an affected app's budget remaining is under 0.5 | Chaos spends spare budget only |
 | Chaos cap | At most 10% of an app's budget in 30 days | One app's experiments cannot drive it to "at risk" alone |
-| Abort | `SLOErrorBudgetBurnFast` or any page firing, or the deadline | The burn alert is the SLO's own signal; the deadline is the hypothesis' |
+| Abort | `SLOErrorBudgetBurnFast` or any page firing, a sync of the target's Application, or the deadline; the rest of that run is dropped | The burn alert is the SLO's own signal; a sync during a fault could be reverted by auto-rollback; the deadline is the hypothesis' |
 | Silence | None | Expected alerts are INFO; a page during chaos is a finding ([design, No silence](design.md#no-silence)) |
 | Report | JSON lines in the log and the ConfigMap `chaos-runs`; metrics to the Pushgateway | Months of history without a database; Prometheus keeps 30 days |
 | Game day | First Tuesday of the month, after three clean weekly runs | The issue's "then a monthly game day"; the gate is in code |
-| Household impact (Q) | **Proposed, awaiting the operator:** yes, an app may be down for up to a few minutes on weekdays from 10:00 to 16:00 Zurich, one app at a time, never Plex or Jellyfin during an active stream (`plex_streams` and `jellyfin_streams` 0), and the monthly game day announced to the household that morning | The question of plan section S6; the spec holds either way: a "no" keeps `DRY_RUN` at `1` and task 3 does not run |
+| Household impact (Q) | **Proposed, awaiting the operator:** yes, an app may be down for up to a few minutes on weekdays from 10:00 to 16:00 Zurich, one app at a time, never Plex or Jellyfin during an active stream (`plex_streams` and `jellyfin_streams` 0), and the monthly game day announced to the household that morning | The household question of #733; the spec holds either way: a "no" keeps `DRY_RUN` at `1` (weekly dry runs, docs written in task 3) and task 4 becomes an issue labelled `blocked` |
 
 ## Out of scope
 
