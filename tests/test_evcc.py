@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import yaml
 from conftest import REPO
-from test_home_energy import IDS as ENERGY_IDS
+from test_home_energy import HTTPS, IDS as ENERGY_IDS, PRIVATE
 HOME = REPO / "apps" / "home" / "config"
 CONFIG = HOME / "configuration.yaml"
 AUTOMATIONS = HOME / "evcc-automations.yaml"
@@ -257,7 +257,26 @@ def test_no_plaintext_evcc_config():
     assert "<" in example()["mqtt"]["password"]
 
 
-def test_evcc_egress_is_dns_mosquitto_and_the_wall_charger():
+def test_example_solar_forecast():
+    """Open-Meteo, no key; the location and the array exist only in the sealed file."""
+    tariffs = example()["tariffs"]
+    assert set(tariffs) == {"solar"}
+    (solar,) = tariffs["solar"]
+    assert solar["type"] == "template" and solar["template"] == "open-meteo"
+    assert set(solar) == {"type", "template", "lat", "lon", "dec", "az", "kwp", "ac"}
+    for key in ("lat", "lon", "dec", "az", "kwp", "ac"):
+        assert isinstance(solar[key], str) and "<" in solar[key], key
+
+
+def test_no_plaintext_solar_forecast():
+    """Only the placeholder template names the forecast template in plain text."""
+    roots = [REPO / d for d in ("apps", "docs", "infrastructure")] + [REPO / ".kiro" / "specs"]
+    holders = {p for r in roots for p in r.rglob("*")
+               if p.is_file() and "template: open-meteo" in p.read_text(errors="ignore")}
+    assert holders == {EXAMPLE}
+
+
+def test_evcc_egress_is_dns_mosquitto_the_wall_charger_and_https():
     (evcc,) = [d for d in yaml.safe_load_all(POLICY.read_text()) if d["metadata"]["name"] == "evcc"]
     egress = evcc["spec"]["egress"]
     endpoints = [r["toEndpoints"][0]["matchLabels"] for r in egress if "toEndpoints" in r]
@@ -269,4 +288,6 @@ def test_evcc_egress_is_dns_mosquitto_and_the_wall_charger():
     (cidr,) = charger["toCIDR"]
     assert cidr.startswith("192.168.1.") and cidr.endswith("/32")
     assert charger["toPorts"] == [{"ports": [{"port": "80", "protocol": "TCP"}]}]
-    assert all(set(r) <= {"toEndpoints", "toCIDR", "toPorts"} for r in egress)
+    (public,) = [r for r in egress if "toCIDRSet" in r]
+    assert public == {"toCIDRSet": [{"cidr": "0.0.0.0/0", "except": PRIVATE}], "toPorts": HTTPS}
+    assert all(set(r) <= {"toEndpoints", "toCIDR", "toCIDRSet", "toPorts"} for r in egress)

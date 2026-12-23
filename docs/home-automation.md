@@ -542,8 +542,10 @@ flowchart LR
   sensors `Puissance de charge` and `Energie de la session` and the
   select `Mode de charge`.
 - Only `homeassistant` and `evcc` may publish to `car-cmd/#` (the
-  Mosquitto ACL). evcc's egress is DNS, Mosquitto and the wall charger's
-  local API (TCP 80), which it only reads.
+  Mosquitto ACL). evcc's egress is DNS, Mosquitto, the wall charger's
+  local API (TCP 80), which it only reads, and HTTPS to public addresses
+  for the solar forecast (Open-Meteo,
+  [runbooks/car-charging.md](runbooks/car-charging.md#solar-forecast)).
 - Configuration: the whole `evcc.yaml` is sealed in
   `apps/secrets/evcc-config.sops.yaml`; the minimum and maximum current
   are the only settings in `evcc.db`. Both in

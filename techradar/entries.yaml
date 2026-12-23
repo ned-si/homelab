@@ -586,10 +586,17 @@ entries:
   - name: evcc
     quadrant: platform
     ring: trial
-    reason: "Live since 2026-12-14: charges the car from the solar surplus, local only, through a Bluetooth key board and MQTT."
-    reason_fr: "En service depuis le 2026-12-14 : charge la voiture avec le surplus solaire, tout en local, via un boîtier de clé Bluetooth et MQTT."
+    reason: "Live since 2026-12-14: charges the car from the solar surplus through a Bluetooth key board and MQTT, with an Open-Meteo forecast."
+    reason_fr: "En service depuis le 2026-12-14 : charge la voiture avec le surplus solaire via un boîtier de clé Bluetooth et MQTT, prévision Open-Meteo."
     link: "docs/home-automation.md#charging"
     moved: up
+  - name: Open-Meteo
+    quadrant: platform
+    ring: trial
+    reason: "Free weather API with no account: evcc's solar forecast and Home Assistant's outdoor temperature."
+    reason_fr: "API météo gratuite, sans compte : la prévision solaire d'evcc et la température extérieure de Home Assistant."
+    link: "docs/runbooks/car-charging.md#solar-forecast"
+    moved: new
   - name: healthchecks.io
     quadrant: platform
     ring: adopt

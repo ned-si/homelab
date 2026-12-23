@@ -117,6 +117,46 @@ exporting); the loadpoint's `"mode": "smart"`, `"alwaysCharge": "off"`,
 `"plan": null` and no `repeatingPlans`. With no surplus, a car plugged in
 stops within 4 minutes and stays stopped.
 
+## Solar forecast
+
+evcc shows the expected solar production from
+[Open-Meteo](https://open-meteo.com/en/pricing): no account, no key, free
+for non-commercial use up to 10,000 calls a day; evcc calls it about 24
+times a day. The `tariffs.solar` block is in the sealed `evcc.yaml`
+because it holds the house's location (town level); the location never
+goes into a committed file. The `.example` shows the keys: `az` is the
+compass bearing minus 180 (0 south, -90 east, 90 west), `dec` the tilt
+from horizontal.
+
+Change it with `scripts/evcc-config.sh edit`. After the merge, restart
+evcc with `kubectl -n evcc rollout restart deploy/evcc`, not during a fast
+session ([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)).
+Check it with the port-forward of [Charging defaults](#charging-defaults)
+and:
+
+```sh
+curl -s -m 10 http://127.0.0.1:7070/api/state |
+  jq '(.result // .).forecast.solar | {today: .today.energy, tomorrow: .tomorrow.energy, scale}'
+```
+
+Expected: `tomorrow` above 0 (Wh). After 14 days with data, a `scale`
+(production over forecast, median) outside 0.8-1.2 means the array's
+parameters need a look.
+
+The forecast does not change charging in solar-only mode: `smart` follows
+the measured surplus. Only charge plans and evcc's optimizer, which needs
+a sponsor token (none here), would read it.
+
+Open-Meteo down when evcc starts: evcc starts and charges without the
+forecast, logs `creating tariff ... failed` and tries again every 15
+minutes. Down later: evcc retries every hour and keeps the last data. Do
+not paste those log lines anywhere: they carry the coordinates.
+
+evcc publishes the forecast on MQTT for Home Assistant:
+`evcc/site/forecast/solar` (JSON with `today.energy`, `tomorrow.energy`,
+`scale` and `timeseries`) and `evcc/site/tariffSolar` (expected power now,
+in W). The Home Assistant sensors are #2973.
+
 ## Fast mode and evcc restarts
 
 Fast mode (`now`) is set at runtime, in evcc's UI or with the select

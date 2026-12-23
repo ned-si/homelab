@@ -173,6 +173,39 @@ fails unless `.loadpoints[0].minCurrent` and `.maxCurrent` match. The
 runbook lists these two values as the only settings held in `evcc.db`,
 re-applied with that command after a restore.
 
+### Solar forecast: Open-Meteo, no account
+
+evcc shows the expected solar production from Open-Meteo (template
+`open-meteo`, Requirement 5.7): no key, no account, no subscription; free
+for non-commercial use up to 10,000 calls a day, data CC BY 4.0. evcc
+calls it about once an hour. Home Assistant already uses Open-Meteo for
+the outdoor temperature. The location (town level, no street or parcel)
+and the array's size and orientation are in the sealed `evcc.yaml` only;
+the `.example` shows `<placeholders>`. One `tariffs.solar` item: the
+panels face one way.
+
+The forecast does not change surplus charging. The mode solar only follows
+the measured surplus at the grid meter; the forecast feeds the UI's
+forecast and energy views and evcc's optimizer, which runs only with a
+sponsor token (none here, Requirement 3.3). With no plan and no `minSoc`,
+charging behaves as without it.
+
+Open-Meteo down at start: evcc retries for about a minute, logs the
+failure, starts without the forecast and tries again every 15 minutes
+(`tariff/wrapper.go`); later failures are retried every hour and the last
+data is kept. evcc logs the request URL, which carries
+the coordinates, so those log lines are never pasted into git, a PR or an
+issue. Egress is TCP 443 to public addresses, private ranges excepted
+(`world` would include the LAN; `toFQDNs` would route all DNS through
+Cilium's L7 proxy).
+
+Rejected: Forecast.Solar's public tier (12 calls an hour per IP, shared by
+the home's one address, two days at 1 h resolution, more needs a paid
+plan); Solcast and evcc's other solar templates (an account and a key);
+Home Assistant's Forecast.Solar integration feeding evcc (a second path,
+the same limits). Home Assistant sensors from evcc's MQTT forecast topics
+are a separate issue, #2973.
+
 ### Availability: no SLO, no portal tile
 
 The operator is evcc's only user and the car charges without it
@@ -522,8 +555,8 @@ generator entries; an `s3-backup` document for namespace `evcc` in
 - `infrastructure/network-policies/59-evcc.yaml`: `evcc` ingress from
   `evcc-sso` on 7070 and from the backup Job (none: the Job reads the
   volume); egress to DNS, `mosquitto` in `home` on 1883, and the wall
-  charger's `/32` on 80; no `world`, so evcc's update check fails and logs
-  a warning, which is expected (no template in use needs the internet).
+  charger's `/32` on 80, and TCP 443 to public addresses, private ranges
+  excepted, for the solar forecast (evcc's update check uses it too).
   `evcc-sso`: ingress from the Gateway
   entities on 4180, egress to DNS, `evcc` on 7070 and `world` on 443
   (Keycloak by its public name). The backup Jobs: DNS and `world` on 443.
@@ -722,6 +755,7 @@ range stays 1-16 A.
   defaults, and that an evcc restart ends a fast session; "evcc down for
   long: set `number.voiture_charging_amps` to 16 in Home Assistant" (a
   charge evcc stopped resumes only on a re-plug, at the last current set);
-  the MQTT password rotation in both Secrets in one PR; the stage checks.
+  the MQTT password rotation in both Secrets in one PR; the stage checks;
+  the solar forecast (source, how to change it, the checks, outage).
 - `docs/backups.md`, `docs/networking.md` (the address `.23`),
-  `README.md` Services table, `techradar/entries.yaml` (evcc).
+  `README.md` Services table, `techradar/entries.yaml` (evcc, Open-Meteo).

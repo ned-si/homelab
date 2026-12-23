@@ -12,8 +12,8 @@ metadata:
   namespace: evcc
 spec:
   description: >-
-    evcc: HTTP from its proxy only; egress to DNS, Mosquitto and the wall
-    charger's local API, nothing else.
+    evcc: HTTP from its proxy only; egress to DNS, Mosquitto, the wall
+    charger's local API and HTTPS to public addresses.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: evcc
@@ -66,7 +66,22 @@ spec:
         - ports:
             - port: "80"
               protocol: TCP
-    # No `world`: evcc's update check fails and logs it, which is expected.
+    # The solar forecast, https://api.open-meteo.com (and evcc's update
+    # check). Private ranges excepted, as in 70-home.yaml: `world` would
+    # include the LAN. Not `toFQDNs`: it routes all DNS through Cilium's
+    # L7 proxy.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 192.168.0.0/16
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 169.254.0.0/16
+            - 127.0.0.0/8
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
 ---
 # ---------------------------------------------------------------------------
 # The Keycloak proxy (oauth2-proxy)
