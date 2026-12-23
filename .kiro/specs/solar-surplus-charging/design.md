@@ -638,11 +638,14 @@ only when the operator asks for it. Task 9 sets them.
 | Minimum state of charge from the grid | none | evcc's vehicle `minSoc` stays 0 |
 | Minimum and maximum current | 1 A, the measured minimum (task 10), and 15 A, the wall charger's pilot current: the car draws no more, and the car key board takes the range of `number.voiture_charging_amps` from the car | `evcc.db`, set by `scripts/evcc-config.sh settings` |
 | Grid top-up when the surplus is low | none: `enable.threshold: 0` (start only when the export exceeds the minimum charging power, for 1 minute), `disable.threshold: 0` (stop when the house imports, for 3 minutes, evcc's default delays) | loadpoint `enable` and `disable` in `evcc.yaml` |
-| Charge plans, ready-by targets | none set | evcc's UI; the runbook says not to add one without the operator |
+| Charge plans, ready-by targets | none by default; Plan sets a one-off 90% by 06:00 (Home Assistant, the watch or evcc's UI) | the car's plan in `evcc.db`, deleted by evcc when reached or expired ([Charging choices](#charging-choices)) |
+| Tariff | the utility's double tariff, energy component: normal on weekdays 06:00-22:00, reduced otherwise | `tariffs.grid` in `evcc.yaml` ([Tariff](#tariff)) |
 
 The modes offered in Home Assistant's select are `off`, `smart` and
 `now`. evcc's always charge stays reachable in its own UI but is not
-used, so Home Assistant has no control for it.
+used, so Home Assistant has no control for it. The operator's controls are
+the three charging choices below; the select stays as the bridge's view
+of evcc's mode.
 
 In stage 1 the loadpoint's `mode` is `off`: without a grid meter evcc
 cannot compute a surplus, so `pv` would never charge and the operator's
@@ -664,6 +667,92 @@ reads `sensor.voiture_charger_current` and the wall charger's power after
 value the car held with `scripts/evcc-config.sh settings <A>`. The bridge's
 range stays 1-16 A.
 
+## Charging choices
+
+Owner decision, 2026-12-23: three choices, the same in evcc's UI, on
+Home Assistant's Car dashboard and on the watch (Requirement 2.3, 5.8).
+
+| Choice | evcc state | What Home Assistant publishes | Ends |
+| --- | --- | --- | --- |
+| Solar (default) | mode `smart`, no plan | `smart` to `evcc/loadpoints/1/mode/set`, then `{"time": "0001-01-01T00:00:00Z", "value": 0}` (the plan delete) to `evcc/vehicles/car/planSoc/set` | never |
+| Plan | mode `smart`, plan 90% by the next 06:00 | `smart`, then `{"time": "<next 06:00, RFC 3339 with offset>", "value": 90}` | evcc deletes the plan when the car reaches it, or once its time has passed with the car not charging; it survives an unplug |
+| Fast | mode `now`, no plan | the plan delete, then `now` | on unplug or an evcc restart, back to Solar |
+
+- Three Home Assistant scripts in `apps/home/config/evcc-scripts.yaml`
+  (`charge_solar`, `charge_plan`, `charge_fast`), included as
+  `script evcc:`. Each step is an `mqtt.publish` to evcc's setters,
+  nothing else, so "the buttons only tell evcc" holds: evcc decides when
+  and how fast.
+- 06:00 is computed in Home Assistant's time zone (Europe/Zurich):
+  `today_at('06:00')`, plus a day when that is not after now. A day added
+  to an aware time keeps 06:00 across a DST change. evcc refuses a time in
+  the past, so the script never sends one.
+- What Home Assistant shows, from evcc's topics: `Charge plan target`
+  (`evcc/loadpoints/1/effectivePlanSoc`, 0 without a plan) and
+  `Charge plan time` (`evcc/loadpoints/1/effectivePlanTime`, Unix seconds,
+  empty without a plan), and the template sensor `Charge choice`: `Fast`
+  for `now`, `Off` for `off`, `Plan` for `smart` with a plan target above
+  0, `Solar` otherwise. The loadpoint's default vehicle is the car, so
+  these show the car's plan while it is unplugged too. evcc's
+  `vehicles/car/plan/*` topics are not used: they stay retained after a
+  delete.
+- The Car dashboard gets a Charging section first: the choice, the plan's
+  target and time (shown only with Plan), and three buttons. Dashboards
+  live in Home Assistant's storage, so this is a live edit after the
+  dashboard rebuild, and the dashboard builder carries it.
+- The watch's charging tiles call the same three scripts.
+- A plan works in `smart`: outside its slots the car charges from the
+  surplus as in Solar, inside them at full power; `off` wins over a plan.
+  evcc recomputes the plan from the current state of charge each cycle,
+  so sun that has shone counts and the plan buys only what is missing, in
+  the cheapest hours of the tariff before 06:00.
+- Plans do not read the solar forecast. evcc's docs say charging plans do
+  not consider it (https://docs.evcc.io/en/tariffs), and the code agrees:
+  only the optimizer uses it, and that needs a sponsor token
+  (Requirement 3.3). A plan set in the evening therefore charges in the
+  night's reduced hours; forecast sun after the deadline does not help.
+
+Rejected: a fourth option on the select `Mode de charge` (evcc has no plan
+mode; the select mirrors `evcc/loadpoints/1/mode` and would reject the
+state); a REST call from Home Assistant to evcc (no network path,
+Requirement 4.2).
+
+## Tariff
+
+evcc's planner needs a price forecast to pick cheap hours. The utility's
+double tariff is a `fixed` grid tariff with zones in the sealed
+`evcc.yaml`:
+
+```yaml
+tariffs:
+  currency: CHF
+  grid:
+    type: fixed
+    price: <normal price, CHF/kWh>       # weekdays 06:00-22:00
+    zones:
+      - {days: mon-fri, hours: "0-6,22-0", price: <reduced price, CHF/kWh>}
+      - {days: "sat,sun", price: <reduced price, CHF/kWh>}
+```
+
+- The schedule is from the utility's public tariff sheet: reduced on
+  weekdays 22:00-06:00 and all weekend. The meter's two registers agree
+  (`docs/runbooks/grid-reader.md`). The sheet also lets the utility apply
+  the reduced price by day on days of high solar production in its grid;
+  evcc cannot know those days, and they only lower the real cost.
+- The prices are the energy component only, as the operator gave them,
+  the same figures as Grafana's sealed `energy-tariffs`. The planner
+  picks hours by price order, which the network and tax parts do not
+  change; evcc's session costs show the energy part only.
+- The prices identify the utility, so they exist only in the sealed file;
+  the `.example` has placeholders. The schedule and `CHF` are in clear.
+- No feed-in price: the utility pays a quarterly reference price in 2026
+  and the market price from 2027, so a fixed value would be wrong within
+  weeks, and it changes only evcc's savings figures, never charging.
+- A price change reseals `apps/secrets/energy-tariffs.sops.yaml` and
+  `evcc.yaml` on the same day, then evcc restarts.
+- No `planner` override and no `smartCostLimit`: grid charging happens
+  only inside a plan or in Fast.
+
 ## Error handling
 
 | Operation | Failure | Recoverable | What happens | Logged |
@@ -680,6 +769,8 @@ range stays 1-16 A.
 | evcc reads the wall charger | Address changed or charger offline | Yes, after the address fix | The loadpoint errors and evcc stops controlling; the car keeps its last current | evcc ERROR; the runbook's address change |
 | evcc starts | `evcc.yaml` invalid | No, until fixed | The pod crash-loops; Argo CD degraded; the automatic rollback reverts the merge | evcc FATAL at start |
 | Board build | A secret missing or malformed, a role other than the driver role, a short `ref:` | No, until fixed | Exit 1, nothing flashed, the error names the key, never the value | stderr |
+| A charging button | Mosquitto down | Yes, at the next tap | The publish fails; evcc keeps its mode and plan | Home Assistant ERROR for the script |
+| A plan time | In the past | Yes | evcc refuses it ("timestamp is in the past"); the script always sends the next 06:00 | evcc ERROR |
 | Backup Job | S3 or restic error | Yes | The Job fails and retries (`backoffLimit: 2`); the existing CronJob failure and backup freshness alerts fire as for the other restic jobs | Job log |
 
 ## Validation of external inputs
@@ -720,6 +811,15 @@ range stays 1-16 A.
   payload checks present), `tests/prometheus/home_energy_test.yaml`
   (`CarKeyOffline`), `tests/alertmanager/routes.txt`, kubeconform,
   Kyverno and repo policy over `deploy/`.
+- `tests/test_evcc.py` also checks the tariff block of the `.example`
+  (structure, placeholders, no feed-in, no planner), the three charging
+  scripts (only `mqtt.publish` to known topics, the payloads, the 06:00
+  template) and that `Charge choice` reads only the mode and the plan
+  target; `tests/test_home_watch.py` that the watch's charging tiles call
+  the scripts.
+- On the Mac: the tariff's rates from the pinned evcc image with stand-in
+  prices; the charging scripts and sensors on a throwaway Home Assistant
+  with a local Mosquitto.
 - On the Mac before sealing: `scripts/evcc-config.sh check`;
   `scripts/esphome.sh config car-key` with the real secrets.
 - Not in the kind boot: evcc needs its Secret and a PVC
@@ -757,5 +857,10 @@ range stays 1-16 A.
   charge evcc stopped resumes only on a re-plug, at the last current set);
   the MQTT password rotation in both Secrets in one PR; the stage checks;
   the solar forecast (source, how to change it, the checks, outage).
+- `docs/home-automation.md` "Who does what": evcc decides charging and
+  stores sessions and costs; Home Assistant holds the house's sensors and
+  feeds evcc, and its buttons only tell evcc; Grafana holds history and
+  analysis. The runbook links it, and documents the charging choices and
+  the tariff.
 - `docs/backups.md`, `docs/networking.md` (the address `.23`),
   `README.md` Services table, `techradar/entries.yaml` (evcc, Open-Meteo).

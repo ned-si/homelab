@@ -11,12 +11,12 @@ issue: 2418
 
 The household car charges at the wall charger in the garage at full power
 whenever it is plugged in. The house has a solar inverter, and its
-electricity costs one price all day, so every kWh the car takes from the
-solar surplus is a kWh the house does not buy. Home Assistant already holds
-the energy setup from spec `ha-solar-energy`: the solar bridge (an ESPHome
-board that reads the inverter, not flashed yet, #2005) and the grid reader
-(a ready-made P1 reader on the utility meter, arriving around 2026-12-14,
-#2006).
+electricity has a day price and a lower night price, so every kWh the car
+takes from the solar surplus is a kWh the house does not buy. Home
+Assistant already holds the energy setup from spec `ha-solar-energy`: the
+solar bridge (an ESPHome board that reads the inverter, not flashed yet,
+#2005) and the grid reader (a ready-made P1 reader on the utility meter,
+arriving around 2026-12-14, #2006).
 
 This spec adds the charge controller, evcc, and the car key board: an
 ESP32-S3 board in the garage that holds a Bluetooth key of the car and
@@ -98,10 +98,17 @@ Assistant, so that I see it next to the house's energy.
 2. Home Assistant SHALL show the car's battery level, charge limit,
    charging state, charging current and charger power from the board, and
    evcc's mode, charge power and session energy from MQTT.
-3. A household member with Home Assistant access SHALL be able to set the
-   evcc mode from Home Assistant (off, solar only, fast).
+3. A household member with Home Assistant access SHALL be able to pick
+   one of three charging choices from Home Assistant's buttons and the
+   watch: Solar (evcc's mode `smart` without a charge plan), Plan (`smart`
+   with a one-off plan of 90% by the next 06:00, 5.8) and Fast (`now`
+   without a plan). The buttons SHALL only publish evcc's MQTT setters;
+   evcc decides the charging.
 4. WHEN the car key board has been offline for 1 hour THEN a `review`
    alert SHALL fire (an INFO event, no page).
+5. Home Assistant SHALL show the active choice (Solar, Plan, Fast or Off)
+   from evcc's own state, and with Plan its target and time, whether the
+   choice was made in Home Assistant, on the watch or in evcc's UI.
 
 ## Requirement 3: The charge controller runs as code
 
@@ -160,8 +167,9 @@ possible.
    charges only from the surplus, whatever its state of charge, and not
    otherwise. No minimum state of charge is charged from the grid, grid
    power never tops up a low surplus, and no charge plan or ready-by target
-   is set. The exception is up to evcc's disable delay after plug-in, when
-   the car starts charging on its own.
+   is set unless the operator picks Plan (5.8). Solar stays the default
+   and applies again on every unplug. The exception is up to evcc's
+   disable delay after plug-in, when the car starts charging on its own.
 3. THE car's charge limit SHALL be 90%, set in the car, so that it holds
    without evcc and in every mode.
 4. THE operator SHALL be able to switch to fast mode (all the power the
@@ -185,6 +193,18 @@ possible.
    exist only in the sealed `evcc.yaml`. The forecast SHALL NOT change when
    the car charges in solar-only mode, and evcc SHALL start and charge when
    the service is unreachable.
+8. WHEN the operator picks Plan THEN evcc SHALL hold a one-off plan for
+   the car of 90% by the next 06:00 Europe/Zurich, in mode `smart`: the
+   car charges from the surplus first, and evcc buys what is still missing
+   from the grid in the cheapest hours before the deadline. evcc SHALL
+   delete the plan when it is reached or has expired; Solar and Fast
+   SHALL delete it. A plan does not read the solar forecast (an evcc
+   limitation, design: Charging choices).
+9. evcc SHALL know the utility's double tariff: the normal price on
+   weekdays 06:00-22:00 and the reduced price at night and at weekends, in
+   CHF, the energy component as the operator gave it. The prices SHALL
+   exist only in the sealed `evcc.yaml`, and no feed-in price SHALL be
+   configured.
 
 ## Requirement 6: Security of the car key
 
@@ -267,11 +287,26 @@ the car.
     0 and the UI shows the forecast; no committed file holds the site's
     coordinates; with the forecast service unreachable, evcc starts
     (checked with the pinned image on the Mac).
+16. evcc's `/api/tariff/grid` lists every hour of Monday to Friday
+    06:00-22:00 local at the normal price and every other hour at the
+    reduced price; `/api/state` has `currency` `CHF`; no committed file,
+    PR or commit holds a price or the utility's name.
+17. Plan from Home Assistant sets evcc's plan for the car to 90% at the
+    next 06:00 with mode `smart`; Home Assistant shows `Plan`, 90% and that
+    time; on a weekday evening, every slot of the plan lies in reduced
+    hours.
+18. Fast from Home Assistant sets mode `now` and deletes the plan; Solar
+    sets mode `smart` and deletes the plan; Home Assistant shows `Fast`
+    and `Solar`.
+19. A plan set in evcc's UI shows as `Plan` in Home Assistant, and its
+    deletion as `Solar`.
+20. The watch's charging tiles call the same three scripts, and give the
+    results of AC 17 and 18.
 
 ## Out of scope
 
-- A heat pump, a home battery, dynamic tariffs or night charging (the
-  utility has one price).
+- A heat pump, a home battery, market tariffs, a feed-in price,
+  repeating plans, and grid charging outside a plan.
 - The car maker's cloud API and any paid relay.
 - Controlling the wall charger itself: it offers no control interface.
 - The wall charger's own Home Assistant integration: evcc publishes its

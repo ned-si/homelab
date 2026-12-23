@@ -205,6 +205,35 @@ as AC.
       Charging section, `docs/networking.md`, the radar; after the merge a
       `rollout restart` and the forecast read in `/api/state`. Check:
       AC 15. [3.5, 5.7]
+- [ ] 11b. The tariff, branch `feat/evcc-double-tariff`, title
+      `feat(evcc): the double tariff for charge plans`: `tariffs.currency`
+      and `tariffs.grid` in the sealed `evcc.yaml` next to the forecast's
+      `tariffs.solar`, the `.example` with placeholders,
+      `tests/test_evcc.py`, the runbook's Tariff section and the "Why it
+      is like this" bullet on solar only; the rates checked on the pinned
+      image with stand-in prices; after the merge a `rollout restart`.
+      Check: AC 16. [5.9]
+- [ ] 11c. The charging choices in Home Assistant, branch
+      `feat/home-charging-choices`, title
+      `feat(home): solar, plan and fast charging buttons`:
+      `apps/home/config/evcc-scripts.yaml` (`charge_solar`, `charge_plan`,
+      `charge_fast`), the `Charge plan target`, `Charge plan time` and
+      `Charge choice` sensors, the config generator and the init
+      container, `tests/test_evcc.py`, the runbook's Charging choices and
+      the Charging section; the scripts and sensors on a throwaway Home
+      Assistant before the PR. After the merge, live: the three choices
+      from Home Assistant and a plan from evcc's UI, then the Charging
+      section first in the Car dashboard's Car view, after the dashboard
+      rebuild. Check: AC 17-19. [2.3, 2.5, 5.2, 5.8]
+- [ ] 11d. The watch, branch `feat/watch-charge-plan`, title
+      `feat(home): the three charging choices on the watch`:
+      `watch_charge_solar` and `watch_charge_fast` call the scripts of
+      11c, a new `watch_charge_plan`, `tests/test_home_watch.py`. Check:
+      AC 20. [2.3]
+- [ ] 11e. Who does what, branch `docs/charging-who-does-what`, title
+      `docs(home): who does what between evcc, HA and Grafana`: the
+      section in `docs/home-automation.md`, the runbook's summary and its
+      link, the ticks of 11b-11e. [2.3, 2.5]
 - [ ] 12. Close the spec, branch `docs/close-solar-surplus-charging`:
       fold the requirements that hold into the area spec `media-home`
       and the decisions into `docs/home-automation.md` ("Why it is like
