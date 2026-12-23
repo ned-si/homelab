@@ -48,7 +48,13 @@ READER = {
     ("Réseau", "Tariff"): "sensor.reseau_tariff",
     ("Réseau", "Wi-Fi SSID"): "sensor.reseau_wi_fi_ssid",
 }
-IDS = set(FIRMWARE.values()) | set(READER.values())
+# Home Assistant utility meters on the solar total (configuration.yaml), for
+# calendar days and months in Zurich time.
+METERS = {
+    "sensor.solaire_production_journaliere": "daily",
+    "sensor.solaire_production_mensuelle": "monthly",
+}
+IDS = set(FIRMWARE.values()) | set(READER.values()) | set(METERS)
 
 
 def slug(text: str) -> str:
@@ -118,6 +124,24 @@ def test_store_format():
         assert all(g[k] is None for k in ("stat_cost", "entity_energy_price", "number_energy_price",
                                           "stat_compensation", "entity_energy_price_export",
                                           "number_energy_price_export"))
+
+
+def test_solar_meters():
+    """Today's and the month's solar rules read these (media-home 5.12)."""
+    out = subprocess.run(["yq", "-o=json", ".utility_meter", str(CONFIG)], check=True,
+                         capture_output=True, text=True)
+    meters = json.loads(out.stdout)
+    assert {f"sensor.{k}": v["cycle"] for k, v in meters.items()} == METERS
+    for m in meters.values():
+        assert m["source"] == "sensor.solaire_production_totale"
+        assert m["source"] in FIRMWARE.values()
+        assert m["periodically_resetting"] is False
+    out = subprocess.run(["yq", "-o=json", ".recorder.exclude", str(CONFIG)], check=True,
+                         capture_output=True, text=True)
+    exclude = json.loads(out.stdout)
+    for entity in METERS:
+        assert entity not in exclude["entities"]
+        assert not any(fnmatch.fnmatchcase(entity, g) for g in exclude["entity_globs"]), entity
 
 
 def store_ids() -> set[str]:

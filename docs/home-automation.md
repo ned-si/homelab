@@ -363,6 +363,17 @@ apart.
 | Réseau | Energy import, Energy export | `sensor.reseau_energy_import`, `sensor.reseau_energy_export` | kWh, totals, not recorded | 5 s |
 | Réseau | Tariff | `sensor.reseau_tariff` | enum, the active register | 5 s |
 | Réseau | Wi-Fi SSID | `sensor.reseau_wi_fi_ssid` | text, diagnostic: the reader is reachable | 5 s |
+| Utility meter | Solaire production journalière | `sensor.solaire_production_journaliere` | kWh, solar since Zurich midnight | with the solar total |
+| Utility meter | Solaire production mensuelle | `sensor.solaire_production_mensuelle` | kWh, solar since the start of the Zurich month | with the solar total |
+| Template | Température intérieure | `sensor.temperature_interieure` | °C, temperature, measurement: the house reading of `climate.home` | on change |
+
+The two utility meters (`utility_meter` in `config/configuration.yaml`)
+count `sensor.solaire_production_totale` per calendar day and month in Home
+Assistant's time zone; the inverter's own daily counter cannot, as the
+inverter sleeps at night and the bridge has no clock. Both started at 0 on
+the day they were added, so the first month is partial.
+`sensor.temperature_interieure` gives the heating's house reading
+long-term statistics.
 
 The grid rows are the integration's after the device is renamed `Réseau`
 ([runbooks/grid-reader.md](runbooks/grid-reader.md)). The solar total drops
