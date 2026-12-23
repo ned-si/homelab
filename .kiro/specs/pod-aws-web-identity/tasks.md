@@ -10,8 +10,9 @@ and [design.md](design.md). Requirement numbers are in brackets.
 
 Live tasks and their windows:
 
-- Tasks 3 and 4 (node work) and 10 and 11 (database restarts): Monday to
-  Friday 09:00-16:59 Zurich.
+- Tasks 3 and 4 (node work), 10 to 13 (database restarts) and 16 (the
+  restore rehearsal in `restore-test`): Monday to Friday 09:00-16:59
+  Zurich.
   - Node work: an etcd snapshot first (`task talos:etcd-snapshot`), then
     `scripts/maintenance-silence.sh node/<node> 30m "<reason, PR #>"`
     per node.
@@ -20,7 +21,8 @@ Live tasks and their windows:
   - The 24 h backup rule applies: no change here is one-way.
 - Tasks 6, 8 and 9 (backup jobs): Monday to Thursday, so the next run is
   read on a weekday morning.
-- Tasks 1, 2, 5, 7, 12 and 13 change AWS. They merge on a weekday with
+- Task 7 (the exporter): a weekday, read within 10 minutes of the sync.
+- Tasks 1, 2, 5, 14 and 15 change AWS. They merge on a weekday with
   the operator reachable.
 
 "No new alerts" means `ALERTS{alertstate="firing"}` holds the same alerts
@@ -32,9 +34,10 @@ AWS credentials. The operator's hand steps are marked **operator**.
       high. Files: `bootstrap/github-oidc/main.tf`, with:
       - the `homelab-workload-boundary` policy;
       - the apply role's bounded `homelab-workload-*` role statements,
-        the instance profile, `iam:UpdateAccessKey` on the backup users,
-        and the `bootstrap/cluster-oidc` bucket, objects, provider and
-        state;
+        the instance profile with `iam:PassRole` on
+        `role/homelab-workload-verify` (no `iam:PassedToService`
+        condition), `iam:UpdateAccessKey` on the backup users, and the
+        `bootstrap/cluster-oidc` bucket, objects, provider and state;
       - the plan role's matching reads and the new module in
         `planned_modules`
 
@@ -76,7 +79,8 @@ AWS credentials. The operator's hand steps are marked **operator**.
       - the patch case in `tests/test_cluster_oidc.py` (its second
         issuer equals the document's).
 
-      After the merge, per control plane in the order cp-1, cp-2, cp-3:
+      After the merge, per control plane in the order `homelab-cp-1`
+      (192.168.1.247), `homelab-cp-2` (.238), `homelab-cp-3` (.239):
       cordon, `task talos:apply -- <node>`, uncordon, then V3 and V5 on
       that node. Check: the apply prints "Applied configuration without
       a reboot"; CI's `talos` job is green; V3 on all three nodes before
@@ -86,30 +90,40 @@ AWS credentials. The operator's hand steps are marked **operator**.
       (**live**, node work, phase B). Areas: `talos/`, `tests/`. Model:
       claude-opus-5.5 high. Files: the same patch with the phase B list
       and `service-account-jwks-uri`, and its test case. Apply as in
-      task 3. Check: V4 and V5 on each node; V2 after the last; no new
-      alerts. Rollback: swap the list back and re-apply per node, only
+      task 3. Check: V4 and V5 on each node; V2 and V8 after the last
+      (V8 creates one 10-minute token, printed nowhere); no new alerts. Rollback: swap the list back and re-apply per node, only
       while no consumer is migrated
       ([design, Rollback](design.md#rollback-of-each-live-step)).
       [1.3, 2.2, 2.3, 2.4, 2.5, 2.6]
 - [ ] 5. `feat(aws): workload roles and their sealed ARNs` (**live**, AWS).
       Areas: `bootstrap/`, `platform/`, `*/secrets/`, `scripts/`,
       `tests/`, `ci/`. Model: claude-opus-5.5 high.
-      **Operator** before the PR: add `AWS_ACCOUNT_ID` to
-      `secrets.local.env`.
       Files:
       - `bootstrap/aws-backup/main.tf`: the four kinds of role of the
         [role table](design.md#workload-roles), with trust, boundary
         and today's policy documents, and the instance profile
         `homelab-workload-verify`;
+      - `scripts/seal-role-arns.sh` and
+        `tests/bash/test_seal_role_arns.sh`
+        ([design, Role ARNs](design.md#role-arns-and-the-account-id));
       - `AWS_ROLE_ARN` in `platform/secrets/s3-backup.sops.yaml`,
         `signoz-backup-s3.sops.yaml`, `cnpg-backup-s3.sops.yaml`,
-        `aws-exporter.sops.yaml` and their `.example` files;
-      - `scripts/seal-secrets-from-env.sh` and its test;
-      - `tests/test_cluster_oidc.py`: trust conditions, one policy
-        document per role and user, the boundary on every role, the
+        `aws-exporter.sops.yaml`, and its placeholder in their
+        `.example` files;
+      - `scripts/seal-secrets-from-env.sh`: `--force` skips the four
+        files when they exist; its test case;
+      - `tests/test_cluster_oidc.py`: trust conditions, one
+        web-identity statement per role and never `StringEquals` and
+        `StringLike` on `:sub` together, one policy document per role
+        and user, the boundary on every role and its action list, the
         cnpg `sub` list against the Clusters in `apps/` and
         `platform/`, no account ID in the tree;
       - the four rows' dates in `ci/secret-rotation.tsv`.
+
+      **Operator**, on the task's branch: `aws login`, then
+      `scripts/seal-role-arns.sh` (it reads the account ID from
+      `aws sts get-caller-identity`); the agent checks the four files'
+      diffs touch only `AWS_ROLE_ARN` and commits them.
 
       Check: the `tofu` plan only creates; after the apply, the
       workflow is green, and the key names of each changed Secret
@@ -127,17 +141,26 @@ AWS credentials. The operator's hand steps are marked **operator**.
       - `object-store.yaml` with `inheritFromIAMRole` and the sidecar
         env;
       - the `projectedVolumeTemplate` in the `bv-<cluster>` template of
-        `scripts/verify-postgres.sh`;
+        `platform/backup-verify/scripts/verify-postgres.sh`;
+      - `scripts/verify-barman-restore.sh` on the verify role: ObjectStore
+        `cnpg-restore` with `inheritFromIAMRole` and the sidecar env,
+        the `projectedVolumeTemplate` on `restore-<cluster>`, the
+        scratch Secret with only `AWS_ROLE_ARN` from
+        `backup-verify/s3-backup`, no `bootstrap/aws-backup` output read;
+        and `tests/bash/test_verify_barman_restore.sh` for the
+        manifests it writes;
       - the deploy cases in `tests/test_cluster_oidc.py`;
       - `task render`
 
-      ([design, Pods](design.md#pods)). After the sync, one manual Job
-      from each changed CronJob (`kubectl -n backup-verify create job
-      --from=cronjob/<cronjob> <cronjob>-wi`), the task's only cluster
-      write. Check: V6 for each Job; every
-      `backup_verify_last_success_timestamp_seconds` it pushed advances;
-      `BackupLockBroken` stays inactive; no new alerts. [4.1, 4.2, 4.3,
-      4.4, 4.5, 5.1]
+      ([design, Pods](design.md#pods)). After the sync, the task's
+      cluster writes, with the admin kubeconfig: one manual Job from
+      each changed CronJob (`kubectl -n backup-verify create job
+      --from=cronjob/<cronjob> <cronjob>-wi`), and one
+      `task backup:verify-barman -- seerr seerr-postgresql`. Check: V6
+      for each Job; every `backup_verify_last_success_timestamp_seconds`
+      it pushed advances; `verify-barman` ends with PASS and deletes
+      `cnpg-restore-test`; `BackupLockBroken` stays inactive; no new
+      alerts. [4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 7.4]
 - [ ] 7. `feat(aws-exporter): web identity and the published-key check`
       (**live**). Areas: `platform/`, `tests/`, `docs/`. Model:
       claude-opus-5.5 high. Files:
@@ -184,27 +207,45 @@ AWS credentials. The operator's hand steps are marked **operator**.
       sidecar env), the `seerr-postgresql` Cluster's
       `projectedVolumeTemplate`, the deploy cases, `task render`. Check:
       within 10 minutes of the restart, `ContinuousArchiving=True` on
-      `seerr-postgresql` and a WAL archived in the sidecar's log; the
-      next base backup makes `slo:backup_fresh{namespace="seerr",kind="cnpg"}`
-      1; no new alerts. [4.1, 4.4, 5.1]
-- [ ] 11. `feat(cnpg): WAL archiving on the cnpg role everywhere` (**live**,
-      database restarts). Areas: `apps/`, `platform/`, `tests/`. Model:
-      claude-opus-5.5 high. Files: the same change in the ObjectStores
-      and Clusters of home, immich, mealie, theater (four clusters) and
-      keycloak (`platform/keycloak/`); the deploy cases; `task render`.
-      `immich-db` is restarted with the same image; nothing else
-      changes on it. The sync restarts the eight instances together;
-      the silence covers the five namespaces. Check:
-      `ContinuousArchiving=True` on all nine clusters within 15
-      minutes; `CNPGWALArchivingFailing` inactive; the next base
-      backups make `slo:backup_fresh{kind="cnpg"}` 1 everywhere; no new
+      `seerr-postgresql` (admin kubeconfig: the read-only one cannot
+      read `clusters.postgresql.cnpg.io`) and a WAL archived in the
+      sidecar's log; the next base backup makes
+      `slo:backup_fresh{namespace="seerr",kind="cnpg"}` 1; no new
       alerts. [4.1, 4.4, 5.1]
-- [ ] 12. `chore(aws): retire the static backup and metrics keys`
+- [ ] 11. `feat(keycloak): WAL archiving on the cnpg role` (**live**,
+      database restart). Areas: `platform/`, `tests/`. Model:
+      claude-opus-5.5 high. Files: the same change in
+      `platform/keycloak/` for `keycloak-db`; the deploy cases;
+      `task render`. The restart takes SSO away for about a minute; the
+      silence covers `keycloak`. Check as in task 10 for `keycloak-db`;
+      `CNPGWALArchivingFailing` inactive; no new alerts. [4.1, 4.4, 5.1]
+- [ ] 12. `feat(immich): WAL archiving on the cnpg role` (**live**,
+      database restart). Areas: `apps/`, `tests/`. Model:
+      claude-opus-5.5 high. Files: the same change for `immich-db` in
+      `apps/immich/resources/`; the deploy cases; `task render`. `immich-db` is
+      restarted with the same image; nothing else changes on it. Check
+      as in task 10 for `immich-db`; `CNPGWALArchivingFailing`
+      inactive; no new alerts. [4.1, 4.4, 5.1]
+- [ ] 13. `feat(cnpg): WAL archiving on the cnpg role everywhere else`
+      (**live**, database restarts). Areas: `apps/`, `tests/`. Model:
+      claude-opus-5.5 high. Files: the same change in the ObjectStores
+      and Clusters of home, mealie and theater (four clusters); the
+      deploy cases; `task render`. The sync restarts the six instances
+      together, about a minute each; the silence covers the three
+      namespaces. A revert by auto-rollback is the accepted outcome
+      ([design, Migration order](design.md#migration-order)). Check:
+      `ContinuousArchiving=True` on all nine clusters within 15
+      minutes (admin kubeconfig); `CNPGWALArchivingFailing` inactive;
+      the next base backups make `slo:backup_fresh{kind="cnpg"}` 1
+      everywhere; no new alerts. [4.1, 4.4, 5.1]
+- [ ] 14. `chore(aws): retire the static backup and metrics keys`
       (**live**, AWS and Secrets). Areas: `bootstrap/`, `*/secrets/`,
       `ci/`. Model: claude-opus-5.5 high. Opens when every consumer
-      passes [the 7-day gate](design.md#the-7-day-gate), with the
-      queries and their results in the PR body. Files:
-      - the key fields removed from the four sealed files and their
+      passes [the 7-day gate](design.md#the-7-day-gate), including one
+      `task backup:verify-barman` PASS since task 6, with the queries
+      and their results in the PR body. Files:
+      - the key fields removed from the four sealed files by
+        `scripts/seal-role-arns.sh --drop-keys`, and from their
         `.example`s;
       - `status = "Inactive"` on every consumer's `aws_iam_access_key`;
       - the dates in `ci/secret-rotation.tsv`
@@ -212,25 +253,31 @@ AWS credentials. The operator's hand steps are marked **operator**.
       ([design, Retire and delete](design.md#retire-and-delete)).
       Check: the `tofu` plan only updates; the next day, every
       `slo:backup_fresh` is 1, `aws_exporter_source_up` is 1, and no
-      log shows `InvalidClientTokenId`; no new alerts. [5.2, 5.3]
-- [ ] 13. `chore(aws): delete the static backup and metrics users`
+      log shows `InvalidClientTokenId`; no new alerts. [5.2, 5.3, 7.4]
+- [ ] 15. `chore(aws): delete the static backup and metrics users`
       (**live**, AWS, one-way). Areas: `bootstrap/`, `platform/`,
       `scripts/`, `tests/`, `ci/`. Model: claude-opus-5.5 high. Opens
-      7 days after task 12 with no failure. Files:
+      7 days after task 14 with no failure. Files:
       - the users, access keys, user policies and their outputs in
         `bootstrap/aws-backup/`, and the `next_steps` text;
       - the static path of `platform/aws-exporter/exporter.py` and its
         tests;
-      - the key variables of `scripts/seal-secrets-from-env.sh`;
-      - the classes in `ci/secret-rotation.tsv`;
-      - the test that only the canary has an `aws_iam_access_key`.
+      - the key placeholders of the four files in
+        `scripts/seal-secrets-from-env.sh`;
+      - `scripts/restic-rekey.sh` deleted, and the three key rows of
+        `scripts/secrets-inventory.sh` removed;
+      - the classes in `ci/secret-rotation.tsv`: `s3-backup` and
+        `signoz-backup-s3` `credential`, `aws-exporter` and
+        `cnpg-backup-s3` `static`;
+      - the test that only the canary has an `aws_iam_access_key`, and
+        that no script reads a key output of `bootstrap/aws-backup`.
 
       **Operator**, after the merge: `scripts/tofu.sh
       bootstrap/aws-backup apply`. Check: after the hand apply, the
       next `tofu` run on `main` shows no change;
       `tests/test_canary_tokens.py` and `secret_rotation.py coverage`
-      pass; no new alerts. [3.5, 5.3, 5.4]
-- [ ] 14. `docs: workload roles instead of AWS keys` (**live** rehearsal).
+      pass; no new alerts. [3.5, 5.3, 5.4, 7.4]
+- [ ] 16. `docs: workload roles instead of AWS keys` (**live** rehearsal).
       Areas: `docs/`, `.kiro/specs/`. Model: claude-opus-5.5 high (it
       runs the restore rehearsal). Files: the docs of
       [design, Docs](design.md#docs) and

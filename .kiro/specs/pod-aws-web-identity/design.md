@@ -37,13 +37,23 @@ manifests.
 | --- | --- | --- | --- |
 | `ned-si-homelab-backups-restic-<ns>`, one per `local.restic_writers` key: books, evcc, home, immich, mealie, monitoring, paperless, signoz, syncthing, theater | `platform/secrets/s3-backup.sops.yaml`; signoz's in `platform/secrets/signoz-backup-s3.sops.yaml` | `s3-backup` in each of the ten, read with `envFrom` | restic 0.20.0 CronJobs in `apps/*/backup*.yaml`, `platform/kube-prometheus-stack/routes/grafana-backup.yaml`, `platform/signoz/resources/backup.yaml` |
 | `ned-si-homelab-backups-cnpg` | `platform/secrets/cnpg-backup-s3.sops.yaml` | `cnpg-backup-s3` in home, immich, keycloak, mealie, seerr, theater | the `plugin-barman-cloud` v0.16.0 sidecar of 9 CloudNativePG clusters, through ObjectStore `cnpg-backup` (one per namespace) |
-| `ned-si-homelab-backups-verifier` | `platform/secrets/s3-backup.sops.yaml` | `s3-backup` in backup-verify | restic in `restore-files.yaml`, `restore-paperless.yaml`, the `report` container of `lock-test.yaml`; aws-cli 2.44.7 in `lock-test.yaml`; the plugin sidecar of the `bv-<cluster>` restore Clusters (ObjectStore `verify-source`); by hand, the restores and the annual read of [backups.md](../../../docs/backups.md#how-to-restore) |
+| `ned-si-homelab-backups-verifier` | `platform/secrets/s3-backup.sops.yaml` | `s3-backup` in backup-verify | restic in `restore-files.yaml` and `restore-paperless.yaml`; aws-cli 2.44.7 in the `test` container of `lock-test.yaml`; the plugin sidecar of the `bv-<cluster>` restore Clusters (ObjectStore `verify-source`); `scripts/verify-barman-restore.sh` (`task backup:verify-barman`), which copies the key into the scratch namespace `cnpg-restore-test`; by hand, the restores and the annual read of [backups.md](../../../docs/backups.md#how-to-restore) |
 | `homelab-metrics-reader` | `platform/secrets/aws-exporter.sops.yaml` | `aws-exporter` in monitoring | YACE v0.69.0 (chart 0.52.0, ServiceAccount `yace`), `aws-cost-exporter` (ServiceAccount `aws-cost-exporter`; it signs SigV4 itself) |
 | `ned-si-homelab-backups-admin` (canary) | `platform/secrets/s3-backup-admin.sops.yaml` | `s3-backup-admin` in backup-verify | none: a decoy, unchanged |
 
 Four sealed files hold consumer keys: `s3-backup`, `signoz-backup-s3`,
-`cnpg-backup-s3` and `aws-exporter`. `s3-backup` has eleven copies:
-the nine writer namespaces other than signoz, and backup-verify.
+`cnpg-backup-s3` and `aws-exporter`. `s3-backup` has ten copies:
+the nine writer namespaces other than signoz, and backup-verify. Each
+writer copy holds its own key and its own `RESTIC_PASSWORD`, sealed by
+`scripts/restic-rekey.sh` (assessment P6), so
+`scripts/seal-secrets-from-env.sh`, which writes one value per
+placeholder per file, cannot re-seal it.
+
+Three operator scripts read the verifier or writer keys from the
+`bootstrap/aws-backup` outputs: `scripts/verify-barman-restore.sh`
+(`verify_access_key_id`, `verify_secret_access_key`),
+`scripts/restic-rekey.sh` (`restic_access_keys`) and
+`scripts/secrets-inventory.sh` (lists all three).
 
 ## Discovery bucket
 
@@ -157,8 +167,9 @@ The signing key does not change: it is `.cluster.serviceAccount` in the
 sealed `talos/talsecret.sops.yaml`. So the key ID in the JWKS stays the
 same across both phases.
 
-Apply: one control plane at a time, cp-1, cp-2, then cp-3, with
-`task talos:apply -- <node>`. Each one is cordoned and later uncordoned,
+Apply: one control plane at a time, `homelab-cp-1` (192.168.1.247),
+`homelab-cp-2` (.238), then `homelab-cp-3` (.239), with
+`task talos:apply -- <node>` (a talconfig hostname or IP). Each one is cordoned and later uncordoned,
 as [talos.md](../../../docs/talos.md#commands) asks. A `.cluster`
 change applies without a reboot; Talos re-creates the static pod. The
 next node starts after `kubectl get --raw /readyz` returns `ok` and V3
@@ -187,18 +198,28 @@ Rejected:
 
 In `bootstrap/aws-backup`, beside the policies they reuse. The provider
 ARN is built from the account ID and the issuer host, like
-`ci_apply_role_arn`, so the module reads no other state. Each trust
-statement is `sts:AssumeRoleWithWebIdentity` for
-`Federated = <provider ARN>`, with
-`StringEquals <host>:aud = sts.amazonaws.com`. It adds `StringEquals`
-(or `StringLike` where marked) on `<host>:sub`:
+`ci_apply_role_arn`, so the module reads no other state.
 
-| Role | Replaces | `sub` (`system:serviceaccount:` omitted) | Policy document |
-| --- | --- | --- | --- |
-| `homelab-workload-restic-<ns>`, the ten writers | `ned-si-homelab-backups-restic-<ns>` | `<ns>:s3-backup` | `restic[<ns>]` |
-| `homelab-workload-cnpg` | `ned-si-homelab-backups-cnpg` | `home:home-assistant-postgresql`, `immich:immich-db`, `keycloak:keycloak-db`, `mealie:mealie-postgresql`, `seerr:seerr-postgresql`, `theater:lidarr-postgresql`, `theater:prowlarr-postgresql`, `theater:radarr-postgresql`, `theater:sonarr-postgresql` (CloudNativePG names each instance's ServiceAccount after its cluster) | `cnpg` |
-| `homelab-workload-verify` | `ned-si-homelab-backups-verifier` | `backup-verify:s3-verify`; `StringLike` `backup-verify:bv-*` (the restore Clusters) and `restore-test:*` (restores by hand). A second statement trusts `ec2.amazonaws.com`, for the instance profile `homelab-workload-verify` | `verify` |
-| `homelab-workload-metrics` | `homelab-metrics-reader` | `monitoring:aws-cost-exporter`, `monitoring:yace` | `metrics` |
+Every role has exactly one web-identity statement:
+`sts:AssumeRoleWithWebIdentity` for `Federated = <provider ARN>`, with
+`StringEquals <host>:aud = sts.amazonaws.com`, and all its `sub` values
+in one list under one operator. IAM ANDs the operators of a statement,
+so a `sub` split between `StringEquals` and `StringLike` would match
+nothing. The roles without a wildcard use `StringEquals`; the verify
+role uses `StringLike` for its whole list (a literal is a valid
+`StringLike` pattern). `tests/test_cluster_oidc.py` fails on a
+statement that has both operators on `:sub`.
+
+| Role | Replaces | `sub` list (`system:serviceaccount:` omitted) | Operator | Policy document |
+| --- | --- | --- | --- | --- |
+| `homelab-workload-restic-<ns>`, the ten writers | `ned-si-homelab-backups-restic-<ns>` | `<ns>:s3-backup` | `StringEquals` | `restic[<ns>]` |
+| `homelab-workload-cnpg` | `ned-si-homelab-backups-cnpg` | `home:home-assistant-postgresql`, `immich:immich-db`, `keycloak:keycloak-db`, `mealie:mealie-postgresql`, `seerr:seerr-postgresql`, `theater:lidarr-postgresql`, `theater:prowlarr-postgresql`, `theater:radarr-postgresql`, `theater:sonarr-postgresql` (CloudNativePG names each instance's ServiceAccount after its cluster) | `StringEquals` | `cnpg` |
+| `homelab-workload-verify` | `ned-si-homelab-backups-verifier` | `backup-verify:s3-verify`, `backup-verify:bv-*` (the restore Clusters), `restore-test:*` (restores by hand), `cnpg-restore-test:restore-*` (`task backup:verify-barman`'s Cluster `restore-<cluster>`) | `StringLike` | `verify` |
+| `homelab-workload-metrics` | `homelab-metrics-reader` | `monitoring:aws-cost-exporter`, `monitoring:yace` | `StringEquals` | `metrics` |
+
+The verify role has a second statement, separate from the web-identity
+one, that trusts `ec2.amazonaws.com` for the instance profile
+`homelab-workload-verify`.
 
 Each role has `max_session_duration = 3600` and the boundary
 `homelab-workload-boundary`. The SDKs refresh credentials before they
@@ -222,19 +243,23 @@ Rejected:
 In `bootstrap/github-oidc`, applied by hand by the operator, like
 `probe_boundary`:
 
-- `aws_iam_policy` `homelab-workload-boundary` allows:
-  - the backup bucket's object actions, including `s3:GetObjectVersion`;
-  - `s3:DeleteObjectVersion` on `_lock-test/*` only, so that the bucket
-    policy stays what the lock test tests;
-  - `s3:ListBucket`, `s3:GetBucketLocation`,
-    `s3:ListBucketMultipartUploads` and `s3:GetBucketPolicy` on the
-    bucket;
-  - `cloudwatch:GetMetricData`, `cloudwatch:GetMetricStatistics`,
+- `aws_iam_policy` `homelab-workload-boundary` allows the union of
+  today's four consumer policies (`bootstrap/aws-backup/main.tf`), and
+  nothing else:
+  - on `<bucket>/*`: `s3:GetObject`, `s3:GetObjectVersion`,
+    `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`,
+    `s3:ListMultipartUploadParts`;
+  - on `<bucket>/_lock-test/*` only: `s3:DeleteObjectVersion`, so that
+    the bucket policy stays what the lock test tests;
+  - on the bucket: `s3:ListBucket`, `s3:GetBucketLocation`,
+    `s3:ListBucketMultipartUploads`, `s3:GetBucketPolicy`;
+  - on `*`: `cloudwatch:GetMetricData`, `cloudwatch:GetMetricStatistics`,
     `cloudwatch:ListMetrics`, `tag:GetResources`,
     `ce:GetCostAndUsage`, `ce:GetCostForecast`,
     `cloudtrail:LookupEvents` and `account:ListRegions`.
 
-  It allows nothing in IAM, STS or KMS.
+  It allows nothing in IAM, STS or KMS. `tests/test_cluster_oidc.py`
+  checks that every action of the four role policies is in this list.
 - The apply role gains:
   - `iam:CreateRole`, `iam:PutRolePolicy`, `iam:PutRolePermissionsBoundary`
     on `role/homelab-workload-*`, only with
@@ -243,8 +268,11 @@ In `bootstrap/github-oidc`, applied by hand by the operator, like
   - the role reads and `iam:UpdateAssumeRolePolicy` and `iam:TagRole`;
   - `iam:CreateInstanceProfile`, `iam:AddRoleToInstanceProfile`,
     `iam:GetInstanceProfile` and `iam:TagInstanceProfile` on
-    `instance-profile/homelab-workload-verify`, with `iam:PassRole` of
-    that role to `ec2.amazonaws.com` only;
+    `instance-profile/homelab-workload-verify`, and `iam:PassRole` on
+    `role/homelab-workload-verify` only, without an
+    `iam:PassedToService` condition: `AddRoleToInstanceProfile` checks
+    `iam:PassRole` with no receiving service, so the condition could
+    refuse the apply, and the role is bounded;
   - for `bootstrap/cluster-oidc`: create and configure that bucket,
     `s3:PutObject` on its two keys, `iam:CreateOpenIDConnectProvider`,
     `iam:GetOpenIDConnectProvider`, `iam:TagOpenIDConnectProvider` and
@@ -276,15 +304,48 @@ Rejected:
 
 The repository never shows the account ID: the workflow masks it. A role
 ARN contains it, so `AWS_ROLE_ARN` is a key in each consumer's existing
-sealed Secret: `s3-backup` (its eleven copies and signoz's),
-`cnpg-backup-s3` and `aws-exporter`. The operator adds `AWS_ACCOUNT_ID`
-to `secrets.local.env` once; `scripts/seal-secrets-from-env.sh` composes
-`arn:aws:iam::<id>:role/homelab-workload-<consumer>` and re-seals the
-files (task 5). The ARNs only name the roles. A role trusts only its
-token, so the value grants nothing.
+sealed Secret: `s3-backup` (its ten copies), `signoz-backup-s3`,
+`cnpg-backup-s3` and `aws-exporter`. The ARNs only name the roles. A
+role trusts only its token, so the value grants nothing.
 
-Rejected: plain ARNs in manifests (the account ID in a public tree); a
-ConfigMap generated in the cluster (no source in git).
+A new script, `scripts/seal-role-arns.sh` (task 5), writes them, with
+its bash test `tests/bash/test_seal_role_arns.sh` (a throwaway age key,
+like `test_canary_aws_seal.sh`):
+
+- It takes the account ID from the operator's AWS session
+  (`aws sts get-caller-identity --query Account --output text`), or
+  from a `read -rs` prompt; never from git or `secrets.local.env`.
+- For each of the four files, it runs `sops decrypt` into a
+  `mktemp -d` directory (mode 600, removed on exit), and `yq` sets
+  `stringData.AWS_ROLE_ARN` per document from its namespace:
+  `homelab-workload-restic-<ns>` for the writer namespaces,
+  `homelab-workload-verify` for backup-verify, `homelab-workload-cnpg`
+  for `cnpg-backup-s3`, `homelab-workload-metrics` for `aws-exporter`.
+  Then `sops encrypt --in-place`.
+- Before it writes, it compares the key set and a hash of every other
+  value of each document with the result, and refuses on any
+  difference. It prints no value.
+- `--drop-keys` (task 14) deletes `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY`,
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`access_key`,
+  `secret_key` in `aws-exporter`) the same way, under the same check.
+  It needs no AWS session.
+
+The four `.example` files get an `AWS_ROLE_ARN` placeholder that only
+`seal-role-arns.sh` fills. `scripts/seal-secrets-from-env.sh` keeps
+sealing them from scratch, but task 5 makes its `--force` skip the
+four files when they exist, with a message naming `seal-role-arns.sh`.
+Today only a comment in `restic-rekey.sh` guards `s3-backup` against
+that re-seal.
+
+Rejected:
+
+- Plain ARNs in manifests: the account ID in a public tree.
+- A ConfigMap generated in the cluster: no source in git.
+- `AWS_ACCOUNT_ID` in `secrets.local.env` and
+  `seal-secrets-from-env.sh`: that script rebuilds each file from its
+  `.example` with one value per placeholder, so it would put one key and
+  one `RESTIC_PASSWORD` into every namespace of `s3-backup`, and it
+  cannot write a different ARN per document.
 
 ## Pods
 
@@ -306,6 +367,12 @@ workload name>` so that CloudTrail names the caller. The pod keeps
 projected token cannot call the Kubernetes API, since its audience is
 not in `--api-audiences`. Kyverno's restricted `restrict-volume-types`
 allows `projected`.
+
+The volume is mounted, and the env set, only in the containers that call
+AWS: `restic` (not the `dump` init container of the app backups), the
+lock test's `test` container, YACE and `aws-cost-exporter`.
+CloudNativePG mounts it in `postgres`, and the plugin copies it to its
+sidecar.
 
 Per client:
 
@@ -337,6 +404,13 @@ Per client:
   hence the window and the silence. `verify-postgres.sh` renders the
   same template into each `bv-<cluster>`, and `verify-source` takes the
   same credentials block with the verify role.
+  `scripts/verify-barman-restore.sh` does the same in
+  `cnpg-restore-test`: ObjectStore `cnpg-restore` with
+  `inheritFromIAMRole` and the sidecar env, the
+  `projectedVolumeTemplate` on Cluster `restore-<cluster>`, and a
+  scratch Secret `cnpg-restore-s3` that holds only `AWS_ROLE_ARN`,
+  copied from `backup-verify/s3-backup`. It no longer reads a
+  `bootstrap/aws-backup` output.
 - **YACE** (aws-sdk-go-v2): chart values `extraVolumes`,
   `extraVolumeMounts` and `extraEnv`, and no `aws.secret`. The task
   confirms these keys in chart 0.52.0 before writing them.
@@ -367,12 +441,21 @@ Rejected:
 
 | Task | Consumer | Why there |
 | --- | --- | --- |
-| 6 | verifier | Read-only. Proves restic, aws-cli and the plugin, through a restore Cluster, before any writer moves |
+| 6 | verifier | Read-only. Proves restic, aws-cli and the plugin, through a restore Cluster and `task backup:verify-barman`, before any writer moves |
 | 7 | metrics reader | No backup at stake; proves YACE and the exporter's own STS call; adds the key check |
 | 8 | restic `mealie` | One small namespace, one nightly run, before the others |
 | 9 | restic: the other nine | Same change, proven by task 8 |
 | 10 | cnpg `seerr` | One cluster, the least critical, restarted first |
-| 11 | cnpg: home, immich, keycloak, mealie, theater | Eight clusters, one ObjectStore per namespace |
+| 11 | cnpg `keycloak` | SSO for every app: restarted alone, about a minute without login |
+| 12 | cnpg `immich` | The photo library's database, restarted alone with the same image |
+| 13 | cnpg: home, mealie, theater | Six clusters in three namespaces, restarted in one sync; see below |
+
+One restart per PR for keycloak and immich keeps a failed restart to one
+app. Auto-rollback reverts a sync degraded for 5 minutes, and its outage
+guard skips when 3 or more apps fail within 10 minutes. In task 13 a
+revert by auto-rollback is the accepted outcome: it puts the static key
+path back, which is the rollback anyway. Each instance restart takes
+about a minute.
 
 Each PR body has `## Rollback`: the `git revert` of that PR. The key is
 still in the Secret, so the revert restores the old path.
@@ -383,22 +466,33 @@ A consumer is retired only after 7 days on its role. These queries,
 with their results, go in the retire PR:
 
 - restic: `min_over_time(slo:backup_fresh{kind="restic",namespace=~"<ns>"}[7d])`
-  is 1 for every target. `sum(increase(kube_job_failed{namespace=~"<ns>"}[7d]))`
-  counts no backup job.
-- CloudNativePG: `kubectl get clusters.postgresql.cnpg.io -A -o
-  jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {.status.conditions[?(@.type=="ContinuousArchiving")].status}{"\n"}{end}'`
-  prints `True` for all nine.
-  `min_over_time(slo:backup_fresh{kind="cnpg"}[7d])` is 1, and
-  `CNPGWALArchivingFailing` did not fire in the 7 days.
-- verifier: `backup_verify_last_success_timestamp_seconds` advanced for
-  every check in the 7 days, and `BackupLockBroken` did not fire.
+  is 1 for every target, and
+  `count(max_over_time(kube_job_failed{condition="true",namespace=~"<ns>"}[7d]) == 1)`
+  returns no result. (`kube_job_failed` is a 0/1 gauge per Job, so
+  `increase` over it counts nothing.)
+- CloudNativePG: `min_over_time(slo:backup_fresh{kind="cnpg"}[7d])` is
+  1, and
+  `max_over_time(ALERTS{alertname="CNPGWALArchivingFailing",alertstate="firing"}[7d])`
+  returns nothing. Both run with the agents' Prometheus access; the
+  read-only kubeconfig cannot read `clusters.postgresql.cnpg.io`.
+- verifier:
+  - `backup_verify_last_success_timestamp_seconds` for `restic` and
+    `postgres` advanced within the 7 days;
+  - for `restic-data` (monthly slice) and `paperless-restore` (day 3 of
+    the month), which do not run in most 7-day windows,
+    `max_over_time(backup_verify_last_success_timestamp_seconds{check=~"restic-data|paperless-restore"}[<days since task 6>d])`
+    is above task 6's merge time, from task 6's manual Jobs;
+  - one `task backup:verify-barman` run with PASS since task 6;
+  - `max_over_time(ALERTS{alertname="BackupLockBroken",alertstate="firing"}[7d])`
+    returns nothing.
 - metrics reader: `min_over_time(aws_exporter_source_up[7d])` is 1 for
   every source, and `CanaryDetectionBlind` did not fire.
 
 ## Retire and delete
 
-- Retire (task 12, once all four consumers pass the gate):
-  - the key fields leave the sealed Secrets:
+- Retire (task 14, once all four consumers pass the gate):
+  - the key fields leave the sealed Secrets, through
+    `scripts/seal-role-arns.sh --drop-keys`:
     - `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY`, `AWS_ACCESS_KEY_ID` and
       `AWS_SECRET_ACCESS_KEY` from every `s3-backup`, which keeps
       `RESTIC_PASSWORD`, `AWS_DEFAULT_REGION` and `AWS_ROLE_ARN`;
@@ -410,15 +504,24 @@ with their results, go in the retire PR:
   used somewhere shows up as an `InvalidClientTokenId` failure and
   pages through the existing backup alerts; reactivating is a one-line
   revert.
-- Delete (task 13, 7 days after task 12): the PR removes the users,
-  keys, user policies, the outputs, the `next_steps` text, the seal
-  script's key variables, and the classes in `ci/secret-rotation.tsv`.
+- Delete (task 15, 7 days after task 14): the PR removes:
+  - the users, keys, user policies, the outputs and the `next_steps`
+    text in `bootstrap/aws-backup/`;
+  - the key placeholders of the four files in
+    `scripts/seal-secrets-from-env.sh`;
+  - `scripts/restic-rekey.sh`, whose one-off re-key is done (P6 fixed
+    2026-11-13) and which cannot run without the writer keys;
+  - the three key rows of `scripts/secrets-inventory.sh` (writers, which
+    name `restic-rekey.sh`, and the verifier's two);
+  - the classes in `ci/secret-rotation.tsv` that described AWS keys.
+
   Every sealed file keeps its row (`secret_rotation.py coverage`).
-  `aws-exporter` and `cnpg-backup-s3` then hold only an ARN, and
-  `s3-backup` and `signoz-backup-s3` only `RESTIC_PASSWORD` and an ARN,
-  so all four become `static`. The `tofu` workflow refuses the destroy, so the
-  operator applies it by hand with `scripts/tofu.sh bootstrap/aws-backup
-  apply` after the merge. The canary user and key stay.
+  `aws-exporter` and `cnpg-backup-s3` then hold only an ARN and become
+  `static`. `s3-backup` and `signoz-backup-s3` keep `RESTIC_PASSWORD`,
+  a password, and become `credential` (365 days), as `signoz-backup-s3`
+  is today. The `tofu` workflow refuses the destroy, so the operator
+  applies it by hand with `scripts/tofu.sh bootstrap/aws-backup apply`
+  after the merge. The canary user and key stay.
 
 ## Key publication check
 
@@ -449,9 +552,14 @@ Rejected:
   `AWS_ROLE_ARN`, typed at the prompt like today's key. The verify role
   trusts `restore-test:*`. Only an admin can create pods in that
   namespace, so the wildcard trusts no one else.
+- Postgres restore check: `task backup:verify-barman -- <ns> <cluster>`
+  restores into `cnpg-restore-test` through the verify role
+  ([Pods](#pods)); the role trusts `cnpg-restore-test:restore-*`.
 - Annual full read: launch the EC2 instance with the instance profile
   `homelab-workload-verify`. The SDK reads instance metadata, and no key
-  is typed.
+  is typed. Rejected: the operator's own `aws login` session on the
+  instance (an admin credential on a throwaway host); keeping the
+  verifier key for it (the static key this spec removes).
 - Rebuild with the same Talos secrets: the signing key and the issuer
   are the same, so AWS works as soon as the pods run.
 - Rebuild with new Talos secrets: run `scripts/cluster-oidc-render.sh`,
@@ -472,7 +580,7 @@ still fails on anything attached to the decoy user.
 
 ## Docs
 
-The docs move with the last change (task 14):
+The docs move with the last change (task 16):
 
 - `docs/backups.md`: Credentials table, Before you start, Restore a
   Postgres cluster from S3, the annual read and Setting it up from
@@ -494,20 +602,21 @@ The docs move with the last change (task 14):
 | --- | --- | --- |
 | V1 | `curl -s -m 10 -o /dev/null -w '%{http_code}\n'` on `https://<bucket host>/.well-known/openid-configuration`, `.../openid/v1/jwks`, `https://<bucket host>/` and `http://<bucket host>/.well-known/openid-configuration` | `200`, `200`, `403`, `403` |
 | V2 | `scripts/cluster-oidc-render.sh --check` | exit 0: the files equal the cluster's JWKS and the public objects |
-| V3 | `kubectl -n kube-system get pod kube-apiserver-<node> -o jsonpath='{.spec.containers[0].command}'` | phase A: `--service-account-issuer=https://192.168.1.11:6443` then the new issuer; `--api-audiences=https://192.168.1.11:6443` |
+| V3 | `kubectl -n kube-system get pod kube-apiserver-homelab-cp-<n> -o jsonpath='{.spec.containers[0].command}'` | phase A: `--service-account-issuer=https://192.168.1.11:6443` then the new issuer; `--api-audiences=https://192.168.1.11:6443` |
 | V4 | V3 after phase B, and `kubectl get --raw /.well-known/openid-configuration \| jq -S .` against `jq -S . bootstrap/cluster-oidc/openid-configuration.json` | new issuer first, `--service-account-jwks-uri` set; the documents are equal |
 | V5 | After each node: `kubectl get --raw /readyz`; `sum(increase(authentication_attempts{result="failure"}[15m]))`; `ALERTS{alertstate="firing"}` | `ok`; 0, or what it was before; the same alerts as before the apply |
 | V6 | After a consumer's first run on its role: the job's log and the Hubble flows of its pod | restic `snapshot ... saved` or the check's success line; barman `WAL archived`; no `AccessDenied`, no `DROPPED` |
 | V7 | `aws_web_identity_key_published` | 1 |
+| V8 | After phase B on the last node: `kubectl -n backup-verify create token default --audience sts.amazonaws.com --duration 10m` into a shell variable, then `kubectl --token="$t" auth whoami` (the token is never printed; it expires in 10 minutes) | `error: You must be logged in to the server (Unauthorized)`, a 401 |
 
 ## Rollback of each live step
 
 | Step | Rollback |
 | --- | --- |
-| Task 2, the bucket and provider | Nothing trusts them yet; revert the PR, and the operator deletes the bucket and provider by hand (the workflow does not destroy) |
+| Task 2, the bucket and provider | Nothing trusts them yet; revert the PR. The workflow does not destroy, so the operator deletes, in this order, the bucket policy (`aws s3api delete-bucket-policy`, which the policy does not deny), the two objects and their versions, the bucket, then the provider |
 | Task 3, phase A | Revert the patch, `task talos:apply -- <node>` per node; no token carries the new issuer yet |
 | Task 4, phase B | Swap the list back to old-then-new and re-apply per node. Tokens signed with the new issuer stay valid, since it is still accepted. Migrated consumers then fail at STS until their own revert, so phase B is rolled back only before task 6, or together with the consumer reverts |
 | Task 5, the roles and ARNs | Revert; nothing uses them |
-| Tasks 6-11, a consumer | `git revert` of its PR; its key is still in the Secret and active |
-| Task 12, retire | Revert: the keys are active and in the Secrets again |
-| Task 13, delete | None: a new key would be a new `aws_iam_access_key` and a re-seal. That is why it waits 7 days after task 12 |
+| Tasks 6-13, a consumer | `git revert` of its PR; its key is still in the Secret and active |
+| Task 14, retire | Revert: the keys are active and in the Secrets again |
+| Task 15, delete | None: a new key would be a new `aws_iam_access_key` and a re-seal. That is why it waits 7 days after task 14 |

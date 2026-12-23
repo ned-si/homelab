@@ -44,8 +44,9 @@ cluster:
 The operator asked for no keys in the cluster except the canary. This
 spec has no open operator questions. It needs three operator actions
 that agents cannot do, because agents have no AWS credentials: the
-hand apply of `bootstrap/github-oidc`, the account ID in
-`secrets.local.env`, and the hand apply that deletes the IAM users.
+hand apply of `bootstrap/github-oidc`, running `scripts/seal-role-arns.sh`
+in their AWS session (it reads the account ID), and the hand apply that
+deletes the IAM users.
 
 Non-goals are under [Out of scope](#out-of-scope).
 
@@ -123,7 +124,8 @@ that talks to the Kubernetes API, so that it is a routine node apply.
 4. THE old issuer SHALL stay accepted with no end date, and
    `--api-audiences` SHALL stay `https://192.168.1.11:6443`. A projected
    token for `sts.amazonaws.com` SHALL therefore be refused by the
-   Kubernetes API. (live read of the arguments; V4)
+   Kubernetes API. (live read of the arguments, V4; a 10-minute
+   `sts.amazonaws.com` token gets 401 from `kubectl auth whoami`, V8)
 5. Neither phase SHALL reboot a node: the apply re-creates the
    kube-apiserver static pod only. (the `talosctl apply-config` output
    says "Applied configuration without a reboot"; node uptime in
@@ -141,11 +143,12 @@ permissions its key has today, and nothing a forged token could widen.
 #### Acceptance criteria
 
 1. THE provider SHALL be the only federated principal of every workload
-   role; each trust statement SHALL require `<provider>:aud =
-   sts.amazonaws.com` and a `<provider>:sub` from the
-   [role table](design.md#workload-roles). (test
-   `tests/test_cluster_oidc.py` over `bootstrap/aws-backup/main.tf`; the
-   `tofu` plan)
+   role; each role SHALL have one web-identity statement that requires
+   `<provider>:aud = sts.amazonaws.com` and a `<provider>:sub` from the
+   [role table](design.md#workload-roles), all under one operator.
+   (test `tests/test_cluster_oidc.py` over `bootstrap/aws-backup/main.tf`,
+   which fails on `StringEquals` and `StringLike` on `:sub` in one
+   statement; the `tofu` plan)
 2. Each workload role SHALL carry the same policy document as the user it
    replaces, moved and not rewritten. (test: the role and the user point
    at the same `aws_iam_policy_document` until the user is deleted)
@@ -155,9 +158,12 @@ permissions its key has today, and nothing a forged token could widen.
    a `homelab-workload-*` role only with that boundary. (the apply role's
    policy; a role without the boundary is refused at apply)
 4. THE boundary SHALL allow no more than the union of today's consumer
-   policies: the backup bucket's object and listing actions,
-   CloudWatch, Cost Explorer and CloudTrail reads. It SHALL allow no IAM,
-   STS or KMS action. (test `tests/test_cluster_oidc.py`)
+   policies, action by action as listed in
+   [design, Boundary](design.md#boundary-and-the-apply-role): the backup
+   bucket's object, multipart and listing actions, CloudWatch, Cost
+   Explorer and CloudTrail reads. It SHALL allow no IAM, STS or KMS
+   action. (test `tests/test_cluster_oidc.py`: every action of the four
+   role policies is in the boundary, and the boundary has no other)
 5. THE canary user SHALL keep its key, no policy and no role. (test
    `tests/test_canary_tokens.py`)
 
@@ -204,8 +210,8 @@ backup.
    that a revert of that PR is the whole rollback. (the PR's
    `## Rollback`)
 2. A consumer's key SHALL be retired only after 7 days with the role:
-   every one of its targets fresh, its jobs without failure, and
-   `ContinuousArchiving=True` on every CloudNativePG cluster. (the
+   every one of its targets fresh, its jobs without failure, and WAL
+   archiving without failure on every CloudNativePG cluster. (the
    [7-day gate](design.md#the-7-day-gate) queries in the retire PR)
 3. Retiring SHALL first deactivate the key and remove it from its sealed
    Secret, applied by the `tofu` workflow. Deleting the IAM user SHALL
@@ -255,6 +261,11 @@ the verifier key, so that removing it removes no way back.
      request and the workflow apply.
 
    (`docs/runbooks/cluster-oidc.md`)
+4. `task backup:verify-barman` SHALL restore a Postgres cluster into
+   `cnpg-restore-test` through the verify role, and no script SHALL
+   read a key output of `bootstrap/aws-backup` once the users are
+   deleted. (one `task backup:verify-barman` run with PASS before the
+   retire task; `scripts/verify-barman-restore.sh` and its bash test)
 
 ## Requirement 8: The account ID stays out of git
 
@@ -264,12 +275,16 @@ kept out of the tree like the account ID is today.
 #### Acceptance criteria
 
 1. `AWS_ROLE_ARN` SHALL live only in the sealed Secrets the consumers
-   already read (`s3-backup`, `cnpg-backup-s3`, `aws-exporter`), never in
-   a manifest. (test `tests/test_cluster_oidc.py`: no
-   `arn:aws:iam::<12 digits>` in the tree other than AWS's documentation
-   example `123456789012`)
-2. THE seal script SHALL build the ARNs from `AWS_ACCOUNT_ID` in
-   `secrets.local.env`. (`scripts/seal-secrets-from-env.sh` and its test)
+   already read (`s3-backup`, `signoz-backup-s3`, `cnpg-backup-s3`,
+   `aws-exporter`), never in a manifest. (test
+   `tests/test_cluster_oidc.py`: no `arn:aws:iam::<12 digits>` in the
+   tree other than AWS's documentation example `123456789012`)
+2. `scripts/seal-role-arns.sh` SHALL set one `AWS_ROLE_ARN` per
+   document from the account ID of the operator's AWS session or a
+   hidden prompt, and SHALL refuse to write when any other key or value
+   of a document would change; `scripts/seal-secrets-from-env.sh
+   --force` SHALL skip these four files when they exist. (bash tests
+   `tests/bash/test_seal_role_arns.sh` and the seal script's)
 
 ## Requirement 9: Documented
 
@@ -310,9 +325,9 @@ as they are.
 | Talos form | `cluster.apiServer.extraArgs` list in a control-plane patch | Talos merges `service-account-issuer` by overwrite; `KubeServiceAccountConfig` would move the signing key out of the sealed cluster secrets |
 | Pod wiring | Projected volume and two env variables per pod, no webhook | A few manifest lines; no new admission component |
 | Roles | One per consumer, today's policy, under `homelab-workload-boundary` | The same reach as today, and a forged token cannot exceed the boundary |
-| Role ARNs | Sealed in the consumers' existing Secrets | The account ID stays out of the public tree |
-| Order | backup-verify, the exporters, restic (mealie, then nine), CloudNativePG (seerr, then five namespaces) | Read-only consumers prove each client first; one small consumer before each batch |
+| Role ARNs | Sealed in the consumers' existing Secrets by `scripts/seal-role-arns.sh` | The account ID stays out of the public tree; the per-namespace keys and restic passwords in `s3-backup` stay untouched |
+| Order | backup-verify, the exporters, restic (mealie, then nine), CloudNativePG (seerr, keycloak, immich, then home, mealie and theater) | Read-only consumers prove each client first; one small consumer before each batch; the SSO and photo databases restart alone |
 | Key retirement | 7 days green, deactivate, 7 days, delete by hand | Each step is reversible until the last; the workflow never destroys |
 | Key check | In `aws-cost-exporter`, every 6 h | It already runs on that interval and holds a projected token; no new workload |
-| Live windows | Talos and CloudNativePG tasks Monday to Friday 09:00-16:59 Zurich; restic and verify tasks Monday to Thursday | Node work and database restarts with the operator around; a restic change is proven by the next nightly run on a weekday morning |
+| Live windows | Talos, CloudNativePG and the restore rehearsal Monday to Friday 09:00-16:59 Zurich; restic and verify tasks Monday to Thursday; the exporter on a weekday | Node work, database restarts and restores with the operator around; a restic change is proven by the next nightly run on a weekday morning |
 | Operator questions | None | Every choice is technical and decided here; the operator actions are in [tasks.md](tasks.md) |
