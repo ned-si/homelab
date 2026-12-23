@@ -884,7 +884,22 @@ deletes one when its manifest leaves git.
 - **`paperless-consume`, `plex-transcode`, `jellyfin-cache`, Immich `thumbs/` and
   `encoded-video/`.** Drop-boxes, scratch and derived files.
 - **Data synced by Syncthing.** Every peer holds a full copy. Deletions propagate to
-  every peer; Syncthing's per-folder File Versioning (in `config.xml`) covers that.
+  every peer, so every folder on the hub has trash-can File Versioning for 30 days
+  (#1102): a file deleted or replaced by a peer moves to `.stversions/` inside the
+  folder on `syncthing-pvc`, and Syncthing empties it after 30 days. The setting is
+  in `config/config.xml` on the same volume. The nightly `syncthing-backup`
+  snapshot holds the whole volume (see above), `.stversions/` included. A new
+  folder gets it the same way:
+
+  ```sh
+  kubectl -n syncthing exec syncthing-0 -c syncthing -- env -u STGUIADDRESS \
+    syncthing cli config folders <id> versioning type set trashcan
+  kubectl -n syncthing exec syncthing-0 -c syncthing -- env -u STGUIADDRESS \
+    syncthing cli config folders <id> versioning params set cleanoutDays 30
+  ```
+
+  `env -u STGUIADDRESS` makes the CLI read the GUI address and key from
+  `config.xml`; with only the variable set it refuses to run.
 - **Grafana.** No persistent volume: dashboards and data sources are provisioned
   from git, users come from Keycloak.
 - **SigNoz telemetry** (ClickHouse, PVC `data-volumeclaim-template-chi-signoz-clickhouse-cluster-0-0-0`,
