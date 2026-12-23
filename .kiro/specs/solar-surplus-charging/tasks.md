@@ -181,7 +181,7 @@ as AC.
       back; evcc's `minSoc` read as 0 and no plan in its UI. Starts only
       when #2005 and #2006 have their entities in Home Assistant. Check:
       AC 13 first half, AC 14. [5.1-5.4]
-- [ ] 10. Minimum current, branch `feat/evcc-min-current`, title
+- [x] 10. Minimum current, branch `feat/evcc-min-current`, title
       `feat(evcc): the car's measured minimum current`: with `evcc` scaled
       to 0 and the car charging, `number.voiture_charging_amps` set in
       Home Assistant to 5, 4, 3, 2 and 1 A, `sensor.voiture_charger_current`
@@ -189,7 +189,7 @@ as AC.
       scaled back; the lowest held value set with `scripts/evcc-config.sh
       settings <A>` and recorded in `docs/runbooks/car-charging.md`. The
       bridge's range stays 1-16 A. Check: `settings` reads the value back.
-      [5.5]
+      [5.5] (#2972)
 - [ ] 11. The test session, no PR unless the runbook changes: the
       60-minute solar-only session on a sunny day, with the start time,
       the current steps and the grid import in the report. If no day by

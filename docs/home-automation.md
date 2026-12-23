@@ -558,7 +558,7 @@ Charging defaults (owner, 2026-12-09):
 | Grid top-up | none: `enable` and `disable` thresholds 0, evcc's default delays (start after 1 minute of export above the minimum power, stop after 3 minutes of import) |
 | Minimum state of charge from the grid, charge plans | none |
 | Charge limit | 90%, the car's own, kept by the car without evcc |
-| Minimum and maximum current | 6 A and 16 A, in `evcc.db` |
+| Minimum and maximum current | 1 A and 15 A, in `evcc.db` |
 | Charger | the wall charger's local API, read-only: the car's connection, power and session energy |
 
 The wall charger charges on three phases, so the floor at 6 A is about
