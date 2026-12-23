@@ -1,0 +1,145 @@
+# nas-snapshot-janitor: destroys the NAS's pre-change snapshots
+# (`pre-<topic>-<yyyymmdd>`) 14 days after they were taken, only while every
+# backup is fresh (snapshot_janitor.py). Daily after the nightly backups.
+# Policy: docs/backups.md#pre-change-snapshots. Alerts:
+# NASSnapshotsPastExpiry, NASSnapshotJanitorStale.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nas-snapshot-janitor
+  labels:
+    app.kubernetes.io/name: nas-snapshot-janitor
+spec:
+  schedule: "0 9 * * *"
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # One try per run; the next run is a day later.
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: nas-snapshot-janitor
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: janitor
+              # renovate: datasource=docker depName=python
+              image: docker.io/library/python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+              command: ["python3", "-u", "/app/snapshot_janitor.py"]
+              env:
+                - name: TRUENAS_URL
+                  value: https://192.168.1.228
+                - name: TRUENAS_CONFIG
+                  value: /secret/driver-config-file.yaml
+                - name: TRUENAS_CA
+                  value: /etc/nas-ca/nas-ca.crt
+                - name: SNAPSHOT_ROOT
+                  value: homelab
+                # 14 days (docs/backups.md#pre-change-snapshots).
+                - name: MAX_AGE_HOURS
+                  value: "336"
+                - name: PROM_URL
+                  value: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+                - name: PUSHGATEWAY
+                  value: http://pushgateway.backup-verify.svc:9091
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /app
+                  readOnly: true
+                - name: driver-config
+                  mountPath: /secret
+                  readOnly: true
+                - name: nas-ca
+                  mountPath: /etc/nas-ca
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: nas-snapshot-janitor
+            - name: driver-config
+              secret:
+                secretName: iscsi-democratic-csi-driver-config
+                items:
+                  - key: driver-config-file.yaml
+                    path: driver-config-file.yaml
+            - name: nas-ca
+              configMap:
+                name: nas-ca
+---
+# Enforced from the start: the TrueNAS API by IP, DNS, the backup freshness
+# query and the push.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nas-snapshot-janitor
+spec:
+  description: >-
+    nas-snapshot-janitor reaches the TrueNAS API, DNS, Prometheus and the
+    Pushgateway, nothing else.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nas-snapshot-janitor
+  enableDefaultDeny:
+    ingress: false
+    egress: true
+  egress:
+    - toCIDR:
+        - 192.168.1.228/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: backup-verify
+            app.kubernetes.io/name: pushgateway
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP

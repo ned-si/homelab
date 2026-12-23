@@ -65,7 +65,8 @@ metadata:
 spec:
   description: >-
     Prometheus scrapes every namespace, the nodes and the control plane;
-    the homelab-dashboard collector and the portal query it.
+    the homelab-dashboard collector, the portal and nas-snapshot-janitor
+    query it.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: prometheus
@@ -88,6 +89,15 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: portal
             app.kubernetes.io/name: portal
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+    # platform/truenas-exporter/snapshot_janitor.py -- PROM_URL, daily.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: democratic-csi
+            app.kubernetes.io/name: nas-snapshot-janitor
       toPorts:
         - ports:
             - port: "9090"

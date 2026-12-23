@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/truenas-exporter
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/truenas-exporter and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nas-snapshot-janitor
+  namespace: democratic-csi
+spec:
+  description: nas-snapshot-janitor reaches the TrueNAS API, DNS, Prometheus and the
+    Pushgateway, nothing else.
+  egress:
+  - toCIDR:
+    - 192.168.1.228/32
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        io.kubernetes.pod.namespace: kube-system
+        k8s-app: kube-dns
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: UDP
+      - port: "53"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: prometheus
+        io.kubernetes.pod.namespace: monitoring
+    toPorts:
+    - ports:
+      - port: "9090"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        app.kubernetes.io/name: pushgateway
+        io.kubernetes.pod.namespace: backup-verify
+    toPorts:
+    - ports:
+      - port: "9091"
+        protocol: TCP
+  enableDefaultDeny:
+    egress: true
+    ingress: false
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nas-snapshot-janitor

@@ -117,3 +117,26 @@ to destroy old backup versions.
    [Reclaim policy](../../../docs/backups.md#reclaim-policy))
 4. EVERY PVC SHALL carry `Delete=false,Prune=false`, and no leaf SHALL render
    the photo library PVC `immich/immich-data`. (repo-policy `pvc-sync-options`)
+
+### Requirement 6: Pre-change snapshots do not pile up
+
+**User story:** As the operator, I want the NAS snapshots taken before a
+change to go away by themselves once the change is proven, without ever
+losing a rollback point that is still needed or a backup that is not fresh.
+
+#### Acceptance criteria
+
+1. WHEN a snapshot in pool `homelab` is named `pre-<topic>-<yyyymmdd>` and
+   its ZFS `creation` time is more than 14 days ago, THE CronJob
+   `democratic-csi/nas-snapshot-janitor` SHALL destroy it, non-recursive,
+   in its next daily run. (`tests/test_nas_snapshot_janitor.py`)
+2. IF Prometheus does not answer `slo:backup_fresh` with a `restic` and a
+   `cnpg` series and every series at 1, THEN THE janitor SHALL destroy
+   nothing. (`tests/test_nas_snapshot_janitor.py`)
+3. THE janitor SHALL never destroy a snapshot outside pool `homelab`, one
+   whose name is outside the rule, TrueNAS's `update--*` snapshots, one with
+   a hold or a clone, or a dataset or zvol. (`tests/test_nas_snapshot_janitor.py`)
+4. IF a snapshot older than 14 days is left on the pool for a day, or the
+   janitor has not run for 2 days, THEN THE system SHALL list
+   `NASSnapshotsPastExpiry` or `NASSnapshotJanitorStale` for review, without
+   a page. (`tests/prometheus/nas_test.yaml`, `tests/alertmanager/routes.txt`)

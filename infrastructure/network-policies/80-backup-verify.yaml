@@ -93,7 +93,8 @@ spec:
   description: >-
     The Pushgateway: pushes from this namespace, talos-drift,
     qbittorrent-cleanup, arr-search-missing, qbittorrent-watchdog,
-    node-autorecover and iscsi-autorecover, scrapes from monitoring.
+    node-autorecover, iscsi-autorecover and nas-snapshot-janitor, scrapes
+    from monitoring.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: pushgateway
@@ -125,6 +126,9 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: system-upgrade
             app.kubernetes.io/name: iscsi-autorecover
+        - matchLabels:
+            io.kubernetes.pod.namespace: democratic-csi
+            app.kubernetes.io/name: nas-snapshot-janitor
       toPorts:
         - ports:
             - port: "9091"

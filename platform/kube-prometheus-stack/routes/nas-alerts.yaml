@@ -1,5 +1,6 @@
 # NAS health from platform/truenas-exporter: pool, devices, temperature,
-# capacity, scrubs, iSCSI target limits. The NAS's own alert list (SMART
+# capacity, scrubs, iSCSI target limits; pre-change snapshots from
+# nas-snapshot-janitor (Pushgateway). The NAS's own alert list (SMART
 # included) is on the Storage dashboard, not paged. nas:pool_days_until_full: days to full at the 7-day trend, absent
 # while usage shrinks.
 # Tests: tests/prometheus/nas_test.yaml, nas_capacity_test.yaml, nas_disk_test.yaml.
@@ -198,3 +199,39 @@ spec:
               No NAS health alert can fire. Check the truenas-exporter
               Application and `kubectl -n democratic-csi get servicemonitor
               truenas-exporter --show-labels`.
+
+        - alert: NASSnapshotsPastExpiry
+          # From nas-snapshot-janitor's last run, while it still runs
+          # (NASSnapshotJanitorStale covers a janitor that stopped).
+          expr: |
+            max by (class) (nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class!="fresh"}) > 0
+            and on () time() - max(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}) < 2 * 86400
+          for: 1d
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotsPastExpiry.md
+            summary: "{{ $value }} NAS snapshots ({{ $labels.class }}) are older than 14 days"
+            description: >-
+              nas-snapshot-janitor left them on pool homelab: `expired` (the
+              backup gate blocked or a delete was refused), `held`, `cloned`
+              or `unmanaged` (a name outside `pre-<topic>-<yyyymmdd>`).
+
+        - alert: NASSnapshotJanitorStale
+          # max_over_time: the Pushgateway's emptyDir can lose the series,
+          # Prometheus keeps the last pushed value.
+          expr: |
+            time() - max(max_over_time(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}[3d])) > 2 * 86400
+            or absent_over_time(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}[3d])
+          for: 1d
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotJanitorStale.md
+            summary: "nas-snapshot-janitor has not finished a run in 2 days"
+            description: >-
+              Expired pre-change snapshots stay on the NAS until it runs. Read
+              the last Job of `kubectl -n democratic-csi get cronjob
+              nas-snapshot-janitor`.

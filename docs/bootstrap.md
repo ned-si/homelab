@@ -47,8 +47,10 @@ When the cluster replaces one that held data (the normal case):
   recover from `<cluster>`, archive to `<cluster>-t1`. For the next rebuild,
   first move both by one (`<cluster>-t1` and `<cluster>-t2`) in a pull request:
   CNPG refuses to archive into a path that already holds an archive.
-- A recursive ZFS snapshot of the iSCSI parent dataset on the NAS, the
-  rollback point for every volume.
+- A recursive ZFS snapshot of the iSCSI parent dataset `homelab/k8s/v` on
+  the NAS, named `pre-<topic>-<yyyymmdd>`, the rollback point for every
+  volume; it expires after 14 days
+  ([backups.md: Pre-change snapshots](backups.md#pre-change-snapshots)).
 
 Check:
 

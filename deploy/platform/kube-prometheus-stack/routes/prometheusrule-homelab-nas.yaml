@@ -171,3 +171,31 @@ spec:
       labels:
         action: human
         severity: warning
+    - alert: NASSnapshotsPastExpiry
+      annotations:
+        description: 'nas-snapshot-janitor left them on pool homelab: `expired` (the
+          backup gate blocked or a delete was refused), `held`, `cloned` or `unmanaged`
+          (a name outside `pre-<topic>-<yyyymmdd>`).'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotsPastExpiry.md
+        summary: '{{ $value }} NAS snapshots ({{ $labels.class }}) are older than
+          14 days'
+      expr: |
+        max by (class) (nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class!="fresh"}) > 0
+        and on () time() - max(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}) < 2 * 86400
+      for: 1d
+      labels:
+        action: review
+        severity: warning
+    - alert: NASSnapshotJanitorStale
+      annotations:
+        description: Expired pre-change snapshots stay on the NAS until it runs. Read
+          the last Job of `kubectl -n democratic-csi get cronjob nas-snapshot-janitor`.
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotJanitorStale.md
+        summary: nas-snapshot-janitor has not finished a run in 2 days
+      expr: |
+        time() - max(max_over_time(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}[3d])) > 2 * 86400
+        or absent_over_time(nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}[3d])
+      for: 1d
+      labels:
+        action: review
+        severity: warning

@@ -181,12 +181,21 @@ linear trend) and the alerts are in PrometheusRule `homelab-nas`
 | `NASExporterFailing` | API calls failing for 15m while the NAS ports answer | `warning` |
 | `NASExporterAbsent` | no `truenas_up` for 15m | `warning` |
 | `NASiSCSITargetOpen` | an iSCSI target open to more than the four nodes for 1h | `warning` |
+| `NASSnapshotsPastExpiry` | `nas-snapshot-janitor` left snapshots older than 14 days, for 1d | `warning` |
+| `NASSnapshotJanitorStale` | no `nas-snapshot-janitor` run for 2 days, for 1d | `warning` |
 
 On SCALE, CronJob `democratic-csi/nas-iscsi-guard`
 (`platform/truenas-exporter/iscsi_guard.py`, every 10 minutes, same key)
 sets `auth_networks` on every target that differs from the four nodes;
 on CORE it logs `core, nothing to do`. The node list is the ConfigMap
 `nas-iscsi-auth-networks`, read by both. Tests: `tests/test_iscsi_guard.py`.
+
+CronJob `democratic-csi/nas-snapshot-janitor`
+(`platform/truenas-exporter/snapshot_janitor.py`, daily at 09:00 UTC, same
+key) destroys the pre-change snapshots older than 14 days while every
+backup is fresh, and pushes its counts to the Pushgateway
+([backups.md: Pre-change snapshots](backups.md#pre-change-snapshots)).
+Tests: `tests/test_nas_snapshot_janitor.py`.
 
 The NAS's own alerts are shown, not paged: they include conditions already
 known, such as the daily `RESTAPIUsage` alert. Tests:

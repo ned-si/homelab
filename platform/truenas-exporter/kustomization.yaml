@@ -4,6 +4,7 @@
 # the pod. Tests: tests/test_truenas_exporter.py.
 # nas-iscsi-guard (iscsi-guard.yaml) uses the same key and the same node list.
 # Tests: tests/test_iscsi_guard.py.
+# nas-snapshot-janitor (snapshot-janitor.yaml) too. Tests: tests/test_nas_snapshot_janitor.py.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: democratic-csi
@@ -11,6 +12,7 @@ namespace: democratic-csi
 resources:
   - deployment.yaml
   - iscsi-guard.yaml
+  - snapshot-janitor.yaml
 
 configMapGenerator:
   - name: truenas-exporter
@@ -19,6 +21,9 @@ configMapGenerator:
   - name: nas-iscsi-guard
     files:
       - iscsi_guard.py
+  - name: nas-snapshot-janitor
+    files:
+      - snapshot_janitor.py
   # The NAS's CA, which both verify TLS with. A copy of extraCaCerts in
   # infrastructure/democratic-csi/values-iscsi.yaml; a test keeps them equal.
   - name: nas-ca

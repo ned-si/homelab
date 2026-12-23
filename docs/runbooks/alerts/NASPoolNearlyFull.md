@@ -22,9 +22,15 @@ space held by snapshots (`USEDSNAP`).
 
 ## Fix
 
-1. Snapshots: old ZFS snapshots of large datasets hold deleted data. Review
-   Tasks → Periodic Snapshot Tasks retention and delete snapshots no longer
-   needed (Storage → Snapshots). Never the newest snapshot of the Immich zvol.
+1. Snapshots: old ZFS snapshots of large datasets hold deleted data.
+   Pre-change snapshots expire after 14 days by themselves, and older ones
+   are listed by [NASSnapshotsPastExpiry](NASSnapshotsPastExpiry.md)
+   ([backups.md: Pre-change snapshots](../../backups.md#pre-change-snapshots)).
+   Delete one sooner (Datasets → Data Protection → Manage Snapshots, one
+   exact name, not recursive) only once its change is proven; one of the
+   Immich zvol only while both Immich restic backups
+   (`immich-library-backup`, `immich-library-backup-local`) succeeded
+   within 24 hours.
 2. Released volumes: PVs with reclaim policy `Retain` keep their zvol after
    their claim is gone:
    `kubectl get pv | grep -E 'Released|Available'`. Delete one only after
