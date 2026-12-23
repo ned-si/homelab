@@ -22,6 +22,14 @@ homeassistant:
     # (back to 0) counts as a meter reset, so the Energy dashboard sums them.
     sensor.voiture_energy_added:
       state_class: total_increasing
+    # Hourly means kept for good: range and temperature by season
+    # (docs/home-automation.md#car-data).
+    sensor.voiture_battery:
+      state_class: measurement
+    sensor.voiture_range:
+      state_class: measurement
+    sensor.voiture_outside_temperature:
+      state_class: measurement
 
 # No `http:` here: Home Assistant 2026 reads the HTTP settings (reverse proxy,
 # IP ban) only from /config/.storage/http and ignores YAML after a one-time
@@ -165,3 +173,323 @@ timer:
 automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
+
+# Car data, from the car key board only (docs/home-automation.md#car-data):
+# distance, battery used, energy charged and consumption per trip, day and
+# month, with long-term statistics. A trip is a home-to-home loop: the
+# board sees the car only near the house.
+template car:
+  # Never lower than its last value, so a glitch or a board restart cannot
+  # count as a meter reset (total_increasing resets on a drop).
+  - triggers:
+      - trigger: state
+        entity_id: sensor.voiture_odometer
+        not_to: [unknown, unavailable]
+    sensor:
+      - name: Car odometer
+        unique_id: car_odometer
+        unit_of_measurement: km
+        device_class: distance
+        state_class: total_increasing
+        state: >-
+          {% set raw = trigger.to_state.state | float(none) %}
+          {% set km = raw * 1.609344 if raw is not none and
+                      trigger.to_state.attributes.unit_of_measurement == 'mi' else raw %}
+          {% set last = this.state | float(none) %}
+          {{ (km | round(2)) if km is not none and (last is none or km > last) else last }}
+
+  # kWh per battery percent, from each home session that added at least 10
+  # points: both numbers are the car's, so trip energy follows its own
+  # measure and the battery's ageing.
+  - triggers:
+      # A board outage in the middle of a session is not its start or end.
+      - trigger: state
+        entity_id: sensor.voiture_charging
+        to: Charging
+        not_from: [unknown, unavailable]
+        id: start
+      - trigger: state
+        entity_id: sensor.voiture_charging
+        from: Charging
+        not_to: [unknown, unavailable]
+        id: end
+    sensor:
+      - name: Car battery energy per percent
+        unique_id: car_battery_energy_per_percent
+        unit_of_measurement: kWh
+        state_class: measurement
+        state: >-
+          {% set start = this.attributes.get('session_start_battery') %}
+          {% set battery = states('sensor.voiture_battery') | float(none) %}
+          {% set added = states('sensor.voiture_energy_added') | float(none) %}
+          {% if trigger.id == 'end' and start is number and battery is not none
+                and added is not none and battery - start >= 10 %}
+            {{ (added / (battery - start)) | round(4) }}
+          {% else %}
+            {{ this.state | float(none) }}
+          {% endif %}
+        attributes:
+          session_start_battery: >-
+            {{ states('sensor.voiture_battery') | float(none) if trigger.id == 'start'
+               else this.attributes.get('session_start_battery') }}
+
+  # The trip tracker. A trip opens when the odometer moves and closes when
+  # it has not moved for idle_minutes. The car is seen only near the house,
+  # so a trip longer than that closes after the first metres: a close under
+  # 1 km is not reported and carries its start into the next trip. Battery
+  # and session energy at the start are the last values that held for 2
+  # minutes: the car comes back with its new odometer and battery together.
+  # Charged on the way: the session energy rose by more than 0.1 kWh or
+  # dropped like a new session (see car_charged_energy), not its drift.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.car_odometer
+        to: ~
+        id: move
+      - trigger: state
+        entity_id: sensor.car_odometer
+        to: ~
+        for:
+          minutes: "{{ idle_minutes }}"
+        id: idle
+      - trigger: state
+        entity_id: [sensor.voiture_battery, sensor.voiture_energy_added]
+        to: ~
+        for:
+          minutes: 2
+        id: rest
+      - trigger: homeassistant
+        event: start
+        id: start
+    trigger_variables:
+      idle_minutes: 20
+    actions:
+      - variables:
+          odometer: "{{ states('sensor.car_odometer') | float(none) }}"
+          battery: "{{ states('sensor.voiture_battery') | float(none) }}"
+          session: "{{ states('sensor.voiture_energy_added') | float(none) }}"
+          per_percent: "{{ states('sensor.car_battery_energy_per_percent') | float(none) }}"
+          was_open: "{{ state_attr('sensor.car_trip', 'open') == true }}"
+          prev_move: "{{ state_attr('sensor.car_trip', 'last_move') }}"
+          prev_rest_battery: "{{ state_attr('sensor.car_trip', 'rest_battery') }}"
+          prev_rest_session: "{{ state_attr('sensor.car_trip', 'rest_session') }}"
+          prev_carry: "{{ state_attr('sensor.car_trip', 'carry') }}"
+          from_odometer: >-
+            {{ trigger.from_state.state | float(none)
+               if trigger.id == 'move' and trigger.from_state is not none else none }}
+          opening: >-
+            {{ trigger.id == 'move' and not was_open and odometer is not none
+               and from_odometer is not none and odometer - from_odometer >= 0.1 }}
+          use_carry: >-
+            {{ opening and prev_carry is mapping and from_odometer - prev_carry.odometer < 1
+               and now() - as_datetime(prev_carry.time) < timedelta(hours=12) }}
+          closing: >-
+            {{ was_open and (trigger.id == 'idle' or (trigger.id == 'start' and prev_move is not none
+               and now() - as_datetime(prev_move) >= timedelta(minutes=idle_minutes))) }}
+          trip: >-
+            {% if use_carry %}{{ prev_carry }}
+            {% elif opening %}{{ {'odometer': from_odometer, 'battery': prev_rest_battery,
+                                  'session': prev_rest_session, 'time': now().isoformat()} }}
+            {% else %}{{ state_attr('sensor.car_trip', 'start') }}{% endif %}
+          distance: >-
+            {{ (odometer - trip.odometer) | round(1)
+               if closing and odometer is not none and trip is mapping else none }}
+          reported: "{{ closing and distance is number and distance >= 1 }}"
+          points: >-
+            {{ (trip.battery - battery) | round(1)
+               if reported and battery is not none and trip.battery is number else none }}
+          charged: >-
+            {{ reported and ((session is not none and trip.session is number
+               and (session > trip.session + 0.1 or session < trip.session * 0.9))
+               or (points is number and points < 0)) }}
+          valid: "{{ reported and points is number and points > 0 and not charged }}"
+          energy: "{{ (points * per_percent) | round(2) if valid and per_percent is not none else none }}"
+          is_open: "{{ (was_open or opening) and not closing }}"
+          new_rest: >-
+            {{ battery is not none and (closing or (not is_open and (trigger.id == 'rest'
+               or (trigger.id == 'start' and prev_rest_battery is none)))) }}
+    sensor:
+      - name: Car trip
+        unique_id: car_trip
+        unit_of_measurement: km
+        device_class: distance
+        state_class: measurement
+        state: "{{ distance if reported else this.state | float(none) }}"
+        attributes:
+          open: "{{ is_open }}"
+          start: "{{ trip if is_open else none }}"
+          last_move: "{{ now().isoformat() if trigger.id == 'move' and is_open else prev_move }}"
+          carry: "{{ trip if closing and not reported else (none if opening or reported else prev_carry) }}"
+          rest_battery: "{{ battery if new_rest else prev_rest_battery }}"
+          rest_session: "{{ session if new_rest else prev_rest_session }}"
+          distance_km: "{{ distance if reported else this.attributes.get('distance_km') }}"
+          battery_points: "{{ points if reported else this.attributes.get('battery_points') }}"
+          energy_kwh: "{{ energy if reported else this.attributes.get('energy_kwh') }}"
+          consumption_kwh_100km: >-
+            {{ ((energy / distance * 100) | round(1) if energy is not none else none)
+               if reported else this.attributes.get('consumption_kwh_100km') }}
+          percent_per_100km: >-
+            {{ ((points / distance * 100) | round(1) if valid else none)
+               if reported else this.attributes.get('percent_per_100km') }}
+          away_minutes: >-
+            {% if reported %}
+              {% set minutes = ((as_datetime(prev_move) - as_datetime(trip.time)).total_seconds() / 60) | round(0) %}
+              {{ minutes | int if minutes >= 1 else none }}
+            {% else %}
+              {{ this.attributes.get('away_minutes') }}
+            {% endif %}
+          outside_temperature: >-
+            {{ states('sensor.voiture_outside_temperature') | float(none)
+               if reported else this.attributes.get('outside_temperature') }}
+          charged_on_the_way: "{{ charged if reported else this.attributes.get('charged_on_the_way') }}"
+          ended: "{{ now().isoformat() if reported else this.attributes.get('ended') }}"
+      - name: Car trip consumption
+        unique_id: car_trip_consumption
+        unit_of_measurement: kWh/100km
+        device_class: energy_distance
+        state_class: measurement
+        state: >-
+          {{ ((energy / distance * 100) | round(1) if energy is not none else none)
+             if reported else this.state | float(none) }}
+
+  # Totals over the trips with a consumption, so their ratio is consistent.
+  # They start at 0, so a 30-day change counts the first trip.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.car_trip
+        attribute: ended
+        id: trip
+      - trigger: homeassistant
+        event: start
+        id: start
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'start' or (trigger.from_state is not none
+             and trigger.to_state.attributes.energy_kwh is number) }}
+    sensor:
+      - name: Car driving distance
+        unique_id: car_driving_distance
+        unit_of_measurement: km
+        device_class: distance
+        state_class: total_increasing
+        state: >-
+          {{ (this.state | float(0) + (trigger.to_state.attributes.distance_km
+              if trigger.id == 'trip' else 0)) | round(1) }}
+      - name: Car driving energy
+        unique_id: car_driving_energy
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: >-
+          {{ (this.state | float(0) + (trigger.to_state.attributes.energy_kwh
+              if trigger.id == 'trip' else 0)) | round(2) }}
+
+  # One line per trip as a text state: the logbook lists its changes, and
+  # the logbook card leaves out sensors with a unit, so not sensor.car_trip.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.car_trip
+        attribute: ended
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.to_state.attributes.ended is not none }}
+    sensor:
+      - name: Car trip summary
+        unique_id: car_trip_summary
+        icon: mdi:map-marker-path
+        state: >-
+          {% set a = trigger.to_state.attributes %}
+          {% set parts = [
+            '%.1f km' % a.distance_km if a.distance_km is number else none,
+            '%.1f kWh' % a.energy_kwh if a.energy_kwh is number else none,
+            '%.1f kWh/100 km' % a.consumption_kwh_100km if a.consumption_kwh_100km is number else none,
+            '%.0f %% battery' % a.battery_points if a.battery_points is number and a.energy_kwh is none
+              and not a.charged_on_the_way else none,
+            'charged on the way' if a.charged_on_the_way else none,
+            '%.0f °C' % a.outside_temperature if a.outside_temperature is number else none,
+            '%d min away' % a.away_minutes if a.away_minutes is number else none,
+          ] %}
+          {{ parts | reject('none') | join(', ') }}
+
+  # Every session's energy added, summed. The session energy goes back to 0
+  # at a new session, or straight to a lower value when the car comes back
+  # from a session away; utility_meter misses the second case. After a
+  # session it drifts down by small steps for hours, so only a drop of more
+  # than 10 % (Home Assistant's own reset rule) is a new session.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.voiture_energy_added
+        not_to: [unknown, unavailable]
+        id: session
+      - trigger: homeassistant
+        event: start
+        id: start
+    sensor:
+      - name: Car charged energy
+        unique_id: car_charged_energy
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: >-
+          {% set total = this.state | float(0) %}
+          {% set last = this.attributes.get('session') %}
+          {% set new = trigger.to_state.state | float(none) if trigger.id == 'session' else none %}
+          {% if new is none or last is not number %}{{ total }}
+          {% elif new >= last %}{{ (total + new - last) | round(3) }}
+          {% elif new < last * 0.9 %}{{ (total + new) | round(3) }}
+          {% else %}{{ total }}{% endif %}
+        attributes:
+          session: >-
+            {{ trigger.to_state.state | float(none) if trigger.id == 'session'
+               else (this.attributes.get('session') or states('sensor.voiture_energy_added') | float(none)) }}
+
+  # Consumption over 30 days. Charged: everything the battery took at home
+  # and away, idle drain and heating while parked included; wall-side losses
+  # are not in it (the car counts at the battery).
+  - sensor:
+      - name: Car consumption, 30 days
+        unique_id: car_consumption_30_days
+        unit_of_measurement: kWh/100km
+        device_class: energy_distance
+        state_class: measurement
+        state: >-
+          {% set km = states('sensor.car_driving_distance_30_days') | float(0) %}
+          {% set kwh = states('sensor.car_driving_energy_30_days') | float(none) %}
+          {{ (kwh / km * 100) | round(1) if km >= 50 and kwh is not none else none }}
+      - name: Car charged consumption, 30 days
+        unique_id: car_charged_consumption_30_days
+        unit_of_measurement: kWh/100km
+        device_class: energy_distance
+        state_class: measurement
+        state: >-
+          {% set km = states('sensor.car_odometer_30_days') | float(0) %}
+          {% set kwh = states('sensor.car_charged_energy_30_days') | float(none) %}
+          {{ (kwh / km * 100) | round(1) if km >= 50 and kwh is not none else none }}
+
+sensor car:
+  - platform: statistics
+    name: Car driving distance, 30 days
+    unique_id: car_driving_distance_30_days
+    entity_id: sensor.car_driving_distance
+    state_characteristic: change
+    max_age: {days: 30}
+  - platform: statistics
+    name: Car driving energy, 30 days
+    unique_id: car_driving_energy_30_days
+    entity_id: sensor.car_driving_energy
+    state_characteristic: change
+    max_age: {days: 30}
+  - platform: statistics
+    name: Car charged energy, 30 days
+    unique_id: car_charged_energy_30_days
+    entity_id: sensor.car_charged_energy
+    state_characteristic: change
+    max_age: {days: 30}
+  - platform: statistics
+    name: Car odometer, 30 days
+    unique_id: car_odometer_30_days
+    entity_id: sensor.car_odometer
+    state_characteristic: change
+    max_age: {days: 30}
