@@ -134,6 +134,25 @@ mqtt:
       command_topic: evcc/loadpoints/1/mode/set
       # evcc's modes since 0.316; it still takes `pv` and `minpv` on input but reads back `smart`.
       options: ["off", "smart", "now"]
+# The watch's tiles, from git like this file.
+script watch: !include watch-scripts.yaml
+
+# The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
+# restart disarms every action.
+timer:
+  watch_car_open_frunk:
+    name: Arm front trunk
+    duration: "00:00:10"
+    icon: mdi:timer-lock
+  watch_car_open_trunk:
+    name: Arm rear trunk
+    duration: "00:00:10"
+    icon: mdi:timer-lock
+  watch_car_vent_windows:
+    name: Arm vent windows
+    duration: "00:00:10"
+    icon: mdi:timer-lock
+
 # Edited from the UI; created empty when missing, never overwritten.
 automation: !include automations.yaml
 script: !include scripts.yaml

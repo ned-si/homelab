@@ -167,7 +167,7 @@ watch_charge_solar:
       target:
         entity_id: select.mode_de_charge
       data:
-        option: pv
+        option: smart
 
 watch_charge_stop:
   alias: "Charge: stop"
