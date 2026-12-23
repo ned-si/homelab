@@ -98,11 +98,13 @@ missing database or Secret is expected; a `Read-only file system` line
 names a path the inventory missed.
 
 Keycloak's seeded, read-only lib needs a Docker volume, because a tmpfs
-cannot be filled and then mounted read-only. Every run uses `--read-only`
-and the flags above:
+cannot be filled and then mounted read-only. A new named volume is
+root-owned 0755, so step 1 gives it the `emptyDir` mode first; every
+later run uses `--read-only` and the flags above:
 
-1. `docker volume create kc-lib`.
-2. The seed: `-v kc-lib:/seed`, entrypoint `cp`, arguments `-a
+1. `docker volume create kc-lib`, then `docker run --rm --user 0:0 -v
+   kc-lib:/v --entrypoint chmod <image>@<digest> 0777 /v`.
+2. The seed: `-v kc-lib:/seed`, entrypoint `cp`, arguments `-R
    /opt/keycloak/lib/. /seed/`. It also shows that the image has `cp`.
 3. The build: `-v kc-lib:/opt/keycloak/lib`, tmpfs at
    `/opt/keycloak/data` and `/tmp`, the build options only, `build`.
@@ -144,11 +146,19 @@ an inventory taken on a quiet day may not show it.
   was rejected for that reason.
 - Same lifetime as the writable layer: kept across container restarts,
   lost when the Pod is deleted. Nothing that survives a Pod today is lost.
-- One rule for the paths: every path of the inventory gets its volume,
-  64Mi unless its row below says otherwise. When several written paths
-  share a parent the image ships empty, the parent gets one volume.
+- One rule for the paths, 64Mi unless the row below says otherwise:
+  for each written path, the volume goes at the highest directory on
+  that path that holds no image file, because the image does not ship
+  it (`/root/.aspnet`, `/jellyfin/Dictionaries`,
+  `/app/client-react/.next/cache`, Immich's `/cache`, `/config`,
+  `/data`) or ships it empty (`/tmp`, `/var/tmp`, Valkey's `/data`,
+  `/opt/keycloak/data`). The parent of each holds image files (the
+  Jellyfin image's `/root` has `.bashrc` and `.profile`, read on cp-1),
+  so the volume would hide them one level up. Paths under one such
+  directory share its volume.
 - A volume is never mounted over an image directory that holds files
-  (it would hide them), with three exceptions: Keycloak's lib, seeded
+  (it would hide them), with three exceptions placed where their row
+  says, outside the rule above: Keycloak's lib, seeded
   below; Jellyfin's `/var/cache/fontconfig`, a font cache that
   fontconfig rebuilds when it finds none; Paperless's `/run`, whose
   image content (an empty `/run/adduser`, an empty `/run/lock`) is
@@ -199,7 +209,11 @@ Deployment becomes:
 - Volume `kc-lib` (`emptyDir`, 1Gi), `kc-data` (`/opt/keycloak/data`,
   64Mi), `tmp` (`/tmp`, 64Mi).
 - Init container `kc-seed` (the same image and digest, read-only root):
-  `cp -a /opt/keycloak/lib/. /seed/` with `kc-lib` at `/seed`.
+  `command: ["cp", "-R", "/opt/keycloak/lib/.", "/seed/"]` with `kc-lib`
+  at `/seed`. Without preserve flags, `cp` leaves the mode and times of
+  the existing `/seed` alone, and the files land owned by 1000:0, which
+  `kc-build` (the same uid) can rewrite; `kc.sh build` does not read jar
+  times.
 - Init container `kc-build` (the same image, read-only root): `kc.sh
   build` with `kc-lib` at `/opt/keycloak/lib`, `kc-data` and `tmp`
   mounted, and only the build options in its environment (no database
@@ -234,6 +248,14 @@ Rejected:
   Keycloak release, for the login of every app.
 - An `emptyDir` over `/opt/keycloak/lib` without the seed: it hides the
   jars the build reads.
+- `cp -a` for the seed: as uid 1000 without capabilities it cannot set
+  the times of the root-owned `emptyDir` itself, and GNU cp then exits 1
+  (`preserving times for '/seed/.': Operation not permitted`, reproduced
+  with `ubuntu:24.04` and a root-owned 0777 tmpfs), so the init container
+  fails and Keycloak stays down.
+- `cp -a /opt/keycloak/lib /seed/` into a new `/seed/lib`, mounted with
+  `subPath: lib`: it works, but adds a `subPath` to three mounts for no
+  gain.
 - Leaving Keycloak writable: it is the login of every app, the most
   valuable container to protect.
 
@@ -331,14 +353,8 @@ Deny PR confirms each at the pinned version.
 
 The move is one PR, when READY has printed `READY` at least 7 days after
 the last container switch and no in-scope container logged `Read-only
-file system` over those 7 days. That read does not depend on which log
-store is in place (SigNoz is on trial, #801): per in-scope container,
-`kubectl -n <namespace> logs <pod> -c <container> --since=168h | grep -c
-'Read-only file system'` prints 0, and
-`increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
-is 0 for each, so no earlier instance's log is missing; a container that
-did restart is read in SigNoz instead (`body CONTAINS 'Read-only file
-system'` over 7 days in its namespace). Then add
+file system` over those 7 days, read per in-scope container as
+[Log reads](#log-reads) says with a 7-day window. Then add
 `require-ro-rootfs` to the `[Deny]` patch of
 `infrastructure/kyverno-policies/kustomization.yaml` and to `BLOCKING` in
 `scripts/ci/kyverno.sh`, and a `policies/kyverno/tests` case (a Pod
@@ -353,6 +369,31 @@ Rejected: Deny only in the application namespaces through a
 exceptions already say what is left); a second, Audit-only copy of the
 policy for the chart workloads (two sources of truth); waiting for the
 nine (they depend on #1407, and Deny protects every new workload now).
+
+## Log reads
+
+Two reads prove that a container logged no `Read-only file system`
+line over a window: 24 hours after its switch (Requirement 3.4) and 7
+days before the Deny move (Requirement 4.2). `kubectl logs` shows only
+the current Pod's current log file, so it misses a Pod replaced by a
+rollout or a drain (the new Pod's restart counter starts at 0), an
+earlier container instance, and a file the kubelet rotated
+(`containerLogMaxSize`, 10Mi by default; nothing under `talos/` sets
+it). The `kubectl` read counts for a container only when all three
+hold for its current Pod `<pod>` and window `<w>` (`24h` or `168h`):
+
+1. `kubectl -n <namespace> get pod <pod> -o
+   jsonpath='{.status.startTime}'` is older than `<w>`.
+2. `increase(kube_pod_container_status_restarts_total{namespace="<namespace>",pod="<pod>",container="<container>"}[<w>])`
+   is 0.
+3. The first line of `kubectl -n <namespace> logs <pod> -c <container>
+   --timestamps --since=<w>` is within an hour of the window's start.
+
+Then `kubectl -n <namespace> logs <pod> -c <container> --since=<w> |
+grep -c 'Read-only file system'` prints 0. Otherwise the read goes to
+the cluster log store over the window for that namespace and container:
+SigNoz today (`body CONTAINS 'Read-only file system'`), or the store
+#801 keeps. The PR body carries the outputs and names the source used.
 
 ## Docs
 
@@ -372,8 +413,8 @@ running old version and compare. The security area spec takes the check
 | --- | --- | --- |
 | Check and gaps (task 1) | `ci` green; `tests/test_repo_policy.py` covers a missing line, a stale line and an init container | revert the PR |
 | Inventory script (task 2) | `tests/bash/test_ro_rootfs_inventory.sh`; one real run on `immich/valkey` prints `/data/dump.rdb` | revert the PR |
-| Each container switch (tasks 3-10) | `ci` green (render, kubeconform, Kyverno, repo policy; `preprod` for the Valkeys); within 15 minutes: PostSync smoke passes, the Pod's PolicyReport shows `pass` for `require-ro-rootfs`, `kubectl get pod -o jsonpath='{.spec.containers[*].securityContext.readOnlyRootFilesystem}'` prints `true`, no new alerts; 24 hours later, no `Read-only file system` in the container's log (recorded in the next container task's PR body) | auto-rollback on a degraded or failed sync; otherwise a revert PR. Nothing is one-way: the revert gives back the writable layer, and no data lives on a scratch volume |
+| Each container switch (tasks 3-10) | `ci` green (render, kubeconform, Kyverno, repo policy; `preprod` for the Valkeys); within 15 minutes: PostSync smoke passes, the Pod's PolicyReport shows `pass` for `require-ro-rootfs`, `kubectl get pod -o jsonpath='{.spec.containers[*].securityContext.readOnlyRootFilesystem}'` prints `true`, no new alerts; 24 hours later, the 24-hour [log read](#log-reads) finds no `Read-only file system` line (recorded in the next container task's PR body) | auto-rollback on a degraded or failed sync; otherwise a revert PR. Nothing is one-way: the revert gives back the writable layer, and no data lives on a scratch volume |
 | Keycloak (task 6) | also: a sign-in to an app through `auth.lilalala.com`; the log has `--optimized` and no build step; three annotated Keycloak `image:` lines | as above; if Keycloak is down, Argo CD's UI login is too, so the revert goes through GitHub and the auto-rollback, and `kubectl` over the tailnet still works |
 | Paperless (task 7) | also: the log has the s6 warning that it was instructed to accept a world-writable `/run`, and no `fatal` | as above |
 | Exceptions (task 11) | `scripts/ci/kyverno.sh` green with the Helm renders; the exceptions test skips a hashed Pod name and fails a neighbour; the live reports show `skip` for the excepted workloads; READY's K1 prints `ok` | revert the PR |
-| Deny (task 12) | the 7-day log and restart reads; READY before the merge and an hour after; the live policy shows `validationActions: [Deny]`; no `KyvernoDenied` | revert the PR (Audit again); if admission blocks a needed Pod, the Kyverno break-glass in `docs/runbooks/alerts/KyvernoDenied.md` |
+| Deny (task 12) | the 7-day [log reads](#log-reads); READY before the merge and an hour after; the live policy shows `validationActions: [Deny]`; no `KyvernoDenied` | revert the PR (Audit again); if admission blocks a needed Pod, the Kyverno break-glass in `docs/runbooks/alerts/KyvernoDenied.md` |

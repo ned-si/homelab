@@ -159,10 +159,12 @@ cannot change what the image runs.
 #### Acceptance criteria
 
 1. EACH in-scope container SHALL set `readOnlyRootFilesystem: true` and
-   mount a scratch volume at `/tmp` and one per path of its inventory, or
-   per parent directory when several paths share one the image ships
-   empty; its `ro-rootfs` gap line SHALL be gone. (rule `pod-hardening`;
-   the render)
+   mount a scratch volume at `/tmp` and, for each path of its inventory,
+   one at the highest directory on that path that holds no image file
+   (one the image does not ship, or ships empty), shared by the paths
+   beneath it, except the three mounts of 3.3; its `ro-rootfs` gap line
+   SHALL be gone. (rule `pod-hardening`; the render against the
+   inventory's `image` lines)
 2. EACH scratch volume SHALL be a disk-backed `emptyDir` with a
    `sizeLimit` of at least four times the size in the inventory, rounded
    up to a power of two in MiB, and at least 64Mi, or the larger size its
@@ -180,12 +182,19 @@ cannot change what the image runs.
    (the render; the inventory against the image)
 4. WHEN a task's pull request syncs THEN its PostSync smoke test SHALL
    pass and the Pod's PolicyReport SHALL show `pass` for
-   `require-ro-rootfs` within 15 minutes, and `kubectl -n <namespace>
-   logs <pod> -c <container> --since=24h | grep -c 'Read-only file
-   system'` SHALL print 0 24 hours after the sync. That 24-hour read
-   SHALL be recorded in the PR body of the next container task, which
-   SHALL start only after it prints 0; the read for the last container
-   goes into the PR body of the Deny move. (live read in each task)
+   `require-ro-rootfs` within 15 minutes, and 24 hours after the sync
+   the container's log over those 24 hours SHALL hold no `Read-only file
+   system` line. The `kubectl logs` read SHALL count only WHEN the Pod
+   started more than 24 hours earlier, its restart counter
+   `increase(kube_pod_container_status_restarts_total{namespace="<namespace>",pod="<pod>",container="<container>"}[24h])`
+   is 0 and the first line of `kubectl logs --timestamps --since=24h` is
+   within an hour of the window's start; otherwise the cluster log store
+   SHALL be read over the window for that namespace and container
+   ([design, Log reads](design.md#log-reads)). That read SHALL be
+   recorded, with the source it used, in the PR body of the next
+   container task, which SHALL start only after it finds no line; the
+   read for the last container goes into the PR body of the Deny move.
+   (live read in each task)
 5. A switched container SHALL keep its behaviour: what it wrote to its
    writable layer it writes to a scratch volume with the same lifetime
    (kept across container restarts, lost with the Pod), and its volumes,
@@ -206,9 +215,9 @@ down, so that the policy means what it says.
 1. BEFORE the move to Deny, every workload that is not in scope and that
    admission sees SHALL have a `PolicyException` for `require-ro-rootfs`
    in `policies/kyverno/exceptions/`, one new file per Application with a
-   `homelab/reason`, matching on namespace and name prefix (chart
-   namespaces) or the `app.kubernetes.io/name` label (root-profile
-   images), so that the workload's ReplicaSets and Pods with hashed names
+   `homelab/reason`, matching on namespace and a name prefix
+   (`democratic-csi`, `tetragon`), or the whole namespace (`signoz`), or
+   the `app.kubernetes.io/name` label (root-profile images), so that the workload's ReplicaSets and Pods with hashed names
    are covered and no neighbour that passes today is:
    the nine root-profile s6 images (naming the follow-up issue) and the
    chart workloads in `democratic-csi`, `signoz` and `tetragon`. The
@@ -218,13 +227,19 @@ down, so that the policy means what it says.
 2. `require-ro-rootfs` SHALL move to Deny only WHEN READY prints `READY`
    on a day at least 7 days after the last in-scope container was
    switched, and over those 7 days no in-scope container logged `Read-only
-   file system`: for each one, `kubectl -n <namespace> logs <pod> -c
-   <container> --since=168h | grep -c 'Read-only file system'` prints 0,
-   and the Prometheus query
-   `increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
-   is 0 for each (no earlier instance whose log is gone); for a container
-   that restarted, the SigNoz logs query `body CONTAINS 'Read-only file
-   system'` over 7 days in its namespace returns nothing. The move SHALL
+   file system`. For each one, the `kubectl -n <namespace> logs <pod> -c
+   <container> --since=168h | grep -c 'Read-only file system'` read
+   (printing 0) SHALL count only WHEN (a) the Pod's `.status.startTime`
+   is more than 7 days old, (b)
+   `increase(kube_pod_container_status_restarts_total{namespace="<namespace>",pod="<pod>",container="<container>"}[7d])`
+   is 0, and (c) the first line of `kubectl logs --timestamps
+   --since=168h` is within an hour of the window's start, so that no
+   replaced Pod, earlier instance or rotated log file is missed;
+   otherwise the cluster log store (SigNoz `body CONTAINS 'Read-only
+   file system'` today, or the store #801 keeps) SHALL return nothing
+   for that namespace and container over the 7 days, and the PR body
+   SHALL name the store used
+   ([design, Log reads](design.md#log-reads)). The move SHALL
    be one pull request that adds the policy to the `[Deny]` patch of
    `infrastructure/kyverno-policies/kustomization.yaml` and to `BLOCKING`
    in `scripts/ci/kyverno.sh`. (`scripts/kyverno-deny-readiness.sh` and
@@ -295,6 +310,6 @@ when an image starts writing a new one.
 | Order | Both Valkeys, Mealie, Syncthing, Keycloak, Paperless, Audiobookshelf, Immich, Jellyfin | Smallest and best-tested first; Keycloak before the larger apps so a problem with the one shared login shows early and alone |
 | Pull requests | One per namespace; both Valkeys in one | Same image, same change, both booted by the `preprod` kind job |
 | CI check | `ro-rootfs` in `pod-hardening`, gap lines with reasons | The ratchet the other hardening checks use |
-| Deny | After 7 days READY with no `Read-only file system` line; one exception file per Application, matched by name prefix or app label | The existing gate (security Requirement 8.3); both cover the hashed Pod and ReplicaSet names the policy also matches ([design, Exceptions and Deny](design.md#exceptions-and-deny)) |
+| Deny | After 7 days READY with no `Read-only file system` line; one exception file per Application, matched by name prefix, namespace or app label | The existing gate (security Requirement 8.3); both cover the hashed Pod and ReplicaSet names the policy also matches ([design, Exceptions and Deny](design.md#exceptions-and-deny)) |
 | Window | Live tasks on weekdays 09:00-16:59 Zurich; Keycloak and the Deny move with the operator reachable | Run conventions; Keycloak is every app's login |
 | Operator questions | None | The issue fixes the goal; the scope follows from the inventory |

@@ -7,8 +7,9 @@ Zurich, after `scripts/maintenance-silence.sh <namespace> 30m
 "read-only-root-filesystem task <n>, PR #<pr>"` (expired with `--expire
 <id>` after the 15-minute checks); task 6 (Keycloak) and task 12 (Deny)
 only with the operator reachable. The 24-hour log read of a container
-task (Requirement 3.4) goes into the PR body of the next container task,
-which starts only after it prints 0; task 10's goes into task 12's. No task is one-way and none touches a
+task (Requirement 3.4, [design, Log reads](design.md#log-reads)) goes
+into the PR body of the next container task, which starts only after it
+finds no `Read-only file system` line; task 10's goes into task 12's. No task is one-way and none touches a
 claim, so no ad-hoc backup (24 h rule); no node work, so no etcd
 snapshot. No task writes to the cluster outside Argo CD; the inventory
 runs are read-only. "No new alerts" means `ALERTS{alertstate="firing"}`
@@ -77,7 +78,8 @@ none of these areas is CI-strong, so every task is on Opus.
 - [ ] 6. Keycloak (**live**, operator reachable). Areas: `platform/`,
       `deploy/`, `ci/`. Model: claude-opus-5.5 high.
       Files: `platform/keycloak/deployment.yaml` (`kc-seed` and `kc-build`
-      init containers, `kc-lib` 1Gi, `kc-data` and `tmp` 64Mi,
+      init containers, `kc-seed` running `cp -R` (never `cp -a`),
+      `kc-lib` 1Gi, `kc-data` and `tmp` 64Mi,
       `start --optimized`, [design, Keycloak](design.md#keycloak); each
       of the three `image:` lines preceded by `# renovate:
       datasource=docker depName=quay.io/keycloak/keycloak`, with the same
@@ -151,13 +153,14 @@ none of these areas is CI-strong, so every task is on Opus.
       `deploy/`. Model: claude-opus-5.5 high.
       Precondition: `scripts/kyverno-deny-readiness.sh require-ro-rootfs`
       prints `READY` at least 7 days after task 10 merged; for each of
-      the ten containers, `kubectl -n <namespace> logs <pod> -c
-      <container> --since=168h | grep -c 'Read-only file system'` prints
-      0 and
-      `increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
-      is 0, or, for a container that restarted, the SigNoz logs query
-      `body CONTAINS 'Read-only file system'` over 7 days in its namespace
-      returns nothing. The PR body carries every output, task 10's
+      the ten containers, the 7-day [log read](design.md#log-reads)
+      finds no `Read-only file system` line: `kubectl logs
+      --since=168h` only when the Pod is older than 7 days, its
+      per-Pod restart counter rose by 0 and the first `--timestamps`
+      line is within an hour of the window's start, else the cluster
+      log store (SigNoz today, or the store #801 keeps) for that
+      namespace and container. The PR body carries every output and
+      the source of each read, task 10's
       24-hour read, and a line per run-time Pod creator (trivy-operator,
       tuppr, CloudNativePG) confirming at its pinned version that it sets
       a read-only root ([design, Exceptions and
