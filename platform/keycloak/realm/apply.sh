@@ -798,6 +798,17 @@ for c in $(conf removed_clients); do
   fi
   if [ -z "$(client_id "$c")" ]; then got=absent; else got=present; fi
   check "client $c" absent "$got"
+  # Its access.conf flows: unbound once the client is gone, so deletable.
+  [ "$got" = absent ] || continue
+  for f in "access-$c" "access-$c-direct"; do
+    fid=$(flow_id "$f")
+    if [ -n "$fid" ]; then
+      echo "deleting flow $f"
+      kc delete "authentication/flows/$fid" -r "$REALM"
+    fi
+    if [ -z "$(flow_id "$f")" ]; then got=absent; else got=present; fi
+    check "flow $f" absent "$got"
+  done
 done
 
 # --- platform.conf: confidential clients for oauth2-proxy ----------------------
