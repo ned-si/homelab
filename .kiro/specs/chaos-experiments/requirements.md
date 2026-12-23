@@ -138,10 +138,13 @@ cluster's widest door.
    unless its name is `chaos-dns-deny` or `chaos-egress-deny`, it carries
    the label `homelab.lilalala.com/chaos-experiment` and the annotation
    `homelab.lilalala.com/chaos-expires-at`, it has no `ingress`,
-   `egress` or `ingressDeny` rules, and both `enableDefaultDeny`
-   directions are `false` (`kyverno test` cases: an allow rule, a
-   default-deny and a wrong name are denied; the two deny-only policies
-   pass).
+   `egress` or `ingressDeny` rules and no `specs` list, it has
+   `egressDeny` rules, both `enableDefaultDeny` directions are `false`,
+   and its `endpointSelector.matchLabels` is not empty (`kyverno test`
+   cases as the runner's user: an allow rule, an allow rule in `specs`,
+   an empty `endpointSelector`, a default-deny and a wrong name are
+   denied; the two deny-only policies pass; the same request from
+   another user is skipped).
 6. THE namespace `chaos` SHALL be enforced by its network policy from its
    first sync: no ingress; egress only to cluster DNS, the API server,
    Prometheus on 9090 and the Pushgateway on 9091 (`kubectl -n chaos get
@@ -317,8 +320,10 @@ survives.
    days (`tests/test_dashboards.py`; the panels show the first run, live).
 4. WHEN an experiment's latest result is `fail` or `abort`
    THE alert `ChaosExperimentFailed` (`action: review`) SHALL fire, with
-   a runbook, and SHALL not clear when the Pushgateway is rescheduled
-   (promtool cases, one with a series gap).
+   a runbook, SHALL not clear when the Pushgateway is rescheduled, and
+   SHALL clear once a later run passes, even after a reschedule
+   (promtool cases: one with a series gap; a fail on pod A then a pass
+   on pod B clears the alert).
 5. WHEN no run has been recorded for 15 days THE alert `ChaosRunsStale`
    (`action: review`) SHALL fire, with a runbook, and SHALL not fire
    because the Pushgateway was rescheduled (promtool cases, one with a

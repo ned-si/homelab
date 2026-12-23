@@ -41,7 +41,11 @@ claude-opus-5.5.
       [Admission policy](design.md#admission-policy)); both CronJobs in
       `ci/non-backup-cronjobs.txt`;
       `policies/kyverno/tests/chaos-runner-scope/` (the policy and its
-      binding from `platform/chaos/admission.yaml`);
+      binding from `platform/chaos/admission.yaml`; `user-info.yaml`,
+      `kind: UserInfo` with the username
+      `system:serviceaccount:chaos:chaos-runner`, named by the
+      `userinfo` field of `kyverno-test.yaml`; one case with another
+      user that must `skip`; the `specs` and empty-selector cases);
       `infrastructure/network-policies/86-chaos.yaml`, its kustomization
       line, the `chaos` switch in `90-enforcement.yaml` at `true`, the
       counterparts in `88-monitoring.yaml`, `80-backup-verify.yaml` and
@@ -75,8 +79,9 @@ claude-opus-5.5.
       for a `cilium-envoy` pod admitted; `kubectl -n chaos create job
       --from=cronjob/chaos-runner chaos-dryrun-<yyyymmdd>` completes, its
       log has one `would inject` or `skip` line per weekly experiment,
-      `chaos-runs` holds them, and `kubectl get cnp -A | grep chaos-` is
-      empty; `kubectl -n chaos get cnp enforce-default-deny -o
+      `chaos-runs` holds them and still holds them after a second sync
+      of `chaos` (`RespectIgnoreDifferences`), and
+      `kubectl get cnp -A | grep chaos-` is empty; `kubectl -n chaos get cnp enforce-default-deny -o
       jsonpath='{.spec.enableDefaultDeny}'` shows both `true`; no
       Hubble drop for `chaos` to Prometheus, the Pushgateway or the API
       server during the Job; no new alerts.
@@ -86,7 +91,8 @@ claude-opus-5.5.
       Files: the Pushgateway push and the `chaos-runner-active` group
       delete in `runner.py`, `platform/chaos/rules.yaml` and its
       kustomization line, `tests/prometheus/chaos_test.yaml` (with the
-      series-gap cases), the `tests/alertmanager/routes.txt` lines, the
+      series-gap cases and "fail on pod A, pass on pod B: the alert
+      clears"), the `tests/alertmanager/routes.txt` lines, the
       "Chaos experiments" row of `homelab-overview.json` and its
       `tests/test_dashboards.py` case,
       `docs/runbooks/alerts/ChaosExperimentFailed.md` and
