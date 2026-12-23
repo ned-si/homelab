@@ -111,9 +111,9 @@ can be reconstructed afterwards.
    `Metadata`, including reads through the tailnet proxy, Headlamp and the
    agents' kubeconfig. (`talos-validate.sh` invariants: the last rule is
    exactly `{level: Metadata}`, and the rule for the three service
-   accounts people act through precedes every `None` rule filtered on
-   `system:serviceaccounts`; rehearsal audit check: a `kubectl get pods`
-   by the admin is logged)
+   accounts people act through precedes every `None` rule that has
+   `system:serviceaccounts` as an element of `userGroups`; rehearsal audit
+   check: a `kubectl get pods` by the admin is logged)
 7. No rule at `Request` or `RequestResponse` SHALL match Secrets, service
    account tokens or ConfigMaps: each such rule lists its resources, and a
    core-group entry names them one by one. (`talos-validate.sh` invariant)
@@ -137,8 +137,9 @@ out of the log, so that it stops wearing the eMMC and 30 days fit.
    a Secret or a token, THE apiserver SHALL log it at `None`. (rehearsal
    audit check; live read)
 4. WHILE the lean policy is applied, THE audit volume of each control plane
-   SHALL stay under 200 MB a day. (task 2: `talosctl ls -l` over 24 hours
-   per control plane; afterwards Requirement 4)
+   SHALL stay under 200 MB a day. (task 2: `D_node` per control plane
+   over 24 hours, [design, Regression alert](design.md#regression-alert);
+   afterwards Requirement 4)
 
 ### Requirement 3: Thirty days fit on the eMMC
 
@@ -214,17 +215,19 @@ accident.
 
 #### Acceptance criteria
 
-1. No component SHALL read `/var/log/audit/kube/`: no Vector source names
-   it, no hostPath mounts `/var/log/audit` or a path below it, and the
-   pods that mount `/var/log/` (Vector) run without `CAP_DAC_OVERRIDE` and
-   `CAP_DAC_READ_SEARCH`, so the log's `0700`/`0600` ownership by 65534
-   keeps them out. (closing task: `grep -rn 'audit/kube' platform/ apps/
-   infrastructure/` and `grep -rn 'path: /var/log/audit' platform/ apps/
-   infrastructure/` print nothing; `talosctl -n <cp> ls -l
-   /var/log/audit/kube` shows the modes and owner 65534;
-   `kubectl -n logging get ds vector -o
-   jsonpath='{.spec.template.spec.containers[0].securityContext.capabilities.drop}'`
-   prints `["ALL"]`)
+1. No component SHALL be configured to read `/var/log/audit/kube/`: no
+   Vector source names it, and the only workloads with a hostPath at or
+   above it are `democratic-csi/iscsi-democratic-csi-node` (`/`),
+   `logging/vector` (`/var/log/`) and
+   `monitoring/kube-prometheus-stack-prometheus-node-exporter` (`/`)
+   ([design, What can still read it](design.md#what-can-still-read-it)).
+   (closing task: `grep -rn 'audit/kube' platform/ apps/ infrastructure/`
+   prints nothing; `kubectl get ds,deploy,sts -A -o json | jq -r '.items[]
+   | .metadata.namespace + "/" + .metadata.name + " " +
+   (.spec.template.spec.volumes[]? | select(.hostPath) | .hostPath.path |
+   select(. == "/" or . == "/var" or . == "/var/" or . == "/var/log" or .
+   == "/var/log/" or startswith("/var/log/audit")))' | sort` prints
+   exactly those three lines)
 2. `docs/talos.md` SHALL describe the policy, the retention and how the
    operator reads the log with `talosctl`; `docs/threat-model.md` SHALL
    state the 30-day local log and drop "central logs including the audit

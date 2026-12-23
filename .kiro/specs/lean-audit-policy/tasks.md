@@ -34,14 +34,18 @@ least 24 hours after task 1's rollout. Defaults:
 - [ ] 2. Retention from a day's measurement, and the regression alert
       (**live**, node work on the three control planes). Areas: `talos/`,
       `scripts/ci/`, `platform/`, `tests/`, `docs/`. Model:
-      claude-opus-5.5 high. Before writing: per control plane, the audit
-      volume over at least 24 hours (`talosctl ls -l` sizes and times, and
-      `increase(apiserver_audit_event_total{job="apiserver"}[1d])` over
-      the same window), `B_node` for each of the three and the threshold
-      `T = floor(200e6 / max B_node)`, the share of the three service
-      accounts people act through, and the largest compressed backup; if one exceeds
-      200 MB a day, first add `None` rules for its top talkers and measure
-      again ([design, Rotation and retention](design.md#rotation-and-retention)).
+      claude-opus-5.5 high. Before writing: per control plane, from lines
+      and the rotation size, not from compressed `ls -l` sizes
+      ([design, Regression alert](design.md#regression-alert)), `B_node`
+      (`104857600 / L_node` of the newest backup that starts after the
+      apply, or bytes and lines of the current file's events since the
+      apply) and `D_node = B_node x increase(apiserver_audit_event_total{job="apiserver", instance="<ip>:6443"}[24h]) / 1e6`
+      over a 24-hour window after the apply; the threshold
+      `T = floor(200e6 / max B_node)`; the share of the three service
+      accounts people act through; and, from `talosctl ls -l`, the
+      largest compressed backup `C`. If a `D_node` exceeds 200 MB a day,
+      first add `None` rules for its top talkers and measure again
+      ([design, Rotation and retention](design.md#rotation-and-retention)).
       Files: `audit-log-maxage: "30"`, `audit-log-maxsize: "100"` and
       `audit-log-maxbackup: "<n>"` in `talos/patches/apiserver-audit.yaml`,
       their invariants in `scripts/ci/talos-validate.sh` and the three
@@ -54,7 +58,8 @@ least 24 hours after task 1's rollout. Defaults:
       `docs/runbooks/alerts/KubeAuditLogVolumeHigh.md`, its row in
       `docs/runbooks/alerts/README.md` and in the review table of
       `docs/sre.md`. Check: the PR shows the measurement, the three
-      `B_node`, `T`, `n` and the budget check `n x C + 100 MB <= 1 GiB`; promtool and the Alertmanager
+      `B_node` and `D_node`, `T`, `n = ceil(1.25 x 30 x D / 104.8576)`
+      and the budget check `n x C + 100 MiB <= 1 GiB`; promtool and the Alertmanager
       route test pass; the rollout as in task 1, then `talosctl -n <ip>
       get staticpods kube-apiserver -o yaml` shows the three flags on each
       control plane; the alert is inactive after the rollout. [2.4, 3.2,
@@ -73,11 +78,14 @@ least 24 hours after task 1's rollout. Defaults:
       deleted, the closed line in the index, `Closes #736`. Check:
       `talosctl -n 192.168.1.247,192.168.1.238,192.168.1.239 ls -l
       /var/log/audit/kube` sums under 1 GiB per control plane and holds
-      every day since task 1's rollout, with directory `0700`, files
-      `0600` and owner 65534; `grep -rn 'audit/kube' platform/ apps/
-      infrastructure/` and `grep -rn 'path: /var/log/audit' platform/
-      apps/ infrastructure/` print nothing; Vector's container
-      `capabilities.drop` is `["ALL"]`; repo policy `spec-lifecycle` is
+      every day since task 1's rollout; `grep -rn 'audit/kube' platform/
+      apps/ infrastructure/` prints nothing; the hostPath list of
+      Requirement 6.1 prints exactly
+      `democratic-csi/iscsi-democratic-csi-node /`, `logging/vector
+      /var/log/` and
+      `monitoring/kube-prometheus-stack-prometheus-node-exporter /`;
+      `docs/threat-model.md` carries the residual of [design, What can
+      still read it](design.md#what-can-still-read-it); repo policy `spec-lifecycle` is
       green; `KubeAuditLogVolumeHigh` has not fired since task 2.
       [3.3, 6; all]
 

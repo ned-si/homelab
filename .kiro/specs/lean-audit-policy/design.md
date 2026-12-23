@@ -147,7 +147,9 @@ WebSocket exec is a `get` on `pods/exec`). The people's service-account
 rule comes before the scanner-report and workload-read `None` rules, which
 match every service account. The Secret rule comes before the
 workload-read rule, so a service account that lists Secrets is still
-logged. The last rule catches every write and every read by a person who
+logged. The status-write rule comes before the people's rule, so it also
+drops status writes by `kube-system/agent-readonly`, forbidden attempts
+included; accepted, because that account's RBAC is `view` only. The last rule catches every write and every read by a person who
 authenticates directly.
 
 kube-apiserver evaluates the policy before it applies impersonation, so a
@@ -226,11 +228,13 @@ are compressed once the restarted apiserver writes its first event.
 - Task 2 measures for at least 24 hours and sets, in the same patch:
   `audit-log-maxsize: "100"`,
   `audit-log-maxage: "30"` and `audit-log-maxbackup: "<n>"` with
-  `n = ceil(1.25 x 30 x D / 100)`, where `D` is the largest measured audit
-  volume of the three control planes in MB a day. With the simulated
-  170 MB, `n` is 64. The PR shows the budget check:
-  `n x C + 100 MB <= 1 GiB`, where `C` is the largest compressed backup
-  (about 7 MB at the simulated ratio, so about 0.55 GB).
+  `n = ceil(1.25 x 30 x D / 104.8576)`, where `D = max D_node` is the
+  largest measured audit volume of the three control planes in MB a day
+  ([Regression alert](#regression-alert)) and 104.8576 is `maxsize` 100
+  MiB in MB. With the simulated 170 MB, `n` is 61. The PR shows the budget
+  check: `n x C + 100 MiB <= 1 GiB`, where `C` is the largest compressed
+  backup from `talosctl ls -l` (about 7 MB at the simulated ratio, so
+  about 0.53 GB).
 - If `D` comes out above 200 MB, task 2 adds `None` rules for the top
   talkers from the measurement first, and measures again.
 
@@ -243,6 +247,18 @@ larger disk budget (image garbage collection starts at 70% of the eMMC,
 `--audit-log-mode=batch` (fewer writes of the same bytes; not needed at
 this volume, and it can drop events under load).
 
+## What can still read it
+
+The directory is `0700` and the files `0600`, owned by 65534, with the
+SELinux label `kube_log_t`. node-exporter (hostPath `/`, uid 65534, the
+log's owner), democratic-csi's node plugin (hostPath `/`, `SYS_ADMIN`) and
+the privileged agents Cilium and Tetragon can open the file. None of them
+is configured to, and SELinux is permissive until #737. Vector mounts
+`/var/log/` but runs as uid 0 with every capability dropped, so the modes
+keep it out. Requirement 6.1 therefore checks configuration: no source
+names the path, and the set of workloads with a hostPath at or above it
+stays exactly these three.
+
 ## Regression alert
 
 The apiserver counts what it writes: `apiserver_audit_event_total`,
@@ -250,16 +266,31 @@ scraped by kube-prometheus-stack (`job="apiserver"`, one series per
 control plane). Over the 24 hours to 2026-12-23 12:00Z it was 5.5 million
 on cp-1, 2.9 million on cp-2 and 0.46 million on cp-3.
 
-Bytes per event differ per node, so the threshold uses the largest. Per
-control plane, over one 24-hour window:
+Bytes per event differ per node, so the threshold uses the largest. After
+task 1 every backup is gzipped, so `talosctl ls -l` sizes are compressed
+bytes and cannot give the volume. Lines and the rotation size can: each
+line is one event, and each backup was rotated at `maxsize`, 104,857,600
+bytes. Per control plane, after task 1's apply on that node:
 
-`B_node = (bytes written in the window, from the talosctl ls -l sizes) / (increase(apiserver_audit_event_total{job="apiserver", instance="<ip>:6443"}[24h]) over the same window)`
+- `B_node = 104857600 / L_node` when a backup starts after the apply,
+  where `L_node` is the line count of the newest such backup:
+  `talosctl -n <ip> read /var/log/audit/kube/<backup>.log.gz | gunzip -c | wc -l`
+  (its first line's `stageTimestamp`, read with `gunzip -c | head -1 | jq
+  -r .stageTimestamp`, tells whether it starts after the apply).
+- Otherwise, as on cp-3, which rotates about once a week with the lean
+  policy: bytes divided by lines of the current file's events since the
+  apply, `talosctl -n <ip> read /var/log/audit/kube/kube-apiserver.log |
+  jq -c 'select(.stageTimestamp >= "<apply-utc>")' | wc -c -l`.
+- `D_node = B_node x increase(apiserver_audit_event_total{job="apiserver", instance="<ip>:6443"}[24h]) / 1e6`,
+  in MB a day, over a 24-hour window that starts after the apply.
 
-and the threshold is `T = floor(200e6 / max(B_cp-1, B_cp-2, B_cp-3))`.
+The threshold is `T = floor(200e6 / max(B_cp-1, B_cp-2, B_cp-3))`.
 With today's default policy, `B` is about 910 bytes on cp-1, 1,560 on
 cp-2 and 790 on cp-3, so `T` would be 128,205. The lean policy changes the
-event mix, so task 2 computes `B` from its own measurement, records the
-three values in its PR and sets `T` in the expression and the summary.
+event mix, so task 2 computes `B_node` and `D_node` from its own
+measurement, records the three pairs in its PR and sets `T` in the
+expression and the summary. `talosctl ls -l` stays the source for `C` and
+the 1 GiB sum only.
 
 In `platform/kube-prometheus-stack/routes/audit-records.yaml`, a new group
 `audit.apiserver`:
@@ -314,7 +345,8 @@ exposes no metric for them, and a reader is what the threat model rejects).
   service-account rule.
 - The people's service-account rule (level `Metadata`, users exactly the
   three service accounts, no `verbs`, no `resources`) comes before every
-  `None` rule whose `userGroups` contains `system:serviceaccounts`.
+  `None` rule that has `system:serviceaccounts` as an element of
+  `userGroups`.
 - The last rule is exactly `{level: Metadata}`.
 - `KubeAPIServerConfig` `extraArgs` has `audit-log-compress: "true"`
   (task 1), and `audit-log-maxage: "30"`, `audit-log-maxsize: "100"` and
@@ -371,8 +403,10 @@ is applied. Weekdays 09:00-16:59 Zurich, the same day as the merge. Per
    5. `kubectl uncordon <node>`; `scripts/maintenance-silence.sh --expire <id>`.
 4. Run `talos-drift` by hand ([talos.md, Drift check](../../../docs/talos.md#drift-check)).
    Expected: `talos-drift: 0 node(s) differ from main`.
-5. After 24 hours, the same `ls -l` into the PR or the issue, and
-   `sum by (instance) (increase(apiserver_audit_event_total{job="apiserver"}[1d]))`.
+5. After 24 hours, per control plane, the reads of
+   [Regression alert](#regression-alert) (`L_node`, or the bytes and lines
+   since the apply, and the 24-hour `increase`) and the `ls -l` for `C`
+   and the 1 GiB sum, into the PR or the issue.
 
 cp-3 first: it writes the least, so a policy that breaks its apiserver
 costs the least. The kube-apiserver restart is a static-pod restart that
@@ -406,14 +440,15 @@ policy (what is logged at which level, the patch file) and, under
 
 In the closing task:
 
-- `docs/talos.md`: a section "Audit log": where it is, the retention and
-  budget, how to read it (`talosctl -n <ip> ls -l /var/log/audit/kube`,
+- `docs/talos.md`: a section "Audit log": where it is, its modes and
+  owner, the retention and budget, how to read it (`talosctl -n <ip> ls -l /var/log/audit/kube`,
   `talosctl -n <ip> read /var/log/audit/kube/<file>.gz | gunzip | jq ...`),
   and in "Why it is like this" the policy's decisions and rejected options
   from this design.
 - `docs/threat-model.md`: "The LAN" control ("the apiserver audit log is
   on") names the lean policy and the 30 days; the residual "the audit log
-  stays on each control plane's eMMC" stays; "Planned" loses "central logs
+  stays on each control plane's eMMC" stays, and next to it the residual
+  of [What can still read it](#what-can-still-read-it); "Planned" loses "central logs
   including the audit log"; the decision "No reader of the Kubernetes audit
   log" stays as it is.
 - `docs/runbooks/alerts/KubeAuditLogVolumeHigh.md`, its row in the alerts
@@ -426,11 +461,11 @@ In the closing task:
 | 1.1-1.7, 2.1, 3.1, 5.1 | `scripts/ci/talos-validate.sh` invariants | every PR (`talos` job) |
 | 1.1, 1.2, 1.5, 1.6, 2.1-2.3, 5.2 | the rehearsal's `audit` check | task 1's PR (`talos-upgrade` job) |
 | 2.2, 2.3 | `talosctl read` of the live log on cp-1: no Lease, Event or `RequestReceived` event in the last 1,000 lines | task 1, after the apply |
-| 2.4, 3.2, 3.3 | `talosctl ls -l` before and 24 hours after, per control plane; the computed `maxbackup` and budget | task 2's PR |
+| 2.4, 3.2, 3.3 | `B_node` and `D_node` per control plane from lines and the 24-hour `increase`; `talosctl ls -l` for `C`; the computed `maxbackup` and budget | task 2's PR |
 | 3.3 | `talosctl ls -l`: the sum of sizes under 1 GiB per control plane | closing task, and any time after |
 | 4.1, 4.2 | promtool cases (fires above the threshold for 1 h, not at it, not for 59 min); the `routes.txt` line | task 2's PR |
 | 5.3 | the apply output and `/readyz` per node | tasks 1 and 2 |
 | 5.4 | `talos-drift` by hand after each rollout | tasks 1 and 2 |
 | 5.5 | the [Rollback](#rollback) steps, then `talos-drift` by hand | tasks 1 and 2, only on a failed apply |
-| 6.1 | the two `grep`s, `talosctl ls -l` modes and owner, Vector's `capabilities.drop` | closing task |
+| 6.1 | the `grep`, the hostPath list | closing task |
 | 6.2 | the doc review | closing task |
