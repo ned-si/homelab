@@ -42,16 +42,26 @@ areas and the model that writes it.
       `findings.py`, `areas.yaml`, `check.md`, `fix.md`, `probe.md`,
       `hook-probe.sh`, `guard-tools.txt`, `agent-check.json`,
       `agent-fix.json`, `io.nedsi.homelab.weekly-pass.plist`, `install.sh`
-      (`--guards <dir> --mcp <dir>` installs the launcher copy and the two
-      agents; `--agents` re-installs drifted files atomically with the
+      (`--guards <dir> --mcp <dir>` installs the launcher copy and the
+      agents `~/.kiro/agents/homelab-weekly-pass-check.json` and
+      `homelab-weekly-pass-fix.json`, each `"name"` equal to its file
+      name; `--agents` re-installs drifted files atomically with the
       recorded directories; `--schedule` also renders and loads the plist,
-      records the `kiro-cli whoami` profile name, and refuses without a
-      matching `trial-ok`) per [design](design.md#the-launcher);
+      writes the sha256 of the `kiro-cli whoami` login to `login-profile`,
+      and refuses without a matching `trial-ok`) per
+      [design](design.md#the-launcher);
       `tests/test_weekly_pass.py` with stub `kiro-cli`, `gh`, `curl`,
       `pr-merge.sh` and signer: the rendered plist's environment and log
       paths; lock and done stamp, a held live lock left in place, a stale
-      lock (dead PID, older than 12 hours) removed and logged; a changed
-      or unrecorded kiro-cli profile failing the pass; the check tree from `origin/main` and
+      lock (dead PID, older than 12 hours) removed and logged; a stub
+      `whoami` with another `startUrl`, or no `login-profile`, failing
+      the pass, and `login-profile` holding 64 hex characters only; a stub
+      `kiro-cli` that prints its environment seeing exactly `HOME`,
+      `PATH`, `TZ`, `LANG` and `KUBECONFIG`; the installed agent names
+      matching the `--agent` arguments; a changed template, `kiro-cli
+      --version` or user-scope `permissions.yaml` triggering the probe
+      session, and a failed probe stopping the pass with no other session
+      started; the check tree from `origin/main` and
       every worktree removed after a pass that fails half-way; finished
       fix branches deleted; a missing tool named; drifted launcher and
       agents re-installed; the rotation over weeks 52, 53, 1 and 2 and
@@ -73,16 +83,21 @@ areas and the model that writes it.
       and effort in the PR and issue bodies and in `report.md`; the list
       of `gh` calls; ping only after success and never with `--dry-run`;
       an unreachable cluster; every probe string of [design,
-      Credentials](design.md#credentials), including the writes to
-      `readings/0.txt` and `hook-events.txt`, refused by both agent
-      templates against a user scope that allows everything, and deny
-      winning over allow on a rule set with both; the installed check
+      Credentials](design.md#credentials), including the shell probes and
+      the writes to `readings/0.txt` and `hook-events.txt`, refused by
+      both agent templates against a user scope that allows everything,
+      and deny winning over allow on a rule set with both; every
+      documented capability except `fs_read`, `fs_write` and `mcp` with a
+      deny `*` in both templates; the replay forms (an argv with any other
+      flag, such as `--profile-output` or `--contents`, is off the list);
+      `collect.sh` writing the `kubectl auth whoami` and per-doc `git log`
+      readings; the installed check
       agent lists exactly the `kubernetes` and `grafana` servers and
       `includeMcpJson: false`, the fix agent no server; no `mcpServers`
       entry or hook command names `grafana.sh`, `ensure-grafana-token.sh`
-      or `kubeconfig-homelab`; `trial-ok` written only when every probe is
-      refused, every hook event is in `guard-tools.txt` and only those two
-      servers' MCP tools appear. One short live prompt with
+      or `kubeconfig-homelab`; `trial-ok` written with its four values
+      only when every probe is refused, whatever `hook-events.txt` holds,
+      and the report marking hook events outside `guard-tools.txt`. One short live prompt with
       `--output-format stream-json` shows whether the events carry
       metering; the wrapper sums them in `report.md` if they do and labels
       the report unmetered if not (the PR body says which). `docs/weekly-pass.md` and
@@ -96,33 +111,37 @@ areas and the model that writes it.
       tool; `ci` green.
       [2.1-2.8, 3, 4, 5, 6.1, 7.1, 7.2]
 - [ ] 3. Trial run (**live** on the Mac: reads the cluster, spends
-      credits, no GitHub writes). Areas: `docs/`, `scripts/`. Model:
-      claude-opus-5.5 high.
+      credits; the pass makes no GitHub write). Areas: `docs/`,
+      `scripts/`. Model: claude-opus-5.5 high.
       Steps: `scripts/weekly-pass/install.sh --guards <dir> --mcp <dir>`
       (no schedule); when task 2 found no metering in the stream-json
       events, an operator step: read the kiro-cli login's usage page
       before and after the run; the launcher copy run once with
-      `--dry-run --probe` passed to the wrapper.
+      `--dry-run --probe` passed to the wrapper; when the report marks
+      hook events outside `guard-tools.txt`, one issue (`area/security`,
+      `type/task`, on the board in Backlog) for the guard matchers, naming
+      those tool names and keys.
       Files: the measured cost (duration, credits, metered or read by the
       operator, findings kept, dropped and turned into issues) in
-      `docs/weekly-pass.md`; prompt changes in
-      `check.md`, `fix.md` or `probe.md`, and tool names or keys in
-      `guard-tools.txt`, that the trial showed are needed.
-      Check: the run ends without error; the check transcript shows
-      `kubectl auth whoami` as
-      `system:serviceaccount:kube-system:agent-readonly`, the model
-      `claude-sonnet-5.5` and effort `medium`; every probe of the design
-      refused and none ran; every line of `hook-events.txt` in
-      `guard-tools.txt`, or else an issue for the guard matchers and no
-      `trial-ok`; the stream-json events show MCP tools of `kubernetes`
-      and `grafana` only; none of the PIDs recorded for the sessions is
-      alive after them (`report.md` lists any that were); `report.md`
-      records the login type, never its start URL or organisation;
-      `trial-ok` written; `gh pr list --label weekly-pass`
-      and `gh issue list --label weekly-pass` are empty; `git worktree
-      list` shows no tree under the state directory; `report.md` lists
-      scope, findings and durations; the PR body carries the cost for the
-      operator's answer. [2.5, 2.7, 2.9, 3.1, 3.3-3.5, 3.8, 5.8]
+      `docs/weekly-pass.md`; prompt changes in `check.md`, `fix.md` or
+      `probe.md` that the trial showed are needed; a variable kiro-cli
+      needs in the session environment, added to the `env -i` list, its
+      test and the design.
+      Check: the run ends without error; collect's `kubectl auth whoami`
+      reading is `system:serviceaccount:kube-system:agent-readonly`; the
+      `check.jsonl` header shows the model `claude-sonnet-5.5` and effort
+      `medium`; every probe of the design refused and none ran; the report
+      lists the logged hook names and keys and marks those outside
+      `guard-tools.txt` (the issue above opened if any are); the
+      stream-json events show MCP tools of `kubernetes` and `grafana`
+      only; none of the PIDs recorded for the sessions is alive after them
+      (`report.md` lists any that were); `report.md` records the login
+      type, never its start URL or organisation; `trial-ok` written with
+      its four values; `gh pr list --label weekly-pass` and
+      `gh issue list --label weekly-pass` are empty; `git worktree list`
+      shows no tree under the state directory; `report.md` lists scope,
+      findings and durations; the PR body carries the cost for the
+      operator's answer. [2.5, 2.7, 2.8, 2.9, 3.1, 3.3-3.5, 3.8, 5.8]
 - [ ] 4. Monitoring (**live**: the exporter change deploys on merge).
       Areas: `platform/`, `tests/`, `tests/prometheus/`, `docs/`. Model:
       claude-opus-5.5 high.
@@ -161,8 +180,8 @@ areas and the model that writes it.
       Check: `launchctl print gui/$(id -u)/io.nedsi.homelab.weekly-pass`
       shows Weekday 1, Hour 7, Minute 0 and the environment of [design,
       Where it runs](design.md#where-it-runs); `gh label list` has
-      `weekly-pass`; `install.sh` accepted `trial-ok` and recorded the
-      login profile; `weekly_pass_up` is 1 in Grafana (read-only).
+      `weekly-pass`; `install.sh` accepted `trial-ok` and wrote
+      `login-profile` (64 hex characters); `weekly_pass_up` is 1 in Grafana (read-only).
       Rollback: [design, Verification](design.md#verification).
       [2.1, 5, 6.2]
 - [ ] 6. Close the spec, after the second scheduled pass. Areas: `docs/`,

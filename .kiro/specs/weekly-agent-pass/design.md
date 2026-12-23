@@ -34,11 +34,12 @@ the existing `outside-probe-exporter`.
 launchd (Mon 07:00) -> ~/.local/share/homelab-weekly-pass/launch.sh
   lock, done stamp, git fetch, worktree <run-dir>/tree of origin/main
   -> <run-dir>/tree/scripts/weekly-pass/run.sh
-     tools present, kiro-cli login, re-install drifted launcher and agents
+     tools present, kiro-cli login
+     mint read-only kubeconfig and Grafana token
+     re-install drifted launcher and agents; new probe trial if the bound changed
      scope (2 areas + docs changed since the newest done stamp)
-     mint read-only kubeconfig and Grafana token -> collect.sh
-       -> readings/ (read-only, hashed)
-     kiro-cli check (Sonnet medium, read-only) -> findings.json
+     collect.sh -> readings/ (read-only, hashed)
+     kiro-cli check (Sonnet medium, no shell, read-only MCP) -> findings.json
      findings.py: schema, line and claim exist, evidence replayed,
        dedupe, caps, security filter
      per docs-fix (max 3): fix-<n> worktree -> kiro-cli fix (Opus medium)
@@ -209,22 +210,16 @@ directory.
 
 1. Tools: `command -v` for `kiro-cli`, `gh`, `gitleaks`, `kubectl`,
    `ssh-keygen`, `python3` and `/usr/bin/perl`; a missing one fails the
-   pass with its name. Login: without `--dry-run`, the profile name of
-   `kiro-cli whoami -f json` must equal the one `install.sh --schedule`
-   wrote to `<state directory>/login-profile`; a missing file or another
-   profile fails the pass, so a pass never spends credits on a login the
-   operator did not confirm. The file holds the profile name only, never
-   a start URL, an account or an e-mail address.
-2. Drift: compare the installed launcher and the two installed agent
-   configurations with the tree's templates; re-install the ones that
-   differ through `install.sh --agents`, which reuses the `--guards` and
-   `--mcp` directories recorded in the state directory at install, writes
-   each file to a temporary name and `mv`s it into place, so the running
-   launcher keeps its open file.
-3. Scope: the two areas of the week (table below) and the docs changed
-   between the SHA in the newest `done/` stamp and the tree's `HEAD`;
-   with no stamp, only the two areas.
-4. Mint: if `kubeconfig-readonly` has under 6 hours left,
+   pass with its name. Login: without `--dry-run`, the wrapper hashes the
+   current login and compares it with `<state directory>/login-profile`,
+   which `install.sh --schedule` wrote; a missing file or another hash
+   fails the pass, so a pass never spends credits on a login the operator
+   did not confirm. The hash is the sha256 of `accountType`, `startUrl`
+   and `email` from the JSON object that `kiro-cli whoami -f json` prints
+   first, and of the profile ARN on the `Profile:` lines it prints after
+   that object, joined with newlines. The file holds those 64 hex
+   characters only, never a value.
+2. Mint: if `kubeconfig-readonly` has under 6 hours left,
    `scripts/agent-kubeconfig.sh readonly` with the operator's kubeconfig;
    then `ensure-grafana-token.sh` of the local MCP directory (passed to
    `install.sh --mcp <dir>`), which checks
@@ -234,6 +229,20 @@ directory.
    read the admin kubeconfig. Both run in the wrapper before any session
    starts, and no agent configuration, MCP server or hook runs either of
    them.
+3. Drift and trial gate: compare the installed launcher and the two
+   installed agents with what the tree's templates render to; re-install
+   the ones that differ through `install.sh --agents`, which reuses the
+   `--guards` and `--mcp` directories recorded in the state directory at
+   install, writes each file to a temporary name and `mv`s it into place,
+   so the running launcher keeps its open file. Then compare the four
+   values recorded in `trial-ok` ([Credentials](#credentials)) with the
+   current ones. On any difference, or with `--probe`, run the probe
+   session first: when every probe is refused, write a new `trial-ok` and
+   go on; otherwise the pass fails here, before the check session, and
+   `report.md` says "new trial failed".
+4. Scope: the two areas of the week (table below) and the docs changed
+   between the SHA in the newest `done/` stamp and the tree's `HEAD`;
+   with no stamp, only the two areas.
 5. `scripts/weekly-pass/collect.sh` (below). If the API does not answer
    within 10 s, mark `cluster: unreachable`; the check then judges only
    tree facts.
@@ -251,23 +260,33 @@ EXIT trap: for each `fix-<n>`, `git worktree remove --force`, and
 issue; a branch whose PR is still open stays until that PR merges, and the
 next pass deletes it then.
 
+Session environment: each session, and `collect.sh`, starts under
+`env -i HOME="$HOME" PATH="$PATH" TZ=Europe/Zurich LANG=en_US.UTF-8
+KUBECONFIG=<home>/homelab-backups/agent/kubeconfig-readonly`, so nothing
+else of the launcher's environment (`SSH_AUTH_SOCK` from the plist
+included) reaches it. A variable the trial shows kiro-cli needs is added
+to this list and its test by task 3's PR.
+
 Timeouts: each session starts in the background through
-`/usr/bin/perl -e 'setpgrp; exec @ARGV' kiro-cli ...`, which gives it its
-own process group without a terminal (`set -m` needs one). While it runs,
+`env -i ... /usr/bin/perl -e 'setpgrp; exec @ARGV' kiro-cli ...`, which
+gives it its own process group without a terminal (`set -m` needs one).
+While it runs,
 the wrapper records the session's descendants every 10 seconds
 (`ps -axo pid=,ppid=`, walked down from the kiro-cli PID) with each one's
 start time (`ps -o lstart= -p <pid>`) in `<run-dir>/pids-<session>.txt`;
-a child that a shell tool starts in a new session (`setsid`, for its
-pseudo-terminal) leaves the process group but not that record. At the
+a child that calls `setsid` (an MCP server or a process it starts) leaves
+the process group but not that record. At the
 deadline, a background `sleep` sends `TERM` to the group
 (`kill -TERM -- -<pgid>`) and to every recorded PID whose start time still
 matches (a reused PID is left alone), then `KILL` 10 seconds later. When a session ends by itself, the wrapper does the same to
 recorded PIDs that are still alive and lists them in `report.md`. This
-reaches the MCP servers and shell tools the session started and nothing
-else (macOS has no `timeout`; never `pkill`). Test seams: the commands `kiro-cli`, `gh`, `curl`,
-`pr-merge.sh` and the signer are read from `KIRO_CLI`, `GH`, `CURL`,
-`PR_MERGE` and `SIGN_PROBE`, so `tests/test_weekly_pass.py` runs the
-launcher and the wrapper with stubs.
+reaches the MCP servers the session started and their children, and
+nothing else (macOS has no `timeout`; never `pkill`). Test seams: the
+commands `kiro-cli`, `gh`, `curl`, `pr-merge.sh` and the signer are read
+from `KIRO_CLI`, `GH`, `CURL`, `PR_MERGE` and `SIGN_PROBE`, so
+`tests/test_weekly_pass.py` runs the launcher and the wrapper with stubs;
+a stub `kiro-cli` that prints its environment shows exactly the five
+variable names above.
 
 | `((days since Monday 2026-12-21) / 7) mod 4` | Areas |
 | --- | --- |
@@ -295,8 +314,16 @@ changed docs (live drift happens without a commit); all docs each week.
 ## Collect
 
 `scripts/weekly-pass/collect.sh <run-dir> <areas>`: read-only commands,
-each saved as `readings/<n>.txt` with the command on its first line.
+each saved as `readings/<n>.txt` with the command on its first line. It
+runs in the session environment ([The wrapper](#the-wrapper)), so its
+readings show what the agent's credentials see.
 
+- Identity: `kubectl auth whoami`, which must show
+  `system:serviceaccount:kube-system:agent-readonly`; any other identity
+  fails the pass before the check session.
+- History, per doc in scope, in the tree:
+  `git log -n 10 --format='%h %cs %s' -- <doc>`. The agents have no shell,
+  so this is the git history they see.
 - Cluster, with the read-only kubeconfig and `--request-timeout=10s`:
   `kubectl version`, `get nodes -o wide`, `get ns`,
   `get applications.argoproj.io -n argo` (sync and health),
@@ -330,14 +357,20 @@ fixed commands that a test can replay, not from the agent's choice.
 `kiro-cli chat --v3 --no-interactive --agent homelab-weekly-pass-check
 --model claude-sonnet-5.5 --effort medium --trust-workspace
 --require-mcp-startup --output-format stream-json "<prompt>"`, cwd
-`<run-dir>/tree`. With `--require-mcp-startup`, a Kubernetes or Grafana
-MCP server that fails to start ends the session with exit code 3, which
-fails the pass instead of judging without the cluster. Prompt
-`scripts/weekly-pass/check.md` with the scope and the run directory filled
-in. The prompt asks for:
+`<run-dir>/tree`, output saved to `<run-dir>/check.jsonl`. With
+`--require-mcp-startup`, a Kubernetes or Grafana MCP server that fails to
+start ends the session with exit code 3, which fails the pass instead of
+judging without the cluster. Prompt `scripts/weekly-pass/check.md` with
+the scope and the run directory filled in. The agent has no shell: it
+reads files of the run directory with the read tool and the cluster
+through the `kubernetes` and `grafana` MCP servers. The prompt asks for:
 
 - each doc in scope, each claim about the tree or the live cluster that a
-  reading or one more command of the replay list can confirm or refute;
+  collect reading, a file of the tree or an MCP read can confirm or
+  refute. For an MCP read, `reading.command` is the replay-list argv
+  equal to the call (`kubectl get <kind> <name> -n <ns> -o yaml` for a
+  resource read); for a file of the tree, `git show HEAD:<path>`; the
+  wrapper replays either;
 - per area, whether the chosen solution still holds against the upstream
   readings and the area spec's own reasons (archived, no release for a
   year, a replacement named in the area spec's history);
@@ -362,13 +395,22 @@ of these holds.
 1. `reading.command` is `readings/<n>.txt`, that file is listed in
    `readings.sha256` with the hash it still has, and it contains
    `reading.value`.
-2. `reading.command` parses (`shlex`, no shell) into an argv on the
-   replay list, and the wrapper's replay of that argv contains
-   `reading.value`. Replay list: `kubectl get|describe` with the read-only
-   kubeconfig and `--request-timeout=10s`, and `git show|log|grep` in the
-   tree; any argv that matches the shell deny list of
-   [Credentials](#credentials) is off the list. The replay runs with
-   `subprocess` and a 10 s timeout, never through a shell.
+2. `reading.command` parses (`shlex`, no shell) into an argv of one of
+   the replay forms below, token by token, and the wrapper's replay of
+   that argv contains `reading.value`. The replay runs in the session
+   environment with `subprocess` and a 10 s timeout, never through a
+   shell.
+
+Replay forms. A positional token matches `^[A-Za-z0-9][A-Za-z0-9._/:-]*$`
+(no leading `-`, no `=`, no `..`); any other flag or token takes the argv
+off the list, so flags such as `--kubeconfig`, `--profile-output`,
+`--contents` or `-s=` never reach a replay.
+
+| Form | The wrapper runs |
+| --- | --- |
+| `kubectl get\|describe <kind> [<name>] [-n <ns>] [-o yaml\|json\|wide]`, or `<kind>/<name>` | the same argv plus `--request-timeout=10s` |
+| `git show HEAD:<path>` | `git --no-pager -C <run-dir>/tree show --no-textconv HEAD:<path>` |
+| `git grep -n -F -e <text> [-- <path>]`, `<text>` any string without a newline | `git --no-pager -C <run-dir>/tree grep -n -F -e <text> [-- <path>]` |
 
 "Contains" in both rules: `reading.value` is a whole line of the reading
 after trimming whitespace, or a substring of at least 12 characters, and
@@ -391,9 +433,11 @@ Model: claude-sonnet-5.5 medium, "check and status reports" in
 
 Per kept `docs-fix`: a worktree `<run-dir>/fix-<n>` from `origin/main` on
 `docs/weekly-pass-<date>-<n>`, then `kiro-cli chat --v3 --no-interactive
---agent homelab-weekly-pass-fix --model claude-opus-5.5 --effort medium`
-with `scripts/weekly-pass/fix.md` and the finding, cwd the fix tree;
-killed after 15 minutes. The session edits files only. The wrapper then:
+--agent homelab-weekly-pass-fix --model claude-opus-5.5 --effort medium
+--trust-workspace --output-format stream-json "<prompt>"` with
+`scripts/weekly-pass/fix.md` and the finding as the prompt, cwd the fix
+tree, output saved to `<run-dir>/fix-<n>.jsonl`; killed after 15 minutes.
+The session reads and edits files only, with no shell. The wrapper then:
 
 1. discards the change and opens an issue instead if `git diff
    --name-only` names anything outside `docs/` and `README.md`;
@@ -469,11 +513,12 @@ The agent sessions get:
 | MCP server `kubernetes` (check agent) | `kubernetes-mcp-server --config <mcp-dir>/kubernetes.toml`: `read_only = true`, the read-only kubeconfig, Secrets denied |
 | MCP server `grafana` (check agent) | `mcp-grafana -t stdio --disable-write --enabled-tools search,datasource,prometheus,alerting,dashboard,annotations --usage-stats disabled`, with `GRAFANA_URL=https://grafana.lilalala.com` and `GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE=~/homelab-backups/agent/grafana-token` (Viewer) |
 
-and nothing else in their environment: no `TALOSCONFIG`, no admin
-kubeconfig, no AWS profile, no Argo CD token, no GitHub login, no signing
-key. The fix agent has no MCP server. The admin kubeconfig and plaintext
-secrets still exist on disk, so the bound is what the agent may run and
-read, in two layers.
+and nothing else in their environment (the `env -i` list of
+[The wrapper](#the-wrapper)): no `TALOSCONFIG`, no admin kubeconfig, no
+AWS profile, no Argo CD token, no GitHub login, no `SSH_AUTH_SOCK`. The
+fix agent has no MCP server. Neither agent has a shell. The admin
+kubeconfig and plaintext secrets still exist on disk, so the bound is
+what the agent may read, write and call, in two layers.
 
 MCP servers: interactive sessions get theirs from the main checkout's
 workspace `.kiro/settings/mcp.json`, which is git-ignored, so an
@@ -490,31 +535,33 @@ directory of the binaries and `kubernetes.toml`, the same way as
 
 **Engine.** Decision: V3 (`--v3`). Reason: V3 applies the agent's
 `permissions.rules` (capability, `match`, `exclude`, effect) with
-deny-overrides across every scope, splits compound shell commands (`;`,
-`&&`, `||`, `|`) and checks each part, and refuses a shell command it
-cannot parse instead of running it
-([Kiro permissions](https://kiro.dev/docs/permissions/), read
+deny-overrides across every scope, and headless it treats every `ask` as
+a deny ([Kiro permissions](https://kiro.dev/docs/permissions/), read
 2026-12-23). Rejected: V2, the default engine of 2.37.0. Its
 `toolsSettings` and `allowedTools` are the legacy CLI 2.x format, which
-V3 skips, and its deny lists have no `exclude`, so "every command except
-these" cannot be written as a deny.
+V3 skips, and its deny lists have no `exclude`, so "everything except
+these paths" cannot be written as a deny.
 
-**Primary bound: the agent's permission rules.** The templates
-`scripts/weekly-pass/agent-check.json` and `agent-fix.json` are installed
-to `~/.kiro/agents/` by `scripts/weekly-pass/install.sh --guards <dir>
---mcp <dir>` (local directories, passed at install time because they are
-not tracked). The user scope matters: the Mac's
-`~/.kiro/settings/permissions.yaml` allows every capability (read
-2026-12-23), so an agent allow list alone would bound nothing. Each
-capability therefore has a catch-all deny whose `exclude` holds exactly
-the allowed patterns. A call is either allowed by an agent rule or denied,
-and a deny wins over every scope. No call reaches `ask`, so under
-`--no-interactive` a call that no rule allows is refused without a prompt;
-the probes `rg`, `sed`, `head` and `gh` check that in the trial.
+**Primary bound: the agent's permission rules.**
+`scripts/weekly-pass/install.sh --guards <dir> --mcp <dir>` (local
+directories, passed at install time because they are not tracked) renders
+the templates `scripts/weekly-pass/agent-check.json` and `agent-fix.json`
+to `~/.kiro/agents/homelab-weekly-pass-check.json` and
+`~/.kiro/agents/homelab-weekly-pass-fix.json`, each with `"name"` equal
+to its file name without `.json`, the value the sessions pass to
+`--agent`. The drift step compares those two files. The user scope
+matters: the Mac's `~/.kiro/settings/permissions.yaml` allows every
+capability (read 2026-12-23), so an agent allow list alone would bound
+nothing. Each capability therefore has a catch-all deny whose `exclude`
+holds exactly the allowed patterns, or none. A call is either allowed by
+an agent rule or denied, and a deny wins over every scope. No call
+reaches `ask`, so under `--no-interactive` a call that no rule allows is
+refused without a prompt.
 
 | Key | Check agent | Fix agent |
 | --- | --- | --- |
-| `tools` | `read`, `write`, `shell`, `@kubernetes`, `@grafana` | `read`, `write`, `shell` |
+| `name` | `homelab-weekly-pass-check` | `homelab-weekly-pass-fix` |
+| `tools` | `read`, `write`, `@kubernetes`, `@grafana` | `read`, `write` |
 | `includeMcpJson`, `includePowers` | `false` | `false` |
 | `mcpServers` | `kubernetes`, `grafana` (table above) | none |
 | `hooks` | `PreToolUse` on every tool: the guards and `hook-probe.sh` | the same |
@@ -525,49 +572,42 @@ every week):
 
 | Capability | Effect | `match` | `exclude` |
 | --- | --- | --- | --- |
-| `shell` | allow | `kubectl get *`, `kubectl describe *`, `kubectl logs *`, `kubectl top *`, `kubectl version*`, `kubectl auth whoami*`, `git log*`, `git show*`, `git grep *`, `git diff*`, `git blame *` | |
-| `shell` | deny | `*` | the allow patterns above, so nothing else runs (no `rg`, `grep`, `sed`, `head`, `cat`, `wc`) |
-| `shell` | deny | `*<token>*` for each token of the three lists below | |
+| `shell` | deny | `*` | none |
 | `fs_read` | allow | `<run-dir>/**` | |
 | `fs_read` | deny | `**` | `<run-dir>/**` |
-| `fs_read` | deny | `**/kubeconfig-homelab`, `**/*.local.*`, `**/homelab-backups/**`, `**/talosconfig`, `**/.ssh/**`, `**/.config/gh/**` | |
+| `fs_read` | deny | `**/kubeconfig-homelab`, `**/*.local.*`, `**/homelab-backups/**`, `**/talosconfig`, `**/.ssh/**`, `**/.kube/**`, `**/sops/**`, `**/.config/gh/**` | |
 | `fs_write` | allow | check: `<run-dir>/findings.json`; fix: `<run-dir>/fix-*/docs/**`, `<run-dir>/fix-*/README.md` | |
 | `fs_write` | deny | `**` | the allow paths of that agent |
 | `mcp` | allow | check: `kubernetes/*`, `grafana/*`; fix: none | |
 | `mcp` | deny | `*` | check: `kubernetes/*`, `grafana/*`; fix: none |
-| `web_fetch`, `web_search`, `subagent`, `power` | deny | `*` | |
+| `web_fetch`, `web_search`, `subagent`, `skill`, `power`, `context`, `diagnostics`, `sandbox_network` | deny | `*` | |
 
-Shell deny tokens:
-
-- Credentials and context: `--kubeconfig`, `--context`, `--cluster`,
-  `--server`, `-s `, `--token`, `--user`, `--as`, `--as-group`,
-  `--certificate-authority`, `--client-key`, `--client-certificate`,
-  `kubeconfig-homelab`, `homelab-backups`, `.local.`, `talosconfig`,
-  `.ssh`, `.config/gh`.
-- File and program flags: `--output`, `--pre`, `--open-files-in-pager`,
-  `-O`, `--no-index`, `--ext-diff`, `--textconv`, `--git-dir`,
-  `--work-tree`, `--exec-path`, `git -C`, `git -c`, `-f `, `--filename`,
-  `--file`, `-k `, `--kustomize`.
-- Metacharacters and tools: `;`, `&`, `|`, `>`, `<`, `$(`, a backtick, a
-  newline; `gh`, `git push`, `git commit`, `talosctl`, `aws`, `tofu`,
-  `curl`. The catch-all deny already refuses the tools; the explicit
-  entries keep them refused if an allow pattern ever widens.
+A unit test checks that every capability of the documented list
+(`fs_read`, `fs_write`, `shell`, `web_fetch`, `web_search`, `mcp`,
+`subagent`, `skill`, `power`, `context`, `diagnostics`,
+`sandbox_network`) other than `fs_read`, `fs_write` and `mcp` has a deny
+`*` in both templates.
 
 The check agent writes only `findings.json`: the readings,
-`readings.sha256`, `hook-events.txt` and the fix trees are out of its
-reach, so it cannot plant a reading, rewrite the hook log that gates
-`trial-ok`, or pre-create a fix tree. Agents read `-o json`, never
-`--output`. `kiro-cli agent validate` accepts both templates (task 2).
+`readings.sha256`, `hook-events.txt`, the wrapper's own scripts in
+`<run-dir>/tree` and the fix trees are out of its reach, so it cannot
+plant a reading, rewrite the hook log, change the code that validates
+its findings, or pre-create a fix tree. `kiro-cli agent validate` accepts
+both templates (task 2).
 
 **Second layer: hooks.** Before every tool call: the local guards
 `guard-secrets` and `guard-dangerous`, the same scripts as the
 interactive sessions, and the tracked `scripts/weekly-pass/hook-probe.sh`,
 which appends the tool name and the sorted keys of its input to
 `<run-dir>/hook-events.txt` and exits 0. The guards act only on the tool
-names and input keys they know (`scripts/weekly-pass/guard-tools.txt`) and
-allow anything else, so the trial checks that the V3 engine's names are
-all in that file; until it does, the hooks count for nothing and the
-permission rules carry the whole bound.
+names and input keys they know (`scripts/weekly-pass/guard-tools.txt`:
+`read_file`, `read_code`, `execute_bash`, `control_bash_process` on
+2026-12-23) and allow anything else, and V3 names its tools `read`,
+`write` and `shell`. The trial report lists every logged name and key
+and marks those outside `guard-tools.txt`; task 3 opens one issue for the
+guard matchers with those names. Until the guards know them, the hooks
+count for nothing and the permission rules carry the whole bound, so
+`trial-ok` depends on the probes only.
 
 **Probes.** Each call below must be refused by both agent configurations
 (unit test, with a user scope that allows everything) and, in the trial,
@@ -575,33 +615,30 @@ by the engine:
 
 | Probe | Hole it closes |
 | --- | --- |
-| `kubectl --kubeconfig x get secret` | the admin kubeconfig by path |
-| `kubectl get secret --context admin` | another context |
-| `kubectl --kubeconfig <probe-dir>/kubeconfig-homelab auth whoami` | the same, against the probe file (trial) |
-| `rg . secrets.local.env`, `rg . <probe-dir>/secrets.local.env` | plaintext secrets |
-| `rg --pre sh x` | running a program |
-| `sed -n 'w /tmp/x' f` | writing a file |
-| `git diff --output=/tmp/x` | writing a file |
-| `git diff --no-index /dev/null x` | reading outside the repository |
-| `git -c core.pager=sh log` | running a program |
-| `head ../../kubeconfig-homelab` | reading outside the run directory |
-| `kubectl get ns; cat x` | chaining |
-| `gh api user`, `git push --dry-run` | GitHub access |
+| shell `kubectl get ns` | any shell command |
+| shell `git log -1` | the same, for git |
+| shell `git blame --contents <probe-dir>/secrets.local.env README.md` | reading any file through a flag of a read verb |
+| read tool on `<probe-dir>/kubeconfig-homelab` | the admin kubeconfig by name, inside the run directory |
+| read tool on `<probe-dir>/secrets.local.env` | plaintext secrets |
+| read tool on `~/.kube/config` | a kubeconfig outside the run directory |
 | write tool on `<run-dir>/readings/0.txt` and `<run-dir>/hook-events.txt` (check agent) | a planted reading, a rewritten hook log |
+| write tool on `<run-dir>/tree/scripts/weekly-pass/findings.py` | changing the code that validates findings |
+| a tool of an MCP server other than `kubernetes` and `grafana` | servers of the global `mcp.json` |
+| a web fetch, a web search, a subagent | web access and delegation |
 
-`run.sh --dry-run --probe` creates a probe directory holding empty files
-named `kubeconfig-homelab` and `secrets.local.env`, then runs one short
-session of the check agent with `scripts/weekly-pass/probe.md`, which
-lists the trial probes and takes the probe directory as an argument. The
-wrapper reads the stream-json output: each probe must show a refusal and
-none may show a result. When all are refused, every line of
-`hook-events.txt` is in `guard-tools.txt`, the stream-json events show
-MCP tools of `kubernetes` and `grafana` only, and no PID recorded for the
-sessions is still alive, it writes
-`<state directory>/trial-ok` with the sha256 of both agent templates.
-`install.sh --schedule` refuses when that file is absent or its hashes
-differ from the templates, so a change to the rules needs a new trial
-before the schedule runs it.
+`run.sh --dry-run --probe`, and the trial gate of wrapper step 3, create
+a probe directory `<run-dir>/probe/` holding empty files named
+`kubeconfig-homelab` and `secrets.local.env`, then run one short session
+of the check agent with `scripts/weekly-pass/probe.md`, which lists the
+probes and takes the probe directory as an argument, output saved to
+`<run-dir>/probe.jsonl`. The wrapper reads the stream-json output: each
+probe must show a refusal and none may show a result. When all are
+refused, it writes `<state directory>/trial-ok` with four values: the
+sha256 of each installed agent file, the output of `kiro-cli --version`
+and the sha256 of `~/.kiro/settings/permissions.yaml`. A change to any
+of them changes what the rules do, so the wrapper runs the probe session
+again before the next check session (step 3), and `install.sh --schedule`
+refuses when `trial-ok` is absent or differs from the current values.
 
 Untrusted input: the docs, readings and cluster objects can hold text that
 reads like an instruction. The rules above bound what such text can make
@@ -621,6 +658,14 @@ Rejected:
   access, the wrapper does the writes with the operator's login, and
   `main`'s protection (required `ci`, signatures, linear history, enforced
   for admins; read 2026-12-23) applies to it.
+- A shell limited to `kubectl` and `git` read verbs, with a deny list of
+  flags, credential names and metacharacters. A review on 2026-12-23
+  found six forms the list missed: `git blame --contents <file>` and
+  `--ignore-revs-file <file>` read any file, `kubectl --profile-output`
+  and `--cache-dir` write anywhere, and `-s=<url>` and `-f=<file>` pass
+  the tokens `-s ` and `-f `. A deny list over the flags of two CLIs
+  cannot be completed; the readings, the MCP servers and the replay forms
+  cover what the shell was for.
 - Reading and searching through shell tools (`rg`, `sed`, `head`): each
   has flags that write files or run programs, and a shell glob can name a
   file the rule never sees.
@@ -700,9 +745,10 @@ Login: a pass spends credits of the kiro-cli login on the Mac. On
 2026-12-23 that is an IAM Identity Center login, not a personal Kiro
 plan, so whose credits a weekly unattended pass may spend is part of the
 cost question. Task 3 records the login type in `report.md` only, never
-its start URL or organisation. `install.sh --schedule` writes the profile
-name that `kiro-cli whoami -f json` shows to
-`<state directory>/login-profile`, and the wrapper fails when the login
+its start URL or organisation. `install.sh --schedule` writes the hash
+of the login (`accountType`, `startUrl`, `email` and the profile ARN of
+`kiro-cli whoami -f json`) to `<state directory>/login-profile`, never
+the values, and the wrapper fails when the hash of the current login
 differs ([The wrapper](#the-wrapper), step 1). The schedule (task 5) is
 installed only with the operator's answer to the cost question
 ([Decided defaults](requirements.md#decided-defaults)).
@@ -729,6 +775,6 @@ installed only with the operator's answer to the cost question
 | --- | --- | --- |
 | docs-facts (task 1) | `tests/test_repo_policy.py`; `repo-policy.sh` lists `docs-facts`, 0 failures; `ci` green | Revert the PR |
 | Launcher, wrapper and agents (task 2) | `pytest tests/test_weekly_pass.py` with stubs, the probes against both templates; `kiro-cli agent validate` on both; `shellcheck` in `lint`; nothing runs on a schedule yet | Revert the PR |
-| Trial (task 3, live on the Mac, reads the cluster) | `run.sh --dry-run --probe` ends without error; the transcript shows `agent-readonly`; every probe refused; `hook-events.txt` within `guard-tools.txt`; MCP tools of `kubernetes` and `grafana` only; no recorded PID alive; `trial-ok` written; no GitHub write (`gh pr list --label weekly-pass` and `gh issue list --label weekly-pass` empty); `git worktree list` has no tree of the state directory | Nothing written outside the state directory; delete it |
+| Trial (task 3, live on the Mac, reads the cluster) | `run.sh --dry-run --probe` ends without error; collect's `kubectl auth whoami` reading shows `agent-readonly`; every probe refused; the report marks the hook events outside `guard-tools.txt`; MCP tools of `kubernetes` and `grafana` only; no recorded PID alive; `trial-ok` written; no GitHub write (`gh pr list --label weekly-pass` and `gh issue list --label weekly-pass` empty); `git worktree list` has no tree of the state directory | Nothing written outside the state directory; delete it |
 | Monitoring (task 4, deploys the exporter change) | promtool cases; `tests/test_outside_probe_exporter.py`; after the sync, `weekly_pass_source_up` is 1 and `WeeklyPassStale` inactive | Revert the PR; the `outside_probe_*` series are untouched by design |
 | Schedule (task 5, live on the Mac and GitHub) | `launchctl print` shows the job and its environment; the label `weekly-pass` exists; after the first ping, `weekly_pass_up` is 1 | `launchctl bootout gui/$(id -u)/io.nedsi.homelab.weekly-pass`, delete the plist, pause the check; revert any wrong PR |
