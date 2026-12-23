@@ -127,16 +127,23 @@ no `webOrigins`.
 entry: create the client with `publicClient=true`,
 `standardFlowEnabled=true`, `implicitFlowEnabled=false`,
 `directAccessGrantsEnabled=false`, `serviceAccountsEnabled=false`,
+`webOrigins=[]`,
 `attributes."pkce.code.challenge.method"=S256`,
 `attributes."oauth2.device.authorization.grant.enabled"=false`,
 `attributes."client.session.max.lifespan"=<cli_session_max>`; add the
-`groups` default scope; read every value back with `check`. The static
-checks accept `redirectUris:http://localhost:<1-5 digits>` (no path) only
-when the client is in `cli_clients`; every other `http:` value still
-fails. `tests/bash/test_keycloak_realm.sh` gets the cases: a loopback URI
-passes for a `cli_clients` client, fails for another client, and
+`groups` default scope; read every value back with `check`, including
+`check "client <c> webOrigins" "" "$(live_list "$live" webOrigins)"`. The
+static checks accept `redirectUris:http://localhost:<1-5 digits>` (no
+path) only when the client is in `cli_clients`; every other `http:` value
+still fails. `$(conf cli_clients)` joins the `removed_clients` conflict
+loop of the static checks, so a client cannot be both. The header comment
+of `clients.conf` (redirect URIs are absolute `https://` URLs or an app
+scheme) names the `cli_clients` loopback exception.
+`tests/bash/test_keycloak_realm.sh` gets the cases: a loopback URI passes
+for a `cli_clients` client, fails for another client, and
 `http://localhost:8000/cb`, `http://127.0.0.1:8000` and
-`http://example.org:8000` fail for both.
+`http://example.org:8000` fail for both; a `cli_clients` client also in
+`removed_clients` fails.
 
 Decisions:
 
@@ -208,10 +215,18 @@ role `cluster-admin`.
   both `oidc:` prefixes and claims, and anonymous on the three health
   paths only; the worker config has no such document. Each failure names
   the file and the field.
-- `scripts/ci/talos-upgrade-rehearsal.sh`: the patch joins `PATCHES_CP`,
-  with its issuer rewritten by `yq` to `https://auth.invalid/realms/homelab`
-  (RFC 6761: never resolves), as the script already rewrites the firewall
-  patch. A change under `talos/patches/` already triggers the rehearsal.
+- `scripts/ci/talos-upgrade-rehearsal.sh`: next to `PATCHES_CP`, as the
+  script already does for the firewall patch, `create()` writes a copy
+  with the issuer rewritten to `https://auth.invalid/realms/homelab`
+  (RFC 6761: never resolves) and passes it to the control plane:
+
+  ```sh
+  yq '.configuration.jwt[0].issuer.url = "https://auth.invalid/realms/homelab"' \
+    talos/patches/kube-authentication.yaml > "$WORK/kube-authentication.yaml"
+  args+=(--config-patch-controlplanes "@$WORK/kube-authentication.yaml")
+  ```
+
+  A change under `talos/patches/` already triggers the rehearsal.
   Its `verify` stage then proves that an API server starts and serves the
   certificate and ServiceAccount clients while the issuer is unreachable.
   The `azp` CEL expression is compiled at start, so a typo fails the
@@ -219,11 +234,31 @@ role `cluster-admin`.
 
 ## Rollout
 
+Precondition. On 2026-12-23 all four nodes drift from `main`
+(`talos_config_drift` 1, `TalosConfigDrift` firing) and TalosUpgrade
+`cluster` is suspended by annotation, so an apply today would push every
+other pending change of `main` onto the control planes in the same
+window. Before task 2 merges, a manual `talos-drift` run
+([talos.md, Drift check](../../../docs/talos.md#drift-check)) must print
+`talos-drift: 0 node(s) differ from main`. After the merge the patch
+changes only the control-plane configs, so the worker keeps matching
+`main`, and each control plane's dry run (step 2) must show no difference
+except the `KubeAuthenticationConfig` `jwt` entry. If either check fails,
+task 2 stops; #2851 resolves the drift first.
+
 Task 2 merges the patch, then applies it from a worktree at `main` on a
 weekday 09:00-16:59 Zurich. Once, before the first node:
-`task talos:etcd-snapshot` and a note of the config hashes and of each
-node's `talosctl -n <ip> read /proc/uptime`. Per control plane, in the
-order `homelab-cp-1`, `homelab-cp-2`, `homelab-cp-3`:
+
+- `task talos:genconfig`; expected last line `talos-genconfig: 4 machine
+  config(s) in <repo>/talos/clusterconfig`. `talos/clusterconfig/` is
+  git-ignored and absent in a fresh worktree; steps 2 and 3 use this
+  render.
+- `task talos:etcd-snapshot`.
+- A note of the firing alerts (`ALERTS{alertstate="firing"}`), the config
+  hashes and each node's `talosctl -n <ip> read /proc/uptime`.
+
+Per control plane, in the order `homelab-cp-1`, `homelab-cp-2`,
+`homelab-cp-3`:
 
 1. `scripts/maintenance-silence.sh node/<node> 30m "kubernetes OIDC, PR #<n>"`;
    `kubectl cordon <node>` ([talos.md](../../../docs/talos.md#commands)).
@@ -236,23 +271,26 @@ order `homelab-cp-1`, `homelab-cp-2`, `homelab-cp-3`:
    https://<ip>:6443` prints `ok`; the kube-apiserver mirror pod of the
    node has a new start time and a new `talos.dev/config-file-version`
    annotation; the node's config hash in Prometheus is new.
-5. `task talos:apply -- <node>`, then step 4 again and `/proc/uptime`
+5. Wait until the try reverts: the node's config hash is back to the old
+   value and `/readyz` through the node prints `ok`.
+6. `task talos:apply -- <node>`, then step 4 again and `/proc/uptime`
    larger than before; `kubectl uncordon <node>`; expire the silence.
 
 Why no reboot: Talos renders the file into
 `/system/config/kubernetes/kube-apiserver/`, bumps its ConfigStatus
 `static-pods` version (`1111` on 2026-12-23), and that version is the
 `talos.dev/config-file-version` annotation of the kube-apiserver static
-pod only; the kubelet restarts that one pod. Meanwhile in-cluster
-clients reach the other two API servers through KubePrism
-(`localhost:7445`); a `kubectl` on the VIP sees errors for the seconds the
-VIP holder's API server is down. Step 2 confirms the no-reboot path before
-anything changes; if the dry run announces a reboot, the task stops.
+pod only; the kubelet restarts that one pod. The try and its revert add
+two API server restarts per node, three in all with the permanent apply.
+Meanwhile in-cluster clients reach the other two API servers through
+KubePrism (`localhost:7445`); a `kubectl` on the VIP sees errors for the
+seconds the VIP holder's API server is down. Step 2 confirms the
+no-reboot path before anything changes; if the dry run announces a
+reboot, the task stops.
 
 After the last node: the three config hashes are equal, a manual
-`talos-drift` run reports `0 node(s) differ from main`, and
-`TalosConfigDrift` (warning, expected between the merge and the applies)
-is resolved.
+`talos-drift` run reports `0 node(s) differ from main`, and the firing
+alerts are the set noted before the first node.
 
 ## Rollback
 
@@ -268,7 +306,7 @@ is resolved.
 
 | Failure | Effect | Path |
 | --- | --- | --- |
-| Keycloak down, or `auth.lilalala.com` unreachable from the nodes | New OIDC logins fail; cached ID tokens work until they expire (5 minutes) | Admin certificate on the LAN; the Tailscale proxy when the operator pods run |
+| Keycloak down, or `auth.lilalala.com` unreachable from the nodes | New OIDC logins fail; cached ID tokens work until they expire (5 minutes) | Admin certificate on the LAN (`kubectl --context admin@homelab`); the Tailscale proxy when the operator pods run |
 | API server restarted while the issuer is unreachable | It starts; the JWT authenticator retries in the background (rehearsed) | As above |
 | Wrong claim mapping | `kubectl` gets `401` or `forbidden` | Admin certificate; fix the patch |
 | User removed from `admins` or disabled | The next refresh fails; the cached ID token works for at most 5 minutes | - |
@@ -292,10 +330,14 @@ In the runbook `docs/runbooks/kubernetes-oidc-login.md`:
    digest), checked with `shasum -a 256 -c`, installed as
    `/usr/local/bin/kubectl-oidc_login`. Rejected: the Homebrew tap and
    krew, which follow the latest version without a checksum in git.
-2. The context, with the cluster CA taken from the admin kubeconfig (a
-   public certificate):
+2. The context, written into the kubeconfig that holds the admin context:
+   `kubectl config get-contexts` lists `admin@homelab` with cluster
+   `homelab` (server `https://192.168.1.11:6443` and its CA). The new
+   context reuses that cluster, adds the user, and becomes the current
+   context; the admin certificate stays as the context `admin@homelab`.
 
    ```sh
+   export KUBECONFIG=<the kubeconfig that holds admin@homelab>
    kubectl config set-credentials oidc-admin \
      --exec-api-version=client.authentication.k8s.io/v1 \
      --exec-interactive-mode=IfAvailable \
@@ -305,13 +347,19 @@ In the runbook `docs/runbooks/kubernetes-oidc-login.md`:
      --exec-arg=--grant-type=authcode \
      --exec-arg=--token-cache-storage=keyring
    kubectl config set-context homelab-oidc --cluster=homelab --user=oidc-admin
-   kubectl --context homelab-oidc auth whoami
+   kubectl config use-context homelab-oidc
+   kubectl config current-context
+   kubectl auth whoami
    ```
 
-   Expected after the browser login: `Username oidc:<username>` and
+   Expected: `current-context` prints `homelab-oidc`; after the browser
+   login, `Username oidc:<username>` and
    `Groups [oidc:admins ... system:authenticated]`.
-3. Failed login, a Keycloak outage, `kubectl oidc-login clean` to clear
-   the cache.
+3. Failed login; a Keycloak outage, with the break-glass `kubectl
+   --context admin@homelab ...`; `kubectl oidc-login clean` to clear the
+   cache. With keyring storage, `~/.kube/cache/oidc-login/` holds only
+   `*.lock` files and the Keychain has a `kubelogin` item (`security
+   find-generic-password -s kubelogin`).
 
 ## Docs
 

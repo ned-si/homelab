@@ -29,8 +29,13 @@ What is in place (read 2026-12-23):
   only for `/livez`, `/readyz` and `/healthz`. Talos renders it from the
   machine-config document `KubeAuthenticationConfig`, and rejects every
   `--oidc-*` flag. The change is one `jwt` entry.
-- Talos `v1.14.9` in `talos/talconfig.yaml` (the nodes report `v1.14.8`
-  until tuppr rolls it out), Kubernetes `v1.37.4`.
+- Talos `v1.14.9` in `talos/talconfig.yaml`, the nodes on `v1.14.8`,
+  Kubernetes `v1.37.4`. All four nodes drift from `main`
+  (`talos_config_drift` is 1 and `TalosConfigDrift` fires for each), and
+  TalosUpgrade `cluster` is suspended by annotation, so tuppr rolls
+  nothing out. An apply now would push those other changes too; #2851
+  brings the nodes back to `main` first, and the rollout waits on it
+  ([design, Rollout](design.md#rollout)).
 - Keycloak 26.8.4, realm `homelab` at `https://auth.lilalala.com`; its
   discovery document names that issuer and signs with RS256. Groups and
   clients are code in `platform/keycloak/realm/`; `admins` needs OTP
@@ -58,7 +63,9 @@ questions. Non-goals are under [Out of scope](#out-of-scope).
   the `kubectl oidc-login` plugin that runs the login in a browser, caches
   the tokens and hands the ID token to `kubectl`.
 - **OIDC context**: the kubeconfig context `homelab-oidc` on the operator's
-  Mac: the API VIP, the cluster CA, and kubelogin as an exec credential.
+  Mac, in the kubeconfig that holds `admin@homelab`: the existing cluster
+  `homelab` (the API VIP and its CA) and the user `oidc-admin`, kubelogin
+  as an exec credential. It is the current context.
 - **Admin certificate**: the kubeconfig from `talosctl kubeconfig`, user
   `admin`, group `system:masters`.
 - **Config hash**: the `hash` label of
@@ -145,7 +152,8 @@ realm and cannot drift.
    value back (the Job's log: `ok` lines, no `FAIL`).
 2. THE client's redirect URIs SHALL be exactly `http://localhost:8000` and
    `http://localhost:18000`, kubelogin's loopback addresses (RFC 8252
-   section 7.3), and it SHALL have no web origin (the Job's read-back).
+   section 7.3), and it SHALL have no web origin (the Job's read-back of
+   `redirectUris` and of an empty `webOrigins`).
 3. THE static checks of `apply.sh` SHALL accept an `http://localhost:<port>`
    redirect URI only for a client listed in `cli_clients`, and SHALL still
    reject every other `http:` URI (`tests/bash/test_keycloak_realm.sh`).
@@ -184,10 +192,15 @@ the cluster.
 
 #### Acceptance criteria
 
-1. THE rollout SHALL apply the merged config with `task talos:apply --
-   <node>` to `homelab-cp-1`, then `homelab-cp-2`, then `homelab-cp-3`, on
-   a weekday between 09:00 and 16:59 Zurich, after an etcd snapshot and a
-   `scripts/maintenance-silence.sh node/<node>` silence (task 2 record).
+1. THE rollout SHALL start only when a manual `talos-drift` run before
+   the merge prints `talos-drift: 0 node(s) differ from main` and, after
+   the merge, each control plane's dry run shows no difference except the
+   `KubeAuthenticationConfig` `jwt` entry; otherwise it SHALL stop until
+   #2851 is resolved. It SHALL then apply the merged config with `task
+   talos:apply -- <node>` to `homelab-cp-1`, then `homelab-cp-2`, then
+   `homelab-cp-3`, on a weekday between 09:00 and 16:59 Zurich, after an
+   etcd snapshot and a `scripts/maintenance-silence.sh node/<node>`
+   silence (task 2 record).
 2. WHEN the config is applied to a control plane THEN Talos SHALL apply
    it without a reboot: `--dry-run` reports no reboot, the node's
    `/proc/uptime` does not reset, and only the kube-apiserver static pod
@@ -201,8 +214,8 @@ the cluster.
    `talos-drift` SHALL report `0 node(s) differ from main` (Prometheus;
    `talos_config_drift`).
 5. IF a control plane is not ready 5 minutes after its apply THEN the
-   rollout SHALL stop and roll that node back (design,
-   [Rollback](design.md#rollback)).
+   rollout SHALL stop and roll that node back (task 2 record in the PR:
+   the node's `/readyz` and the rollback taken).
 
 ### Requirement 6: Break-glass and the existing paths keep working
 
@@ -236,12 +249,15 @@ everyday path.
 #### Acceptance criteria
 
 1. `docs/runbooks/kubernetes-oidc-login.md` SHALL install kubelogin at a
-   pinned version with its sha256 checked, write the OIDC context, show
-   the first login and its expected `auth whoami`, and cover a failed
-   login, a Keycloak outage (the break-glass) and clearing the token cache
-   (the runbook; operator check, task 3).
+   pinned version with its sha256 checked, write the OIDC context into
+   the kubeconfig that holds `admin@homelab` and make it the current
+   context, show the first login and its expected `auth whoami`, and cover
+   a failed login, a Keycloak outage (the break-glass, `kubectl --context
+   admin@homelab`) and clearing the token cache (the runbook; operator
+   check, task 3: `kubectl config current-context` prints `homelab-oidc`).
 2. kubelogin SHALL keep its tokens in the macOS Keychain
-   (`--token-cache-storage=keyring`), not in `~/.kube/cache` (the runbook).
+   (`--token-cache-storage=keyring`); `~/.kube/cache/oidc-login` SHALL
+   hold lock files only (operator check, task 3).
 3. `docs/remote-access.md`, `docs/threat-model.md` and `docs/talos.md`
    SHALL describe the login, the break-glass and the patch; the threat
    model SHALL move the item from "Planned" to the controls with its

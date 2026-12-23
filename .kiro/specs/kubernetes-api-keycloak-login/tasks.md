@@ -3,16 +3,16 @@
 One PR per task, in order, each `Spec: kubernetes-api-keycloak-login#<n>`,
 merged with `scripts/pr-merge.sh`; CI is the gate. Tasks marked **live**
 change the cluster. Task 1 changes the live realm through the
-realm-settings Job and merges on a weekday during the day. Task 2 is node
-work: it merges and is applied on a weekday between 09:00 and 16:59
-Zurich, after `task talos:etcd-snapshot`, each node under
-`scripts/maintenance-silence.sh node/<node>`, one control plane at a time
-([design, Rollout](design.md#rollout)). No backup is needed beyond the
-24-hour rule: nothing here is one-way, and each step has its rollback
-([design, Rollback](design.md#rollback)). "No new alerts" means
-`ALERTS{alertstate="firing"}` holds the same alerts 15 minutes after the
-change as before it, `TalosConfigDrift` excepted between task 2's merge
-and its last apply. Defaults:
+realm-settings Job and merges on a weekday between 09:00 and 16:59
+Zurich. Task 2 is node work: it merges and is applied in the same
+window, after `task talos:genconfig` and `task talos:etcd-snapshot`, each
+node under `scripts/maintenance-silence.sh node/<node>`, one control
+plane at a time ([design, Rollout](design.md#rollout)). No backup is
+needed beyond the 24-hour rule: nothing here is one-way, and each step
+has its rollback ([design, Rollback](design.md#rollback)). "No new
+alerts" means `ALERTS{alertstate="firing"}` holds, 15 minutes after the
+last change of the task, no alert that was not in the set noted before
+its first change. Defaults:
 [requirements.md](requirements.md#decided-defaults). Model and effort per
 [agent-models.md](../../steering/agent-models.md): each task names its
 areas and the model that writes it.
@@ -25,19 +25,22 @@ areas and the model that writes it.
       `platform/keycloak/realm/platform.conf`, `kubernetes` in its
       `platform_clients` and `groups_scope_clients`;
       `kubernetes=admins` in `access.conf`; the two loopback redirect URIs
-      in `clients.conf`; the `cli_clients` static check and the create and
-      read-back block in `apply.sh`
+      in `clients.conf` and its header comment naming the `cli_clients`
+      loopback exception; in `apply.sh`, the `cli_clients` static check,
+      `$(conf cli_clients)` in the `removed_clients` conflict loop, and
+      the create (with `webOrigins=[]`) and read-back block
       ([design, Keycloak client](design.md#keycloak-client));
       `platform/keycloak/kubernetes-access.yaml` and its kustomization line
       ([design, RBAC](design.md#rbac)); the loopback cases in
-      `tests/bash/test_keycloak_realm.sh`; `tests/test_kubernetes_oidc.py`;
+      `tests/bash/test_keycloak_realm.sh`, and a case for a `cli_clients`
+      client also in `removed_clients`; `tests/test_kubernetes_oidc.py`;
       `kubernetes` in `notTiles` of `portal/internal/web/catalogue.go`;
       `task render`.
       Check: `ci` green (realm static checks, the new test, portal tests);
       the realm-settings Job of the sync Complete with `ok` lines for the
       client `kubernetes` (public, standard flow only, PKCE S256, no device
       grant, `client.session.max.lifespan=43200`, the two redirect URIs,
-      default scope `groups`, `default.acr.values=platform`, access
+      empty `webOrigins`, default scope `groups`, `default.acr.values=platform`, access
       `admins`) and no `FAIL`; `kubectl get clusterrolebinding oidc-admins`
       exists; `kubectl auth can-i '*' '*' --as=oidc:probe
       --as-group=oidc:admins` prints `yes` and with
@@ -45,12 +48,19 @@ areas and the model that writes it.
       [2.1, 2.2, 2.4-2.7, 3]
 - [ ] 2. The authenticator on the control planes (**live**, node work,
       weekdays 09:00-16:59 Zurich). Areas: `talos/`, `scripts/ci/`. Model:
-      claude-opus-5.5 high.
+      claude-opus-5.5 high. Blocked by #2851 (all four nodes drift from
+      `main`, tuppr suspended).
+      Precondition ([design, Rollout](design.md#rollout)): before the
+      merge, a manual `talos-drift` run prints `talos-drift: 0 node(s)
+      differ from main`; after it, each control plane's dry run shows no
+      difference except the `KubeAuthenticationConfig` `jwt` entry.
+      Either fails: stop, and resolve the drift under #2851 first.
       Files: `talos/patches/kube-authentication.yaml` and its line under
       `controlPlane.patches` in `talos/talconfig.yaml`
       ([design, Authenticator](design.md#authenticator)); the invariants in
       `scripts/ci/talos-validate.sh`; the patch, with the issuer rewritten
-      to `https://auth.invalid/realms/homelab`, in `PATCHES_CP` of
+      to `https://auth.invalid/realms/homelab` in `$WORK`, passed next to
+      `PATCHES_CP` in `create()` of
       `scripts/ci/talos-upgrade-rehearsal.sh` ([design, CI](design.md#ci)).
       Before merging: `ci` green with the `talos-upgrade` rehearsal run
       and passed (it is triggered by `talos/patches/`); if its `verify`
@@ -84,12 +94,15 @@ areas and the model that writes it.
       [design, Docs](design.md#docs).
       Then the operator follows the runbook on the Mac: install, context,
       first login.
-      Check: links resolve in `ci`; the operator reports `kubectl
-      --context homelab-oidc auth whoami` showing `oidc:<username>` and
-      `oidc:admins` after a login that asked for the OTP, and `kubectl
-      --context homelab-oidc get nodes` listing four nodes; 12 hours or
-      more after that login, the next command opens the login page
-      again; no `oidc-login` file under `~/.kube/cache`.
+      Check: links resolve in `ci`; the operator reports `kubectl config
+      current-context` printing `homelab-oidc`, `kubectl auth whoami`
+      showing `oidc:<username>` and `oidc:admins` after a login that
+      asked for the OTP, and `kubectl get nodes` listing four nodes;
+      `kubectl --context admin@homelab auth whoami` still shows `admin`;
+      12 hours or more after that login, the next command opens the login
+      page again; `~/.kube/cache/oidc-login/` holds only `*.lock` files
+      and the Keychain has a `kubelogin` item (`security
+      find-generic-password -s kubelogin`).
       [1.3, 1.4, 2.3, 6.1, 7]
 - [ ] 4. Close the spec. Areas: `.kiro/specs/`, `docs/`. Model:
       claude-opus-5.5 medium.
