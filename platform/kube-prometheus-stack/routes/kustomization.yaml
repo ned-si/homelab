@@ -42,8 +42,10 @@ resources:
   - hubble-alerts.yaml
   # Would-be drops of the network policy allow-lists (recording rules only).
   - netpol.yaml
-  # The SigNoz trial gate, the log-pipeline alerts and the collector scrape.
+  # The SigNoz trial gate, its alerts and the collector scrape.
   - signoz-trial.yaml
+  # Vector dropping events: LogPipelineDiscarding.
+  - vector.yaml
   # Talos audit records (Vector's counter): AuditAVCRateHigh.
   - audit-records.yaml
   # The public dashboard: HomelabDashboardSnapshotStale.

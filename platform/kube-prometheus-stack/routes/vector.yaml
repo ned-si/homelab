@@ -1,0 +1,27 @@
+# The log agent's own alert: Vector dropping events (docs/observability.md#logs).
+# Tests: tests/prometheus/vector_test.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-vector
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: vector.alerts
+      rules:
+        - alert: LogPipelineDiscarding
+          expr: sum(increase(vector_component_discarded_events_total[15m])) > 0
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/LogPipelineDiscarding.md
+            summary: "Vector has been discarding log events for an hour"
+            description: >-
+              Vector is dropping log events. Find the component in
+              `vector_component_discarded_events_total` and read
+              `kubectl -n logging logs ds/vector`.

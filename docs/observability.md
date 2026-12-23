@@ -256,17 +256,17 @@ Vector (`platform/vector`, Argo CD app `vector`, namespace `logging`) runs
 one pod per node and reads every container log in `/var/log/pods`. Each line
 is parsed: JSON first, then logfmt (a line starting with `key=value`); the
 fields land under `attributes`, Kubernetes metadata under `kubernetes`. Any
-other line stays a plain `message` with `parse_failed=true`. Every event goes
-to SigNoz over OTLP/HTTP (`signoz-otel-collector.signoz.svc:4318`) as one log
-record: `service.name`, `k8s.*`, `host.name` and `log.source` as resource
-attributes, the parsed fields and `parse_failed` as record attributes, the
-severity from the `level` field (`msg` or `message` as the body when the line
-had one). Buffers are in memory only, 32 MiB per sink: pods block when full
-(the kubelet keeps the files and Vector resumes from its checkpoints), Talos
-drops the newest (counted in `vector_component_discarded_events_total`,
-which `LogPipelineDiscarding` watches).
+other line stays a plain `message` with `parse_failed=true`. Vector counts
+every event and exports metrics only: since 2026-12-23 no store keeps the
+logs (SigNoz removed, #2886), and the store comes with the stack choice of
+#801 ([decisions.md](decisions.md#no-log-store-until-the-stack-is-chosen)).
+Meanwhile, read pod logs with `kubectl -n <namespace> logs <pod>` while the
+kubelet keeps the files, and Talos logs with
+`talosctl -n <node> logs <service>` and `talosctl -n <node> dmesg`. An event
+dropped inside Vector is counted in `vector_component_discarded_events_total`,
+which `LogPipelineDiscarding` watches.
 
-Talos auditd records are all kept and also counted by record type,
+Talos auditd records are all counted by record type,
 `vector_audit_records_total{node, type}` (`AVC`, `SYSCALL`, `BPF`, ...).
 `AuditAVCRateHigh` (`action: auto`, dashboard only) fires when one node logs
 more than 10 SELinux AVC records a second for 30 minutes, usually a volume
@@ -289,9 +289,9 @@ addresses.
 
 Vector's own metrics are scraped by the PodMonitor `monitoring/vector` (port
 9598): `vector_component_received_events_total`,
-`vector_component_sent_events_total`, `vector_component_errors_total`,
-`vector_component_discarded_events_total`, buffer sizes, and
-`vector_log_events_total{namespace, source, parse_failed}`.
+`vector_component_errors_total`, `vector_component_discarded_events_total`,
+`vector_log_events_total{namespace, source, parse_failed}` and
+`vector_audit_records_total{node, type}`.
 
 ```sh
 kubectl -n logging get ds vector
@@ -343,7 +343,8 @@ only records: a read of the decoy ServiceAccount token in a pod labelled
 drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
 
 - Events: JSON on the `export-stdout` container's stdout, which Vector
-  collects into SigNoz. Exported: every policy event and every process exec
+  reads and counts (`vector_log_events_total{namespace="tetragon"}`); no
+  store keeps it. Exported: every policy event and every process exec
   in a pod, except what `exportDenyList` in `platform/tetragon/values.yaml`
   keeps to metrics:
   - exec on the host and in `kube-system`/`tetragon`;
@@ -356,7 +357,7 @@ drill and response: [runbooks/canary-tokens.md](runbooks/canary-tokens.md).
     process start, days old after a restart. The live exec was exported
     when it happened, except for a process started while no agent ran
     (node boot before the sensors load, the rollout gap, an agent crash):
-    that process keeps only the metric, with no exec row in SigNoz;
+    that process keeps only the metric, with no exec event exported;
   - fixed polling loops, each matched on namespace, container, binary,
     parent and arguments: the democratic-csi node plugin, CNPG's
     `pg_isready`, `jamulus-ping`, Calibre-Web's `sleep 5`, Immich's network

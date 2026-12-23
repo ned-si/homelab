@@ -1,0 +1,30 @@
+# promtool unit tests for platform/kube-prometheus-stack/routes/vector.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-vector.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Vector discards events from minute 10 on.
+  - interval: 1m
+    input_series:
+      - series: 'vector_component_discarded_events_total{component_id="parsed", pod="vector-a"}'
+        values: '0x9 0+5x120'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: LogPipelineDiscarding
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: LogPipelineDiscarding
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/LogPipelineDiscarding.md
+              summary: Vector has been discarding log events for an hour
+              description: >-
+                Vector is dropping log events. Find the component in
+                `vector_component_discarded_events_total` and read
+                `kubectl -n logging logs ds/vector`.

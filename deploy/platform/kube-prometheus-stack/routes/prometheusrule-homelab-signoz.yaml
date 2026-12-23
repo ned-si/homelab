@@ -66,18 +66,6 @@ spec:
       record: signoz_trial:pass
   - name: signoz.alerts
     rules:
-    - alert: LogPipelineDiscarding
-      annotations:
-        description: Logs are being lost between the nodes and SigNoz. Find the component
-          in `vector_component_discarded_events_total` and read `kubectl -n logging
-          logs ds/vector`.
-        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/LogPipelineDiscarding.md
-        summary: Vector has been discarding log events for an hour
-      expr: sum(increase(vector_component_discarded_events_total[15m])) > 0
-      for: 1h
-      labels:
-        action: review
-        severity: warning
     - alert: SigNozCollectorAbsent
       annotations:
         description: 'Vector cannot deliver logs: they buffer, then are discarded.

@@ -1,6 +1,6 @@
 # Vector, the log agent (docs/observability.md "Logs"): one pod per node reads
-# /var/log/pods and Talos's service and kernel logs and ships them to SigNoz
-# over OTLP/HTTP.
+# /var/log/pods and Talos's service and kernel logs, parses and counts them,
+# and exports metrics. No store keeps the logs until #801's choice.
 #
 # uid 0 with every capability dropped: the log files are root-owned 0640, and
 # Kubernetes sets no ambient capabilities. Host network because Talos sends
@@ -153,8 +153,8 @@ customConfig:
         del(.priority)
         del(.clock)
         del(.seq)
-    # Events per namespace and how many did not parse: the trial's parse
-    # ratio (vector_log_events_total{namespace, parse_failed}).
+    # Events per namespace and how many did not parse: the parse ratio
+    # (vector_log_events_total{namespace, parse_failed}).
     parse_metrics:
       type: log_to_metric
       inputs: [parsed, talos_parsed]
@@ -193,147 +193,7 @@ customConfig:
           namespace: vector
           tags:
             type: '{{ "{{" }} audit_type {{ "}}" }}'
-    # ClickHouse's own log lines below Warning stay out of SigNoz: they are
-    # written into the ClickHouse they describe, so a ClickHouse in a loop
-    # fills its own volume (57M lines a day on 2026-11-18, a stuck
-    # replication queue). A route, as audit_route above.
-    pods_route:
-      type: route
-      inputs: [parsed]
-      route:
-        kept: |
-          ch = (string(.kubernetes.pod_namespace) ?? "") == "signoz" && (string(.kubernetes.container_name) ?? "") == "clickhouse"
-          !ch || includes(["warning", "error", "critical", "fatal"], downcase(string(.attributes.level) ?? ""))
-    # One OTLP log record per event: resource attributes (service.name,
-    # k8s.*, host.name, log.source), the parsed fields as record attributes,
-    # severity from the `level` field.
-    otlp_pods:
-      type: remap
-      inputs: [pods_route.kept]
-      source: |
-        # One OTLP log record per event (codec otlp of the opentelemetry sink).
-        ts, _err = to_unix_timestamp(timestamp(.timestamp) ?? now(), unit: "nanoseconds")
-        attrs = {}
-        if is_object(.attributes) { attrs = object!(.attributes) }
-        level = downcase(string(attrs.level || attrs.lvl || attrs.severity || .level || "") ?? "")
-        severity = if includes(["error", "err", "fatal", "panic", "crit", "critical", "alert", "emerg"], level) {
-          "ERROR"
-        } else if includes(["warn", "warning"], level) {
-          "WARN"
-        } else if includes(["debug", "trace"], level) {
-          "DEBUG"
-        } else if level == "" { "UNSPECIFIED" } else { "INFO" }
-        record_attrs = [{"key": "parse_failed", "value": {"boolValue": .parse_failed == true}}]
-        for_each(attrs) -> |k, v| {
-          s = if is_string(v) { string!(v) } else { encode_json(v) }
-          record_attrs = push(record_attrs, {"key": k, "value": {"stringValue": s}})
-        }
-        src = string(.log_source) ?? "pods"
-        body = string(attrs.msg || attrs.message) ?? string(.message) ?? ""
-        resource = [
-          {"key": "log.source", "value": {"stringValue": src}},
-          {"key": "host.name", "value": {"stringValue": string(.host) ?? ""}}
-        ]
-        if src == "pods" {
-          resource = push(resource, {"key": "service.name", "value": {"stringValue": string(.kubernetes.container_name) ?? "unknown"}})
-          resource = push(resource, {"key": "k8s.namespace.name", "value": {"stringValue": string(.kubernetes.pod_namespace) ?? ""}})
-          resource = push(resource, {"key": "k8s.pod.name", "value": {"stringValue": string(.kubernetes.pod_name) ?? ""}})
-          resource = push(resource, {"key": "k8s.container.name", "value": {"stringValue": string(.kubernetes.container_name) ?? ""}})
-          resource = push(resource, {"key": "k8s.node.name", "value": {"stringValue": string(.kubernetes.pod_node_name) ?? ""}})
-        } else {
-          resource = push(resource, {"key": "service.name", "value": {"stringValue": string(.service) ?? src}})
-        }
-        . = {"resourceLogs": [{
-          "resource": {"attributes": resource},
-          "scopeLogs": [{
-            "scope": {"name": "vector"},
-            "logRecords": [{
-              "timeUnixNano": ts,
-              "body": {"stringValue": body},
-              "severityText": severity,
-              "attributes": record_attrs
-            }]
-          }]
-        }]}
-    otlp_talos:
-      type: remap
-      inputs: [talos_parsed]
-      source: |
-        # One OTLP log record per event (codec otlp of the opentelemetry sink).
-        ts, _err = to_unix_timestamp(timestamp(.timestamp) ?? now(), unit: "nanoseconds")
-        attrs = {}
-        if is_object(.attributes) { attrs = object!(.attributes) }
-        level = downcase(string(attrs.level || attrs.lvl || attrs.severity || .level || "") ?? "")
-        severity = if includes(["error", "err", "fatal", "panic", "crit", "critical", "alert", "emerg"], level) {
-          "ERROR"
-        } else if includes(["warn", "warning"], level) {
-          "WARN"
-        } else if includes(["debug", "trace"], level) {
-          "DEBUG"
-        } else if level == "" { "UNSPECIFIED" } else { "INFO" }
-        record_attrs = [{"key": "parse_failed", "value": {"boolValue": .parse_failed == true}}]
-        for_each(attrs) -> |k, v| {
-          s = if is_string(v) { string!(v) } else { encode_json(v) }
-          record_attrs = push(record_attrs, {"key": k, "value": {"stringValue": s}})
-        }
-        src = string(.log_source) ?? "pods"
-        body = string(attrs.msg || attrs.message) ?? string(.message) ?? ""
-        resource = [
-          {"key": "log.source", "value": {"stringValue": src}},
-          {"key": "host.name", "value": {"stringValue": string(.host) ?? ""}}
-        ]
-        if src == "pods" {
-          resource = push(resource, {"key": "service.name", "value": {"stringValue": string(.kubernetes.container_name) ?? "unknown"}})
-          resource = push(resource, {"key": "k8s.namespace.name", "value": {"stringValue": string(.kubernetes.pod_namespace) ?? ""}})
-          resource = push(resource, {"key": "k8s.pod.name", "value": {"stringValue": string(.kubernetes.pod_name) ?? ""}})
-          resource = push(resource, {"key": "k8s.container.name", "value": {"stringValue": string(.kubernetes.container_name) ?? ""}})
-          resource = push(resource, {"key": "k8s.node.name", "value": {"stringValue": string(.kubernetes.pod_node_name) ?? ""}})
-        } else {
-          resource = push(resource, {"key": "service.name", "value": {"stringValue": string(.service) ?? src}})
-        }
-        . = {"resourceLogs": [{
-          "resource": {"attributes": resource},
-          "scopeLogs": [{
-            "scope": {"name": "vector"},
-            "logRecords": [{
-              "timeUnixNano": ts,
-              "body": {"stringValue": body},
-              "severityText": severity,
-              "attributes": record_attrs
-            }]
-          }]
-        }]}
   sinks:
-    # OTLP/HTTP to the SigNoz collector, memory buffers only (no disk: eMMC).
-    # Pods block when full (the kubelet keeps the files, Vector resumes from
-    # its checkpoint); Talos drops the newest (counted in
-    # vector_component_discarded_events_total).
-    signoz_pods:
-      type: opentelemetry
-      inputs: [otlp_pods]
-      protocol:
-        type: http
-        uri: http://signoz-otel-collector.signoz.svc.cluster.local:4318/v1/logs
-        method: post
-        encoding:
-          codec: otlp
-      buffer:
-        type: memory
-        max_size: 33554432
-        when_full: block
-    signoz_talos:
-      type: opentelemetry
-      inputs: [otlp_talos]
-      protocol:
-        type: http
-        uri: http://signoz-otel-collector.signoz.svc.cluster.local:4318/v1/logs
-        method: post
-        encoding:
-          codec: otlp
-      buffer:
-        type: memory
-        max_size: 33554432
-        when_full: drop_newest
     prometheus:
       type: prometheus_exporter
       inputs: [vector_metrics, parse_metrics, audit_metrics]
