@@ -28,8 +28,9 @@ spec:
           automountServiceAccountToken: false
           containers:
           - command:
-            - python3
-            - /scripts/language_tags.py
+            - sh
+            - -c
+            - python3 /scripts/language_tags.py && python3 /scripts/genre_tags.py
             env:
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
