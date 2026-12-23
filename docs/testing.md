@@ -55,7 +55,12 @@ their script runs, and the script fails when one is missing.
   `tests/test_precommit_parity.py` fails when the hook list and the CI steps
   drift.
 - `render`:
-  - render every Application, kubeconform against pinned schemas
+  - render every Application, kubeconform against pinned schemas. CI runs
+    Helm 3 (`HELM_VERSION`); Argo CD's repo-server bundles Helm 4 (v4.3.3
+    in Argo CD v3.6.7, read on 2026-12-23), which denies every external
+    `$ref` in a chart's `values.schema.json`. `render_apps.py` embeds the
+    schemas a chart bundles under `$defs`, keeping their `$id`, so the
+    render validates offline under both (#2256).
   - `scripts/ci/kyverno.sh`: the vendor check, the policy unit tests in
     `policies/kyverno/tests/`, then the policies in `policies/kyverno/` and
     `policies/kyverno/upstream/` over every file in `deploy/`

@@ -43,8 +43,8 @@ not use, so a cache saved after it holds only the pinned charts. Helm loads
 every remote `$ref` in values.schema.json at template time, without retry, so
 one failed request fails the render; when a schema in the same archive
 declares that URL as its `$id` (immich bundles the bjw-s common schema it
-refers to), the chart is templated from an extracted copy whose ref points at
-that file instead.
+refers to), the chart is templated from an extracted copy whose schema embeds
+that one, so the ref resolves without a load (Helm 4 denies every load).
 
 Output (CI scratch, not deploy/): <out>/<app>/manifests.yaml, all of an
 Application's objects in one file (legacy apps under <out>/legacy/<app>/,
@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 import fnmatch
 import json
 import os
@@ -156,27 +157,30 @@ def sources_of(app: dict) -> list[dict]:
     return []
 
 
-def rewrite_refs(node, target: dict[str, str]) -> int:
-    """Point every `$ref` whose URL (before `#`) is a key of target at its value; return the count."""
-    count = 0
+def schema_ids_and_refs(node, ids: set[str], refs: set[str]) -> None:
+    """Collect the `$id` URLs (before `#`) of node and its subschemas, and the URLs its `$ref`s point at."""
     if isinstance(node, dict):
-        ref = node.get("$ref")
-        if isinstance(ref, str):
-            base, sep, fragment = ref.partition("#")
-            if base in target:
-                node["$ref"] = target[base] + sep + fragment
-                count += 1
+        for key, out in (("$id", ids), ("$ref", refs)):
+            value = node.get(key)
+            if isinstance(value, str):
+                out.add(value.partition("#")[0])
         children = node.values()
     elif isinstance(node, list):
         children = node
     else:
-        return 0
-    return count + sum(rewrite_refs(child, target) for child in children)
+        return
+    for child in children:
+        schema_ids_and_refs(child, ids, refs)
 
 
 def local_schema_refs(archive: Path, scratch: Path) -> Path:
-    """The chart to template: the archive, or an extracted copy whose remote
-    schema refs point at the schemas in the archive that declare those URLs as `$id`."""
+    """The chart to template: the archive, or an extracted copy whose schemas embed,
+    under `$defs`, the schemas in the archive that their remote refs name as `$id`.
+
+    The embedded copy keeps its `$id`, so the JSON Schema compiler resolves the
+    ref without loading a URL: no network under Helm 3, and Helm 4 denies every
+    external load (#2256). A schema that already embeds the `$id` is left as is.
+    """
     with tarfile.open(archive) as tf:
         schemas = {}
         for member in tf.getmembers():
@@ -185,16 +189,29 @@ def local_schema_refs(archive: Path, scratch: Path) -> Path:
                     schemas[member.name] = json.load(tf.extractfile(member))
                 except ValueError:
                     continue  # helm template reports it
-        dest = Path(tempfile.mkdtemp(prefix="chart-", dir=scratch))
-        target = {
-            str(s["$id"]).partition("#")[0]: (dest / name).as_uri()
-            for name, s in schemas.items()
+        bundled = {
+            str(s["$id"]).partition("#")[0]: copy.deepcopy(s)
+            for s in schemas.values()
             if isinstance(s, dict) and str(s.get("$id", "")).startswith(("http://", "https://"))
         }
-        changed = [name for name, s in schemas.items() if rewrite_refs(s, target)]
+        changed = []
+        for name, schema in schemas.items():
+            if not isinstance(schema, dict):
+                continue
+            while True:  # an embedded schema can refer to another bundled one
+                ids: set[str] = set()
+                refs: set[str] = set()
+                schema_ids_and_refs(schema, ids, refs)
+                missing = sorted(url for url in refs - ids if url in bundled)
+                if not missing:
+                    break
+                for url in missing:
+                    schema.setdefault("$defs", {})[url] = bundled[url]
+                if name not in changed:
+                    changed.append(name)
         if not changed:
-            dest.rmdir()
             return archive
+        dest = Path(tempfile.mkdtemp(prefix="chart-", dir=scratch))
         tf.extractall(dest, filter="data")
         top = tf.getnames()[0].partition("/")[0]
     for name in changed:
