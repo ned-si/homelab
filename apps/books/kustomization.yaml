@@ -11,6 +11,8 @@ resources:
   # restic CronJobs for the config volumes and the ebook library, plus the
   # monthly prune.
   - backup.yaml
+  # Web-sized comic pages, run by hand (docs/books.md#web-sized-pages).
+  - web-pages.yaml
 # Calibre-Web's comic reader patched for phones, mounted over the upstream
 # files (docs/books.md#comic-reader). The name hash restarts the pod on a change.
 configMapGenerator:

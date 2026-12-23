@@ -434,6 +434,61 @@ def test_twenty_files_a_run_in_natural_order_oldest_torrent_first(mod, fake, box
     assert "manga-ingested" in fake.torrents[0]["tags"]
 
 
+def test_no_new_file_after_the_time_budget(mod, fake, box, capsys, monkeypatch):
+    monkeypatch.setattr(mod, "BUDGET", -1)
+    _, folder = torrent(fake, box, 1)
+    cbz(folder / "Example Saga v1.cbz")
+    code, out = box.run(mod, capsys)
+    assert code == 0
+    assert out[-1] == "torrents 1, copied 0, skipped 0 (), pending 1"
+    assert box.files() == []
+    assert "manga-ingested" not in fake.torrents[0]["tags"]
+
+
+BIG_PAGE = b"\xff\xd8\xff\xe0" + b"x" * 1_500_001  # over WEB_PAGE_BYTES
+
+
+def big_cbz(path):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("001.png", BIG_PAGE)
+        z.writestr("002.jpg", JPEG)
+    return path
+
+
+def pages_of(path):
+    with zipfile.ZipFile(path) as z:
+        return {n: z.read(n) for n in z.namelist() if n != "ComicInfo.xml"}, z
+
+
+def test_cbz_over_the_limits_goes_in_with_web_sized_pages(mod, fake, box, capsys, monkeypatch):
+    monkeypatch.setattr(mod, "web_page", lambda data: b"\xff\xd8web")
+    t, folder = torrent(fake, box, 1)
+    src = big_cbz(folder / "Example Saga v02.cbz")
+    before = sha(src)
+    code, out = box.run(mod, capsys)
+    assert code == 0 and f"{t['hash']} 1 copied" in out
+    pages, z = pages_of(box.ingest / "Example Saga, Vol. 2.cbz")
+    assert pages == {"001.jpg": b"\xff\xd8web", "002.jpg": JPEG}
+    assert z.getinfo("001.jpg").compress_type == zipfile.ZIP_STORED
+    assert calibre(z.comment)[:2] == ("Example Saga", 2)
+    assert sha(src) == before
+    assert list((box.work / "tmp").iterdir()) == []
+
+
+def test_unreadable_page_goes_in_at_full_size(mod, fake, box, capsys, monkeypatch):
+    def broken(data):
+        raise mod.BadArchive("page UnidentifiedImageError")
+    monkeypatch.setattr(mod, "web_page", broken)
+    t, folder = torrent(fake, box, 1)
+    big_cbz(folder / "Example Saga v02.cbz")
+    code, out = box.run(mod, capsys)
+    assert code == 0 and f"{t['hash']} 1 copied" in out
+    assert "WARNING pages kept at full size: page UnidentifiedImageError" in out
+    pages, _ = pages_of(box.ingest / "Example Saga, Vol. 2.cbz")
+    assert pages == {"001.png": BIG_PAGE, "002.jpg": JPEG}
+    assert list((box.work / "tmp").iterdir()) == []
+
+
 def test_single_file_torrent(mod, fake, box, capsys):
     t, folder = torrent(fake, box, 1, single="Example Saga v08.cbz")
     cbz(folder / "Example Saga v08.cbz")

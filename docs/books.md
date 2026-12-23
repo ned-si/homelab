@@ -375,6 +375,79 @@ A manga volume (171 pages, 22 MB CBZ) converts in about 30 s and gives a
 60 MB AZW3: one page per image at the source size, landscape spreads split
 in two.
 
+## Web-sized pages
+
+The comic reader in the browser downloads the whole CBZ and draws every
+page at its own size, so print-size pages are slow and crash phones. A CBZ
+in the library therefore has pages of at most 2400 px on the long side and
+1.5 MB. A page over either limit is re-encoded as JPEG, quality 80, long
+side 2400 px at most, named `.jpg`; other pages, `ComicInfo.xml` and the
+ZIP comment stay as they are. 2400 px keeps desktop reading sharp and is
+about the height of a Kindle Scribe (2480 px).
+
+- `manga-ingest` writes its copy with web-sized pages; the seeding file is
+  the original.
+- Any other CBZ in the library (a BD converted by hand, a pack hardlinked
+  into `books/ingest`) is web-sized by the job below, run after the import
+  with the new book ids in `BOOK_IDS`.
+
+The job is the suspended CronJob `calibre-web-pages`
+(`apps/books/web-pages.yaml`), run by hand. It uses the Calibre-Web
+Automated image (Pillow, `calibredb`), as uid 1000. For each CBZ in
+`metadata.db`, by book id, it:
+
+1. skips the book when its pages are within the limits (`web-sized`), when
+   its original is already in `books/originals` (`converted`), when the file
+   is missing (`missing`) or not a ZIP (`bad-archive`);
+2. takes an online copy of `metadata.db` to
+   `books/.web-pages/backups/metadata-<utc>.db`, once per run and after an
+   `integrity_check`; the last 7 are kept;
+3. writes the web-sized copy to `books/.web-pages/tmp/` and checks its CRCs
+   and page count; a page Pillow cannot read skips the book (`bad-page`);
+4. moves the original to `books/originals/<author>/<title> (<id>)/`, the
+   same path as in the library, then replaces the book's CBZ with
+   `calibredb add_format` (it replaces an existing format by default), so
+   `metadata.db` has the new size.
+
+When `calibredb` fails, the original goes back to its library path and the
+run stops (`KubeJobFailed`, reviewed, never paged). A run cut short between the move and the
+write leaves the original in `books/originals` and the library file
+missing or broken; the next run puts the original back first. The log
+names book ids, never titles. Settings (environment of the CronJob):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LIMIT` | `10` | Books converted per run; `0` for all |
+| `BOOK_IDS` | empty | Only these Calibre book ids (space or comma separated) |
+| `DRY_RUN` | `0` | `1` lists what it would convert and writes nothing |
+| `TIME_BUDGET` | `21600` | Seconds; no new book is started after it |
+
+Bulk replacement is a risky change: Monday to Friday, during the day. A dry
+run, one batch of 10 (the default `LIMIT`), a check of those books in the
+reader, then the rest:
+
+```sh
+env='.spec.template.spec.containers[0].env[]'
+kubectl -n books create job calibre-web-pages-dry --from=cronjob/calibre-web-pages --dry-run=client -o yaml \
+  | yq "($env | select(.name == \"DRY_RUN\")).value = \"1\" | ($env | select(.name == \"LIMIT\")).value = \"0\"" \
+  | kubectl create -f -
+kubectl -n books create job calibre-web-pages-batch1 --from=cronjob/calibre-web-pages
+kubectl -n books create job calibre-web-pages-rest --from=cronjob/calibre-web-pages --dry-run=client -o yaml \
+  | yq "($env | select(.name == \"LIMIT\")).value = \"0\"" \
+  | kubectl create -f -
+kubectl -n books logs job/calibre-web-pages-rest | tail -1
+```
+
+Expected last line: `books <n>, converted <n> (<MB> MB -> <MB> MB), skipped
+<n> (<reason> <n>, ...), pending 0, originals <n> (<GiB> GiB)`; a dry run
+says `would convert <n> (<MB> MB)`. `pending` above 0 means `LIMIT` or the
+time budget ended the run: run it again. Delete each Job when done
+(`kubectl -n books delete job <name>`).
+
+The originals are not backed up, like the CBZ in the library. A book goes
+back to its original with `calibredb add_format` of that file, from a pod
+with the job's image and mounts.
+
 ## Backups
 
 CronJob `books-config-backup-audiobookshelf` (05:10) copies
@@ -432,6 +505,12 @@ The audiobook and podcast files are not backed up, like the media library.
   makes better comic files (full screen, manga order), but its AZW3 and
   MOBI output needs Amazon's Kindle Previewer (Windows and macOS) or the
   discontinued x86 KindleGen, so it cannot run in the arm64 cluster.
+- Web-sized copies in the library rather than a second, phone-only format:
+  the browser reader opens the library's CBZ and nothing else, and one file
+  per book keeps Kindle conversion and downloads the same. The originals
+  stay on the NAS, outside the library, so print quality is not lost; the
+  alternative, dropping them, saves about 55 GB and leaves a re-download
+  as the only way back.
 
 - Comics on phones through a patched Calibre-Web reader rather than an
   OPDS comic app or a second reader: Calibre-Web's OPDS takes a local
