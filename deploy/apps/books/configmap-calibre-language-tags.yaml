@@ -145,6 +145,70 @@ data:
 
     if __name__ == "__main__":
         sys.exit(main())
+  series_entry_tags.py: |
+    import os, sqlite3, sys
+
+    TAG = "Début de série"
+    LANGS = ("EN", "FR", "ES")
+    DB = os.environ.get("CALIBRE_DB", "/calibre-library/metadata.db")
+    # Tag names compare without case, as in Calibre's schema.
+    LANG_TAGS = """
+        SELECT bt.book, t.name FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+        WHERE t.name IN (?, ?, ?)"""
+    VOLUMES = """
+        SELECT b.id, b.series_index, s.series FROM books b
+        JOIN books_series_link s ON s.book = b.id"""
+    HAVE = """
+        SELECT bt.id, bt.book FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+        WHERE t.name = ?"""
+    def entry_tags(con):
+        """Moves the tag to the lowest volume of each series and language tag.
+
+        Returns (entries, books tagged, books untagged)."""
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            langs = {}
+            for book, name in con.execute(LANG_TAGS, LANGS):
+                langs.setdefault(book, set()).add(name.upper())
+            # A book competes in each of its language groups; one without a
+            # language tag in the series' group None. Ties go to the lowest id.
+            best = {}
+            for book, index, series in con.execute(VOLUMES).fetchall():
+                for lang in langs.get(book) or {None}:
+                    key = (series, lang)
+                    best[key] = min(best.get(key, (index, book)), (index, book))
+            want = {book for _, book in best.values()}
+            # The job owns the tag: anywhere else (a standalone, a later
+            # volume, a hand edit) it goes.
+            have = con.execute(HAVE, (TAG,)).fetchall()
+            add = sorted(want - {book for _, book in have})
+            drop = [(link, book) for link, book in have if book not in want]
+            if add:
+                con.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (TAG,))
+                tag_id = con.execute("SELECT id FROM tags WHERE name = ?", (TAG,)).fetchone()[0]
+                con.executemany("INSERT INTO books_tags_link (book, tag) VALUES (?, ?)",
+                                [(b, tag_id) for b in add])
+            con.executemany("DELETE FROM books_tags_link WHERE id = ?", [(link,) for link, _ in drop])
+            dropped = {book for _, book in drop}
+            con.executemany("INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)",
+                            [(b,) for b in sorted(set(add) | dropped)])
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        return len(want), len(add), len(dropped)
+    def main():
+        con = sqlite3.connect(f"file:{DB}?mode=rw", uri=True, timeout=60, isolation_level=None)
+        try:
+            entries, tagged, untagged = entry_tags(con)
+        finally:
+            con.close()
+        print(f"series entries {entries}: tagged {tagged}, untagged {untagged}")
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
 kind: ConfigMap
 metadata:
   name: calibre-language-tags
