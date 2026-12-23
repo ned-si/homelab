@@ -11,7 +11,7 @@
 # restricted: gateway, argo, cert-manager, external-dns,
 #   kubelet-serving-cert-approver, metrics-server, trivy-system, kyverno,
 #   headlamp, hubble, home, system-upgrade, pentest, website,
-#   homelab-dashboard, jamulus, seerr, mealie, paperless.
+#   homelab-dashboard, jamulus, seerr, mealie, paperless, syncthing.
 # Below restricted, and why:
 #   democratic-csi  privileged: the node plugin needs host namespaces,
 #                   hostPath and privileged containers to attach iSCSI disks.
@@ -26,9 +26,9 @@
 #                   library on immich-data, with CHOWN, DAC_OVERRIDE and
 #                   FOWNER; immich-library-backup-local mounts the NAS as an
 #                   NFS volume.
-#   keycloak, syncthing
-#                   baseline until their flip, one pull request each (#1020):
-#                   scripts/psa-readiness.sh reads READY for both.
+#   keycloak
+#                   baseline until its flip, the last pull request of #1020:
+#                   scripts/psa-readiness.sh reads READY for it.
 #   ingress         baseline: unused, holds no pods (#1022).
 #
 # `argocd.argoproj.io/sync-options: Delete=false,Prune=false`: Argo CD never
@@ -424,7 +424,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Delete=false,Prune=false
   labels:
-    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
 ---
