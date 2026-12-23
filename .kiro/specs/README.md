@@ -100,6 +100,7 @@ Change specs, active:
 | [anime-manga-library](anime-manga-library/) | 2026-12-08 | #2312 | tasks 1-5: the anime profile, indexer, library, batch gate and manga ingest, then the confirmed series and volumes (tasks 6-7) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | tasks 1-3: the scope classifier, the daily full run, the path-scoped jobs |
+| [cnpg-drain-on-upgrade](cnpg-drain-on-upgrade/) | 2026-12-23 | #741 | tasks 1-3: the maintenance script and its kind proof, then drained runs on homelab-w-1 and the control planes |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [grafana-energy-dashboard](grafana-energy-dashboard/) | 2026-12-23 | #2872 | tasks 1-7: the sealed reader and tariffs, network, role, meters, rules, dashboard |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
