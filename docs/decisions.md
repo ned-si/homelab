@@ -939,3 +939,6 @@ policies and volume:
 - Grimmory (an ebook browser and reader at `library.lilalala.com`), tried
   and dropped on 2026-12-22: its browsing did not beat Calibre-Web once the
   library was cleaned up, and it sees new books only after a rescan.
+- Komga (a manga and comics reader at `comics.lilalala.com`), tried and
+  dropped on 2026-12-22: it makes one series per folder, and the Calibre
+  layout has one folder per volume, so a 25-volume series shows as 25.
