@@ -609,12 +609,6 @@ entries:
     reason: "Runtime detection that pages on critical events and blocks, in pods, kernel module loads from a file and unprivileged user namespaces."
     reason_fr: "Alerte sur les événements critiques et bloque dans les pods les modules noyau chargés d'un fichier et les *user namespaces* non privilégiés."
     link: "docs/observability.md#runtime-tetragon"
-  - name: SigNoz
-    quadrant: platform
-    ring: trial
-    reason: "Logs on ClickHouse, on trial as the one place for signals."
-    reason_fr: "Les *logs* sur ClickHouse, à l'essai comme endroit unique pour les signaux."
-    link: "#801"
   - name: Jamulus
     quadrant: platform
     ring: trial
@@ -745,6 +739,13 @@ entries:
     reason: "Peer to peer: each player sends to every other; a central server suits the cluster."
     reason_fr: "Pair à pair : chaque musicien envoie à tous les autres ; un serveur central convient mieux au cluster."
     link: "#1702"
+  - name: SigNoz
+    quadrant: platform
+    ring: hold
+    reason: "Removed on 2026-12-23: ClickHouse crash-looped, and logs alone took 2 cores and a 50 GiB volume."
+    reason_fr: "Retiré le 2026-12-23 : ClickHouse redémarrait en boucle, et les *logs* seuls prenaient 2 cœurs et un volume de 50 Gio."
+    link: "docs/decisions.md#signoz-removed"
+    moved: down
 
   # Infrastructure
   - name: Kubernetes
