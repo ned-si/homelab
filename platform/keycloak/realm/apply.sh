@@ -135,7 +135,7 @@ if ! [[ "$(conf master_frontend_url)" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
 fi
 # The pentest test user: one name each, its group never an OTP group.
 for v in "pentest_user:$(conf pentest_user)" "pentest_group:$(conf pentest_group)" \
-  "pentest_client:$(conf pentest_client)"; do
+  "pentest_client:$(conf pentest_client)" "onboarding_client:$(conf onboarding_client)"; do
   if ! [[ "${v#*:}" =~ ^[A-Za-z0-9_-]+$ ]]; then
     echo "FAIL platform.conf: ${v%%:*} is not one name: ${v#*:}" >&2
     bad=1
@@ -1301,6 +1301,57 @@ else
         "$(kc get "$rs/policy/$pid/dependentPolicies" -r "$REALM" --format csv --noquotes --fields name | sorted)"
     fi
   fi
+fi
+
+# --- platform.conf: the onboarding client --------------------------------------
+# Users and group membership of this realm only (docs/runbooks/add-a-person.md).
+OB_CLIENT=$(conf onboarding_client)
+OB_ROLES="manage-users query-groups view-users"
+if [ -z "$(client_id "$OB_CLIENT")" ]; then
+  echo "creating client $OB_CLIENT"
+  kc create clients -r "$REALM" -s clientId="$OB_CLIENT" -s protocol=openid-connect \
+    -s publicClient=false -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
+    -s implicitFlowEnabled=false -s serviceAccountsEnabled=true \
+    -s 'description=Admin API steps of docs/runbooks/add-a-person.md (platform.conf onboarding_client)' >/dev/null
+fi
+cid=$(client_id "$OB_CLIENT")
+if [ -z "$cid" ]; then
+  check "client $OB_CLIENT" present ""
+else
+  # The secret is never printed: only whether the live one matches.
+  var=$(env_name "$OB_CLIENT")
+  want=${!var:-}
+  field=secret
+  if usable "$want"; then
+    kc update "clients/$cid" -r "$REALM" -s "$field=$want"
+    live=$(kc get "clients/$cid/client-$field" -r "$REALM" | sed -n 's/^ *"value" : "\(.*\)",\{0,1\}$/\1/p')
+    if [ "$live" = "$want" ]; then got=matches; else got=differs; fi
+    check "client $OB_CLIENT $field ($var)" matches "$got"
+  else
+    echo "WARN client $OB_CLIENT: $var is unset or PENDING; client $field left as is" >&2
+  fi
+  unset want live
+
+  sa="service-account-$OB_CLIENT"
+  # Direct roles: view-users is a composite that adds query-users.
+  ob_roles() { kc get-roles -r "$REALM" --uusername "$sa" --cclientid realm-management \
+    --format csv --noquotes --fields name | sorted; }
+  for r in $(ob_roles); do
+    case " $OB_ROLES " in
+      *" $r "*) ;;
+      *)
+        echo "removing realm-management role $r from $sa"
+        kc remove-roles -r "$REALM" --uusername "$sa" --cclientid realm-management --rolename "$r"
+        ;;
+    esac
+  done
+  for r in $OB_ROLES; do
+    case " $(ob_roles) " in
+      *" $r "*) ;;
+      *) kc add-roles -r "$REALM" --uusername "$sa" --cclientid realm-management --rolename "$r" ;;
+    esac
+  done
+  check "client $OB_CLIENT realm-management roles" "$OB_ROLES" "$(ob_roles)"
 fi
 
 # Read back the realm flow and its binding.

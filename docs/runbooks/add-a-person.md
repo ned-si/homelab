@@ -128,16 +128,16 @@ their name.
 
 For agents and scripts: sub-step 1 (the user and both groups) through the
 Admin API, with `kubectl` to the cluster (LAN or tailnet), `curl` and
-`jq`, on the master client `realm-settings` (client credentials; a
-client limited to users and groups of `homelab` is #2151). An
+`jq`, on the `homelab` client `onboarding` (client credentials), which
+can manage users and group membership of `homelab` and nothing else
+(`platform.conf` `onboarding_client`). An
 agent never sets a password and never sends an e-mail (no
 `execute-actions-email`, no `send-verify-email`): sub-step 2 stays with
 the operator in the console. The person's name and address go from the
 operator's local file into the request only, never into chat, a file in
 git, an issue, a pull request or a log.
 
-1. Port-forward and a token per request (the master realm's tokens are
-   short-lived). The secret goes from `kubectl` to `curl`'s standard
+1. Port-forward and a token per request (the tokens are short-lived). The secret goes from `kubectl` to `curl`'s standard
    input and the token reaches `curl` as a header file, so neither is
    ever in a variable, an argument or the output:
 
@@ -146,11 +146,11 @@ git, an issue, a pull request or a log.
    PF=$!
    R=http://localhost:18080/admin/realms/homelab
    kc_token() {
-     kubectl -n keycloak get secret keycloak-automation -o jsonpath='{.data.REALM_SETTINGS_CLIENT_SECRET}' |
+     kubectl -n keycloak get secret keycloak-onboarding -o jsonpath='{.data.ONBOARDING_CLIENT_SECRET}' |
        base64 -d |
-       curl -sS -m 10 -d grant_type=client_credentials -d client_id=realm-settings \
+       curl -sS -m 10 -d grant_type=client_credentials -d client_id=onboarding \
          --data-urlencode client_secret@- \
-         http://localhost:18080/realms/master/protocol/openid-connect/token |
+         http://localhost:18080/realms/homelab/protocol/openid-connect/token |
        jq -r .access_token
    }
    api() { curl -sS -m 10 -H @<(printf 'Authorization: Bearer %s\n' "$(kc_token)") "$@"; }
