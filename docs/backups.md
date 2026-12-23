@@ -883,13 +883,15 @@ deletes one when its manifest leaves git.
   restore the fault.
 - **`paperless-consume`, `plex-transcode`, `jellyfin-cache`, Immich `thumbs/` and
   `encoded-video/`.** Drop-boxes, scratch and derived files.
-- **Data synced by Syncthing.** Every peer holds a full copy. Deletions propagate to
-  every peer, so every folder on the hub has trash-can File Versioning for 30 days
-  (#1102): a file deleted or replaced by a peer moves to `.stversions/` inside the
-  folder on `syncthing-pvc`, and Syncthing empties it after 30 days. The setting is
-  in `config/config.xml` on the same volume. The nightly `syncthing-backup`
-  snapshot holds the whole volume (see above), `.stversions/` included. A new
-  folder gets it the same way:
+- **Data synced by Syncthing, by design.** Every peer holds a full copy. Deletions
+  propagate to every peer, so every folder on the hub has trash-can File Versioning
+  for 30 days (#1102): a file deleted or replaced by a peer moves to `.stversions/`
+  inside the folder on `syncthing-pvc`, and Syncthing empties it after 30 days. The
+  setting is in `config/config.xml` on the same volume. The nightly
+  `syncthing-backup` snapshot still holds the folder and its `.stversions/`,
+  because its excludes match nothing on this layout
+  ([Consistency, per tag](#consistency-per-tag)); no check or restore step relies
+  on that copy. A new folder gets the versioning the same way:
 
   ```sh
   kubectl -n syncthing exec syncthing-0 -c syncthing -- env -u STGUIADDRESS \
