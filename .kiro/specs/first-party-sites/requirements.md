@@ -253,7 +253,7 @@ anything that helps an attacker or shows who is home.
 #### Acceptance criteria
 
 1. THE snapshot SHALL validate against the embedded JSON Schema of
-   `schema_version` 15 (`additionalProperties: false` at every level) and
+   `schema_version` 16 (`additionalProperties: false` at every level) and
    `Validate`, in the collector before every push and in the web role on
    every push. (`TestValidateAcceptsFixture`, `TestValidateRefuses`,
    `FuzzValidate`)
@@ -325,8 +325,8 @@ anything that helps an attacker or shows who is home.
 13. THE Cluster card SHALL have a "Databases and backups" group: for
     PostgreSQL the databases seen and up, WAL archiving, base backups,
     point-in-time recovery, restore tests and backup freshness; for the
-    other engines the SQLite apps and their backups, Valkey and Redis, and
-    ClickHouse, the last two marked not backed up. Each status SHALL turn
+    other engines the SQLite apps and their backups, and Valkey and Redis,
+    marked not backed up. Each status SHALL turn
     where its CNPG, backup-verify or backup-freshness alert fires, and a
     scrape gap under 10 minutes SHALL change none. (`TestDatabaseRules`,
     `TestDatabaseTiles`, `TestEngineTiles`;

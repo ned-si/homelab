@@ -416,7 +416,6 @@ func TestValidateRefuses(t *testing.T) {
 		{"sqlite_backup_fresh above sqlite_count", func(d map[string]any) { obj(d, "cluster", "databases")["sqlite_backup_fresh"] = 10 }, false},
 		{"sqlite restore counts above sqlite_count", func(d map[string]any) { obj(d, "cluster", "databases")["sqlite_restore_failed"] = 6 }, false},
 		{"valkey_redis_up above count", func(d map[string]any) { obj(d, "cluster", "databases")["valkey_redis_up"] = 4 }, false},
-		{"clickhouse_up above count", func(d map[string]any) { obj(d, "cluster", "databases")["clickhouse_up"] = 2 }, false},
 		// Version 13: the databases not yet due their first restore test.
 		{"version 12", func(d map[string]any) { d["schema_version"] = 12 }, false},
 		{"no restore_pending", func(d map[string]any) { delete(obj(d, "cluster", "databases"), "restore_pending") }, false},
@@ -425,6 +424,9 @@ func TestValidateRefuses(t *testing.T) {
 		// Version 15: the libraries moved to the household portal.
 		{"version 14", func(d map[string]any) { d["schema_version"] = 14 }, false},
 		{"a libraries block", func(d map[string]any) { d["libraries"] = map[string]any{"as_of": "2026-11-20T17:00:00+01:00"} }, false},
+		// Version 16: ClickHouse removed with SigNoz.
+		{"version 15", func(d map[string]any) { d["schema_version"] = 15 }, false},
+		{"a clickhouse_count", func(d map[string]any) { obj(d, "cluster", "databases")["clickhouse_count"] = 1 }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

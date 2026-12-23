@@ -157,7 +157,7 @@ var shown = []ShownApp{
 	{ID: "syncthing", Name: "Syncthing", SLOApp: "syncthing"},
 	{ID: "keycloak", Name: "Keycloak", SLOApp: "auth"},
 	{ID: "observability", Name: "Observability", SLOApp: "observability",
-		ProbeApps: []string{"grafana", "signoz", "prometheus", "alertmanager"}},
+		ProbeApps: []string{"grafana", "prometheus", "alertmanager"}},
 	{ID: "landing", Name: "Landing page", SLOApp: "nedsi"},
 	{ID: "blog", Name: "Blog", SLOApp: "blog"},
 	{ID: "homelab", Name: "Homelab dashboard", SLOApp: "homelab"},

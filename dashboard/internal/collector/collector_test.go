@@ -113,8 +113,6 @@ func fakeDatabases() map[string]float64 {
 		"cluster:sqlite_restore_failed:count":                  0,
 		"cluster:valkey_redis_instances:count":                 3,
 		"cluster:valkey_redis_instances_up:count":              3,
-		"cluster:clickhouse_instances:count":                   1,
-		"cluster:clickhouse_instances_up:count":                1,
 	}
 }
 

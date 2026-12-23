@@ -524,7 +524,6 @@ func engineTiles(l *locale, d snapshot.Databases) []tile {
 		sqliteLabel = "db.sqlite"
 		backupLabel = "db.sqlite-backups"
 		valkeyLabel = "db.valkey"
-		chLabel     = "db.clickhouse"
 	)
 	seen := l.t("db.seen")
 	server := func(label string, count, up int, note string) tile {
@@ -547,8 +546,7 @@ func engineTiles(l *locale, d snapshot.Databases) []tile {
 		backups.Status, backups.Word = sqliteBackupStatus(l, d.SQLiteBackupFresh, d.SQLiteRestoreFailed, d.SQLiteCount)
 	}
 	return []tile{sqlite, backups,
-		server(valkeyLabel, d.ValkeyRedisCount, d.ValkeyRedisUp, "db.valkey.note"),
-		server(chLabel, d.ClickHouseCount, d.ClickHouseUp, "db.clickhouse.note")}
+		server(valkeyLabel, d.ValkeyRedisCount, d.ValkeyRedisUp, "db.valkey.note")}
 }
 
 func bandTile(l *locale, t tile, b band) tile {

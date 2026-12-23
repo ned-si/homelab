@@ -481,7 +481,7 @@
 </div>
 </div>
 </div>
-<p class="meta">Les apps qui gardent leur base dans SQLite, un fichier dans le volume de l’app, sont copiées vers S3 chaque nuit avec restic. La plupart des copies sont faites pendant que l’app tourne, et le test de restauration hebdomadaire vérifie les fichiers de base qu’il couvre. Valkey, Redis et ClickHouse contiennent des files d’attente, des caches et de la télémétrie qui se reconstruisent ou expirent, ils ne sont donc pas sauvegardés.</p>
+<p class="meta">Les apps qui gardent leur base dans SQLite, un fichier dans le volume de l’app, sont copiées vers S3 chaque nuit avec restic. La plupart des copies sont faites pendant que l’app tourne, et le test de restauration hebdomadaire vérifie les fichiers de base qu’il couvre. Valkey et Redis contiennent des files d’attente et des caches qui se reconstruisent, ils ne sont donc pas sauvegardés.</p>
 <div class="tiles">
 <div class="tile">
 <p class="tile-label">SQLite</p>
@@ -506,15 +506,6 @@
 <p class="tile-detail">Vues sur les 24 h glissantes</p>
 <p class="tile-detail">3 en service</p>
 <p class="tile-detail">En mémoire, sans sauvegarde</p>
-</div>
-</div>
-<div class="tile">
-<p class="tile-label">ClickHouse</p>
-<div class="tile-body">
-<p class="tile-value ok">1<span class="unit"> instance</span> <span class="status ok">En service</span></p>
-<p class="tile-detail">Vues sur les 24 h glissantes</p>
-<p class="tile-detail">1 en service</p>
-<p class="tile-detail">Les logs et les traces expirent, sans sauvegarde</p>
 </div>
 </div>
 </div>

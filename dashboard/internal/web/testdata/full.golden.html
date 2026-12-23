@@ -481,7 +481,7 @@
 </div>
 </div>
 </div>
-<p class="meta">The apps that keep their database in SQLite, a file in the app&#39;s volume, are copied to S3 every night with restic. Most copies are taken while the app runs, and the weekly restore test checks the database files it covers. Valkey, Redis and ClickHouse hold queues, caches and telemetry that are rebuilt or expire, so they are not backed up.</p>
+<p class="meta">The apps that keep their database in SQLite, a file in the app&#39;s volume, are copied to S3 every night with restic. Most copies are taken while the app runs, and the weekly restore test checks the database files it covers. Valkey and Redis hold queues and caches that are rebuilt, so they are not backed up.</p>
 <div class="tiles">
 <div class="tile">
 <p class="tile-label">SQLite</p>
@@ -506,15 +506,6 @@
 <p class="tile-detail">Seen in the rolling 24 h</p>
 <p class="tile-detail">3 up</p>
 <p class="tile-detail">In memory, not backed up</p>
-</div>
-</div>
-<div class="tile">
-<p class="tile-label">ClickHouse</p>
-<div class="tile-body">
-<p class="tile-value ok">1<span class="unit">instance</span> <span class="status ok">Up</span></p>
-<p class="tile-detail">Seen in the rolling 24 h</p>
-<p class="tile-detail">1 up</p>
-<p class="tile-detail">Logs and traces expire, not backed up</p>
 </div>
 </div>
 </div>

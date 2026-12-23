@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 15
+const Version = 16
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
@@ -152,8 +152,7 @@ type Databases struct {
 	RestoreMedianSeconds  *int     `json:"restore_median_seconds"`
 	Freshness30d          *float64 `json:"freshness_30d"`
 	// The other engines (docs/homelab-dashboard.md#other-engines): SQLite
-	// apps from a reviewed inventory, Valkey/Redis and ClickHouse instances
-	// by image.
+	// apps from a reviewed inventory, Valkey/Redis instances by image.
 	SQLiteCount         int `json:"sqlite_count"`
 	SQLiteUp            int `json:"sqlite_up"`
 	SQLiteBackupFresh   int `json:"sqlite_backup_fresh"`
@@ -161,8 +160,6 @@ type Databases struct {
 	SQLiteRestoreFailed int `json:"sqlite_restore_failed"`
 	ValkeyRedisCount    int `json:"valkey_redis_count"`
 	ValkeyRedisUp       int `json:"valkey_redis_up"`
-	ClickHouseCount     int `json:"clickhouse_count"`
-	ClickHouseUp        int `json:"clickhouse_up"`
 }
 
 // NodeUse is one node's utilisation, saturation and errors, in percent
@@ -573,7 +570,6 @@ func (c *Cluster) check() []error {
 		{"sqlite_backup_fresh", "sqlite_count", d.SQLiteBackupFresh, d.SQLiteCount},
 		{"sqlite_restore_passed + sqlite_restore_failed", "sqlite_count", d.SQLiteRestorePassed + d.SQLiteRestoreFailed, d.SQLiteCount},
 		{"valkey_redis_up", "valkey_redis_count", d.ValkeyRedisUp, d.ValkeyRedisCount},
-		{"clickhouse_up", "clickhouse_count", d.ClickHouseUp, d.ClickHouseCount},
 	} {
 		if f.n > f.count {
 			errs = append(errs, fmt.Errorf("cluster.databases: %s %d above %s %d", f.name, f.n, f.of, f.count))

@@ -61,7 +61,7 @@ nothing else leaves the web pod.
 ### The snapshot
 
 `snapshot.json` is the only thing that crosses from the collector to the
-web role: `schema_version` 15, `generated_at`, and one block per card, each
+web role: `schema_version` 16, `generated_at`, and one block per card, each
 with its own `as_of`.
 
 | Block | Holds |
@@ -265,8 +265,8 @@ page at once, and one that never gets a snapshot pages after 48 h. A
 shorter stall, a stale block and `github_token_valid` at 0 are INFO on the
 Automation dashboard. Tests: `tests/prometheus/homelab_dashboard_test.yaml`.
 
-Both roles log JSON lines (`log/slog`) to stdout, which Vector ships to
-SigNoz; accepted pushes are counted, not logged.
+Both roles log JSON lines (`log/slog`) to stdout, read with `kubectl logs`;
+accepted pushes are counted, not logged.
 
 ## Operate
 
@@ -281,7 +281,7 @@ minutes old.
 
 | Task | How |
 | --- | --- |
-| Logs | `kubectl -n homelab-dashboard logs deploy/homelab-dashboard-collector --since=1h`; the web role logs one JSON line per request, also in SigNoz |
+| Logs | `kubectl -n homelab-dashboard logs deploy/homelab-dashboard-collector --since=1h`; the web role logs one JSON line per request |
 | Force a push | `kubectl -n homelab-dashboard rollout restart deploy/homelab-dashboard-collector` |
 | Stale figures | the alert [HomelabDashboardSnapshotStale](runbooks/alerts/HomelabDashboardSnapshotStale.md) (no accepted push for 48 h) |
 | Probe | `probe_success{app="homelab"}`, job `blackbox-public`, in the SLO like every user-facing app ([sre.md](sre.md)) |
@@ -515,7 +515,7 @@ the days summer time starts and ends), the last one from midnight to now
 | Availability, one per shown app | State ("Up", "Down", "No data"), the rolling 30 days, the error budget left, 30 daily bars, the last one today so far | for the bars, the expression of the `slo:probe_error` rules over each day: probe results and failed scrapes, with gaps between scrapes as failed probes; `slo:availability:ratio_rate30d`, `slo:error_budget_remaining:ratio_rate30d` ([sre.md](sre.md#service-level)) |
 | Cluster | Per node and for the NAS: utilisation, saturation, errors (USE); at the Gateway: requests per second, `5xx` share and p95 over a rolling 5 min (RED); Argo CD Synced and Healthy, restarts over a rolling 24 h, volumes, versions | node-exporter, kube-state-metrics, `truenas_*`, Envoy, `argocd_app_info`, kubelet volume stats, all summed in PromQL |
 | Cluster, Databases and backups | Over every CloudNativePG database, no name: the databases seen in the rolling 24 h, how many are up and the data they hold; WAL archiving (archiving, files archived in the rolling 24 h); base backups in the rolling 26 h and the oldest; the shortest point-in-time recovery window; the weekly restore tests passed in the rolling 8 days, the rows compared and the median time to a restored copy; the lowest backup freshness over the rolling 30 days | The label-free `cluster:cnpg_*` aggregates of PrometheusRule `homelab-databases` ([backups.md](backups.md#reading-the-results)) and `min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})` |
-| Cluster, Databases and backups, other engines | The SQLite apps seen in the rolling 24 h and up, their nightly backups in the rolling 26 h and the restore tests passed in the rolling 8 days; the Valkey/Redis and ClickHouse instances seen and up, marked not backed up | The label-free `cluster:sqlite_*`, `cluster:valkey_redis_instances*` and `cluster:clickhouse_instances*` aggregates of the same PrometheusRule ([Other engines](#other-engines)) |
+| Cluster, Databases and backups, other engines | The SQLite apps seen in the rolling 24 h and up, their nightly backups in the rolling 26 h and the restore tests passed in the rolling 8 days; the Valkey/Redis instances seen and up, marked not backed up | The label-free `cluster:sqlite_*` and `cluster:valkey_redis_instances*` aggregates of the same PrometheusRule ([Other engines](#other-engines)) |
 | Project | The four DORA metrics with their band and the overall level (the lowest of the four bands, "No data" when one is missing), the rework rate without a band, Renovate's share, the median `ci` run, the last five `ci` runs on `main` | GitHub, the `action: human` alerts ([DORA figures](#dora-figures)) |
 | Supply chain | Per first-party image (`homelab-dashboard`, `homelab-site`): "Build L2" when Kyverno verified its provenance on every Pod with a report, "Verified", "Not verified" or "No data", and the builder | `kyverno_policyreport_result_info{policy="verify-own-images"}` from kube-state-metrics, joined with `kube_pod_container_info` by Pod and counted per image ([Provenance](#provenance), [Which SLSA build level](#which-slsa-build-level)) |
 | Supply chain, Scorecard | The repository's OpenSSF Scorecard score out of 10 and the date of its run, every check in alphabetical order with its score in its status colour (or "Not applicable" when Scorecard gives `-1`), Scorecard's reason and, under Branch-Protection, Code-Review, Contributors and Signed-Releases, a note saying why the score is on purpose; Vulnerabilities shows the applicable findings of our own code instead of its score ("OK" at 0, "Warning" above), with Scorecard's score and count as all findings, incl. not applicable; a link to the [full report](https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab) | `https://api.securityscorecards.dev/projects/github.com/ned-si/homelab`, hourly, no token ([Scorecard](#scorecard)); `vuln:applicable:count{scan="own-code"}` ([observability.md](observability.md#applicable-findings)) |
@@ -536,7 +536,7 @@ GitHub's runners, which Envoy cannot tell apart, so the Gateway tiles say
 so.
 
 The shown apps are Immich, Mealie, Paperless-ngx, Plex, Syncthing,
-Keycloak, Observability (Grafana, SigNoz, Prometheus and Alertmanager), the
+Keycloak, Observability (Grafana, Prometheus and Alertmanager), the
 landing page, the blog and this dashboard, after the Platform card. The
 section's intro says how they are measured: each app every 30 seconds
 through its public name, time without a measurement counted as down, the
@@ -606,15 +606,14 @@ and the restore counts to `count`, because the two groups run up to
 | --- | --- | --- |
 | SQLite | A static inventory, `db_sqlite:app:info`, one series per app: namespace, the container that owns the file, its restic CronJob and, where the weekly restore test requires the database file, its restore target. Nothing finds an embedded file from outside its pod | Nightly restic to S3 (`slo:backup_fresh{kind="restic"}`); the weekly restore test for the apps that have a restore target |
 | Valkey and Redis | The container image, `kube_pod_container_info{image_spec=~"(.+/)?(valkey\|redis)[:@].+"}` | None: queues and caches in memory, rebuilt by their app |
-| ClickHouse | The image `clickhouse-server` | None, by decision ([backups.md](backups.md#what-is-not-backed-up)) |
 
-An app counts once, however many files it has. A new Valkey, Redis or
-ClickHouse instance counts without an inventory change. Up is
+An app counts once, however many files it has. A new Valkey or Redis
+instance counts without an inventory change. Up is
 `kube_pod_container_status_ready` over the last 10 minutes, as for
 PostgreSQL. The inventory names apps in the rule file only, as
 `backup-slo-targets.yaml` does; the collector's queries are bare rule
 names and the page names engines, never apps. Not counted: etcd, the
-Prometheus TSDB, ZooKeeper and the Trivy cache (platform stores), Syncthing's
+Prometheus TSDB and the Trivy cache (platform stores), Syncthing's
 index and other databases rebuilt by the app; SQLite data size, which needs
 an exec into the pods.
 
@@ -698,9 +697,9 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
   whose aggregates have no label: the collector reads no database,
   namespace or pod name, and `cluster.databases` holds numbers only. The
   hidden apps' databases count like the others and are never singled out,
-  so there is no per-database row. The same holds for the SQLite,
-  Valkey/Redis and ClickHouse counts: the page names engines, never apps.
-- The platform entry of `snapshot.json` (schema version 15) carries
+  so there is no per-database row. The same holds for the SQLite and
+  Valkey/Redis counts: the page names engines, never apps.
+- The platform entry of `snapshot.json` (schema version 16) carries
   numbers, its state and the fixed id `platform` and name `Platform`
   only; the outside probe never names a hidden app.
 - The security card shows only cluster-wide counts by category: no
@@ -903,9 +902,8 @@ reads "99.50%" and is `warn`. Every text and status colour reaches 4.5:1 on
 - **Every database engine, by inventory or by image.** SQLite files cannot
   be found from outside their pod, so they are a reviewed list in the rule
   file, as the restic targets are; the servers are found by image, so a new
-  instance counts on its own. Valkey, Redis and ClickHouse are shown as not
-  backed up, because they hold queues, caches and telemetry that are rebuilt
-  or expire. Rejected: an exporter per engine (none is scraped, and up
+  instance counts on its own. Valkey and Redis are shown as not backed up,
+  because they hold queues and caches that are rebuilt. Rejected: an exporter per engine (none is scraped, and up
   comes from kube-state-metrics for all of them); etcd and the other
   platform stores (not app databases).
 - **Security as cluster-wide counts.** A count says the defences turn
@@ -976,7 +974,8 @@ reads "99.50%" and is `warn`. Every text and status colour reaches 4.5:1 on
   bot (a second merge path for one deployer).
 - **No library counts.** The Plex and book counts moved to the household
   portal, which shows each person what is available to them; the public
-  page keeps the platform. Schema version 15 refuses a `libraries` block.
+  page keeps the platform. The schema refuses a `libraries` block since
+  version 15.
 - **Home Assistant stays in its own UI.** Rebuilding control or home
   dashboards here would add a write path into the house to a project whose
   public part writes nothing. Solar production is the one value the page
