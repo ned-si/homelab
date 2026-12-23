@@ -28,8 +28,8 @@ Expected: the same `age1...` public key three times, and nothing else.
 | Directory | Files (`*.sops.yaml`) | Application |
 | --- | --- | --- |
 | `infrastructure/secrets/` | `cloudflare-cert-manager`, `cloudflare-external-dns`, `democratic-csi-iscsi` | `secrets-infrastructure` (wave -25) |
-| `platform/secrets/` | `keycloak-admin`, `grafana-oidc`, `grafana-admin`, `s3-backup`, `alertmanager-notify`, `argocd-notifications`, `argocd-oidc`, `cnpg-backup-s3`, `usage-exporter`, `aws-exporter`, `outside-probe`, `keycloak-proxy-clients`, `tailscale-operator`, `headlamp-sso`, `hubble-sso`, `keycloak-automation`, `keycloak-pentest`, `keycloak-smtp`, `signoz-sso`, `syncthing-sso`, `paperless-export`, `node-autorecover-bmc` | `secrets-platform` (wave -25) |
-| `apps/secrets/` | `immich-config`, `mealie-oidc`, `mealie-households`, `paperless-secrets`, `paperless-automation`, `paperless-canary`, `paperless-export`, `paperless-config`, `plex-claim`, `recyclarr-api-keys`, `theater-sso`, `homelab-dashboard-push`, `homelab-dashboard-github`, `seerr`, `evohome` | `secrets-apps` (wave -25) |
+| `platform/secrets/` | `keycloak-admin`, `grafana-oidc`, `grafana-admin`, `s3-backup`, `alertmanager-notify`, `argocd-notifications`, `argocd-oidc`, `cnpg-backup-s3`, `usage-exporter`, `aws-exporter`, `outside-probe`, `keycloak-proxy-clients`, `tailscale-operator`, `headlamp-sso`, `hubble-sso`, `keycloak-automation`, `keycloak-pentest`, `keycloak-smtp`, `signoz-sso`, `syncthing-sso`, `paperless-export`, `node-autorecover-bmc`, `grafana-datasource-ha-statistics` | `secrets-platform` (wave -25) |
+| `apps/secrets/` | `immich-config`, `mealie-oidc`, `mealie-households`, `paperless-secrets`, `paperless-automation`, `paperless-canary`, `paperless-export`, `paperless-config`, `plex-claim`, `recyclarr-api-keys`, `theater-sso`, `homelab-dashboard-push`, `homelab-dashboard-github`, `seerr`, `evohome`, `ha-statistics-reader`, `energy-tariffs` | `secrets-apps` (wave -25) |
 | `esphome/secrets/` | `esphome` (build secrets of the solar bridge, decrypted only by `scripts/esphome.sh`) | none, not applied |
 
 Each file is a Kubernetes Secret with its own `metadata.namespace`; only
@@ -45,6 +45,15 @@ would write plaintext.
 
 Not here, on purpose: PostgreSQL passwords. CloudNativePG generates them into
 `<cluster>-app` Secrets, so they never exist in git in any form.
+
+The exception is a managed role, for which CloudNativePG generates no
+password: `ha_statistics_reader`, Grafana's read-only login on Home
+Assistant's statistics. Its password is generated locally and sealed twice
+with one value, `apps/secrets/ha-statistics-reader.sops.yaml` (namespace
+`home`, for the role) and
+`platform/secrets/grafana-datasource-ha-statistics.sops.yaml` (namespace
+`monitoring`, for the datasource), because nothing copies a Secret across
+namespaces.
 
 No hand-set key in a chart-managed Secret either: a chart upgrade can rewrite
 it. The Argo CD Keycloak client secret is its own sealed Secret,
@@ -222,6 +231,8 @@ new value in the password manager.
 | Keycloak pentest setup client `pentest-setup` (`homelab` realm) | the sealed file: the `keycloak-realm-settings` Job sets it on the client | `platform/secrets/keycloak-pentest.sops.yaml`, `PENTEST_SETUP_CLIENT_SECRET` | generated, in no password manager; it can manage only the pentest test user. Rotate: generate a new value (the template's command), re-seal, merge; the Job sets it on the next sync |
 | Keycloak SMTP login (sender `homelab@nedsi.io`, 365 days) | Proton, Settings, All settings, IMAP/SMTP, SMTP tokens: one token for that address, no expiry | `platform/secrets/keycloak-smtp.sops.yaml`, `SMTP_USER`, `SMTP_PASSWORD`; `secrets.local.env` keys `HOMELAB_SMTP_USER`, `HOMELAB_SMTP_TOKEN` | Reach: sends mail as that address only. Generate a new token, put it in `secrets.local.env`, re-seal, merge; the `keycloak-realm-settings` Job writes it to the realm on the sync. Check: realm `homelab`, Realm settings, Email, Test connection. Then delete the old token in Proton |
 | OIDC client secrets (Grafana, Immich, Mealie, Paperless) | Keycloak, Clients, *client*, Credentials, Regenerate | `grafana-oidc`, `immich-config` (inside `immich-config.yaml`), `mealie-oidc`, `paperless-secrets` (`PAPERLESS_SOCIALACCOUNT_PROVIDERS`) | |
+| Home Assistant statistics reader (365 days) | the sealed files, generated with the template's command | `apps/secrets/ha-statistics-reader.sops.yaml`, `password` (Secret `home/ha-statistics-reader`), and `platform/secrets/grafana-datasource-ha-statistics.sops.yaml`, `secureJsonData.password` in `ha-statistics.yaml` (Secret `monitoring/grafana-datasource-ha-statistics`) | Reach: `SELECT` on Home Assistant's three statistics tables and `homelab.tariffs`, from inside the cluster only. Generate one value, reseal both files in one PR, merge; CloudNativePG sets the new password on the role (`cnpg.io/reload`) and the sidecar reloads the datasource. The Grafana panels on `ha-statistics` fail between the two syncs |
+| Energy tariff periods (not a credential) | the utility's yearly tariff sheet | `apps/secrets/energy-tariffs.sops.yaml`, `tariffs.csv` | Sealed because the prices identify the utility. Add the next period's line ahead with `task secrets:edit`, merge; the next `home` sync loads it into `homelab.tariffs` |
 | Grafana built-in `admin` (break-glass) | the sealed file; Grafana stores it in `grafana.db` | `platform/secrets/grafana-admin.sops.yaml`, `admin-password` (Secret `monitoring/grafana-admin`); `secrets.local.env` key `GRAFANA_ADMIN_PASSWORD` | Grafana reads it only when it creates `grafana.db`: after a change, set it with `grafana cli admin reset-admin-password` and restart the pod, as in [grafana-break-glass.md](runbooks/grafana-break-glass.md#rotate) |
 | Argo CD OIDC client secret | Keycloak, Clients, `argocd`, Credentials, Regenerate | `platform/secrets/argocd-oidc.sops.yaml`, `clientSecret` (Secret `argo/argocd-oidc-keycloak`); `secrets.local.env` key `ARGOCD_OIDC_CLIENT_SECRET` | re-seal, merge; `argocd-server` reads the Secret without a restart. Logins fail between the Regenerate and the sync |
 | Seerr API key (365 days) | the sealed file, generated with the template's command | `apps/secrets/seerr.sops.yaml`, Secret `seerr`, `API_KEY` | Reach: Seerr's admin API, from the internet too (Seerr is public, no gate): rotate at once if it leaks. Seerr reads it at start: re-seal, merge, restart `seerr`. The same Secret copies `PLEX_TOKEN` from `plex-token`, `RADARR_API_KEY` and `SONARR_API_KEY` from `recyclarr-api-keys`: rotate those together |
