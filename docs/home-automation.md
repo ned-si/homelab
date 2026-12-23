@@ -48,13 +48,35 @@ flowchart LR
 
 | Dashboard | Where | Changed in |
 | --- | --- | --- |
-| Chauffage (heating zones, outdoor temperature, faults) | Sidebar, `/dashboard-chauffage` | The UI (edit dashboard); stored in `/config/.storage` |
-| Voiture (car state, charging, statistics) | Sidebar, `/dashboard-voiture` | The UI; stored in `/config/.storage` |
+| Home (heating, energy, car, lights, what needs attention), the default for everyone | Sidebar, `/dashboard-home` | The UI (edit dashboard); stored in `/config/.storage` |
+| Lights (rooms with brightness, colour temperature and scenes; a Data view) | Sidebar, `/dashboard-lights` | The UI; stored in `/config/.storage` |
+| Heating (heating zones, outdoor temperature, faults) | Sidebar, `/dashboard-chauffage` | The UI; stored in `/config/.storage` |
+| Car (car state, charging; a Drives view) | Sidebar, `/dashboard-voiture` | The UI; stored in `/config/.storage` |
+| System (switch batteries, offline boards, unavailable entities, backups), admins only | Sidebar, `/dashboard-system` | The UI; stored in `/config/.storage` |
 | Energy | Sidebar, `/energy` | `apps/home/config/energy-store.json` in a PR ([Energy](#energy)) |
 
+- All in English. Built in the UI, or by a local builder from a snapshot of
+  the live entities, on Sections views with the built-in tile, heading,
+  energy and statistics cards; the Mushroom card adds the chips rows and
+  one-line template summaries. Home is the system default dashboard
+  (Settings, Dashboards, Set as default); a personal default chosen in a
+  browser wins over it.
 - The UI dashboards name rooms and the car's controls, so they stay in Home
   Assistant's storage, out of the public repo; the nightly restic backup of
   `home-assistant-config` keeps them.
+- Custom cards are pinned in `apps/home/config/cards.yaml` (GitHub release,
+  version, asset, SHA-256). The `custom-components` init container runs
+  `apps/home/config/install-cards.py`: it downloads a card only when the
+  installed version differs, checks the SHA-256 before it replaces the
+  previous copy in `/config/www/cards/`, and rewrites
+  `/config/.storage/lovelace_resources` with
+  `/local/cards/<name>.js?v=<version>` for every verified card. A failed
+  download or a mismatch keeps the previous copy and logs `warn:`; Home
+  Assistant still starts. A resource added in the UI or the Marketplace is
+  lost at the next start: add the card to `cards.yaml` in a PR instead.
+  Renovate updates the version and the SHA-256 together, after 3 days.
+- `sensor.lights_on` (template in `configuration.yaml`) counts the lamps
+  that are on, without the Hue room and zone groups; it has statistics.
 - The car dashboard leaves out the car's risky controls (locks, openings,
   horn, lights, software updates, alarm mode, key pairing). The
   auto-generated Overview skips hidden entities, so the `config` init
@@ -651,6 +673,15 @@ charges only in fast mode.
 - Meters reach evcc through the state stream, not evcc's own grid reader
   template: one path for both meters, no second poller and no second
   egress rule when the reader's address changes.
+- Dashboard cards downloaded by checksum in the init container, not from
+  the Marketplace: the Marketplace installs by clicks, pins nothing by
+  checksum and keeps its state outside git. Rejected too: the JavaScript
+  vendored in git (a minified blob in a public repo, and the config
+  ConfigMap has a 1 MiB limit) and a custom Home Assistant image (an image
+  build and digest bumps for one file). Mushroom over Bubble Card: Bubble
+  Card's bundle calls GitHub's API and a translation service from the
+  browser, so it does not run fully local; Mushroom does, and its look is
+  the one Home Assistant's tile card grew from.
 - evcc carries no SLO and no portal tile: the car charges without it, and
   the operator is its only user.
 - Solar only by default, with no grid top-up and no minimum state of

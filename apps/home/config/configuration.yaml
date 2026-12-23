@@ -78,6 +78,14 @@ template:
         unit_of_measurement: °C
         device_class: temperature
         state_class: measurement
+      # For the dashboards and their statistics. Hue room and zone groups
+      # are left out: they repeat their lamps.
+      - name: Lights on
+        unique_id: lights_on
+        state: >-
+          {{ states.light | selectattr('state', 'eq', 'on')
+             | rejectattr('attributes.is_hue_group', 'eq', true) | list | count }}
+        state_class: measurement
 
 # Metrics at /api/prometheus for Prometheus. Only domains that describe the
 # house; the rest (automations, zones, sun, weather, ...) is noise.

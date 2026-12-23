@@ -253,7 +253,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-hk8956mfc4
+          name: home-assistant-config-chghd5d4mm
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi
