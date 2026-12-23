@@ -922,14 +922,15 @@ removes its strike tags, so strikes are consecutive. A Job started by hand
 |---|---|---|
 | `tv-shows` | Sonarr | queue API: remove from the client, blocklist, search again |
 | `movies` | Radarr | same |
+| `music` | Lidarr | same |
 | `ebooks`, `audiobooks` | LazyLibrarian | deleted in qBittorrent with its files; LazyLibrarian marks it failed ([books.md](books.md#acquisition)) |
 
-A download is removed only when its owner tracks it: its hash in the Sonarr or
-Radarr queue, or a LazyLibrarian `getHistory` row `Snatched` with that
+A download is removed only when its owner tracks it: its hash in the Sonarr,
+Radarr or Lidarr queue, or a LazyLibrarian `getHistory` row `Snatched` with that
 `DownloadID`. Before removing anything for an owner, the run checks the
 settings that make the owner search again: `autoRedownloadFailed` and
-`autoRedownloadFailedFromInteractiveSearch` in Sonarr and Radarr (Settings,
-Download Clients), `blacklist_failed` in LazyLibrarian. One off: nothing is
+`autoRedownloadFailedFromInteractiveSearch` in Sonarr, Radarr and Lidarr
+(Settings, Download Clients), `blacklist_failed` in LazyLibrarian. One off: nothing is
 removed for that owner and the run fails naming it.
 
 Never struck or removed (the first match is the reason counted):
@@ -940,7 +941,7 @@ Never struck or removed (the first match is the reason counted):
 | `forced` | force-started, which includes every private torrent (the CronJob `qbittorrent-private-seed`) |
 | `private` | flagged private by qBittorrent, or category `private` |
 | `uncategorised` | no category (the books runs' manual adds) |
-| `no-owner` | a category without an owner: `movies-editions`, `music` until Lidarr has a download client (#2264) |
+| `no-owner` | a category without an owner: `movies-editions` |
 | `tagged` | any tag other than `cleanup-strike-<n>` |
 | `private-indexer` | grabbed by Sonarr or Radarr from C411 or IPTorrents |
 | `private-unknown` | no metadata yet and the Sonarr or Radarr queue names no indexer |
