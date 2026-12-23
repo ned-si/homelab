@@ -13,7 +13,7 @@ referenced by the KSOPS generators (`scripts/secrets-check.sh`,
 2026-12-23), each with a rotation row in `ci/secret-rotation.tsv`.
 Many of them hold values nobody outside the cluster needs to know: random
 client secrets, cookie secrets, API keys that one pod hands to another. A
-person generates each one, pastes it into `secrets.local.env`, seals it
+person generates each one, pastes it into a git-ignored plaintext file, seals it
 and rotates it by hand. Only the PostgreSQL passwords are already issued
 by the cluster itself (CloudNativePG).
 
@@ -88,8 +88,10 @@ has a place to issue secrets.
 4. THE listener SHALL serve TLS only, with a certificate that
    cert-manager issues from the CA sealed in
    `platform/secrets/openbao-ca.sops.yaml`; ESO SHALL verify it against
-   that CA's public copy `platform/openbao/ca.crt` (live: the `SecretStore` `openbao` in `mealie` is
-   `Ready=True` with `caProvider` set).
+   that CA's public copy `components/openbao-ca/ca.crt`, delivered to
+   each consumer namespace as ConfigMap `openbao-ca` by the Kustomize
+   Component `components/openbao-ca/` (live: the `SecretStore` `openbao`
+   in `mealie` is `Ready=True` with `caProvider` set).
 5. THE `openbao` namespace SHALL be enforced by its Cilium network policy
    from its first sync: ingress on 8200 only from ESO's controller, the
    namespace's own Jobs, Prometheus and the node; egress only to cluster
@@ -108,7 +110,11 @@ waits for me.
    eu-central-1, created by OpenTofu in `bootstrap/openbao-kms/` and
    applied by the `tofu` workflow, with `prevent_destroy` and a 30-day
    deletion window (`tofu plan` in CI; the workflow refuses a plan that
-   deletes or replaces a resource).
+   deletes or replaces a resource). The workflow's apply role SHALL get
+   create and update rights, no delete, on that key and on the roles
+   `ned-si-homelab-openbao-*` only, and SHALL create those roles only
+   under the permissions boundary `ned-si-homelab-openbao-boundary`
+   (`tofu plan` of `bootstrap/github-oidc`, applied by hand).
 2. OpenBao SHALL reach KMS through the IAM role
    `ned-si-homelab-openbao-unseal`, assumed with the web identity of the
    ServiceAccount `openbao/openbao`; its trust policy SHALL require
@@ -123,8 +129,11 @@ waits for me.
    minutes with no human action (live: `bao status` shows
    `Sealed false`, `Seal Type awskms` after `kubectl delete pod openbao-0`).
 5. THE KMS seal SHALL come from the `openbao-plugin-kms-aws` plugin image
-   pinned by digest in the server configuration and cached on the data
-   volume, updated by Renovate (render test; Renovate config check).
+   pinned by digest in the server configuration, downloaded on start
+   (`plugin_auto_download = true`) and cached on the data volume, updated
+   by Renovate (render test: `plugin_auto_download = true` and the
+   `plugin "kms" "awskms"` image pinned by digest; Renovate config
+   check).
 6. WHILE OpenBao stays sealed for 30 minutes, or its metrics are absent
    for 30 minutes, `OpenBaoSealed` (`action: human`) SHALL fire (promtool
    test, Alertmanager route test, runbook).
@@ -177,7 +186,9 @@ Secrets, so that nothing in my manifests depends on OpenBao being up.
    signing in as that namespace's ServiceAccount `openbao-reader` with
    the role `<namespace>-reader`, so a namespace reads only what its role
    allows (live: an `ExternalSecret` in `mealie` asking for a Keycloak key
-   other than Mealie's is `SecretSyncedError`).
+   other than Mealie's is `SecretSyncedError` with a condition message
+   containing `permission denied`, the HTTP 403 of the policy, not the
+   404 of a missing key).
 3. Every `ExternalSecret` SHALL set `target.deletionPolicy: Retain` and
    `creationPolicy: Owner`, so a missing remote key or an OpenBao outage
    never deletes a synced Secret (test over the rendered manifests).
@@ -250,8 +261,13 @@ app is unavailable.
 
 1. WHILE OpenBao is sealed or down, every Secret written by ESO SHALL stay
    in place, and a restarted consumer pod SHALL start from it (live, in
-   the server task: scale `openbao` to 0, delete the Mealie pod, it comes
-   back `Running`; scale back).
+   the switch task: as `admin`, `bao operator seal` and `bao status`
+   shows `Sealed true`; a `force-sync` of `ExternalSecret`
+   `mealie-oidc-openbao` turns it `SecretSyncedError` while Secret
+   `mealie-oidc-openbao` stays, key names only;
+   `kubectl -n mealie rollout restart deploy/mealie` comes back `Running`
+   and a login works; `kubectl -n openbao delete pod openbao-0` unseals
+   it within 2 minutes).
 2. No app manifest SHALL reference OpenBao directly: apps read Kubernetes
    Secrets only (render test: no `openbao.openbao.svc` outside
    `platform/openbao/` and `platform/external-secrets/`).
@@ -262,8 +278,7 @@ app is unavailable.
 4. `docs/runbooks/openbao.md` SHALL describe the loss of the KMS key or
    the AWS account: OpenBao's data and its snapshots are unreadable;
    rebuild on an empty volume, every `PushSecret` issues new values, the
-   consumers follow (docs task; rehearsed in the restore task on a
-   scratch instance).
+   consumers follow (runbook review in the docs task).
 
 ## Requirement 8: Backups and restore
 
@@ -275,7 +290,8 @@ the restore proven once, so that a lost volume costs no re-issue.
 1. THE CronJob `openbao-backup` SHALL take a Raft snapshot daily and back
    it up with restic to `s3://ned-si-homelab-backups/openbao/raft`, with
    the credentials of an IAM role assumed by web identity of
-   `openbao/openbao-backup`, limited to the prefix `openbao/` (render
+   `openbao/openbao-backup`, limited to the prefix `openbao/`, and no
+   AWS access key (render
    test; tofu plan; `scripts/check-restic-repos.sh`).
 2. `openbao/openbao-backup` SHALL be in `ci/active-cronjobs.txt` and a
    `slo:backup_target:info` record, so `BackupNotFresh` covers it
