@@ -1,0 +1,192 @@
+# Scripts for the watch's tiles (docs/home-automation.md#watch), from git:
+# the `config` init container copies it next to configuration.yaml on every
+# start. Opening a part of the car takes two taps through watch_two_taps;
+# comfort, charging, lights and closing the windows take one. Actions and
+# entity IDs are checked by tests/test_home_watch.py.
+
+# Tap once to arm the action's timer, again 2 to 10 s later to act. Each
+# action has its own timer (configuration.yaml, `timer:`), so taps on two
+# openings never add up.
+watch_two_taps:
+  alias: "Watch: two taps"
+  mode: parallel
+  max: 10
+  fields:
+    confirm_timer:
+      description: The action's own timer, 10 s, armed by the first tap.
+      example: timer.watch_car_open_frunk
+    service:
+      description: The action of the second tap, cover.open_cover or cover.close_cover.
+      example: cover.open_cover
+    entity:
+      description: The cover it acts on.
+      example: cover.voiture_frunk
+  sequence:
+    # Only covers: a lock or anything else needs a change to this list.
+    - condition: template
+      value_template: "{{ service in ['cover.open_cover', 'cover.close_cover'] }}"
+    - if:
+        - condition: template
+          value_template: "{{ is_state(confirm_timer, 'idle') }}"
+      then:
+        - action: timer.start
+          target:
+            entity_id: "{{ confirm_timer }}"
+      else:
+        # finishes_at is 10 s after the first tap: 8 s before it is the
+        # 2 s minimum gap, so a double tap from a fumble does nothing.
+        - condition: template
+          value_template: >-
+            {{ is_state(confirm_timer, 'active')
+               and now() >= as_datetime(state_attr(confirm_timer, 'finishes_at')) - timedelta(seconds=8) }}
+        - action: timer.cancel
+          target:
+            entity_id: "{{ confirm_timer }}"
+        - action: "{{ service }}"
+          target:
+            entity_id: "{{ entity }}"
+
+watch_car_open_frunk:
+  alias: "Car: open front trunk (2 taps)"
+  icon: mdi:car-select
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.watch_two_taps
+      data:
+        confirm_timer: timer.watch_car_open_frunk
+        service: cover.open_cover
+        entity: cover.voiture_frunk
+
+watch_car_open_trunk:
+  alias: "Car: open rear trunk (2 taps)"
+  icon: mdi:car-back
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.watch_two_taps
+      data:
+        confirm_timer: timer.watch_car_open_trunk
+        service: cover.open_cover
+        entity: cover.voiture_trunk
+
+watch_car_vent_windows:
+  alias: "Car: vent windows (2 taps)"
+  icon: mdi:car-door
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.watch_two_taps
+      data:
+        confirm_timer: timer.watch_car_vent_windows
+        service: cover.open_cover
+        entity: cover.voiture_windows
+
+# Closing is the safe direction: one tap.
+watch_car_close_windows:
+  alias: "Car: close windows"
+  icon: mdi:car-door-lock
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: cover.close_cover
+      target:
+        entity_id: cover.voiture_windows
+
+# One car step failing (a seat unavailable) does not skip the others.
+watch_car_warm_up:
+  alias: "Car: warm up"
+  icon: mdi:car-defrost-front
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: climate.set_hvac_mode
+      continue_on_error: true
+      target:
+        entity_id: climate.voiture_climate
+      data:
+        hvac_mode: heat_cool
+    - action: select.select_option
+      continue_on_error: true
+      target:
+        entity_id: select.voiture_front_left_seat_climate
+      data:
+        option: High heat
+    - action: switch.turn_on
+      continue_on_error: true
+      target:
+        entity_id: switch.voiture_heated_steering
+
+watch_car_climate_off:
+  alias: "Car: climate off"
+  icon: mdi:car-off
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: climate.turn_off
+      continue_on_error: true
+      target:
+        entity_id: climate.voiture_climate
+    - action: select.select_option
+      continue_on_error: true
+      target:
+        entity_id: select.voiture_front_left_seat_climate
+      data:
+        option: "Off"
+    - action: select.select_option
+      continue_on_error: true
+      target:
+        entity_id: select.voiture_front_right_seat_climate
+      data:
+        option: "Off"
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.voiture_heated_steering
+
+# evcc's mode: it goes back to its default (solar) when the car is unplugged.
+watch_charge_fast:
+  alias: "Charge: fast"
+  icon: mdi:lightning-bolt
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: select.select_option
+      target:
+        entity_id: select.mode_de_charge
+      data:
+        option: now
+
+watch_charge_solar:
+  alias: "Charge: solar"
+  icon: mdi:solar-power
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: select.select_option
+      target:
+        entity_id: select.mode_de_charge
+      data:
+        option: pv
+
+watch_charge_stop:
+  alias: "Charge: stop"
+  icon: mdi:power-plug-off
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: select.select_option
+      target:
+        entity_id: select.mode_de_charge
+      data:
+        option: "off"
+
+watch_lights_all_off:
+  alias: "Lights: all off"
+  icon: mdi:lightbulb-group-off
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: light.turn_off
+      target:
+        entity_id: all
