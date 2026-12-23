@@ -84,4 +84,4 @@ spec:
   schedule: 45 12 1 * *
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
-  suspend: true
+  suspend: false

@@ -15,11 +15,7 @@ metadata:
 spec:
   # 02:10, after syncthing-backup: both are a few MB.
   schedule: "10 2 * * *"
-  # Suspended while evcc runs at 0 replicas (stage 1, deployment.yaml): the
-  # pod affinity below has no evcc pod to follow, so every run would fail.
-  # Task 9 of spec solar-surplus-charging scales evcc to 1 and turns it on,
-  # with its ci/active-cronjobs.txt, SLO target and restic-targets.txt lines.
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 5
@@ -119,9 +115,7 @@ spec:
 ---
 # Retention, monthly: `--keep-within 3m` keeps packs past Glacier IR's
 # 90-day minimum, then one snapshot a month for two years. S3 only, so no
-# volume and no affinity. Suspended with evcc-backup: only evcc-backup
-# runs `restic init`, so with no backup yet there is no repository to
-# prune. Task 9 turns both on.
+# volume and no affinity.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -130,7 +124,7 @@ metadata:
 spec:
   # The 1st of the month at 12:45, the free slot of the monthly prunes.
   schedule: "45 12 1 * *"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 5

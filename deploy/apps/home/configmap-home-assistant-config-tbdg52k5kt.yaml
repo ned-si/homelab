@@ -124,7 +124,9 @@ data:
           - number.voiture_charging_amps
           # The charge state as IEC 61851 letters (A, B, C, E, F), evcc's status.
           - sensor.voiture_iec_61851
-          # Stage 2: sensor.reseau_power, sensor.solaire_puissance
+          # evcc's grid and solar meters, in W; grid positive while importing.
+          - sensor.reseau_power
+          - sensor.solaire_puissance
 
     # The command bridge, from git like this file.
     automation evcc: !include evcc-automations.yaml
@@ -295,6 +297,16 @@ data:
             topic: ha-state/sensor/voiture_iec_61851/state
             payload: "{{ states('sensor.voiture_iec_61851') }}"
             retain: true
+        - action: mqtt.publish
+          data:
+            topic: ha-state/sensor/reseau_power/state
+            payload: "{{ states('sensor.reseau_power') }}"
+            retain: true
+        - action: mqtt.publish
+          data:
+            topic: ha-state/sensor/solaire_puissance/state
+            payload: "{{ states('sensor.solaire_puissance') }}"
+            retain: true
   hide-car-controls.py: |
     """Hide the car's controls from the auto-generated Overview (#2720).
 
@@ -389,5 +401,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-bbtt2h5g45
+  name: home-assistant-config-tbdg52k5kt
   namespace: home

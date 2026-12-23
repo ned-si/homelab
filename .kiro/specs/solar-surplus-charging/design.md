@@ -515,7 +515,8 @@ generator entries; an `s3-backup` document for namespace `evcc` in
   operator sets it through `kubectl port-forward` at the start of the
   supervised control test (evcc's first run, at 0 replicas until then),
   before anyone opens the route, and keeps it in his password manager
-  (stored hashed in `evcc.db`).
+  (stored hashed in `evcc.db`). Task 9 starts evcc at the sync, so that
+  test passes before task 9 merges.
 - `infrastructure/network-policies/59-evcc.yaml`: `evcc` ingress from
   `evcc-sso` on 7070 and from the backup Job (none: the Job reads the
   volume); egress to DNS, `mosquitto` in `home` on 1883, and the wall
@@ -583,6 +584,9 @@ evcc at one replica, sets `suspend: false` on both, moves them to
 line `evcc-data|s3:evcc/data|evcc-data|/data/evcc.db` to
 `platform/backup-verify/scripts/restic-targets.txt` (the weekly verify
 would fail without a snapshot before), and updates `docs/backups.md`.
+`slo:backup_fresh` counts a target without a successful run as stale, so
+task 9 merges on the same UTC day as the supervised control test's backup
+Job: the target is fresh from the sync until the 02:10 run.
 
 ## Charging defaults
 

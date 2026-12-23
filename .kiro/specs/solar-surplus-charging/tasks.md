@@ -164,7 +164,19 @@ as AC.
       `evcc-data|s3:evcc/data|evcc-data|/data/evcc.db` in
       `platform/backup-verify/scripts/restic-targets.txt`;
       `docs/backups.md` (the suspended notes, the freshness count) and the
-      Charging section of `docs/home-automation.md`. After the merge: the car's charge
+      Charging section of `docs/home-automation.md`. Before the merge,
+      with the operator at home: main's supervised control test (evcc
+      scaled up by hand from 0, the admin password set through the
+      port-forward before anyone opens the route, `settings 6`, wake,
+      fast, 8 A, stop, the manual `evcc-backup` Job that creates the
+      repository) passed and recorded in the run's report, since this
+      PR starts evcc at the sync with nobody at the port-forward. The
+      merge on the same UTC day as that Job, once
+      `kubectl -n evcc get cronjob evcc-backup -o jsonpath='{.status.lastSuccessfulTime}'`
+      shows it: the new SLO target is then fresh from the sync until the
+      02:10 run, where otherwise `BackupNotFresh` pages 15 minutes after
+      the sync. If the merge slips a day, run the Job (step 12) again
+      first. After the merge: the car's charge
       limit set to 90% through `number.voiture_charging_limit` and read
       back; evcc's `minSoc` read as 0 and no plan in its UI. Starts only
       when #2005 and #2006 have their entities in Home Assistant. Check:
