@@ -33,12 +33,12 @@ watch_two_taps:
           target:
             entity_id: "{{ confirm_timer }}"
       else:
-        # finishes_at is 10 s after the first tap: 8 s before it is the
-        # 2 s minimum gap, so a double tap from a fumble does nothing.
+        # 2 s minimum gap, so a double tap from a fumble does nothing. Measured
+        # from last_changed (the first tap): finishes_at drops the microseconds.
         - condition: template
           value_template: >-
             {{ is_state(confirm_timer, 'active')
-               and now() >= as_datetime(state_attr(confirm_timer, 'finishes_at')) - timedelta(seconds=8) }}
+               and now() - states[confirm_timer].last_changed >= timedelta(seconds=2) }}
         - action: timer.cancel
           target:
             entity_id: "{{ confirm_timer }}"

@@ -80,7 +80,7 @@ def test_two_taps_keeps_its_allow_list_and_gap():
     script = scripts()[TWO_TAPS]
     text = json.dumps(script)
     assert script["sequence"][0]["value_template"] == "{{ service in ['cover.open_cover', 'cover.close_cover'] }}"
-    assert "timedelta(seconds=8)" in text
+    assert "now() - states[confirm_timer].last_changed >= timedelta(seconds=2)" in text
     for timer in config()["timer"].values():
         assert timer["duration"] == "00:00:10"
         assert not timer.get("restore")
