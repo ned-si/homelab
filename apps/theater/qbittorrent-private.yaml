@@ -19,8 +19,9 @@ data:
   # port admits only that proxy and the in-cluster clients (10-theater.yaml);
   # host-network sources are node addresses, outside the pod network.
   # Reverse-proxy mode off: the client address stays the proxy's, never
-  # X-Forwarded-For. The speed and connection caps are the 2026-12-10 ones,
-  # under which qBittorrent did not stall (docs/theater.md).
+  # X-Forwarded-For. The speed caps are the 2026-12-10 ones, under which
+  # qBittorrent did not stall; the connection caps are a test (#2461,
+  # docs/theater.md).
   preferences.json: |
     {
       "auto_tmm_enabled": true,
@@ -32,8 +33,8 @@ data:
       "max_active_downloads": 10,
       "max_active_torrents": 30,
       "max_active_uploads": 10,
-      "max_connec": 150,
-      "max_connec_per_torrent": 30,
+      "max_connec": 350,
+      "max_connec_per_torrent": 50,
       "max_inactive_seeding_time_enabled": false,
       "max_ratio_enabled": false,
       "max_seeding_time_enabled": false,
