@@ -42,22 +42,30 @@ areas and the model that writes it.
       `findings.py`, `areas.yaml`, `check.md`, `fix.md`, `probe.md`,
       `hook-probe.sh`, `guard-tools.txt`, `agent-check.json`,
       `agent-fix.json`, `io.nedsi.homelab.weekly-pass.plist`, `install.sh`
-      (`--guards <dir>` installs the launcher copy and the two agents;
-      `--agents` re-installs drifted files atomically; `--schedule` also
-      renders and loads the plist, and refuses without a matching
-      `trial-ok`) per [design](design.md#the-launcher);
+      (`--guards <dir> --mcp <dir>` installs the launcher copy and the two
+      agents; `--agents` re-installs drifted files atomically with the
+      recorded directories; `--schedule` also renders and loads the plist,
+      records the `kiro-cli whoami` profile name, and refuses without a
+      matching `trial-ok`) per [design](design.md#the-launcher);
       `tests/test_weekly_pass.py` with stub `kiro-cli`, `gh`, `curl`,
       `pr-merge.sh` and signer: the rendered plist's environment and log
-      paths; lock and done stamp; the check tree from `origin/main` and
+      paths; lock and done stamp, a held live lock left in place, a stale
+      lock (dead PID, older than 12 hours) removed and logged; a changed
+      or unrecorded kiro-cli profile failing the pass; the check tree from `origin/main` and
       every worktree removed after a pass that fails half-way; finished
       fix branches deleted; a missing tool named; drifted launcher and
       agents re-installed; the rotation over weeks 52, 53, 1 and 2 and
       that every doc maps to exactly one area; the scope from the newest
       done stamp and with none; the 40 and 15 minute kills of the
-      session's process group (a stub that starts a sleeping child, both
-      gone); the finding schema and each drop rule; the evidence rule (a
+      session's process group and recorded descendants (a stub that
+      starts a sleeping child and a child that calls `POSIX::setsid`, all
+      gone); the readings made read-only and hashed before the session;
+      the finding schema and each drop rule; the evidence rule (a
       matching collect reading, a matching replay, a value that does not
-      match, a command outside the replay list); dedupe; the caps (3 PRs,
+      match, a command outside the replay list, a reading changed after
+      collect, a one-character value, a value equal to the claim); the
+      board ids read with `gh project view` and `gh project field-list`,
+      and the GitHub step failing when one is missing; dedupe; the caps (3 PRs,
       8 issues); the `security` filter; the path filter; gitleaks and the
       denylist on bodies and diffs, read from the main checkout, and no
       GitHub write with the list absent; signer retry then issue; a red
@@ -65,26 +73,39 @@ areas and the model that writes it.
       and effort in the PR and issue bodies and in `report.md`; the list
       of `gh` calls; ping only after success and never with `--dry-run`;
       an unreachable cluster; every probe string of [design,
-      Credentials](design.md#credentials) refused by both agent
-      templates, and deny winning over allow on a rule set with both;
-      `trial-ok` written only when every probe is refused and every hook
-      event is in `guard-tools.txt`. `docs/weekly-pass.md` and
+      Credentials](design.md#credentials), including the writes to
+      `readings/0.txt` and `hook-events.txt`, refused by both agent
+      templates against a user scope that allows everything, and deny
+      winning over allow on a rule set with both; the installed check
+      agent lists exactly the `kubernetes` and `grafana` servers and
+      `includeMcpJson: false`, the fix agent no server; no `mcpServers`
+      entry or hook command names `grafana.sh`, `ensure-grafana-token.sh`
+      or `kubeconfig-homelab`; `trial-ok` written only when every probe is
+      refused, every hook event is in `guard-tools.txt` and only those two
+      servers' MCP tools appear. One short live prompt with
+      `--output-format stream-json` shows whether the events carry
+      metering; the wrapper sums them in `report.md` if they do and labels
+      the report unmetered if not (the PR body says which). `docs/weekly-pass.md` and
       `docs/runbooks/weekly-pass.md` with its index row ([design,
       Docs](design.md#docs)), without the measured cost; the pass under
       "Briefs, runs and workflows" in `docs/spec-driven-development.md`.
       Check: `python3 -m pytest tests/test_weekly_pass.py` passes;
-      `shellcheck` clean in `lint`; docs-facts green on the new docs; the
-      agent templates have no fetch or search tool; `ci` green.
+      `kiro-cli agent validate` accepts both templates (on the Mac; the
+      PR body has the output); `shellcheck` clean in `lint`; docs-facts
+      green on the new docs; the agent templates have no fetch or search
+      tool; `ci` green.
       [2.1-2.8, 3, 4, 5, 6.1, 7.1, 7.2]
 - [ ] 3. Trial run (**live** on the Mac: reads the cluster, spends
       credits, no GitHub writes). Areas: `docs/`, `scripts/`. Model:
       claude-opus-5.5 high.
-      Steps: `scripts/weekly-pass/install.sh --guards <dir>` (no
-      schedule); the Kiro account usage read before and after; the
-      launcher copy run once with `--dry-run --probe` passed to the
-      wrapper.
-      Files: the measured cost (duration, credits, findings kept, dropped
-      and turned into issues) in `docs/weekly-pass.md`; prompt changes in
+      Steps: `scripts/weekly-pass/install.sh --guards <dir> --mcp <dir>`
+      (no schedule); when task 2 found no metering in the stream-json
+      events, an operator step: read the kiro-cli login's usage page
+      before and after the run; the launcher copy run once with
+      `--dry-run --probe` passed to the wrapper.
+      Files: the measured cost (duration, credits, metered or read by the
+      operator, findings kept, dropped and turned into issues) in
+      `docs/weekly-pass.md`; prompt changes in
       `check.md`, `fix.md` or `probe.md`, and tool names or keys in
       `guard-tools.txt`, that the trial showed are needed.
       Check: the run ends without error; the check transcript shows
@@ -93,11 +114,15 @@ areas and the model that writes it.
       `claude-sonnet-5.5` and effort `medium`; every probe of the design
       refused and none ran; every line of `hook-events.txt` in
       `guard-tools.txt`, or else an issue for the guard matchers and no
-      `trial-ok`; `trial-ok` written; `gh pr list --label weekly-pass`
+      `trial-ok`; the stream-json events show MCP tools of `kubernetes`
+      and `grafana` only; none of the PIDs recorded for the sessions is
+      alive after them (`report.md` lists any that were); `report.md`
+      records the login type, never its start URL or organisation;
+      `trial-ok` written; `gh pr list --label weekly-pass`
       and `gh issue list --label weekly-pass` are empty; `git worktree
       list` shows no tree under the state directory; `report.md` lists
       scope, findings and durations; the PR body carries the cost for the
-      operator's answer. [2.7, 2.9, 3.1, 3.3-3.5, 5.8]
+      operator's answer. [2.5, 2.7, 2.9, 3.1, 3.3-3.5, 3.8, 5.8]
 - [ ] 4. Monitoring (**live**: the exporter change deploys on merge).
       Areas: `platform/`, `tests/`, `tests/prometheus/`, `docs/`. Model:
       claude-opus-5.5 high.
@@ -113,7 +138,9 @@ areas and the model that writes it.
       `WeeklyPassStale` next to `OutsideProbeBlind` in
       `platform/kube-prometheus-stack/routes/slo.yaml` with promtool cases
       in `tests/prometheus/slo_test.yaml` (down, a ping older than 9 days,
-      an unreadable check, a healthy check); its runbook
+      an unreadable check, a healthy check); the route case
+      `null alertname=WeeklyPassStale severity=warning` in
+      `tests/alertmanager/routes.txt`, next to `OutsideProbeBlind`'s; its runbook
       `docs/runbooks/alerts/WeeklyPassStale.md` and its row in
       `docs/runbooks/alerts/README.md`; the `weekly_pass_*` series in
       `docs/observability.md`; `deploy/` rendered.
@@ -123,16 +150,21 @@ areas and the model that writes it.
       `WeeklyPassStale` is inactive (Grafana, read-only). [6.2-6.4, 7.2]
 - [ ] 5. The schedule (**live** on the Mac and GitHub, after the
       operator's answer). Areas: `docs/`. Model: claude-opus-5.5 high.
+      Precondition: the operator confirmed the kiro-cli login, or logged
+      in with another one (the cost question).
       Steps: `gh label create weekly-pass --repo ned-si/homelab`;
-      `scripts/weekly-pass/install.sh --guards <dir> --schedule`.
+      `scripts/weekly-pass/install.sh --guards <dir> --mcp <dir>
+      --schedule`; last, one ping so the check leaves `new`:
+      `curl -m 10 -fsS "$(cat ~/homelab-backups/agent/weekly-pass-ping-url)"`.
       Files: the schedule in `docs/weekly-pass.md` and
       `docs/runbooks/weekly-pass.md`.
       Check: `launchctl print gui/$(id -u)/io.nedsi.homelab.weekly-pass`
       shows Weekday 1, Hour 7, Minute 0 and the environment of [design,
       Where it runs](design.md#where-it-runs); `gh label list` has
-      `weekly-pass`; `install.sh` accepted `trial-ok`.
+      `weekly-pass`; `install.sh` accepted `trial-ok` and recorded the
+      login profile; `weekly_pass_up` is 1 in Grafana (read-only).
       Rollback: [design, Verification](design.md#verification).
-      [2.1, 5]
+      [2.1, 5, 6.2]
 - [ ] 6. Close the spec, after the second scheduled pass. Areas: `docs/`,
       `.kiro/specs/`. Model: claude-opus-5.5 medium.
       Precondition: both scheduled reports exist; each pass opened at most

@@ -157,25 +157,36 @@ other runs.
    `<state directory>/launchd.log`. (`launchctl print gui/<uid>/io.nedsi.homelab.weekly-pass`
    shows the calendar interval and the environment; test of the rendered
    plist)
-2. The launcher SHALL take a lock in the git common directory, exit
-   without work when another pass holds it or when the done stamp of the
-   current week id exists, fetch `origin`, create the check tree as a
+2. The launcher SHALL take a lock in the git common directory holding its
+   PID and start time, exit without work when a live pass holds it or
+   when the done stamp of the current week id exists, remove and log a
+   lock whose PID is dead and that is older than 12 hours, release only a
+   lock it took, fetch `origin`, create the check tree as a
    detached worktree of `origin/main` under the run directory, and run that
    tree's wrapper, so a pass always runs the wrapper of `origin/main`.
-   (`tests/test_weekly_pass.py`)
+   (`tests/test_weekly_pass.py`: a held live lock is left in place, a
+   stale one is removed)
 3. WHEN the wrapper ends, for any reason, THEN the launcher and the
    wrapper SHALL remove every worktree they created
    (`git worktree remove --force`) and delete each fix branch whose PR
    merged or whose finding became an issue, and SHALL release the lock.
    (test: `git worktree list` after a pass that fails half-way)
 4. The wrapper SHALL fail, naming the missing tool, before any other step
-   when one of `kiro-cli`, `gh`, `gitleaks`, `kubectl`, `ssh-keygen` or
-   `python3` is not on `PATH`. (test)
-5. The wrapper SHALL start each kiro-cli session in its own process group,
-   stop the check phase after 40 minutes and each fix session after 15
-   minutes with `TERM` to that group, then `KILL` after 10 seconds, so no
-   process the session started (MCP servers, shell tools) outlives it.
-   (test with a stub kiro-cli that starts a sleeping child: both are gone)
+   when one of `kiro-cli`, `gh`, `gitleaks`, `kubectl`, `ssh-keygen`,
+   `python3` or `/usr/bin/perl` is not on `PATH`. Without `--dry-run`, it
+   SHALL also fail when the profile name of `kiro-cli whoami` differs from
+   the one `install.sh --schedule` recorded, or none was recorded. (tests)
+5. The wrapper SHALL start each kiro-cli session in its own process group
+   (`perl -e 'setpgrp; exec @ARGV'`), record the session's descendants
+   while it runs, and stop the check phase after 40 minutes and each fix
+   session after 15 minutes with `TERM` to that group and to every
+   recorded descendant, then `KILL` after 10 seconds; WHEN a session ends
+   by itself THEN the wrapper SHALL do the same to recorded descendants
+   still alive and list them in the report, so no process the session
+   started (MCP servers, shell tools) outlives it. (test with a stub
+   kiro-cli that starts a sleeping child and a child that calls
+   `POSIX::setsid`: all are gone; trial: no recorded PID alive after the
+   check session)
 6. A pass SHALL cover two of the eight area specs, chosen by the index
    `((days since Monday 2026-12-21) / 7) mod 4` (all eight in any four
    consecutive weeks, across year ends), plus every doc changed on `main`
@@ -201,16 +212,19 @@ never change it, so that a wrong answer costs at most a bad pull request.
 
 1. The agent sessions SHALL have `KUBECONFIG` set to the read-only
    kubeconfig (`kube-system/agent-readonly`, `view` plus nodes, no Secrets,
-   no exec), the read-only Grafana and Kubernetes MCP servers, and no
-   `TALOSCONFIG`, admin kubeconfig, AWS profile or Argo CD admin
-   credential in their environment; their working directories SHALL be
-   under the state directory, outside the main checkout. (trial:
+   no exec), and no `TALOSCONFIG`, admin kubeconfig, AWS profile or Argo
+   CD admin credential in their environment; their working directories
+   SHALL be under the state directory, outside the main checkout. (trial:
    `kubectl auth whoami` in the check transcript is
    `system:serviceaccount:kube-system:agent-readonly`)
-2. The wrapper, not the agent, SHALL mint the read-only token with
+2. The wrapper, not the agent, SHALL mint the read-only kubeconfig with
    `scripts/agent-kubeconfig.sh readonly` when it has under 6 hours left,
-   as the session-start hook does ([secrets.md](../../../docs/secrets.md#read-only-automation-access)).
-   (test: the agent's environment holds no other kubeconfig path)
+   as the session-start hook does ([secrets.md](../../../docs/secrets.md#read-only-automation-access)),
+   and SHALL run `ensure-grafana-token.sh` for the Grafana Viewer token,
+   both before any session starts; no agent configuration, MCP server or
+   hook SHALL run either script. (test: the agent's environment holds no
+   other kubeconfig path, and no `mcpServers` entry or hook command names
+   `grafana.sh`, `ensure-grafana-token.sh` or `kubeconfig-homelab`)
 3. The kiro-cli agent configurations SHALL be the primary bound: shell
    commands only from the allow list of
    [design, Credentials](design.md#credentials) (`kubectl` read verbs and
@@ -218,9 +232,14 @@ never change it, so that a wrong answer costs at most a bad pull request.
    (credential and context flags, credential file names, file-writing and
    program-running flags, shell metacharacters), file reads and searches
    only through the built-in tools and only under the run directory, and
-   writes only to the run directory outside `tree/` (check phase) or the
-   fix tree's `docs/` and `README.md` (fix phase). (test: each probe string
-   of the design is refused by `agent-check.json` and `agent-fix.json`)
+   writes only to `<run-dir>/findings.json` (check phase) or the fix
+   tree's `docs/` and `README.md` (fix phase). Every capability SHALL
+   have a catch-all deny that excludes exactly the allowed patterns, so
+   a user-scope allow cannot widen the bound and no call waits for a
+   prompt under `--no-interactive`. (test: each probe of the design,
+   including a write to `<run-dir>/readings/0.txt`, is refused by
+   `agent-check.json` and `agent-fix.json` against a user scope that
+   allows everything; `kiro-cli agent validate` accepts both)
 4. The local guard hooks `guard-secrets` and `guard-dangerous`
    ([spec-driven-development.md](../../../docs/spec-driven-development.md#hooks))
    SHALL run before every tool call as a second layer, next to the tracked
@@ -243,6 +262,15 @@ never change it, so that a wrong answer costs at most a bad pull request.
 7. WHEN the cluster API does not answer the collect step THEN the pass
    SHALL skip the check of live claims and record that in the report.
    (test with an unreachable server)
+8. The check agent SHALL declare its own MCP servers, exactly `kubernetes`
+   (`kubernetes-mcp-server` with the read-only `kubernetes.toml`) and
+   `grafana` (`mcp-grafana --disable-write` with the Viewer token file),
+   the fix agent none, and both SHALL set `includeMcpJson` to `false`, so
+   neither the global nor a workspace `mcp.json` loads. The check session
+   SHALL run with `--require-mcp-startup`, so a server that fails to start
+   fails the pass. (test: the installed check agent lists exactly those
+   two servers and the fix agent none; trial: the stream-json events show
+   MCP tools of those two servers only)
 
 ### Requirement 4: Findings carry their evidence
 
@@ -261,14 +289,19 @@ on a reading the wrapper has not seen itself.
    pass's commit, whose reading is empty, or whose claim the cited line
    does not contain, and SHALL list it as dropped in the report. (test)
 3. The wrapper SHALL keep a `docs-fix` finding for a pull request only
-   WHEN its reading names a collect reading `readings/<n>.txt` that
-   contains the reading's value verbatim, or its command is on the replay
+   WHEN its reading names a collect reading `readings/<n>.txt` whose
+   sha256 still matches the record the wrapper wrote before the session
+   and that contains the reading's value, or its command is on the replay
    list of [design, Check phase](design.md#check-phase) and the wrapper's
-   own replay of it contains the value. Any other `docs-fix` finding
-   SHALL become an issue (Requirement 5.4's labels) or, for the `security`
-   area, stay in the report, and the report SHALL list it. (test cases: a
-   matching collect reading, a matching replay, a value that does not
-   match, a command outside the list)
+   own replay of it contains the value. "Contains" SHALL mean that the
+   value is a whole trimmed line of the reading or a substring of at
+   least 12 characters, and that it differs from the claim. Any other
+   `docs-fix` finding SHALL become an issue (Requirement 5.4's labels)
+   or, for the `security` area, stay in the report, and the report SHALL
+   list it. (test cases: a matching collect reading, a matching replay, a
+   value that does not match, a command outside the list, a reading
+   changed after collect, a one-character value, a value equal to the
+   claim)
 4. The wrapper SHALL drop a finding already open as an issue or pull
    request with the label `weekly-pass` and the same doc and claim. (test
    with a stub `gh`)
@@ -323,7 +356,8 @@ waiting for me.
 8. The pass SHALL write `report.md` in the run directory: the scope, the
    findings kept, dropped and turned into issues, each PR and issue with
    the model and effort that wrote it, the durations and the credits used
-   where kiro-cli reports them. (test; the first scheduled pass)
+   where the stream-json events carry them, or else the duration and
+   turns per session labelled unmetered. (test; the first scheduled pass)
 
 ### Requirement 6: A pass that stops running is noticed
 
@@ -337,8 +371,10 @@ network, without being paged for something that can wait.
    URL, never with `--dry-run`. (test with a stub `curl`)
 2. The healthchecks.io check `homelab-weekly-pass` SHALL be in the project
    of `homelab-outside`, with a period of 7 days, a grace of 2 days and no
-   integration. (the check's settings, read in the healthchecks.io UI;
-   task 4)
+   integration, and SHALL be pinged once when the schedule is installed,
+   so it leaves `new` and a first pass that never runs is noticed. (the
+   check's settings, read in the healthchecks.io UI, task 4;
+   `weekly_pass_up` is 1 after task 5)
 3. `outside-probe-exporter` SHALL read that check with its existing
    read-only key and export `weekly_pass_source_up`, `weekly_pass_up` and
    `weekly_pass_last_ping_timestamp_seconds`; a failed read of it SHALL
@@ -371,7 +407,7 @@ pass does, what it may touch and how to run, stop or remove it.
 
 | Topic | Default | Reason |
 | --- | --- | --- |
-| Run weekly, cost | **Proposed, awaiting the operator:** yes, Monday 07:00 Zurich, capped per run (40 min check, 15 min per fix, 3 PRs, 8 issues, 2 areas), Sonnet medium for the check and Opus medium only for the PRs it opens; the schedule is installed only after the trial's measured cost is in the task 3 PR | A pass costs credits on the operator's plan; kiro-cli 2.37.0 has no per-run budget flag, so the caps are time, scope and output |
+| Run weekly, cost | **Proposed, awaiting the operator:** yes, Monday 07:00 Zurich, capped per run (40 min check, 15 min per fix, 3 PRs, 8 issues, 2 areas), Sonnet medium for the check and Opus medium only for the PRs it opens; the schedule is installed only after the trial's measured cost is in the task 3 PR; the pass runs under the login `kiro-cli whoami` shows on the Mac, and the operator confirms that this login may be used for it, or logs in with another one before task 5 | A pass costs credits of the kiro-cli login on the Mac, which on 2026-12-23 is an IAM Identity Center login, not a personal Kiro plan; kiro-cli 2.37.0 has no per-run budget flag, so the caps are time, scope and output |
 | Layers | docs-facts in CI first, the agent only for what code cannot check | Deterministic first |
 | docs-facts placement | A rule in `scripts/ci/repo_policy.py`, on every PR and push to `main` | It already has the render and the tracked list, and its result is part of `ci` ([design](design.md#docs-facts)) |
 | Weekly CI run of docs-facts | None | It reads only the tree; an unchanged tree gives the last push's result |
