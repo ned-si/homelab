@@ -214,7 +214,7 @@ statement that has both operators on `:sub`.
 | --- | --- | --- | --- | --- |
 | `homelab-workload-restic-<ns>`, the ten writers | `ned-si-homelab-backups-restic-<ns>` | `<ns>:s3-backup` | `StringEquals` | `restic[<ns>]` |
 | `homelab-workload-cnpg` | `ned-si-homelab-backups-cnpg` | `home:home-assistant-postgresql`, `immich:immich-db`, `keycloak:keycloak-db`, `mealie:mealie-postgresql`, `seerr:seerr-postgresql`, `theater:lidarr-postgresql`, `theater:prowlarr-postgresql`, `theater:radarr-postgresql`, `theater:sonarr-postgresql` (CloudNativePG names each instance's ServiceAccount after its cluster) | `StringEquals` | `cnpg` |
-| `homelab-workload-verify` | `ned-si-homelab-backups-verifier` | `backup-verify:s3-verify`, `backup-verify:bv-*` (the restore Clusters), `restore-test:*` (restores by hand), `cnpg-restore-test:restore-*` (`task backup:verify-barman`'s Cluster `restore-<cluster>`) | `StringLike` | `verify` |
+| `homelab-workload-verify` | `ned-si-homelab-backups-verifier` | `backup-verify:s3-verify`, `backup-verify:bv-*` (the restore Clusters), `restore-test:s3-restore` (restores by hand), `cnpg-restore-test:restore-*` (`task backup:verify-barman`'s Cluster `restore-<cluster>`) | `StringLike` | `verify` |
 | `homelab-workload-metrics` | `homelab-metrics-reader` | `monitoring:aws-cost-exporter`, `monitoring:yace` | `StringEquals` | `metrics` |
 
 The verify role has a second statement, separate from the web-identity
@@ -494,8 +494,10 @@ with their results, go in the retire PR:
   - the key fields leave the sealed Secrets, through
     `scripts/seal-role-arns.sh --drop-keys`:
     - `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY`, `AWS_ACCESS_KEY_ID` and
-      `AWS_SECRET_ACCESS_KEY` from every `s3-backup`, which keeps
-      `RESTIC_PASSWORD`, `AWS_DEFAULT_REGION` and `AWS_ROLE_ARN`;
+      `AWS_SECRET_ACCESS_KEY` from every `s3-backup` copy in
+      `s3-backup.sops.yaml` and from `signoz-backup-s3.sops.yaml`,
+      which keep `RESTIC_PASSWORD`, `AWS_DEFAULT_REGION` and
+      `AWS_ROLE_ARN`;
     - the keys from `cnpg-backup-s3` and `aws-exporter`, which keep
       `AWS_ROLE_ARN`;
   - every consumer's `aws_iam_access_key` gets `status = "Inactive"`.
@@ -547,11 +549,11 @@ Rejected:
 ## Restores and recovery
 
 - Restore by hand in the cluster: the runbook creates namespace
-  `restore-test` (as today), a ServiceAccount there and the projected
-  volume. It also creates a Secret with `RESTIC_PASSWORD` and
-  `AWS_ROLE_ARN`, typed at the prompt like today's key. The verify role
-  trusts `restore-test:*`. Only an admin can create pods in that
-  namespace, so the wildcard trusts no one else.
+  `restore-test` (as today), a ServiceAccount `s3-restore` there and
+  the projected volume. It also creates a Secret with `RESTIC_PASSWORD`
+  and `AWS_ROLE_ARN`, typed at the prompt like today's key. The verify
+  role trusts `restore-test:s3-restore` only, so the namespace's
+  `default` account gets nothing (Requirement 4.3).
 - Postgres restore check: `task backup:verify-barman -- <ns> <cluster>`
   restores into `cnpg-restore-test` through the verify role
   ([Pods](#pods)); the role trusts `cnpg-restore-test:restore-*`.
@@ -607,7 +609,19 @@ The docs move with the last change (task 16):
 | V5 | After each node: `kubectl get --raw /readyz`; `sum(increase(authentication_attempts{result="failure"}[15m]))`; `ALERTS{alertstate="firing"}` | `ok`; 0, or what it was before; the same alerts as before the apply |
 | V6 | After a consumer's first run on its role: the job's log and the Hubble flows of its pod | restic `snapshot ... saved` or the check's success line; barman `WAL archived`; no `AccessDenied`, no `DROPPED` |
 | V7 | `aws_web_identity_key_published` | 1 |
-| V8 | After phase B on the last node: `kubectl -n backup-verify create token default --audience sts.amazonaws.com --duration 10m` into a shell variable, then `kubectl --token="$t" auth whoami` (the token is never printed; it expires in 10 minutes) | `error: You must be logged in to the server (Unauthorized)`, a 401 |
+| V8 | After phase B on the last node, with the admin kubeconfig: a TokenReview of a 10-minute `sts.amazonaws.com` token (commands below; the token is never printed, it expires in 10 minutes) | `authenticated` is `null` or `false`, and `error` names an invalid audience |
+
+V8 submits the token on stdin, so it is in no argv. A TokenReview tests
+the token alone: `kubectl --token` would also send the admin
+kubeconfig's client certificate, which the API server accepts first.
+
+```sh
+t=$(kubectl -n backup-verify create token default --audience sts.amazonaws.com --duration 10m)
+printf '{"apiVersion":"authentication.k8s.io/v1","kind":"TokenReview","spec":{"token":"%s"}}' "$t" \
+  | kubectl create --raw /apis/authentication.k8s.io/v1/tokenreviews -f - \
+  | jq -c '{authenticated: .status.authenticated, error: .status.error}'
+unset t
+```
 
 ## Rollback of each live step
 

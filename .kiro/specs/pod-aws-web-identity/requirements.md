@@ -125,7 +125,7 @@ that talks to the Kubernetes API, so that it is a routine node apply.
    `--api-audiences` SHALL stay `https://192.168.1.11:6443`. A projected
    token for `sts.amazonaws.com` SHALL therefore be refused by the
    Kubernetes API. (live read of the arguments, V4; a 10-minute
-   `sts.amazonaws.com` token gets 401 from `kubectl auth whoami`, V8)
+   `sts.amazonaws.com` token is not authenticated by a TokenReview, V8)
 5. Neither phase SHALL reboot a node: the apply re-creates the
    kube-apiserver static pod only. (the `talosctl apply-config` output
    says "Applied configuration without a reboot"; node uptime in
@@ -283,8 +283,10 @@ kept out of the tree like the account ID is today.
    document from the account ID of the operator's AWS session or a
    hidden prompt, and SHALL refuse to write when any other key or value
    of a document would change; `scripts/seal-secrets-from-env.sh
-   --force` SHALL skip these four files when they exist. (bash tests
-   `tests/bash/test_seal_role_arns.sh` and the seal script's)
+   --force` SHALL skip these four files when they exist. (new bash
+   tests `tests/bash/test_seal_role_arns.sh` and
+   `tests/bash/test_seal_secrets_from_env.sh`: `--force` skips the four
+   files when they exist and prints `seal-role-arns.sh`)
 
 ## Requirement 9: Documented
 

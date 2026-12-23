@@ -111,7 +111,10 @@ AWS credentials. The operator's hand steps are marked **operator**.
         `aws-exporter.sops.yaml`, and its placeholder in their
         `.example` files;
       - `scripts/seal-secrets-from-env.sh`: `--force` skips the four
-        files when they exist; its test case;
+        files when they exist, and the new
+        `tests/bash/test_seal_secrets_from_env.sh` with the case
+        "`--force` skips the four files when they exist and prints
+        `seal-role-arns.sh`";
       - `tests/test_cluster_oidc.py`: trust conditions, one
         web-identity statement per role and never `StringEquals` and
         `StringLike` on `:sub` together, one policy document per role
@@ -128,12 +131,13 @@ AWS credentials. The operator's hand steps are marked **operator**.
       Check: the `tofu` plan only creates; after the apply, the
       workflow is green, and the key names of each changed Secret
       (`kubectl get secret <name> -o go-template='{{range $k, $v :=
-      .data}}{{$k}} {{end}}'`, names only) include `AWS_ROLE_ARN`;
+      .data}}{{$k}} {{end}}'`, admin kubeconfig; names only) include
+      `AWS_ROLE_ARN`;
       `tests/test_canary_tokens.py` passes. [3.1, 3.2, 3.3, 3.5, 8.1,
       8.2]
 - [ ] 6. `feat(backup-verify): restore tests on the verify role` (**live**).
-      Areas: `platform/`, `infrastructure/`, `tests/`. Model:
-      claude-opus-5.5 high. Files:
+      Areas: `platform/`, `infrastructure/`, `scripts/`, `tests/`.
+      Model: claude-opus-5.5 high. Files:
       - ServiceAccount `s3-verify` in `platform/backup-verify/rbac.yaml`;
       - `restore-files.yaml`, `restore-paperless.yaml` and
         `lock-test.yaml` on `s3-verify`, with the projected token and
@@ -229,7 +233,7 @@ AWS credentials. The operator's hand steps are marked **operator**.
 - [ ] 13. `feat(cnpg): WAL archiving on the cnpg role everywhere else`
       (**live**, database restarts). Areas: `apps/`, `tests/`. Model:
       claude-opus-5.5 high. Files: the same change in the ObjectStores
-      and Clusters of home, mealie and theater (four clusters); the
+      and Clusters of home, mealie and theater (six clusters); the
       deploy cases; `task render`. The sync restarts the six instances
       together, about a minute each; the silence covers the three
       namespaces. A revert by auto-rollback is the accepted outcome
