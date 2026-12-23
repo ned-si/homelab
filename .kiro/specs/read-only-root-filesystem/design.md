@@ -1,0 +1,276 @@
+# Design: read-only-root-filesystem
+
+## Overview
+
+Ten application containers get `readOnlyRootFilesystem: true` and a
+disk-backed `emptyDir` for each path they write outside their volumes.
+The paths come from the containers' own writable layers, read on the
+nodes with `talosctl`, and are confirmed by starting the pinned image
+read-only with Docker on the operator's Mac. A new check `ro-rootfs` in the
+repo-policy rule `pod-hardening` lists every application container that
+is still writable, with its reason, and fails CI on a regression. Once
+the ten have run read-only for 7 days, `require-ro-rootfs` moves to Deny
+through the existing gate, with a `PolicyException` for each workload
+that stays writable.
+
+Technology, locked by this design: Kubernetes `emptyDir` volumes and the
+container `securityContext`, rendered by Kustomize into `deploy/` (Helm
+values for Immich); the repo-policy rule in `scripts/ci/repo_policy.py`
+with pytest; a bash script over `kubectl` and `talosctl`, tested with
+fakes like `tests/bash/test_kyverno_deny_readiness.sh`; Kyverno
+`ValidatingPolicy` and `PolicyException`; `scripts/kyverno-deny-readiness.sh`
+as the Deny gate.
+
+## Inventory
+
+What a container writes outside its volumes is in its writable layer:
+the overlay upper directory on the node. `scripts/ro-rootfs-inventory.sh
+<namespace>/<pod>/<container>` reads it without touching the pod:
+
+1. `kubectl get pod -o json`: the node, the container's ID, and that the
+   container is running; `kubectl get node`: the node's InternalIP.
+2. `talosctl -n <ip> read /run/containerd/io.containerd.runtime.v2.task/k8s.io/<id>/init.pid`:
+   the container's first process.
+3. `talosctl -n <ip> read /proc/<pid>/mountinfo`: the root mount's
+   `upperdir=` and every mount point of the container. A root mounted
+   `ro` means the container is already read-only: exit 1.
+4. `talosctl -n <ip> ls -l -r <upperdir>`: every entry with its size.
+5. Drop the mount points and the empty directories the runtime created to
+   hold them (`/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`,
+   `/run/secrets/kubernetes.io`, each volume's mount path), keep overlay
+   whiteouts as `deleted` (a deletion is a write too), and print
+   `<path> <bytes>` with a total per top-level directory.
+
+Every call is a read; the script lists names and sizes and never reads a
+file's content. It is the same evidence `docker diff` gives locally, from
+the container as it runs in production, after hours of real use rather
+than a first start.
+
+The run of 2026-12-23 (by hand, with the commands above) on the 19
+failing containers, kubelet and volume mount points left out:
+
+| Container | Writes outside its volumes |
+| --- | --- |
+| `immich/valkey` | `/data/dump.rdb` (180 kB) |
+| `paperless/valkey` | `/data/dump.rdb` (1 kB) |
+| `mealie/mealie` | nothing |
+| `syncthing/syncthing` | nothing |
+| `keycloak/keycloak` | `/opt/keycloak/lib` (176 MB, the start-time build), `/opt/keycloak/data` (0.8 MB: `tmp/kc-gzip-cache`, `transaction-logs`), `/tmp` (`hsperfdata_keycloak`, `uploads`, `vertx-cache`) |
+| `paperless/paperless` | `/run` (s6 service and state files, about 30 kB), `/tmp` (`paperless/`, `pymp-*`) |
+| `books/audiobookshelf` | `/app/client-react/.next/cache` (an empty directory it created) |
+| `immich/immich-server` (`main`) | `/tmp`; empty directories `/cache`, `/config`, `/data` |
+| `immich/immich-machine-learning` (`main`) | `/tmp` |
+| `theater/jellyfin` | `/jellyfin/Dictionaries` (empty), `/root/.aspnet/DataProtection-Keys` (one key, 1 kB), `/var/cache/fontconfig` (243 kB), `/tmp/jellyfin`, `/var/tmp` |
+| `theater/{bazarr,lidarr,prowlarr,qbittorrent,radarr,sonarr}` (hotio) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/s6-overlay/...`, `/run`, `/tmp`, `/var/tmp` |
+| `theater/lazylibrarian` (LinuxServer) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/s6-overlay/...`, `/app`, `/defaults`, `/run`, `/tmp` |
+| `books/calibre-web` (Calibre-Web Automated) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/localtime`, `/etc/timezone`, `/etc/ImageMagick-6/policy.xml`, files under `/app/calibre-web-automated`, `/root/.config` |
+| `theater/plex` (`plexinc/pms-docker`) | `/.firstRunComplete`, `/etc/cont-init.d/*`, `/etc/services.d/plex`, `/tmp`, `/var/tmp` |
+
+Each task re-runs the script before it switches a container (the
+inventory may have changed with an image update) and puts the output in
+its PR body.
+
+The local check: `docker run --rm --read-only --user <uid>:<gid>
+--tmpfs /tmp --tmpfs <path> ... -e <non-secret env> <image>@<digest>` on
+the operator's Mac (Docker 29.10.2, arm64, so the same image variant as
+the nodes), watched until the app has gone past the start steps that
+write. A start that later fails on a missing database or Secret is
+expected; a `Read-only file system` line names a path the inventory
+missed.
+
+Rejected:
+
+- `find /` or `grep -r` in the live pods: Tetragon pages on it, and the
+  run conventions forbid it.
+- Trying read-only in the cluster and reading the errors: each failed try
+  is an outage of a `Recreate` app.
+- Only a local start with empty volumes: the first-run path differs from
+  the steady state (the same reason the per-app hardening rejected it for
+  non-root, [architecture.md](../../../docs/architecture.md#workload-hardening)),
+  and it misses what the app writes after hours of use.
+- The `preprod` kind boot for every app: it takes only stateless
+  workloads without Secrets (`ci/kind-workloads.txt`). It does boot both
+  Valkeys, so their task is checked there too.
+
+## Scratch volumes
+
+Each path gets an `emptyDir` with `sizeLimit` and no `medium`, mounted at
+that path. Every in-scope container also gets one at `/tmp`, written or
+not in the inventory: it is where any library puts a temporary file, and
+an inventory taken on a quiet day may not show it.
+
+- Disk-backed: the writable layer is on the node's eMMC today, so the
+  medium does not change. Memory-backed (`medium: Memory`) was rejected:
+  its use counts against the container's memory limit, so a large
+  Paperless OCR run or the Keycloak build would OOM-kill the container
+  instead of using disk.
+- `sizeLimit`: four times the inventory, rounded up to a power of two in
+  MiB, at least 64Mi. The writable layer has no bound today; a scratch
+  volume over its limit gets the Pod evicted, which is a restart of a
+  Recreate app rather than a full `/var` on a 29 GB eMMC node. No limit
+  was rejected for that reason.
+- Same lifetime as the writable layer: kept across container restarts,
+  lost when the Pod is deleted. Nothing that survives a Pod today is lost.
+- A volume is never mounted over an image directory that holds files
+  (it would hide them), except Keycloak's lib below. When several written
+  paths share a parent the image ships empty, the parent gets one volume.
+
+## Per container
+
+| Container | Change | Size override |
+| --- | --- | --- |
+| `immich/valkey`, `paperless/valkey` | `/data`, `/tmp` | `/data` 256Mi: the RDB holds the job queues, which grow during an Immich import backlog, and Valkey has no memory limit to bound it |
+| `mealie/mealie` | `/tmp` | |
+| `syncthing/syncthing` | `/tmp` | |
+| `keycloak/keycloak` | see [Keycloak](#keycloak) | `kc-lib` 1Gi |
+| `paperless/paperless` | `/run`, `/tmp` | `/tmp` 2Gi: Paperless's scratch directory (`/tmp/paperless`) holds the pages of a document while it is OCR'd, far above what a quiet day shows |
+| `books/audiobookshelf` | `/app/client-react/.next/cache`, `/tmp` | |
+| `immich/immich-server` | `/tmp`, and `/cache`, `/config`, `/data` if the image and the chart's mounts show the app creates them | |
+| `immich/immich-machine-learning` | `/tmp` | |
+| `theater/jellyfin` | `/tmp`, `/var/tmp`, `/var/cache/fontconfig`, `/root/.aspnet`, and `/jellyfin/Dictionaries` if the image ships it empty | |
+
+Immich's two containers change through `apps/immich/values.yaml` (the
+chart's `persistence` and `securityContext`); the others through their
+manifests under `apps/` and `platform/keycloak/`. Nothing touches
+`immich-data` or any other claim. Jellyfin's ASP.NET data-protection key
+is lost with every Pod today and stays so: it moves from the writable
+layer to a scratch volume with the same lifetime.
+
+## Keycloak
+
+`kc.sh start` without `--optimized` rebuilds Keycloak at every start,
+because the Deployment sets build options (`KC_DB`, `KC_CACHE`,
+`KC_HEALTH_ENABLED`, `KC_METRICS_ENABLED`, `KC_FEATURES`,
+`KC_FEATURES_DISABLED`); the build rewrites `/opt/keycloak/lib` (176 MB in
+the inventory). The Deployment becomes:
+
+- Volume `kc-lib` (`emptyDir`, 1Gi), `kc-data` (`/opt/keycloak/data`,
+  64Mi), `tmp` (`/tmp`, 64Mi).
+- Init container `kc-seed` (the same image and digest, read-only root):
+  `cp -a /opt/keycloak/lib/. /seed/` with `kc-lib` at `/seed`.
+- Init container `kc-build` (the same image, read-only root): `kc.sh
+  build` with `kc-lib` at `/opt/keycloak/lib`, `kc-data` and `tmp`
+  mounted, and only the build options in its environment (no database
+  URL, no admin credentials).
+- Container `keycloak`: `kc.sh start --optimized`, `kc-lib` mounted
+  `readOnly: true`, `kc-data` and `tmp` writable, the same environment as
+  today. Its probes and resources do not change; it starts faster, as
+  the build now runs before it.
+
+The task takes the build options from Keycloak's configuration reference
+at the pinned version, and the local Docker run checks that `start --optimized` raises
+no "build-time option changed" warning. Every image update repeats the
+build in `kc-build`, so a Renovate bump needs no other change.
+
+Rejected:
+
+- An own optimized image (`FROM quay.io/keycloak/keycloak` plus `kc.sh
+  build`), as Keycloak's documentation recommends: a new image pipeline
+  with signing and the smoke-after-image chain, and a second PR for every
+  Keycloak release, for the login of every app.
+- An `emptyDir` over `/opt/keycloak/lib` without the seed: it hides the
+  jars the build reads.
+- Leaving Keycloak writable: it is the login of every app, the most
+  valuable container to protect.
+
+## Root-profile s6 images
+
+The nine containers that rewrite `/etc` keep a writable root. Their s6
+start scripts map `PUID` and `PGID` with `usermod` and `groupmod` as root,
+which writes `/etc/passwd`, `/etc/group` and `/etc/shadow`; Calibre-Web
+Automated and LazyLibrarian also write under `/app`, and `pms-docker`
+writes its own init scripts under `/etc`. Each keeps its `ro-rootfs` line,
+reason "root profile: the s6 init rewrites /etc/passwd, /etc/group and
+/etc/shadow (#<follow-up>)", and gets a `PolicyException` before the Deny
+move. The follow-up issue (opened in task 1, `type/task`, `area/security`,
+`blocked` on #1407) takes each one read-only once it runs non-root and a
+new inventory shows it writes only scratch paths.
+
+Rejected: an `emptyDir` over `/etc` seeded from the image (it makes
+`/etc/passwd` and `/etc/shadow` writable, what a read-only root is there
+to prevent); LinuxServer's documented read-only mode (it ignores `PUID`,
+runs the app as uid 911 and gives `/config` to that uid, so the config
+volume and the files on the media share change owner).
+
+## The ro-rootfs check
+
+`HARDENING_CHECKS` in `scripts/ci/repo_policy.py` gains `ro-rootfs`. In
+`APP_NAMESPACES`, for every init and app container of every rendered pod
+template, `securityContext.readOnlyRootFilesystem` not `true` is a gap
+`readOnlyRootFilesystem is not true`. The existing machinery does the
+rest: a gap without a line fails, a line without a gap fails, lines are
+`<namespace>/<kind>/<name>/<container> ro-rootfs <reason>`. The rule's
+docstring and the header of `ci/pod-hardening-gaps.txt` name the new
+check. Today's render has exactly the 19 containers of the inventory
+(17 in `deploy/`, the two Immich containers in the Helm render); every
+other container of the application namespaces, init containers and
+CronJobs included, already sets it.
+
+Rejected: a separate rule (the gap file and its ratchet already exist);
+enforcing it only through Kyverno in CI (`BLOCKING`), which cannot carry
+a reason per container and would block before the ten are done.
+
+The check does not require a `sizeLimit`: ten existing `emptyDir`s in the
+application namespaces have none (the `presync-backup` Jobs, `evcc`,
+`seerr`, `keycloak-realm-settings`). Task 1 opens an issue for them; each
+volume this spec adds sets one, read in its PR.
+
+## Exceptions and Deny
+
+Before the move, `PolicyException`s in `policies/kyverno/exceptions/`
+(namespace `kyverno`, one file per workload as today, each with
+`homelab/reason`) turn the remaining findings into `skip`:
+
+| File | Matches | Reason |
+| --- | --- | --- |
+| `democratic-csi-controller.yaml`, `democratic-csi-node.yaml` (existing, `require-ro-rootfs` added to `policyRefs`) | the CSI controller and node plugin | the storage driver of every volume; its chart sets no read-only root |
+| `signoz-clickhouse-operator.yaml` (existing, added) | the ClickHouse operator | chart workload; SigNoz is on trial (#801) |
+| `signoz.yaml` (new) | `signoz`, `signoz-otel-collector`, `chi-signoz-clickhouse-cluster-*`, `signoz-zookeeper`, `signoz-telemetrystore-migrator` | the same |
+| `tetragon.yaml` (existing, added) | the agent and operator | a privileged eBPF agent |
+| `calibre-web.yaml` (new) | `books/calibre-web` | root-profile s6 image (#<follow-up>) |
+| `theater-root-profile.yaml` (new) | the eight theater root-profile s6 images by name | the same |
+
+`kube-system` and `tailscale` need none: the webhooks skip them, and so
+does the readiness script. The exceptions sync in Audit; the live reports
+then show `skip` for those workloads.
+
+The move is one PR, when READY has printed `READY` at least 7 days after
+the last container switch and the log store has no `Read-only file
+system` line from an in-scope namespace over those 7 days: add
+`require-ro-rootfs` to the `[Deny]` patch of
+`infrastructure/kyverno-policies/kustomization.yaml` and to `BLOCKING` in
+`scripts/ci/kyverno.sh`, and a `policies/kyverno/tests` case (a Pod
+without a read-only root fails, one with it passes). With `BLOCKING`, CI
+then fails on any rendered container without a read-only root and
+without an exception, Helm renders included. The webhooks still fail
+open (`failurePolicy: Ignore`, 3 s timeout), and `KyvernoDenied` pages
+on a policy that keeps rejecting.
+
+Rejected: Deny only in the application namespaces through a
+`namespaceSelector` (a new namespace would start unprotected, and the
+exceptions already say what is left); a second, Audit-only copy of the
+policy for the chart workloads (two sources of truth); waiting for the
+nine (they depend on #1407, and Deny protects every new workload now).
+
+## Docs
+
+At the close: `docs/architecture.md`, Workload hardening, gets the
+read-only root and the scratch-volume rule, and its "Why it is like this"
+line on `readOnlyRootFilesystem` becomes the decision with the rejected
+options above. `docs/runbooks/read-only-root.md` (task 2) covers an
+update that fails with `Read-only file system`: the auto-rollback has
+reverted it; read the path from the log of the failed Pod; add a scratch
+volume in a new PR; when the log names no path, run the inventory on the
+running old version and compare. The security area spec takes the check
+(Requirement 7) and the Deny move (Requirement 8).
+
+## Verification
+
+| Step | Check | Rollback |
+| --- | --- | --- |
+| Check and gaps (task 1) | `ci` green; `tests/test_repo_policy.py` covers a missing line, a stale line and an init container | revert the PR |
+| Inventory script (task 2) | `tests/bash/test_ro_rootfs_inventory.sh`; one real run on `immich/valkey` prints `/data/dump.rdb` | revert the PR |
+| Each container switch (tasks 3-10) | `ci` green (render, kubeconform, Kyverno, repo policy; `preprod` for the Valkeys); PostSync smoke passes; the Pod's PolicyReport shows `pass` for `require-ro-rootfs`; `kubectl get pod -o jsonpath='{.spec.containers[*].securityContext.readOnlyRootFilesystem}'` prints `true`; no `Read-only file system` in the container's log 24 hours later; no new alerts | auto-rollback on a degraded or failed sync; otherwise a revert PR. Nothing is one-way: the revert gives back the writable layer, and no data lives on a scratch volume |
+| Keycloak (task 6) | also: a sign-in to an app through `auth.lilalala.com`; the log has `--optimized` and no build step | as above; if Keycloak is down, Argo CD's UI login is too, so the revert goes through GitHub and the auto-rollback, and `kubectl` over the tailnet still works |
+| Exceptions (task 11) | `scripts/ci/kyverno.sh` green; the live reports show `skip` for the excepted workloads | revert the PR |
+| Deny (task 12) | READY before the merge and an hour after; the live policy shows `validationActions: [Deny]`; no `KyvernoDenied` | revert the PR (Audit again); if admission blocks a needed Pod, the Kyverno break-glass in `docs/runbooks/alerts/KyvernoDenied.md` |
