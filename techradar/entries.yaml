@@ -330,10 +330,9 @@ entries:
     link: "docs/spec-driven-development.md"
   - name: Mushroom cards
     quadrant: tools
-    ring: adopt
-    reason: "Chosen on 2026-12-23 for the Home Assistant dashboards: fully local, pinned by checksum, the look the built-in tile card grew from."
-    reason_fr: "Choisi le 2026-12-23 pour les *dashboards* Home Assistant : tout en local, épinglé par *checksum*, le style d'où vient la carte *tile*."
-    link: "docs/home-automation.md#dashboards"
+    ring: assess
+    reason: "Chosen on 2026-12-23 for the Home Assistant dashboards: fully local, the look the built-in tile card grew from; not deployed yet."
+    reason_fr: "Choisi le 2026-12-23 pour les *dashboards* Home Assistant : tout en local, le style d'où vient la carte *tile* ; pas encore déployé."
     moved: new
   - name: OpenTelemetry
     quadrant: tools
@@ -358,14 +357,14 @@ entries:
   - name: AWS CERT incident response agent
     quadrant: tools
     ring: assess
-    reason: "Open source agent that works a suspected compromise with the responder and keeps confirmed apart from inferred; to try on 2026-12-23."
-    reason_fr: "Un agent open source qui instruit une compromission suspectée avec l'intervenant et sépare le confirmé du supposé ; à essayer le 2026-12-23."
+    reason: "Noted on 2026-12-23: open source agent that works a suspected compromise with the responder, confirmed kept apart from inferred."
+    reason_fr: "Noté le 2026-12-23 : agent open source qui instruit une compromission suspectée avec l'intervenant, le confirmé séparé du supposé."
     moved: new
   - name: Visa Vulnerability Agentic Harness
     quadrant: tools
     ring: assess
-    reason: "Open source harness: context and a threat model guide a model to find a flaw, patch it and check the path is closed, on 2026-12-23."
-    reason_fr: "Un *harness* open source : contexte et modèle de menace guident un modèle pour trouver une faille, la corriger et vérifier, le 2026-12-23."
+    reason: "Noted on 2026-12-23: open source harness where context and a threat model guide a model to find, patch and verify a flaw."
+    reason_fr: "Noté le 2026-12-23 : *harness* open source où contexte et modèle de menace guident un modèle pour trouver, corriger et vérifier une faille."
     moved: new
   - name: Astro and Eleventy
     quadrant: tools
@@ -388,8 +387,8 @@ entries:
   - name: talhelper
     quadrant: tools
     ring: hold
-    reason: "Archived upstream on 2026-08-26 and refuses Talos 1.15; talosctl patches replace it since 2026-12-23."
-    reason_fr: "Archivé en amont le 2026-08-26 et refuse Talos 1.15 ; des *patches* talosctl le remplacent depuis le 2026-12-23."
+    reason: "Archived upstream on 2026-08-26 and refuses Talos 1.15; talosctl patches are to replace it, spec of 2026-12-23."
+    reason_fr: "Archivé en amont le 2026-08-26 et refuse Talos 1.15 ; des *patches* talosctl doivent le remplacer, spec du 2026-12-23."
     link: "#2878"
     moved: down
   - name: topf
@@ -409,8 +408,8 @@ entries:
   - name: Kindle Comic Converter
     quadrant: tools
     ring: hold
-    reason: "Better comic files, but its Kindle output needs Kindle Previewer or x86 KindleGen, so no arm64 pod; Calibre converts, on 2026-12-23."
-    reason_fr: "Meilleurs fichiers BD, mais sa sortie Kindle exige Kindle Previewer ou KindleGen x86 : pas de pod arm64 ; Calibre convertit, le 2026-12-23."
+    reason: "Rejected on 2026-12-23: better comic files, but Kindle output needs Kindle Previewer or x86 KindleGen, so no arm64 pod."
+    reason_fr: "Écarté le 2026-12-23 : meilleurs fichiers BD, mais la sortie Kindle exige Kindle Previewer ou KindleGen x86, donc pas de pod arm64."
     link: "docs/books.md#why-it-is-like-this"
     moved: new
 
@@ -830,20 +829,20 @@ entries:
   - name: Kata Containers
     quadrant: infrastructure
     ring: assess
-    reason: "Containers in lightweight VMs through a RuntimeClass, for untrusted workloads; first check arm64 KVM on Talos, on 2026-12-23."
-    reason_fr: "Des conteneurs dans des VM légères via une RuntimeClass, pour le code non fiable ; d'abord vérifier KVM arm64 sous Talos, le 2026-12-23."
+    reason: "Noted on 2026-12-23: containers in lightweight VMs through a RuntimeClass; first check arm64 KVM on Talos."
+    reason_fr: "Noté le 2026-12-23 : des conteneurs dans des VM légères via une RuntimeClass ; d'abord vérifier KVM arm64 sous Talos."
     moved: new
   - name: Cloud Hypervisor
     quadrant: infrastructure
     ring: assess
-    reason: "A small Rust VMM for microVMs, usable by Kata; to test once KVM on the RK1 boards is confirmed, on 2026-12-23."
-    reason_fr: "Un petit VMM en Rust pour microVM, utilisable par Kata ; à tester une fois KVM confirmé sur les cartes RK1, le 2026-12-23."
+    reason: "Noted on 2026-12-23: a small Rust VMM for microVMs, usable by Kata; test once KVM on the RK1 boards is confirmed."
+    reason_fr: "Noté le 2026-12-23 : un petit VMM en Rust pour microVM, utilisable par Kata ; à tester une fois KVM confirmé sur les cartes RK1."
     moved: new
   - name: Flintlock
     quadrant: infrastructure
     ring: assess
-    reason: "Creates and runs microVMs on bare metal over an API; to test with Kata, the RAM of four boards in mind, on 2026-12-23."
-    reason_fr: "Crée et exécute des microVM sur du *bare metal* via une API ; à tester avec Kata, en gardant en tête la RAM de quatre cartes, le 2026-12-23."
+    reason: "Noted on 2026-12-23: creates and runs microVMs on bare metal over an API; to test with Kata, mind the RAM of four boards."
+    reason_fr: "Noté le 2026-12-23 : crée et exécute des microVM sur du *bare metal* via une API ; à tester avec Kata, vu la RAM de quatre cartes."
     moved: new
   - name: TrueNAS CORE
     quadrant: infrastructure
