@@ -393,115 +393,6 @@ kubectl --request-timeout=10s -n tetragon logs ds/tetragon -c export-stdout --si
 Expected: 4/4 ready, seven policies, each `enabled` in the agent; the two
 `homelab-block-*` in their mode above; `0` host runc events in the export.
 
-## SigNoz
-
-SigNoz Community Edition (`platform/signoz`, chart `signoz` 0.146.0, Argo CD
-app `signoz`, namespace `signoz`) is the log and trace store, on a 14-day
-trial. UI at `https://signoz.lilalala.com`: the oauth2-proxy
-`signoz-sso` (Keycloak client `signoz`, group `admins`, a fresh login after
-12 hours), then SigNoz's own login (one admin; the password is
-`admin-password` in `platform/secrets/signoz-sso.sops.yaml`).
-
-| Component | What | Storage |
-| --- | --- | --- |
-| `signoz` | UI and query service | metadata (users, dashboards, saved views) in SQLite, PVC `signoz-db-signoz-0`, 1 GiB, `iscsi`, backed up nightly ([backups.md](backups.md#s3-repositories)) |
-| `signoz-otel-collector` | OTLP receiver: gRPC 4317, HTTP 4318 | none |
-| ClickHouse (`signoz-clickhouse`, Altinity operator) | logs and traces, one replica, memory limit 6 GiB | 50 GiB `iscsi`, disposable: not backed up |
-| `signoz-zookeeper` | ClickHouse's coordination, one replica | 2 GiB `iscsi` |
-
-CiliumNetworkPolicies with default-deny ingress
-(`platform/signoz/resources/network-policy.yaml`): the Gateway reaches only
-`signoz-sso`, `signoz-sso` only the UI, the nodes only the collector's
-OTLP/HTTP port (Vector runs on the host network, so it has a node identity,
-not a pod one: any host-network process could send logs, none can read
-them), and nothing outside the namespace reaches ClickHouse or
-ZooKeeper. The chart's ClickHouse password is its fixed default, so that
-policy is the control.
-
-Pod Security: `baseline` enforced, `restricted` warned. The chart exposes no
-container security context for ClickHouse and its operator.
-
-Login: the organisation `homelab` is registered and self-registration is
-closed, so new users join only by invite. The free edition's only SSO method
-is Google on an authenticated domain, which sends `hd=<domain>` and rejects a
-token from any other domain; a personal `gmail.com` account has no `hd`, so
-the login stays the local admin password. With a Google Workspace domain the
-redirect URI is `https://signoz.lilalala.com/api/v1/complete/google`. The
-password login stays reachable as break-glass at
-`https://signoz.lilalala.com/login?password=Y`. Why:
-[decisions.md](decisions.md#signoz-login-keycloak-first-google-only-on-a-workspace-domain).
-
-```sh
-kubectl -n signoz get pods
-kubectl -n signoz get chi
-```
-
-Expected: every pod `Running` (the `signoz-telemetrystore-migrator` Job
-`Completed`), and `signoz-clickhouse` with status `Completed`.
-
-Retention is set once in the UI (Settings → General): logs 15 days, traces
-7 days. SigNoz stores no metrics: Prometheus keeps them.
-
-### ClickHouse system logs
-
-ClickHouse logs about itself into the `system` database (`zookeeper_log`,
-`query_log`, `part_log` and others). They only help debug ClickHouse, and at
-the chart's 30 days they would fill the volume: `zookeeperLog` keeps 2 days,
-the rest 7 (`clickhouse.clickhouseOperator` in `platform/signoz/values.yaml`).
-
-When a table's definition changes (a TTL here, or a ClickHouse upgrade),
-ClickHouse renames the old table to `<name>_0`, `_1`, ... and writes to a new
-one. Nothing reads the old copies. List them, then drop them (only `system`
-tables whose name ends in `_<digits>`):
-
-```sh
-kubectl -n signoz exec chi-signoz-clickhouse-cluster-0-0-0 -c clickhouse -- clickhouse-client -q "SELECT name, formatReadableSize(total_bytes) FROM system.tables WHERE database='system' AND match(name, '_log_[0-9]+\$')"
-```
-
-```sh
-kubectl -n signoz exec chi-signoz-clickhouse-cluster-0-0-0 -c clickhouse -- sh -c 'for t in $(clickhouse-client -q "SELECT name FROM system.tables WHERE database='"'system'"' AND match(name, '"'_log_[0-9]+\$'"')"); do clickhouse-client -q "DROP TABLE system.$t SYNC"; done'
-```
-
-Space comes back at once.
-
-ClickHouse's container log goes to SigNoz from Warning up only (`pods_route`
-in `platform/vector/values.yaml`): its info lines are written into the same
-volume, so a ClickHouse stuck in a retry loop would fill it.
-
-The alert for this volume is `SigNozVolumeNearlyFull` (`action: review`, no
-notification): `PersistentVolumeNearlyFull` and `PersistentVolumeCriticallyFull`
-skip namespace `signoz`, as its telemetry is disposable and serves no
-user-facing app.
-
-### SigNoz trial
-
-Trial: 2026-10-17 to 2026-10-31 (14 days from the first day SigNoz
-receives logs from every source). Recording rules in
-`platform/kube-prometheus-stack/routes/signoz-trial.yaml`, panel "SigNoz trial
-gate" on Homelab / Storage. The trial passes only if all hold over the window:
-
-| Criterion | Series | Threshold |
-| --- | --- | --- |
-| ClickHouse working-set memory, p95 | `signoz_trial:clickhouse_memory_p95_bytes` | < 6 GiB |
-| ClickHouse restarts and OOM kills (upgrades aside) | `signoz_trial:clickhouse_restarts` | 0 |
-| ClickHouse volume growth | `signoz_trial:volume_growth_bytes_per_day` | < 2 GiB a day |
-| Volume used at the configured retention | `signoz_trial:volume_projection_ratio` | < 70% |
-| Unparsed log lines | `signoz_trial:parse_failed_ratio` | < 1% |
-| Events Vector discarded | `signoz_trial:discarded_events` | 0 |
-| Sources delivering: pods, Talos services, Talos kernel | `signoz_trial:sources_present` | 3 |
-| The UI loads from the phone | manual | yes |
-
-`signoz_trial:pass` is 1 when the first seven hold. On 2026-10-31: read it
-over the window; if it passed and the phone check did, drop "trial" from this
-page; if not, remove SigNoz and point Vector's sink at Loki (the fallback in
-"Why it is like this").
-
-Two alerts fire when the log pipeline goes blind (`action: review`,
-warning: the Alerts dashboard, no notification, as logs are not a user-facing
-service): `LogPipelineDiscarding` (Vector discards events for an hour) and
-`SigNozCollectorAbsent` (no collector up for an hour). Nothing in SigNoz
-pages; its own alert rules are not used.
-
 ## Stack comparison
 
 Namespace `o11y-compare` (Argo CD app `o11y-compare`,
@@ -1081,8 +972,8 @@ Tests: `tests/prometheus/argocd_test.yaml`.
 Each user-facing app (auth cinema theater watch media archive cook
 syncthing nedsi blog homelab techradar charts wishlist) has one
 availability SLO: 99.5% of its public blackbox probes succeed over 30 days,
-an error budget of about 3.6 hours a month. grafana, signoz and
-`observability` (the Grafana, SigNoz, Prometheus and Alertmanager probes)
+an error budget of about 3.6 hours a month. grafana and
+`observability` (the Grafana, Prometheus and Alertmanager probes)
 get the same rules without a target, for the dashboards. Plain recording
 rules in `platform/kube-prometheus-stack/routes/slo.yaml`, no SLO
 generator: `slo:probe_error:ratio_rate<window>`,
@@ -1223,11 +1114,9 @@ Two failure modes this cluster has had:
 - Parity first: the chart was adopted with its running values, and alerting is
   new behaviour that ships in its own changes
   ([decisions.md](decisions.md#adopt-at-parity-change-afterwards)).
-- SigNoz, not Loki, as the log store: the goal is wide structured events and,
-  later, traces; ClickHouse queries arbitrary fields, Loki indexes only labels.
-  The cost is a heavier stack and a double login (SSO for Keycloak is
-  Enterprise only), hence the 14-day trial with fixed thresholds. Fallback if
-  it fails: Loki single binary on S3, with Vector's `loki` sink; Vector stays.
+- No log store until #801 picks the stack: SigNoz was tried and removed
+  ([decisions.md](decisions.md#signoz-removed)), and Vector keeps counting
+  meanwhile ([decisions.md](decisions.md#no-log-store-until-the-stack-is-chosen)).
   Paging stays in Prometheus: one tested paging path.
 - Vector as a DaemonSet in its own `privileged` namespace `logging`:
   it reads host paths and listens on the host network, which should not
@@ -1241,10 +1130,6 @@ Two failure modes this cluster has had:
 - One parser for every app (JSON, then logfmt, else `parse_failed=true`).
   Rejected: per-app parsers; an app with unstructured logs gets its format
   fixed at the source.
-- ClickHouse data is disposable: its volume is on `iscsi` (reclaim
-  `Delete`) and not backed up; only SigNoz's metadata (users, dashboards,
-  saved views) is. Rejected: ClickHouse `BACKUP ... TO S3`, which backs up
-  the disposable part.
 - Hosted ntfy.sh plus an external heartbeat: one person, one phone, no account
   and open source. A self-hosted ntfy was rejected for now: it would go down
   with the cluster it reports on. Pushover was the earlier plan; it needs a
@@ -1252,13 +1137,13 @@ Two failure modes this cluster has had:
 - Only symptoms and a few infrastructure criticals notify
   ([sre.md](sre.md#why-it-is-like-this)): sending every `warning` and
   `critical` sent eight notifications for one Keycloak outage.
-- Tetragon's noise is dropped from the export, not from SigNoz's retention:
+- Tetragon's noise is dropped from the export, not further down the pipeline:
   runc and the fixed polling loops were 95% of Tetragon's rows and add
   nothing to an investigation, while the metrics still count them. The
   cost: `kubectl logs ... -c export-stdout` no longer shows them either, and
   no runbook starts from them. Dropping them in Vector was rejected: Tetragon
   and Vector would still handle every event, and `vector_log_events_total`
-  would count events SigNoz never stores.
+  would count events that no sink ever receives.
 - Gaps from the probe scrapes' own timestamps, one global series: a
   promtool test can reproduce a gap with missing input samples, and one
   31-day read every 30 seconds is cheap. The cost is that a target added

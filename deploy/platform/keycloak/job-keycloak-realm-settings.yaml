@@ -78,12 +78,6 @@ spec:
               key: PENTEST_SETUP_CLIENT_SECRET
               name: keycloak-pentest
               optional: true
-        - name: SIGNOZ_CLIENT_SECRET
-          valueFrom:
-            secretKeyRef:
-              key: SIGNOZ_CLIENT_SECRET
-              name: keycloak-signoz-client
-              optional: true
         - name: SMTP_USER
           valueFrom:
             secretKeyRef:
@@ -137,7 +131,7 @@ spec:
           type: RuntimeDefault
       volumes:
       - configMap:
-          name: keycloak-realm-settings-g4dkf9c2bh
+          name: keycloak-realm-settings-97fc75bd75
         name: realm
       - emptyDir: {}
         name: tmp

@@ -38,7 +38,6 @@ data:
     theater-sso=admins TheaterAdmins
     headlamp=admins
     hubble=admins
-    signoz=admins
     syncthing=admins
     home-assistant=admins HomeAssistantAdmins household
     immich=admins household relatives friends
@@ -1424,10 +1423,6 @@ data:
     paperless.redirectUris=https://archive.lilalala.com/accounts/oidc/keycloak/login/callback/
     paperless.webOrigins=https://archive.lilalala.com
 
-    # oauth2-proxy in front of the SigNoz UI (platform/signoz).
-    signoz.redirectUris=https://signoz.lilalala.com/oauth2/callback
-    signoz.webOrigins=https://signoz.lilalala.com
-
     # oauth2-proxy in front of the Syncthing GUI (apps/syncthing/sso.yaml).
     syncthing.redirectUris=https://syncthing.lilalala.com/oauth2/callback
     syncthing.webOrigins=https://syncthing.lilalala.com
@@ -1548,14 +1543,15 @@ data:
     smtp_from_display_name=Julien's Homelab
 
     # Client IDs, space-separated.
-    platform_clients=argocd grafana-oauth security-admin-console headlamp hubble signoz syncthing
+    platform_clients=argocd grafana-oauth security-admin-console headlamp hubble syncthing
 
     # Clients deleted if present, with their access-<c> and access-<c>-direct
     # flows, space-separated. `myclient` is the Keycloak
     # getting-started client: public, direct access grants on, redirects to
     # keycloak.org. `grimmory` and `komga`: the trials dropped
-    # on 2026-12-22 (docs/decisions.md). Listed here so they stay deleted.
-    removed_clients=myclient grimmory komga
+    # on 2026-12-22 (docs/decisions.md). `signoz`: SigNoz removed on 2026-12-23
+    # (docs/decisions.md). Listed here so they stay deleted.
+    removed_clients=myclient grimmory komga signoz
 
     # Confidential clients for oauth2-proxy, created if absent, as
     # <clientId>:<group>, space-separated. apply.sh creates the client (standard
@@ -1563,14 +1559,14 @@ data:
     # group, and sets the client secret from the environment variable
     # <CLIENT_ID>_CLIENT_SECRET (upper case, `-` as `_`). Group members stay in
     # the admin console. Redirect URIs are in clients.conf.
-    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins portal:household evcc:household
+    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins syncthing:admins portal:household evcc:household
 
 
     # The access.conf clients that receive the groups claim (client scope
     # `groups` as a default scope), space-separated. apply.sh reads the scopes of
     # every access.conf client and fails unless exactly these have it, as a
     # default scope; it never changes them.
-    groups_scope_clients=argocd evcc grafana-oauth headlamp home-assistant hubble portal signoz syncthing theater-sso
+    groups_scope_clients=argocd evcc grafana-oauth headlamp home-assistant hubble portal syncthing theater-sso
 
     # The pentest test user and its setup client (docs/pentest/README.md, Setup
     # credentials). apply.sh creates pentest_user and keeps it disabled between
@@ -1654,5 +1650,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-g4dkf9c2bh
+  name: keycloak-realm-settings-97fc75bd75
   namespace: keycloak

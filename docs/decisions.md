@@ -534,28 +534,6 @@ Rejected: tailnet-only UIs (the first Headlamp setup): two places to look
 for a tool, a VPN on every device that opens one, and a corporate VPN on the
 Mac that overlapped the tailnet range.
 
-## SigNoz login: Keycloak first, Google only on a Workspace domain
-
-SigNoz sits behind the Keycloak gate (oauth2-proxy, group `admins`) like every
-UI, then asks for its own login. Self-registration is closed after setup.
-SigNoz's own login is Google only when the operator's Google account is on a
-Workspace domain he controls: one authenticated domain, that domain, `Enforce
-SSO`, new users as VIEWER. Otherwise it is one local admin with the
-password in SOPS. Either way the admin's email is the operator's real
-address, so a later SSO login lands on the same user.
-
-Why: the free edition of SigNoz has only one SSO method, Google bound to an
-email domain, and it checks the token's `hd` claim. A personal Gmail account
-has no `hd`, so `gmail.com` cannot work, and if it could it would admit any
-Gmail user. A Workspace domain admits every account of that Workspace, which
-for a one-person Workspace is the operator. Keycloak still stops everyone
-else first.
-
-Rejected: OIDC or SAML against Keycloak (Enterprise licence only), oauth2-proxy
-alone (SigNoz has no trusted-header login), and Google as a Keycloak identity
-provider for now (it changes the login of every UI, so it gets its own spec).
-Details: [observability.md](observability.md#signoz).
-
 ## SELinux labels on CSI volumes
 
 Every iSCSI volume is mounted with
@@ -810,9 +788,6 @@ review alert `OutsideProbeBlind`
 - GitHub Actions workflows post nothing to ntfy. A failure on `main` of a
   publish, `dast`, `fuzz`, `secret-age`, `tailscale-policy` or `tofu` is
   `GitHubWorkflowFailed` (`action: review`), read from the github-exporter.
-- SigNoz's own alerting stays unused: no alert rules, no notification
-  channels, e-mail off (`SIGNOZ_EMAILING_ENABLED=false`); checked
-  2026-12-03. Its alerts, if ever wanted, are written as PrometheusRules.
 - Grafana alerting has no rules and no contact points.
 
 Why: eleven workflows and three tools each could reach the phone with their
@@ -1061,3 +1036,29 @@ the kubelet keeps the files, and Talos logs with `talosctl logs` and
 Rejected: `o11y-loki` (above); keeping SigNoz and fixing ClickHouse (the
 operator decided to remove it); a new production Loki now (it would pre-empt
 #801).
+
+## SigNoz removed
+
+SigNoz (logs on ClickHouse, with ZooKeeper and the Altinity ClickHouse
+operator) was removed on 2026-12-23 by operator decision (#2886). It had
+been on trial since 2026-10-17 as the one place for signals (#801). In
+December ClickHouse crash-looped (230 restarts in 19 hours) and the schema
+migrator Job failed, so the Application stayed Degraded for a day and held
+tuppr's health check, which blocks Talos upgrades. Logs alone took about
+2 cores and a 50 GiB volume, and SigNoz was not part of the comparison's
+experiment B.
+
+Removed with it: the Application and its chart, the ClickHouse operator and
+its CRDs, the Keycloak client `signoz` (kept deleted through
+`removed_clients`), `signoz.lilalala.com`, its probe, alerts, SLO matchers,
+backup target and CI entries. Its login decision (Keycloak first, then
+SigNoz's own login, Google only on a Workspace domain) went with it.
+
+Kept, for an article on the experiment (operator, 2026-12-23): the three
+volumes, ClickHouse's logs and traces, the SigNoz database and ZooKeeper,
+as Released PVs with their zvols
+([backups.md](backups.md#kept-volumes)); and the restic repository
+`signoz/metadata` with the last metadata snapshots and its IAM writer,
+until the operator removes both (#2887). The next log store
+is #801's choice
+([No log store until the stack is chosen](#no-log-store-until-the-stack-is-chosen)).

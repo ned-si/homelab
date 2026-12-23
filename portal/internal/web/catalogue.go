@@ -79,7 +79,7 @@ var apps = []app{
 // operator tools, the download apps, the portal itself, and evcc (the
 // operator is its only user, spec solar-surplus-charging). A new client fails
 // catalogue_test.go until it is a tile or listed here.
-var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "signoz", "syncthing", "portal", "evcc"}
+var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "syncthing", "portal", "evcc"}
 
 func same(name string) map[string]string {
 	return map[string]string{"en": name, "fr": name, "es": name}

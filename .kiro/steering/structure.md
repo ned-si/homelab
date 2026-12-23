@@ -9,7 +9,7 @@ inclusion: always
 | --- | --- |
 | `clusters/homelab/` | Argo CD objects only: `root.yaml`, the AppProjects, the three layers, one Application file per app (`<layer>/<app>.yaml`) |
 | `infrastructure/` | Layer 1: namespaces, Cilium config, Gateway, network policies, cert-manager, external-dns, democratic-csi, Kyverno and its policies |
-| `platform/` | Layer 2: CloudNativePG, Keycloak, monitoring, exporters, tuppr, backup-verify, Tailscale, Headlamp, Hubble, Tetragon, Vector, SigNoz, alert-triage |
+| `platform/` | Layer 2: CloudNativePG, Keycloak, monitoring, exporters, tuppr, backup-verify, Tailscale, Headlamp, Hubble, Tetragon, Vector, alert-triage |
 | `apps/` | Layer 3: one directory per app (manifests and Helm values) |
 | `dashboard/` | The Go module of `homelab-dashboard`, the public dashboard: both roles, tests and golden files, `Dockerfile` |
 | `portal/` | The Go module of `homelab-portal`, the household portal at `lilalala.com`: tiles per group, the FAQ in French, Spanish and English, tests and golden files, `Dockerfile` |
@@ -94,7 +94,7 @@ MCP servers fit together:
   (`media` for Immich, `cook` for Mealie).
 - Hostname prefixes: household services get everyday words (`media`,
   `theater`, `cook`, `archive`, `wishlist`, ...); platform and operator tools keep their
-  technical names (`argo`, `grafana`, `headlamp`, `hubble`, `signoz`, `auth`).
+  technical names (`argo`, `grafana`, `headlamp`, `hubble`, `auth`).
 - Commits and pull request titles: Conventional Commits, titles under 70
   characters, every commit signed. Branches: `<type>/<topic>`.
 - Kiro specs: `.kiro/specs/<name>/` with `requirements.md` (and its header),

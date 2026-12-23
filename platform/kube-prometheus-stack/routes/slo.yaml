@@ -5,7 +5,7 @@
 # minutes apart count as failed probes: the measurement shares the house's
 # failure domains, so unmeasured time counts as down. The platform figure
 # comes from the outside probe (homelab.slo.platform). argo is probed without
-# an SLO. grafana, signoz, observability and platform are recorded for the
+# an SLO. grafana, observability and platform are recorded for the
 # dashboards only: without an slo:app:info they raise no burn alert.
 #
 # Multi-window, multi-burn-rate alerts (Google SRE workbook, "Alerting on
@@ -51,7 +51,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[5m])
               )
               / (
@@ -59,7 +59,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[5m])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[5m]) or vector(0)) / 30
@@ -72,7 +72,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[30m])
               )
               / (
@@ -80,7 +80,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[30m])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[30m]) or vector(0)) / 30
@@ -93,7 +93,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[1h])
               )
               / (
@@ -101,7 +101,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[1h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[1h]) or vector(0)) / 30
@@ -114,7 +114,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[2h])
               )
               / (
@@ -122,7 +122,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[2h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[2h]) or vector(0)) / 30
@@ -135,7 +135,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[6h])
               )
               / (
@@ -143,7 +143,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[6h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[6h]) or vector(0)) / 30
@@ -163,7 +163,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[1d])
               )
               / (
@@ -171,7 +171,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[1d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[1d]) or vector(0)) / 30
@@ -184,7 +184,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[3d])
               )
               / (
@@ -192,7 +192,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[3d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[3d]) or vector(0)) / 30
@@ -205,7 +205,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job="blackbox-public",
-                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                  app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                 }[30d])
               )
               / (
@@ -213,7 +213,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[30d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[30d]) or vector(0)) / 30
@@ -235,15 +235,15 @@ spec:
                 count_over_time(
                   probe_success{
                     job="blackbox-public",
-                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana|signoz"
+                    app=~"auth|cinema|theater|watch|media|archive|cook|syncthing|nedsi|blog|homelab|techradar|charts|wishlist|grafana"
                   }[30d]
                 )
               ) / (30 * 2880),
               1
             )
 
-    # Observability, one figure for the homelab dashboard: Grafana and SigNoz
-    # (public) with Prometheus and Alertmanager (internal), each probe weighted
+    # Observability, one figure for the homelab dashboard: Grafana (public)
+    # with Prometheus and Alertmanager (internal), each probe weighted
     # the same. Its 30-day availability and budget come from the generic rules
     # of homelab.slo.sli-long.
     - name: homelab.slo.observability
@@ -256,7 +256,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[5m])
               )
               / (
@@ -264,7 +264,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[5m])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[5m]) or vector(0)) / 30
@@ -278,7 +278,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[30m])
               )
               / (
@@ -286,7 +286,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[30m])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[30m]) or vector(0)) / 30
@@ -300,7 +300,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[1h])
               )
               / (
@@ -308,7 +308,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[1h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[1h]) or vector(0)) / 30
@@ -322,7 +322,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[2h])
               )
               / (
@@ -330,7 +330,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[2h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[2h]) or vector(0)) / 30
@@ -344,7 +344,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[6h])
               )
               / (
@@ -352,7 +352,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[6h])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[6h]) or vector(0)) / 30
@@ -369,7 +369,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[1d])
               )
               / (
@@ -377,7 +377,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[1d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[1d]) or vector(0)) / 30
@@ -391,7 +391,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[3d])
               )
               / (
@@ -399,7 +399,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[3d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[3d]) or vector(0)) / 30
@@ -413,7 +413,7 @@ spec:
                 sum_over_time({
                   __name__=~"probe_success|slo:probe_scrape_failed",
                   job=~"blackbox-public|blackbox-internal",
-                  app=~"grafana|signoz|prometheus|alertmanager"
+                  app=~"grafana|prometheus|alertmanager"
                 }[30d])
               )
               / (
@@ -421,7 +421,7 @@ spec:
                   count_over_time({
                     __name__=~"probe_success|slo:probe_scrape_failed",
                     job=~"blackbox-public|blackbox-internal",
-                    app=~"grafana|signoz|prometheus|alertmanager"
+                    app=~"grafana|prometheus|alertmanager"
                   }[30d])
                 )
                 + scalar(sum_over_time(slo:sli_gap_seconds[30d]) or vector(0)) / 30

@@ -121,9 +121,6 @@ spec:
           labels: {namespace: monitoring, container: grafana, cronjob: grafana-backup, restore_target: grafana-db}
         - record: db_sqlite:app:info
           expr: vector(1)
-          labels: {namespace: signoz, container: signoz, cronjob: signoz-backup}
-        - record: db_sqlite:app:info
-          expr: vector(1)
           labels: {namespace: theater, container: jellyfin, cronjob: theater-config-backup-jellyfin}
         - record: db_sqlite:app:info
           expr: vector(1)
@@ -144,13 +141,17 @@ spec:
             or label_replace(
               group by (namespace, container) (kube_pod_container_info{image_spec=~"(.+/)?(valkey|redis)[:@].+"}),
               "engine", "valkey_redis", "", "")
-            or label_replace(
-              group by (namespace, container) (kube_pod_container_info{image_spec=~"(.+/)?clickhouse-server[:@].+"}),
-              "engine", "clickhouse", "", "")
-        # The denominator: an instance that goes away still counts for 24 h.
-        # Reads the 13 series above, not every container of the cluster.
+        # The denominator: an instance that goes away still counts for 24 h,
+        # but an SQLite app taken off the list above leaves at once (a
+        # removed app is not a down one). Reads the 11 series above, not
+        # every container of the cluster.
         - record: db_engine:seen_24h
-          expr: group by (engine, namespace, container) (max_over_time(db_engine:present[24h]))
+          expr: |
+            group by (engine, namespace, container) (max_over_time(db_engine:present{engine!="sqlite"}[24h]))
+            or (
+              group by (engine, namespace, container) (max_over_time(db_engine:present{engine="sqlite"}[24h]))
+              and on (namespace, container) db_sqlite:app:info
+            )
         # Down after 10 minutes not ready, as cnpg_cluster:up.
         - record: db_engine:up
           expr: |
@@ -173,10 +174,6 @@ spec:
           expr: count(db_engine:seen_24h{engine="valkey_redis"}) or vector(0)
         - record: cluster:valkey_redis_instances_up:count
           expr: sum(db_engine:up{engine="valkey_redis"}) or vector(0)
-        - record: cluster:clickhouse_instances:count
-          expr: count(db_engine:seen_24h{engine="clickhouse"}) or vector(0)
-        - record: cluster:clickhouse_instances_up:count
-          expr: sum(db_engine:up{engine="clickhouse"}) or vector(0)
 
     # Weekly results over the rolling 8 days of history (a new Pushgateway
     # pod starts empty). Every 2 minutes: the 8-day subqueries are the

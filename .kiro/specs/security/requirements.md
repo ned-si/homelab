@@ -362,7 +362,7 @@ fixed in minutes.
    `platform/backup-verify/object-store.yaml`; the PolicyReports of the
    instance Pods)
 2. THE infrastructure charts (cert-manager, external-dns, democratic-csi),
-   the SigNoz ClickHouse operator, Tetragon, node-exporter, Prometheus,
+   Tetragon, node-exporter, Prometheus,
    Alertmanager and the config reloader SHALL set requests and a memory
    limit on every container through their chart values, sized as in
    [architecture.md](../../../docs/architecture.md#workload-hardening); a

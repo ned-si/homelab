@@ -284,8 +284,8 @@ Job, `postsync-smoke`. Each user-facing app includes it and lists its URLs: the
 app's in-cluster Service and its health endpoint.
 `tests/bash/test_postsync_smoke.sh` requires the hook in every `deploy/`
 directory with an HTTPRoute on an HTTPS listener of the shared Gateway; its
-`EXEMPT` list holds the operator tools (Argo CD, Grafana, Headlamp, Hubble,
-SigNoz).
+`EXEMPT` list holds the operator tools (Argo CD, Grafana, Headlamp and
+Hubble).
 
 | App | URLs |
 |---|---|

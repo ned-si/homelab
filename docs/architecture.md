@@ -87,7 +87,7 @@ retry policy on every Application (5 tries, 5 s doubling to 3 min) absorbs it.
 | `root`, the three layers, `namespaces` | yes, self-heal | no |
 | `cilium`, `democratic-csi` | yes, self-heal | no |
 | Static volumes: `iscsi-volumes`, `nfs-storage` | yes, self-heal | no |
-| Leaves that ship CRDs: `gateway-api`, `cert-manager`, `cnpg`, `kube-prometheus-stack`, `kyverno`, `tailscale-operator`, `trivy-operator`, `tuppr`, `signoz` | yes, self-heal | no |
+| Leaves that ship CRDs: `gateway-api`, `cert-manager`, `cnpg`, `kube-prometheus-stack`, `kyverno`, `tailscale-operator`, `trivy-operator`, `tuppr` | yes, self-heal | no |
 | `barman-cloud-plugin` (WAL archiving of every database) | yes, self-heal | no |
 | `argocd` | yes, self-heal | yes, last; its CRDs carry `Delete=false,Prune=false` |
 | Every other leaf, including `immich` | yes, self-heal | yes |
@@ -370,7 +370,7 @@ password login is 12 hours old.
 | | Access token | 5 min |
 | | Browser flow `browser-loa`: password step behind "Condition - Level of Authentication", level 1 | max age 12 h |
 | | OTP after the password: required for realm role `mfa-required` (group `admins`), optional for everyone else | TOTP, 6 digits, 30 s, SHA1 |
-| | ACR `platform` = level 1 (`acr.loa.map`); default ACR of `argocd`, `grafana-oauth`, `security-admin-console`, `headlamp`, `hubble`, `signoz`, `syncthing` | `platform` |
+| | ACR `platform` = level 1 (`acr.loa.map`); default ACR of `argocd`, `grafana-oauth`, `security-admin-console`, `headlamp`, `hubble`, `syncthing` | `platform` |
 | Keycloak realm `master` (Keycloak admin) | sessions: defaults; browser flow `browser-otp`: password and OTP for every user | 30 min idle, 10 h max |
 | Immich | built in: session tokens do not expire, cookies last 400 d; OAuth `autoLaunch` and `autoRegister` on; mobile redirect `app.immich:///oauth-callback` | none to set |
 | Mealie | `TOKEN_TIME` | 8760 h |

@@ -1068,10 +1068,11 @@ tests:
         exp_samples:
           - labels: 'cluster:cnpg_restore_duration:median_seconds'
             value: 150
-  # The other engines, all healthy: 9 SQLite apps, 9 fresh, 4 restore-tested
-  # and passed; 3 Valkey and Redis, 1 ClickHouse. Not counted: an unlisted
-  # container, a Redis exporter. An old Valkey pod not ready next to the new
-  # one counts once and stays up. Every aggregate without a label.
+  # The other engines, all healthy: 8 SQLite apps, 8 fresh, 4 restore-tested
+  # and passed; 3 Valkey and Redis. Not counted: an unlisted container, a
+  # Redis exporter, an SQLite app still in the 24 h of db_engine:present but
+  # taken off the list (signoz, removed). An old Valkey pod not ready next to
+  # the new one counts once and stays up. Every aggregate without a label.
   - interval: 1m
     input_series:
       - series: 'kube_pod_container_info{namespace="paperless", pod="paperless-0", container="paperless", image_spec="example/paperless:1.0"}'
@@ -1098,9 +1099,7 @@ tests:
         values: '1x30'
       - series: 'slo:backup_fresh{kind="restic", namespace="monitoring", target="grafana-backup"}'
         values: '1x30'
-      - series: 'kube_pod_container_info{namespace="signoz", pod="signoz-0", container="signoz", image_spec="example/signoz:1.0"}'
-        values: '1x30'
-      - series: 'kube_pod_container_status_ready{namespace="signoz", pod="signoz-0", container="signoz"}'
+      - series: 'db_engine:present{engine="sqlite", namespace="signoz", container="signoz"}'
         values: '1x30'
       - series: 'slo:backup_fresh{kind="restic", namespace="signoz", target="signoz-backup"}'
         values: '1x30'
@@ -1160,10 +1159,6 @@ tests:
         values: '1x30'
       - series: 'kube_pod_container_status_ready{namespace="argo", pod="redis-0", container="redis"}'
         values: '1x30'
-      - series: 'kube_pod_container_info{namespace="signoz", pod="chi-0", container="clickhouse", image_spec="clickhouse/clickhouse-server:26.11@sha256:abc"}'
-        values: '1x30'
-      - series: 'kube_pod_container_status_ready{namespace="signoz", pod="chi-0", container="clickhouse"}'
-        values: '1x30'
       - series: 'kube_pod_container_info{namespace="books", pod="other-0", container="other", image_spec="example/other:1.0"}'
         values: '1x30'
       - series: 'kube_pod_container_status_ready{namespace="books", pod="other-0", container="other"}'
@@ -1177,17 +1172,17 @@ tests:
         eval_time: 20m
         exp_samples:
           - labels: 'cluster:sqlite_databases:count'
-            value: 9
+            value: 8
       - expr: cluster:sqlite_databases_up:count
         eval_time: 20m
         exp_samples:
           - labels: 'cluster:sqlite_databases_up:count'
-            value: 9
+            value: 8
       - expr: cluster:sqlite_backup_fresh:count
         eval_time: 20m
         exp_samples:
           - labels: 'cluster:sqlite_backup_fresh:count'
-            value: 9
+            value: 8
       - expr: cluster:sqlite_restore_passed:count
         eval_time: 20m
         exp_samples:
@@ -1208,16 +1203,6 @@ tests:
         exp_samples:
           - labels: 'cluster:valkey_redis_instances_up:count'
             value: 3
-      - expr: cluster:clickhouse_instances:count
-        eval_time: 20m
-        exp_samples:
-          - labels: 'cluster:clickhouse_instances:count'
-            value: 1
-      - expr: cluster:clickhouse_instances_up:count
-        eval_time: 20m
-        exp_samples:
-          - labels: 'cluster:clickhouse_instances_up:count'
-            value: 1
   # grafana is not ready from minute 5: up until 10 minutes later, then down
   # and still counted. jellyfin's ready series has a 5-minute gap: up throughout.
   - interval: 1m

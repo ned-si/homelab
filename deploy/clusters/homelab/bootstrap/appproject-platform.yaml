@@ -59,7 +59,6 @@ spec:
   - https://pkgs.tailscale.com/helmcharts
   - https://kubernetes-sigs.github.io/headlamp/
   - https://helm.vector.dev
-  - https://charts.signoz.io
   - https://open-telemetry.github.io/opentelemetry-helm-charts
   - https://grafana-community.github.io/helm-charts
   - https://helm.cilium.io

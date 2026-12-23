@@ -918,7 +918,7 @@ def test_keycloak_group_names_real_tree_reads_every_gate(tmp_path):
     got = {rel for rel, _ in repo_policy.Policy(REPO, tmp_path).claim_gates()}
     want = {"apps/portal/sso-alpha-config.yaml", "apps/syncthing/sso-alpha-config.yaml",
             "platform/headlamp/resources/sso-alpha-config.yaml", "platform/hubble-access/sso-alpha-config.yaml",
-            "platform/signoz/resources/sso-alpha-config.yaml", "apps/theater/sso.yaml",
+            "apps/theater/sso.yaml",
             "bootstrap/argocd-values.yaml", "platform/kube-prometheus-stack/values.yaml",
             "apps/home/config/configuration.yaml", "portal/internal/web/catalogue.go", "portal/internal/web/i18n.go"}
     assert want - got == set()

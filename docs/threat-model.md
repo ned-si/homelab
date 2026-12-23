@@ -101,7 +101,7 @@ remote players; without it, only the LAN reaches the server.
   16 MiB `/tmp`, under PSA `restricted` and Tetragon; enforced egress
   allows only cluster DNS, so it reaches no other app, LAN host or cluster
   API, and requests to send to a third address (`CLM_SEND_EMPTY_MESSAGE`)
-  are dropped. Each audio connection is logged to SigNoz. The router rule
+  are dropped. Each audio connection is logged to the pod's console. The router rule
   is the operator's switch.
 - Residual: Jamulus has no password, allow-list or rate limit, and host
   and port are public in this repository, so the server is open to anyone
@@ -280,8 +280,7 @@ escalation, seccomp `RuntimeDefault`, and no ServiceAccount token. Kyverno
 denies at admission what would weaken it (the 16 baseline policies) and a pod
 without probes (`require-probes`); `require-requests-limits` stays in Audit until #1406, so a container without
 limits is reported, not refused. What is left, root in the Immich server, Plex,
-Calibre-Web and the media apps on NFS (#1407) and a token in two SigNoz chart
-Pods, is in `ci/pod-hardening-gaps.txt` with its reason. In a pod outside the
+Calibre-Web and the media apps on NFS (#1407), is in `ci/pod-hardening-gaps.txt` with its reason. In a pod outside the
 exceptions of `platform/tetragon/enforce/exceptions.yaml`, Tetragon refuses a
 kernel module load from a file (`finit_module`) and kills a process that
 creates a user namespace without `CAP_SYS_ADMIN`; each block pages

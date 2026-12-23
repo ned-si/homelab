@@ -113,8 +113,8 @@ On abuse: [runbooks/jamulus.md](runbooks/jamulus.md#6-abuse).
 - No SLO: sessions are by appointment and the public path exists only while
   the router rule does ([sre.md](sre.md)).
 - The server logs each audio connection (`<time>, <address>, connected
-  (<n>)`) to the console; Vector ships it to SigNoz
-  (`k8s.namespace.name = jamulus`). Reading the player list leaves no line.
+  (<n>)`) to the console, read with `kubectl -n jamulus logs`. Reading the
+  player list leaves no line.
 
 ## Image
 
@@ -306,7 +306,7 @@ failing.
 | `.202` outside the pool after a pool change | The Service stays pending; `JamulusDown` after 15 minutes |
 | The probe gets no answer, or is down | `jamulus_up` 0 or absent; `JamulusDown` after 15 minutes |
 | The router rule is missing or wrong | Remote players get no answer, the external pentest reports `no answer`; LAN players are unaffected |
-| Strangers join or flood while the rule exists | Unknown names in the client, `jamulus_clients` up, connection lines in SigNoz; disable the rule first ([runbook](runbooks/jamulus.md#6-abuse)) |
+| Strangers join or flood while the rule exists | Unknown names in the client, `jamulus_clients` up, connection lines in `kubectl -n jamulus logs`; disable the rule first ([runbook](runbooks/jamulus.md#6-abuse)) |
 
 ## Why it is like this
 

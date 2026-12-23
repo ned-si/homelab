@@ -96,7 +96,6 @@ spec:
                     headlamp/headlamp-sso=headlamp/headlamp
                     hubble/hubble-sso=kube-system/hubble-ui
                     portal/portal-sso=portal/portal
-                    signoz/signoz-sso=signoz/signoz
                     syncthing/syncthing-sso=syncthing/syncthing-dashboard
                     theater/theater-sso=theater/bazarr
                     theater/theater-sso=theater/lazylibrarian

@@ -12,7 +12,7 @@ flowchart LR
   UPT[cilium/tetragon policylibrary] -- vendor-upstream.sh --> TP[platform/tetragon/policies]
   TP --> TG[Tetragon on every node]
   TG -- metrics --> PROM
-  TG -- JSON on stdout --> V[Vector -> SigNoz]
+  TG -- JSON on stdout --> V[Vector, counted]
   AG[Cilium agents + Hubble] -- policy verdicts --> PROM
   AG --> REL[hubble-relay] --> UI[hubble-ui] --> HS[hubble-sso] --> GW[Gateway: hubble.lilalala.com]
   PROM --> GD[Homelab / Security and Network dashboards]

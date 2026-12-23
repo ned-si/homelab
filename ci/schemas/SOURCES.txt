@@ -57,7 +57,6 @@ e35c128e5ae8607e04fe92e7d6aae28c7fc9cf24262549a84904fa0042ac21ae  https://github
 3cac7be7d66dc4b243d06c73fe61f1092c877e206a67abc1548be4c0a3e11808  https://raw.githubusercontent.com/home-operations/tuppr/0.5.7/config/crd/bases/tuppr.home-operations.com_talosupgrades.yaml
 837de6ded1433fd3f3150e717dd0656f3118284dba1101caa4b849fe0961f423  https://raw.githubusercontent.com/tailscale/tailscale/v1.104.1/cmd/k8s-operator/deploy/crds/tailscale.com_proxyclasses.yaml
 21452c3870be7464ab6e22b4b9eb6ebfd8dc43f480b00e1e91e949627e43b2af  https://raw.githubusercontent.com/tailscale/tailscale/v1.104.1/cmd/k8s-operator/deploy/crds/tailscale.com_connectors.yaml
-cacf8ced29ca03576b2e3c6b16c33ac46f334bd5e6a63a4a9aebd553be85d3e3  https://raw.githubusercontent.com/Altinity/clickhouse-operator/0.21.2/deploy/helm/crds/CustomResourceDefinition-clickhouseinstallations.clickhouse.altinity.com.yaml
 87d8700778623b26ae2c9b2f512713e478714ddd0fbcb4e44574c76ae015f10f  https://raw.githubusercontent.com/kyverno/kyverno/v1.19.1/config/crds/policies.kyverno.io/policies.kyverno.io_validatingpolicies.yaml
 4663799165411bc350b3c2d35a370b05ac148a03ce3af9de9821974f77eb503d  https://raw.githubusercontent.com/kyverno/kyverno/v1.19.1/config/crds/policies.kyverno.io/policies.kyverno.io_policyexceptions.yaml
 fe32886584e9665dee1d966e1e033fed9dc371537083dbf8a3ccc30f506ed278  https://raw.githubusercontent.com/kyverno/kyverno/v1.19.1/config/crds/policies.kyverno.io/policies.kyverno.io_deletingpolicies.yaml

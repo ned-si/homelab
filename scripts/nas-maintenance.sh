@@ -106,7 +106,6 @@ def ctl: [(.metadata.ownerReferences // [])[] | select(.controller == true)][0];
         (($sts[$ns + "/" + $c.name] // {}) | ctl) as $d
         | if $d == null then {kind: "StatefulSet", namespace: $ns, name: $c.name}
           elif $d.kind == "Prometheus" then {kind: "Prometheus", namespace: $ns, name: $d.name}
-          elif $d.kind == "ClickHouseInstallation" then {kind: "ClickHouseInstallation", namespace: $ns, name: $d.name}
           else {unknown: ("StatefulSet/" + $c.name + " -> " + $d.kind)} end
       elif $c.kind == "Cluster" and ($c.apiVersion | startswith("postgresql.cnpg.io/")) then
         {kind: "Cluster", namespace: $ns, name: $c.name}
@@ -124,7 +123,7 @@ def ctl: [(.metadata.ownerReferences // [])[] | select(.controller == true)][0];
     | {kind: "CronJob", namespace: .metadata.namespace, name: .metadata.name}] as $cronjobs
 | [$o.cronjobs[] | select(key as $k | $extra | index($k))
     | {kind: "CronJob", namespace: .metadata.namespace, name: .metadata.name}] as $extraCron
-| ["CronJob", "Deployment", "StatefulSet", "Prometheus", "ClickHouseInstallation", "Cluster"] as $order
+| ["CronJob", "Deployment", "StatefulSet", "Prometheus", "Cluster"] as $order
 | {
     targets: ([$owned[].owner | select(.unknown == null)] + $cronjobs + $extraCron | unique
       | sort_by(.kind as $k | ($order | index($k)), .namespace, .name)),
@@ -146,7 +145,6 @@ action_of() {
   case "$1" in
     Deployment|StatefulSet) echo "scale to 0" ;;
     Prometheus) echo "spec.replicas: 0" ;;
-    ClickHouseInstallation) echo 'spec.stop: "yes"' ;;
     Cluster) echo "cnpg.io/hibernation=on" ;;
     CronJob) echo "suspend" ;;
   esac
@@ -273,7 +271,6 @@ resource_of() {
     Deployment) echo deployment ;;
     StatefulSet) echo statefulset ;;
     Prometheus) echo prometheuses.monitoring.coreos.com ;;
-    ClickHouseInstallation) echo clickhouseinstallations.clickhouse.altinity.com ;;
     Cluster) echo clusters.postgresql.cnpg.io ;;
     CronJob) echo cronjob ;;
   esac
@@ -282,7 +279,6 @@ resource_of() {
 field_of() {
   case "$1" in
     Deployment|StatefulSet|Prometheus) echo '.spec.replicas' ;;
-    ClickHouseInstallation) echo '.spec.stop' ;;
     Cluster) echo '.metadata.annotations["cnpg.io/hibernation"]' ;;
     CronJob) echo '.spec.suspend' ;;
   esac
@@ -297,7 +293,6 @@ set_value() {
       [ "$v" = null ] && v=1
       k -n "$ns" scale "$r/$name" --replicas="$v" > /dev/null ;;
     Prometheus) k -n "$ns" patch "$r" "$name" --type merge -p "{\"spec\":{\"replicas\":$v}}" > /dev/null ;;
-    ClickHouseInstallation) k -n "$ns" patch "$r" "$name" --type merge -p "{\"spec\":{\"stop\":$v}}" > /dev/null ;;
     CronJob)
       [ "$v" = null ] && v=false
       k -n "$ns" patch "$r" "$name" --type merge -p "{\"spec\":{\"suspend\":$v}}" > /dev/null ;;
@@ -310,7 +305,6 @@ set_value() {
 down_value() {
   case "$1" in
     Deployment|StatefulSet|Prometheus) echo 0 ;;
-    ClickHouseInstallation) echo '"yes"' ;;
     Cluster) echo '"on"' ;;
     CronJob) echo true ;;
   esac
@@ -361,7 +355,7 @@ cmd_down() {
 not_ready() {
   local st=$1
   k get deployments,statefulsets -A -o json > "$tmp/wl.json" || return 2
-  k get clusters.postgresql.cnpg.io,clickhouseinstallations.clickhouse.altinity.com -A -o json > "$tmp/crs.json" || return 2
+  k get clusters.postgresql.cnpg.io -A -o json > "$tmp/crs.json" || return 2
   jq -r --slurpfile wl "$tmp/wl.json" --slurpfile crs "$tmp/crs.json" '
     def ready: (.status.readyReplicas // 0) >= (.spec.replicas // 1);
     .actions[] | . as $a
@@ -372,9 +366,6 @@ not_ready() {
         [$wl[0].items[] | select(.kind == "StatefulSet" and .metadata.namespace == $a.namespace
           and any((.metadata.ownerReferences // [])[]; .kind == "Prometheus" and .name == $a.name))][0]
         | select(. == null or (ready | not)) | "Prometheus " + $a.namespace + "/" + $a.name
-      elif $a.kind == "ClickHouseInstallation" then
-        [$crs[0].items[] | select(.kind == $a.kind and .metadata.namespace == $a.namespace and .metadata.name == $a.name)][0]
-        | select(. == null or .status.status != "Completed") | $a.kind + " " + $a.namespace + "/" + $a.name
       elif $a.kind == "Cluster" then
         [$crs[0].items[] | select(.kind == "Cluster" and .metadata.namespace == $a.namespace and .metadata.name == $a.name)][0]
         | select(. == null or .status.phase != "Cluster in healthy state") | "Cluster " + $a.namespace + "/" + $a.name

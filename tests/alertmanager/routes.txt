@@ -78,7 +78,6 @@ null alertname=PrometheusRetentionCutBySize severity=warning namespace=monitorin
 null alertname=HubbleRelayPeersNotReady severity=warning
 null alertname=HubbleRelayAbsent severity=warning
 null alertname=LogPipelineDiscarding severity=warning
-null alertname=SigNozCollectorAbsent severity=warning
 null alertname=HubbleCertRenewalStale severity=warning
 null alertname=ArrIndexersFailing severity=warning namespace=theater source=IndexerLongTermStatusCheck
 null alertname=QBittorrentQueueStuck severity=warning namespace=theater

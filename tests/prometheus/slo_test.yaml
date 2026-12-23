@@ -168,16 +168,14 @@ tests:
                 within days. Check https://wishlist.lilalala.com, then the Homelab
                 overview dashboard (probe status and duration).
 
-  # Observability is the mean of four probes: Grafana down, SigNoz,
-  # Prometheus and Alertmanager up gives 25% errors. Neither grafana nor
+  # Observability is the mean of three probes: Grafana down, Prometheus and
+  # Alertmanager up gives a third of errors. Neither grafana nor
   # observability has an slo:app:info, so no burn alert fires. watch, always
   # up, has its 30-day availability.
   - interval: 1m
     input_series:
       - series: 'probe_success{job="blackbox-public", app="grafana"}'
         values: '0x120'
-      - series: 'probe_success{job="blackbox-public", app="signoz"}'
-        values: '1x120'
       - series: 'probe_success{job="blackbox-internal", app="prometheus"}'
         values: '1x120'
       - series: 'probe_success{job="blackbox-internal", app="alertmanager"}'
@@ -196,12 +194,12 @@ tests:
         eval_time: 60m
         exp_samples:
           - labels: 'slo:probe_error:ratio_rate5m{app="observability"}'
-            value: 0.25
+            value: 0.33333333333333337
       - expr: slo:availability:ratio_rate30d{app=~"observability|watch"}
         eval_time: 60m
         exp_samples:
           - labels: 'slo:availability:ratio_rate30d{app="observability"}'
-            value: 0.75
+            value: 0.6666666666666666
           - labels: 'slo:availability:ratio_rate30d{app="watch"}'
             value: 1
 
