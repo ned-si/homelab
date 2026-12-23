@@ -1768,6 +1768,51 @@ empty Tempo blocks that stopped Tempo reading its block list (moved
 aside). Parked on 2026-12-11 (#2488): no load, no OTLP export, the
 experiment stores keep 60 days.
 
+### Experiment B (measured 2026-12-23)
+
+The Grafana stack against Honeycomb (EU, free plan, traces only). The
+operator moved the fault to 2026-12-23 07:00-13:00Z (#2799), because
+Honeycomb was live on 2026-12-22, and asked for the measurement that
+day. The window is therefore 29 h (2026-12-22 09:00Z to 2026-12-23
+14:00Z), not 72 h, with 21 h of Honeycomb data before the fault. Every
+count agrees within 1%, with no failed send. Household probes stayed
+up, and no rule, contact point or trigger was created.
+
+- Hunt: the Grafana stack found the cause with `compare()` in 2 queries,
+  398-529 ms, ranking `app.lang=fr` 1st and `app.theme=light` 3rd.
+  Honeycomb's BubbleUp (one drag-select, by the operator) ranked
+  `app.lang=fr` 1st, but `app.theme=light` was outside its top 5, so it
+  misses the strict rule. Its query time is not measurable on the free
+  plan.
+- SLIs over 07:00-14:00Z:
+  - Availability: 98.459% (metrics), 98.428% (Tempo spans), 98.428%
+    (Honeycomb).
+  - Latency: 94.743%, 94.749% and 94.749%.
+  - Every pair agrees within 0.1 point.
+- Alerts as queries: the slow latency pair (A4, A8) was true from 10:04Z
+  to 13:10Z, and the fast latency pair (A3, A7) for 10 minutes around
+  08:00Z. The availability pairs were never true. Honeycomb's
+  per-window values were not read.
+- Disk, Grafana stack: Loki 64 B per record, Tempo 208 B per span,
+  Prometheus 3.7 B per point. Honeycomb's storage is not visible: it
+  received 5.8 M spans a month for this one service, 29% of the free
+  20 M.
+- Query time in the cluster: SLO panels p50 35-67 ms, p95 61-97 ms.
+  Tempo search 119 ms, `compare()` 477 ms, Loki 264 ms (p50). Through
+  Grafana's public API from outside: p50 58-275 ms.
+- Whole homelab against the free plan: about 134 M events a month (6.7x
+  the 20 M) and 17-26 billion metric points (174-262x the 100 M).
+- Agent access: Grafana answers PromQL, LogQL and TraceQL to a
+  read-only token. On the free plan, Honeycomb runs no query over REST
+  (`/1/query_results` is Enterprise only; the key got 401), BubbleUp is
+  UI-only, and Honeycomb MCP was not verified.
+- Found on the way:
+  - Tempo was OOM-killed at 1 GiB during repeated day-long `compare()`
+    runs. It restarted by itself, and no span was lost.
+  - Logs Drilldown lists a field's values from the newest 1,000 lines
+    only.
+  - Grafana had no link from a log line to its trace; #2870 added it.
+
 ## Why it is like this
 
 - One small first-party service, not a busy third-party one: the

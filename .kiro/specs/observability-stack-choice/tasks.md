@@ -172,7 +172,7 @@ resume into the existing Loki, Tempo and `o11y-compare` Prometheus
 volumes) and 15a (restarts `otel-fanout`, adds `world` 443 egress and
 two SOPS secrets). No task adds a volume or a stateful workload.
 
-- [ ] 12. `docs(specs): observability-stack-choice experiment B facts`:
+- [x] 12. `docs(specs): observability-stack-choice experiment B facts`:
       read-only, each answer with its source URL and date, in design
       "Open facts of experiment B, checked in task 12": the free plan's
       terms at the date (EU region, no card, events a month, retention,
@@ -189,16 +189,16 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       Tempo 3.1.1 `compare()` through Grafana `/api/ds/query` and its
       response shape; dataset naming from `service.name`; whether a
       trigger-shaped query can be evaluated over a past range. The
-      design adjusted in place. [11.2, 11.4, 11.6, 11.8, 11.9]
-- [ ] 13. Operator, on 2026-12-24 (asked in chat at 08:00Z, earlier if
+      design adjusted in place. [11.2, 11.4, 11.6, 11.8, 11.9] (#2745)
+- [x] 13. Operator, on 2026-12-24 (asked in chat at 08:00Z, earlier if
       he offers): the Honeycomb account (EU, free plan, no card), the
       environment `homelab-o11y`, the ingest and configuration keys and,
       optional, the MCP Management key (read scopes only), with the
       steps of [design, Honeycomb set-up](design.md#honeycomb-set-up);
       the keys go in his local secrets file as `HONEYCOMB_INGEST_KEY`,
       `HONEYCOMB_CONFIG_KEY` and `HONEYCOMB_MCP_KEY`, never in chat.
-      [11.2, 11.10]
-- [ ] 14. `feat(dashboard): fault switch for synthetic requests`:
+      [11.2, 11.10] (operator, 2026-12-22: keys early, Honeycomb live 2026-12-22)
+- [x] 14. `feat(dashboard): fault switch for synthetic requests`:
       `DASHBOARD_FAULT` parser and matcher in
       `dashboard/internal/telemetry`, the delay and the 500s in the web
       middleware, the INFO `fault switch configured` record with start
@@ -206,8 +206,8 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       request path; tests (no fault without the header, outside the
       window, on a bad value; no span key added by a faulty request).
       Off without the variable, so the published image is safe before
-      task 15; the PR changes nothing Argo CD deploys. [8.4, 11.4, 11.5]
-- [ ] 15. **live** `feat(o11y): experiment B pipelines and fault window`,
+      task 15; the PR changes nothing Argo CD deploys. [8.4, 11.4, 11.5] (#2744)
+- [x] 15. **live** `feat(o11y): experiment B pipelines and fault window`,
       `scripts/pr-merge.sh` started Monday to Wednesday before 19:00Z,
       live between 2026-12-21 17:00Z and 2026-12-23 21:00Z: the
       `otlp_http/signoz` exporter removed, so the pipelines of
@@ -226,8 +226,8 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       within 15 minutes spans
       in Tempo, logs in Loki, metrics in the `o11y-compare` Prometheus;
       `otelcol_exporter_send_failed_*` at 0; `--check` runs; the go-live
-      recorded as B's `--go-live-b`. [8.4, 8.6, 11.1, 11.4, 11.10]
-- [ ] 15a. **live** `feat(o11y): send experiment B traces to Honeycomb`,
+      recorded as B's `--go-live-b`. [8.4, 8.6, 11.1, 11.4, 11.10] (#2758)
+- [x] 15a. **live** `feat(o11y): send experiment B traces to Honeycomb`,
       on 2026-12-24 after task 13, live by 09:45Z: `otlp_http/honeycomb`
       with `transform/honeycomb` in its own pipeline (the generated
       `values-otel-fanout-honeycomb.yaml` from `allowed-keys.json`),
@@ -247,8 +247,8 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       all in the allow-list (a column outside it: the pipeline turned
       off by a pull request, the operator told); then
       `scripts/o11y-honeycomb-board.py` run once, its URLs kept for the
-      check list. [3.4, 8.6, 11.1, 11.2]
-- [ ] 16. `feat(o11y): experiment B SLO dashboards and queries`:
+      check list. [3.4, 8.6, 11.1, 11.2] (#2763)
+- [x] 16. `feat(o11y): experiment B SLO dashboards and queries`:
       `platform/o11y-compare/bench/queries-b.json` (SLO panels S1-S6,
       hunt queries H1-H3, alert queries A1-A8), Grafana
       `o11y-compare-slo` and its ConfigMap in `monitoring`, the
@@ -257,19 +257,19 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       (Grafana only in the cluster, `queries-b.json` in its ConfigMap);
       A's renders byte-identical; tests. Weekday window (Grafana and
       bench ConfigMaps). Check: the Grafana dashboard opens. [4.2, 6.1,
-      11.3, 11.8]
-- [ ] 16a. `feat(o11y): measurement for experiment B`:
+      11.3, 11.8] (#2747)
+- [x] 16a. `feat(o11y): measurement for experiment B`:
       `scripts/o11y-compare-measure.py` for B without SigNoz (`--check`
       with Honeycomb apart, `--disk` without ClickHouse, `--bench` on
       `queries-b.json`, `--works` B items, the 59-day bound) and the new
       `--hunt`, `--slo`, `--alerts` and `--events`; the runbook's
       experiment B procedure and operator check with the BubbleUp steps;
       tests. Scripts and docs only, any time. [9, 11.3, 11.4, 11.6,
-      11.8, 11.9]
-- [ ] 17. `docs(techradar): Honeycomb on trial for #801`: the
+      11.8, 11.9] (#2751)
+- [x] 17. `docs(techradar): Honeycomb on trial for #801`: the
       "Honeycomb and OBI" entry split, Honeycomb in `trial` linked to
-      #801, OBI in `assess` linked to #734. After task 15. [12.3]
-- [ ] 18. Measure experiment B, one session: after the hunt range ends,
+      #801, OBI in `assess` linked to #734. After task 15. [12.3] (#2762)
+- [x] 18. Measure experiment B, one session: after the hunt range ends,
       `--check`, the settings, `--hunt`, `--slo`, `--alerts` and the
       operator check of every row of B's list (pause); from `W1` + 1 h,
       in weekday daytime and at most 13 days after task 15 went live (or
@@ -278,7 +278,7 @@ two SOPS secrets). No task adds a volume or a stateful workload.
       `--events`; his feedback applied, the report in the results
       directory, then
       `docs(specs): observability-stack-choice experiment B results`.
-      The [procedure](design.md#measurement-experiment-b). [9, 11]
+      The [procedure](design.md#measurement-experiment-b). [9, 11] (#2799, #2870; 29 h window and the fault on 2026-12-23, on his word: design Results)
 - [ ] 19. The operator's choice recorded in #801, the migration issue (and
       what happens to SigNoz, #2104 and #2153, and to `o11y-compare`)
       opened, the Renovate hold of task 4 removed or carried into that
