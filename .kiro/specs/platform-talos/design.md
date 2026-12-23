@@ -34,7 +34,7 @@ merge, and the daily drift check pages until it is.
 | `Taskfile.yml` `talos:*` | genconfig, apply, upgrade, upgrade-k8s, etcd-snapshot |
 | `infrastructure/democratic-csi/` | The iSCSI driver: StorageClasses with the SELinux mount option, the node plugin's `/etc/selinux/config` |
 | `scripts/pv-selinux-label.sh` | Labels one existing PV, dry run by default |
-| `platform/truenas-exporter/` | `truenas-exporter` and the CronJob `nas-iscsi-guard` |
+| `platform/truenas-exporter/` | `truenas-exporter` and the CronJobs `nas-iscsi-guard` and `nas-snapshot-janitor` |
 | `platform/kube-prometheus-stack/routes/nas-alerts.yaml`, `nas-watch.yaml` | NAS alerts; `HomelabNASDown` from the Prometheus without a NAS volume |
 | `scripts/nas-check.py`, `scripts/nas-maintenance.sh` | Read-only NAS checks against a baseline; stop and start of the workloads with a NAS volume |
 

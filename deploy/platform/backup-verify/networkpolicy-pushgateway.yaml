@@ -62,6 +62,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: iscsi-autorecover
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: democratic-csi
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: nas-snapshot-janitor
     ports:
     - port: http
       protocol: TCP

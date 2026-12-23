@@ -176,6 +176,7 @@ a link to their page.
 - [LANInventoryAbsent](LANInventoryAbsent.md): lan-inventory not scraped
 - [HubbleCertRenewalStale](HubbleCertRenewalStale.md): the Hubble certificates not renewed for 130 days
 - [HomelabDashboardSnapshotStale](HomelabDashboardSnapshotStale.md): the public dashboard has accepted no snapshot for 48 hours
+- [NASSnapshotJanitorStale](NASSnapshotJanitorStale.md): no nas-snapshot-janitor run in 2 days
 
 ### Drift that automation does not clear
 
@@ -190,6 +191,7 @@ a link to their page.
 - [NASPoolNearlyFull](NASPoolNearlyFull.md): a NAS pool over 80% used
 - [NASPoolFillingUp](NASPoolFillingUp.md): a NAS pool full within 30 days
 - [NASScrubOverdue](NASScrubOverdue.md): no finished scrub in 40 days
+- [NASSnapshotsPastExpiry](NASSnapshotsPastExpiry.md): NAS snapshots older than 14 days left on the pool
 
 ### Hardware the cluster rides out
 

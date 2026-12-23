@@ -45,7 +45,9 @@ hold the space.
      and sets the PV; the git value only seeds a rebuilt cluster.
    Merge with `scripts/pr-merge.sh <n>` on green CI.
 4. Not for `immich/immich-data`, the photo library: plan that one as its
-   own change, with a fresh ZFS snapshot of its zvol first.
+   own change, with a fresh ZFS snapshot of its zvol first, named
+   `pre-<topic>-<yyyymmdd>`
+   ([backups.md: Pre-change snapshots](../../backups.md#pre-change-snapshots)).
 
 ## Resolved when
 

@@ -358,6 +358,10 @@ scripts/nas-check.py --expect core --baseline "$PRE" --snapshot "pre-scale-$DAY"
 Expected: `PASS snapshot`, exit 0. A `FAIL` names the datasets without the
 snapshot: take the snapshot again with Recursive on.
 
+The name follows the pre-change convention, so `nas-snapshot-janitor`
+destroys the set 14 days after it was taken, once the cluster runs again
+([backups.md: Pre-change snapshots](../backups.md#pre-change-snapshots)).
+
 ### 7. Record the quiesced state
 
 ```sh

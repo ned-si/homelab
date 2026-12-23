@@ -919,10 +919,78 @@ relation and the extension set against live, then deletes it.
 
 These dumps live on one machine. Copy them elsewhere to make them a backup.
 
-Before a risky change, the rollback point is `task backup:dump` plus a ZFS
-snapshot of the affected zvols, taken on the TrueNAS. A ZFS snapshot is
-copy-on-write: instant and initially free. The cluster has no `VolumeSnapshot`
-CRDs or snapshot controller, so there are no CSI snapshots.
+Before a risky change, the rollback point is `task backup:dump` plus a
+pre-change ZFS snapshot on the TrueNAS (next section). The cluster has no
+`VolumeSnapshot` CRDs or snapshot controller, so there are no CSI snapshots.
+
+### Pre-change snapshots
+
+A risky or one-way change to data on the NAS (a database major, a volume
+migration, a cutover, a TrueNAS major) gets a ZFS snapshot first. A ZFS
+snapshot is copy-on-write: instant and free at first, then it holds every
+block the dataset changes or deletes.
+
+What to snapshot, never more:
+
+| Change | Snapshot |
+| --- | --- |
+| One app's volumes | each affected zvol (`homelab/k8s/v/pvc-<uid>`), not recursive |
+| Every iSCSI volume (a cluster rebuild) | `homelab/k8s/v`, recursive |
+| The NAS itself (a TrueNAS major, a pool change) | `homelab`, recursive |
+
+A pool-wide set also holds the media library's churn: `@pre-talos` on
+`homelab/k8s/nfs` alone held 800 GiB after 70 days.
+
+Name: `pre-<topic>-<yyyymmdd>`, `<topic>` in lowercase letters, digits and
+hyphens (an issue number or a short name), `<yyyymmdd>` the UTC day it is
+taken: `pre-2843-20261223`, `pre-scale-20261117`. Exact rule:
+`^pre-[a-z0-9]+(-[a-z0-9]+)*-[0-9]{8}$`. Take it in the TrueNAS UI
+(Datasets, the dataset's Data Protection card, Create Snapshot) or through
+the API, with a header file holding `Authorization: Bearer <api-key>`:
+
+```sh
+curl -sS -m 30 --cacert platform/truenas-exporter/nas-ca.crt \
+  -H @<header-file> -H 'Content-Type: application/json' \
+  -X POST https://192.168.1.228/api/v2.0/pool/snapshot \
+  -d '{"dataset": "homelab/k8s/v/pvc-<uid>", "name": "pre-<topic>-<yyyymmdd>", "recursive": false}'
+# expected: a JSON object with "name": "homelab/k8s/v/pvc-<uid>@pre-<topic>-<yyyymmdd>"
+```
+
+Expiry: 14 days after the snapshot's ZFS `creation` time, not the date in
+the name, so a mistyped date cannot expire a fresh rollback point. The
+CronJob `democratic-csi/nas-snapshot-janitor`
+(`platform/truenas-exporter/snapshot_janitor.py`, daily at 09:00 UTC,
+after the nightly backups) destroys the expired ones, one non-recursive
+delete each, deepest dataset first. It deletes only while Prometheus
+answers `slo:backup_fresh` with a `restic` and a `cnpg` series and every
+series at 1 (last success under 26 hours, [Freshness](#freshness));
+otherwise it deletes nothing and the stale backup pages on its own. No answer from Prometheus: nothing
+deleted, the Job fails.
+
+It never touches, by code and unit test
+(`tests/test_nas_snapshot_janitor.py`): anything outside pool `homelab`, a
+name outside the rule, TrueNAS's own `update--*` snapshots, a snapshot with
+a hold or a clone, a dataset or a zvol.
+
+- Keep one longer: put a ZFS hold on it (the snapshot's Hold option in the
+  UI, or `POST /api/v2.0/pool/snapshot/hold` `{"id": "<dataset>@<name>"}`),
+  and release it (`pool/snapshot/release`) when done. Held past 14 days, it
+  is listed for review.
+- Delete one sooner by hand once its change is proven: one exact name, not
+  recursive. One of the Immich zvol only while both Immich restic backups
+  (`immich-library-backup`, `immich-library-backup-local`) succeeded within
+  24 hours.
+- Figures: each run pushes `nas_snapshot_janitor_snapshots{class}` (`fresh`,
+  and past the limit `expired`, `held`, `cloned`, `unmanaged`),
+  `nas_snapshot_janitor_deleted`, `nas_snapshot_janitor_deleted_bytes`,
+  `nas_snapshot_janitor_blocked` and its run time to the Pushgateway; a run
+  that destroyed something is an event on Homelab / Automation.
+- Alerts, review only:
+  [NASSnapshotsPastExpiry](runbooks/alerts/NASSnapshotsPastExpiry.md)
+  (snapshots older than 14 days left on the pool, for a day) and
+  [NASSnapshotJanitorStale](runbooks/alerts/NASSnapshotJanitorStale.md) (no
+  run in 2 days). A pool that fills still pages through
+  `NASPoolCriticallyFull`.
 
 ## Setting it up from scratch
 
@@ -1239,6 +1307,7 @@ kubectl -n backup-verify logs job/<job> -c report
   are documented as possibly torn instead, and Jellyfin's gets its own
   `jellyfin-db-besteffort` tag. The fix is a sqlite3 online backup (`.backup`)
   before restic (#746), not built yet. No CSI snapshots: the volume-level
-  rollback point is a ZFS snapshot on the TrueNAS.
+  rollback point is a ZFS snapshot on the TrueNAS
+  ([Pre-change snapshots](#pre-change-snapshots)).
 - **The media library is not backed up.** About 9.5 TB of re-acquirable content;
   off-site storage and egress cost more than it is worth.

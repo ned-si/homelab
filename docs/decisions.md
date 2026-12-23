@@ -930,6 +930,43 @@ reboot (too heavy); any claim or volume operation. An alert on
 probe, and a main Prometheus that stays dead stops the Watchdog heartbeat,
 which pages.
 
+## Pre-change snapshots expire after 14 days
+
+A pre-change ZFS snapshot on the NAS is named `pre-<topic>-<yyyymmdd>`, and
+the CronJob `democratic-csi/nas-snapshot-janitor` destroys it 14 days after
+its ZFS `creation` time, only while every `slo:backup_fresh` series is 1
+(2026-12-23, #2862). Holds, clones, other names, TrueNAS's `update--*`
+snapshots and everything outside pool `homelab` are never touched; what is
+left past 14 days is listed by `NASSnapshotsPastExpiry`, a stopped janitor by
+`NASSnapshotJanitorStale`, both review only. The permanent snapshot of the
+Immich zvol ("never the newest") is dropped: the library has two restic
+copies (S3 and the NAS), restore-tested weekly. How it works:
+[backups.md: Pre-change snapshots](backups.md#pre-change-snapshots).
+
+Why: manual snapshots piled up. `@pre-scale-20261117` held 174 GiB after 36
+days and `@pre-talos` 842 GiB after 70, while the pool forecast neared 85%
+(#2843). A snapshot is the rollback point of one change; problems show
+within days, and restic (months) and CNPG (30 days of point-in-time
+recovery) cover the rest. 14 days covers a weekend plus a week away, since
+risky changes happen Monday to Friday. The age comes from ZFS, so a
+mistyped date in a name cannot expire a fresh rollback point; the backup
+gate fails closed. In the cluster next to `nas-iscsi-guard`: in git, with
+unit tests, alerts tested in CI, the same API key and an enforced egress
+policy.
+
+Rejected: TrueNAS periodic snapshot task retention (it prunes only its own
+naming schema, takes snapshots on a schedule and cannot check the
+backups); a cron job or script on the NAS (outside git, no tests, no
+metrics); a ZFS user property holding each snapshot's expiry (the UI cannot
+set it when taking a snapshot, and a forgotten or mistyped property never
+expires); the date in the name as the clock (a mistyped date deletes a
+fresh rollback point); an alert only (the cleanup stays with a person);
+7 days (shorter than a week away) and 30 days (hundreds of GiB with the
+pool near its forecast); a gate on the Immich backups only (any app's
+volume can be in a set); the figures from truenas-exporter (a 275-580 KB
+snapshot listing on every 60-second scrape of a NAS that resets itself,
+#2544, for a daily figure).
+
 ## Book trials dropped
 
 Calibre-Web Automated stays the ebook library and Audiobookshelf the

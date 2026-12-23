@@ -180,3 +180,102 @@ tests:
                 Any host on the LAN can log in to these targets and read or write
                 their volumes. Read the last Job of
                 `kubectl -n democratic-csi get cronjob nas-iscsi-guard`.
+
+  # Snapshots: one unmanaged snapshot past the limit, the janitor running
+  # daily. Listed after a day; the janitor is not stale.
+  - interval: 1m
+    input_series:
+      - series: 'nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class="unmanaged"}'
+        values: '1x3800'
+      - series: 'nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class="fresh"}'
+        values: '3x3800'
+      - series: 'nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}'
+        values: '0x1439 86400x1439 172800x920'
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: NASSnapshotsPastExpiry
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: NASSnapshotsPastExpiry
+        exp_alerts:
+          - exp_labels:
+              class: unmanaged
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotsPastExpiry.md
+              summary: "1 NAS snapshots (unmanaged) are older than 14 days"
+              description: >-
+                nas-snapshot-janitor left them on pool homelab: `expired` (the
+                backup gate blocked or a delete was refused), `held`, `cloned`
+                or `unmanaged` (a name outside `pre-<topic>-<yyyymmdd>`).
+      - eval_time: 60h
+        alertname: NASSnapshotJanitorStale
+        exp_alerts: []
+
+  # Only fresh snapshots: nothing listed.
+  - interval: 1m
+    input_series:
+      - series: 'nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class="fresh"}'
+        values: '3x2400'
+      - series: 'nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class="expired"}'
+        values: '0x2400'
+      - series: 'nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}'
+        values: '0x1439 86400x960'
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: NASSnapshotsPastExpiry
+        exp_alerts: []
+
+  # The janitor stops after its first run: its old figure is not listed
+  # past 2 days, and the janitor is stale 2 days plus 1 after that run.
+  - interval: 1m
+    input_series:
+      - series: 'nas_snapshot_janitor_snapshots{job="nas-snapshot-janitor", class="unmanaged"}'
+        values: '1x4800'
+      - series: 'nas_snapshot_janitor_last_run_timestamp_seconds{job="nas-snapshot-janitor"}'
+        values: '0x4800'
+    alert_rule_test:
+      - eval_time: 50h
+        alertname: NASSnapshotsPastExpiry
+        exp_alerts: []
+      - eval_time: 72h
+        alertname: NASSnapshotJanitorStale
+        exp_alerts: []
+      - eval_time: 74h
+        alertname: NASSnapshotJanitorStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotJanitorStale.md
+              summary: "nas-snapshot-janitor has not finished a run in 2 days"
+              description: >-
+                Expired pre-change snapshots stay on the NAS until it runs. Read
+                the last Job of `kubectl -n democratic-csi get cronjob
+                nas-snapshot-janitor`.
+
+  # No run recorded at all.
+  - interval: 1m
+    input_series:
+      - series: 'truenas_up{job="truenas-exporter"}'
+        values: '1x1800'
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: NASSnapshotJanitorStale
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: NASSnapshotJanitorStale
+        exp_alerts:
+          - exp_labels:
+              job: nas-snapshot-janitor
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASSnapshotJanitorStale.md
+              summary: "nas-snapshot-janitor has not finished a run in 2 days"
+              description: >-
+                Expired pre-change snapshots stay on the NAS until it runs. Read
+                the last Job of `kubectl -n democratic-csi get cronjob
+                nas-snapshot-janitor`.
