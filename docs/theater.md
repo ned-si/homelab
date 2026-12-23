@@ -559,7 +559,7 @@ Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
 |---|---|---|
 | BT.etree, Internet Archive, Knaben, The Pirate Bay, World-torrent | public | enabled, profile `Standard`, tag `books` |
 | LimeTorrents | public | enabled, profile `Standard`, no tag (see below) |
-| EBookBay, Torrent9, TorrentDownload | public | disabled (see below) |
+| EBookBay, Torrent9 | public | disabled (see below) |
 | Nyaa.si | public | enabled, profile `Standard`, no tag ([Anime](#anime)) |
 | C411 | private | enabled, profile `Manual only` |
 | IPTorrents | private | disabled (see below) |
@@ -611,11 +611,10 @@ freeleech releases, because other automatic grabs break its ratio rules.
   It keeps the profile `Standard` and the tag `books`. To try it again:
   Prowlarr, Indexers, Torrent9, Test; if it passes, enable it and remove it
   from `MUST_BE_DISABLED`.
-- TorrentDownload is disabled: from 2026-12-02 its search path answered a
-  Cloudflare challenge (403 "Just a moment"), so every search failed and
-  `ArrIndexersFailing` fired. Its home page still passes Prowlarr's Test, so
-  Test is no proof. Prowlarr needs FlareSolverr for it, which the cluster
-  does not run (#2244). It keeps the profile `Standard` and the tag `books`.
+- TorrentDownload was removed on 2026-12-23 (#2244): from 2026-12-02 its
+  search path answered a Cloudflare challenge (403 "Just a moment"), so every
+  search failed. Prowlarr would need FlareSolverr for it, a component the
+  cluster does not run for one public indexer.
 - Prowlarr runs its HTTP client on HTTP/1.1 only
   (`DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` in
   `apps/theater/prowlarr.yaml`). Since 2026-12-15 the Cloudflare edge of
