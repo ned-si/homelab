@@ -37,7 +37,8 @@ result; `paperless_canary_success 0` or no Job in that time.
    | --- | --- | --- |
    | `POST /api/documents/post_document/: HTTP 401` or `403` | the token in `paperless-canary` is wrong, or `canary` lost `add_document` | the `canary` row in [secrets.md](../../secrets.md#rotating-a-credential) |
    | `HTTP 5xx` or a connection error | Paperless is down or restarting | `kubectl -n paperless get pods`; the Deployment's events and logs |
-   | `not findable after 900 s` | the upload was accepted but never consumed or indexed | the consumption task in Paperless (Tasks, as `nedsi-admin`), `kubectl -n paperless logs deploy/paperless`, the Valkey pod |
+   | `not findable after 900 s` | the upload was accepted but never consumed or indexed | the consumption task in Paperless (Tasks, as `nedsi-admin`), `kubectl -n paperless logs deploy/paperless`, the Valkey pod. A page consumed after the deadline is left behind: the next run deletes it and logs `leftovers: 1` |
+   | `leftovers: ...` | an earlier run's page could not be listed, deleted or emptied from the trash | as for `cleanup: ...` |
    | `cleanup: ...` | found, but the page was not deleted or not emptied from the trash | delete the `canary <number>` document as `nedsi-admin` and empty it from the trash; then the permission named in the error |
    | `push: ...` | the Pushgateway did not take the result | `kubectl -n backup-verify get pods`; the `paperless-canary` entry in the NetworkPolicy of `platform/backup-verify/pushgateway.yaml`, and the egress rule in `infrastructure/network-policies/30-paperless.yaml` |
 

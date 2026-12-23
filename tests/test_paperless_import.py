@@ -171,6 +171,47 @@ def test_same_content_after_a_failed_upload_is_uploaded(tmp_path):
     assert lines[0] == "import:mac: in 2, created 1, duplicates 0, failed 1"
 
 
+def test_task_lookup_failure_after_an_accepted_upload(tmp_path):
+    directory = source(tmp_path, {"1.pdf": b"same", "2.pdf": b"same"})
+    fake = FakePaperless()
+
+    def transport(method, url, headers, data):
+        if urllib.parse.urlsplit(url).path == "/api/tasks/":
+            return 503, b""
+        return fake(method, url, headers, data)
+
+    code, lines, rows = run(transport, directory, tmp_path)
+    assert code == 1
+    assert [(r["path"], r["status"], r["reason_class"]) for r in rows] == [
+        ("1.pdf", "failed", "task lookup HTTP 503"), ("2.pdf", "duplicate", "")]
+    assert rows[1]["reason"] == "same content as 1.pdf"
+    assert len(fake.uploads) == 1
+    assert lines == ["import:mac: in 2, created 0, duplicates 1, failed 1",
+                     "  failed, task lookup HTTP 503: 1"]
+
+
+def test_task_timeout_is_a_task_lookup_failure(tmp_path):
+    directory = source(tmp_path, {"1.pdf": b"same", "2.pdf": b"same"})
+    fake = FakePaperless()
+
+    def transport(method, url, headers, data):
+        if urllib.parse.urlsplit(url).path == "/api/tasks/":
+            return 200, json.dumps({"results": [{"status": "started"}]}).encode()
+        return fake(method, url, headers, data)
+
+    ticks = iter(range(0, 10**6, 600))
+    lines: list[str] = []
+    api = imp.Api("https://archive.example", "t0k", transport=transport, sleep=lambda s: None)
+    report = tmp_path / "report.csv"
+    code = imp.import_source(api, directory, report, clock=lambda: float(next(ticks)),
+                             sleep=lambda s: None, out=lines.append)
+    rows = list(csv.DictReader(report.open()))
+    assert code == 1
+    assert [(r["path"], r["status"], r["reason_class"]) for r in rows] == [
+        ("1.pdf", "failed", "task lookup timeout"), ("2.pdf", "duplicate", "")]
+    assert len(fake.uploads) == 1
+
+
 def test_retries_5xx_then_fails(tmp_path):
     calls = []
 

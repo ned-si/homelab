@@ -13,7 +13,9 @@ empties it from the trash, and pushes the result to the Pushgateway
   paperless_canary_last_success_timestamp_seconds  end of the last success; not
                                                    pushed on a failure (POST keeps it)
 
-Before the upload it waits up to READY_TIMEOUT for a restarting Paperless.
+Before the upload it waits up to READY_TIMEOUT for a restarting Paperless,
+then deletes and empties from the trash any page an earlier run left behind
+(consumed after that run gave up) and logs `leftovers: <n>`.
 Exit 0 when found and cleaned up, 1 otherwise (after the push).
 
 Environment: PAPERLESS_API_URL (default http://paperless:8000), the `canary`
@@ -28,6 +30,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -43,6 +46,7 @@ POLL_SECONDS = 5
 READY_TIMEOUT = 300
 READY_POLL_SECONDS = 10
 JOB = "paperless-canary"
+LEFTOVER_TITLE = re.compile(r"^canary \d{12}$")
 
 Transport = Callable[[str, str, dict, Optional[bytes]], "tuple[int, bytes]"]
 
@@ -133,6 +137,15 @@ class Api:
         found = self.call("GET", "/api/documents/?" + urllib.parse.urlencode({**query, "fields": "id"}))
         return [doc["id"] for doc in found["results"]]
 
+    def leftovers(self) -> list[int]:
+        """Canary pages of earlier runs. An ownerless document is visible to
+        every account, so only owned ones count: the canary sees no one
+        else's."""
+        found = self.call("GET", "/api/documents/?" + urllib.parse.urlencode(
+            {"title__istartswith": "canary ", "fields": "id,title,owner", "page_size": 100}))
+        return [doc["id"] for doc in found["results"]
+                if doc.get("owner") is not None and LEFTOVER_TITLE.match(doc["title"])]
+
     def remove(self, doc_id: int) -> None:
         self.call("DELETE", f"/api/documents/{doc_id}/")
         self.call("POST", "/api/trash/", {"action": "empty", "documents": [doc_id]})
@@ -148,6 +161,13 @@ def run(api: Api, number: str, pdf: bytes, timeout: float,
         api.wait_ready(ready_timeout, clock, sleep)
     except CanaryError as exc:
         return False, 0.0, str(exc)
+    try:
+        leftovers = api.leftovers()
+        for doc_id in leftovers:
+            api.remove(doc_id)
+    except CanaryError as exc:
+        return False, 0.0, f"leftovers: {exc}"
+    print(f"leftovers: {len(leftovers)}", flush=True)
     start = clock()
     found: list[int] = []
     reason = ""

@@ -397,12 +397,15 @@ retention: [backups.md](backups.md).
 `paperless/paperless-canary`, at 01:00, 07:00, 13:00 and 19:00 UTC, as the
 user `canary` (token in Secret `paperless-canary`):
 
-1. It uploads a generated one-page PDF with a random 12-digit number,
+1. It deletes, and empties from the trash, any `canary <number>` page an
+   earlier run left behind, consumed after that run gave up (log line
+   `leftovers: <n>`).
+2. It uploads a generated one-page PDF with a random 12-digit number,
    drawn as an image so OCR has to read it (digits only: no look-alike
    letters).
-2. It polls a full-text search for the number every 5 s, for up to 15 minutes.
-3. It deletes the page and empties it from the trash.
-4. It pushes `paperless_canary_success` and
+3. It polls a full-text search for the number every 5 s, for up to 15 minutes.
+4. It deletes the page and empties it from the trash.
+5. It pushes `paperless_canary_success` and
    `paperless_canary_duration_seconds` to the Pushgateway.
 
 It covers the path a web upload takes once it leaves the browser: the
