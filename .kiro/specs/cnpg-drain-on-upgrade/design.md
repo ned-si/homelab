@@ -282,7 +282,24 @@ join the cluster-scoped kinds of the `platform` AppProject
 fallbacks, the implementer uses the optional form
 (`object.metadata.?labels.orValue({})`); the kind test decides.
 
+The policy runs after the mutating webhooks. CNPG's webhook applies its
+defaults on every Cluster update (`internal/webhook/v1/cluster_webhook.go`,
+v1.31.0), so after a CNPG upgrade that adds a default, the hook's first
+patch of a Cluster last written by the older operator carries the new
+default in `object.spec`, and the policy denies it. The run then ends
+`Failed` before any node, which is safe. The recovery is an admin no-op
+update that stores the defaults (`kubectl -n <ns> patch
+clusters.postgresql.cnpg.io <name> --type merge -p '{"spec":{}}'` with the
+admin kubeconfig), then `tuppr.home-operations.com/reset`. The live runs
+check for it first with a server-side dry run of the window patch as the
+hook identity ([The live runs](#the-live-runs)). All nine live Clusters
+carry the defaults of CNPG 1.31.0 on 2026-12-23.
+
 **Rejected:**
+
+- A kind job that creates the Cluster on the previous CNPG chart and then
+  upgrades it: it would fail CI on every CNPG bump that adds a default and
+  block Renovate, for a failure that already stops the run before any node.
 
 - RBAC alone: `patch` covers the whole object, so 3.1 would rest on the
   script's good behaviour only.
@@ -321,11 +338,13 @@ Added to `spec.healthChecks`:
 - apiVersion: postgresql.cnpg.io/v1
   kind: Cluster
   description: every CloudNativePG cluster Ready
-  expr: status.conditions.filter(c, c.type == "Ready").all(c, c.status == "True")
+  expr: status.conditions.exists(c, c.type == "Ready" && c.status == "True")
   timeout: 15m
 ```
 
-No namespace: tuppr lists the kind in every namespace. The controller can
+`exists` fails a Cluster that has no `Ready` condition yet, such as one
+CNPG has not reconciled. No namespace: tuppr lists the kind in every
+namespace. The controller can
 read it: the chart's default `rbac.healthCheckRules` grants `get`, `list`
 and `watch` on everything. tuppr evaluates checks before the pre-hook and
 before each node; a failing check holds the run in `HealthChecking`
@@ -356,7 +375,8 @@ field.
 | Failure | What happens | Who acts |
 | --- | --- | --- |
 | Pre-hook cannot patch (the admission policy's message names a Cluster it denied), or a PDB stays | Run `Failed` before any node; the post-hook removes the window | `TalosUpgradeFailed` pages; fix, then `tuppr.home-operations.com/reset` |
-| A drain times out (a PDB or a stuck pod) | tuppr uncordons, re-runs the health checks and drains again a minute later | `TalosUpgradeStuck` (`job-hung`, the `Draining` rule) pages after 45 minutes |
+| Pre-hook denied by `cnpg-maintenance-window-only` after a CNPG upgrade: the operator's webhook added new defaults to the Cluster ([Access](#access)) | Run `Failed` before any node; the post-hook removes the window | `TalosUpgradeFailed` pages; an admin no-op update stores the defaults (`kubectl -n <ns> patch clusters.postgresql.cnpg.io <name> --type merge -p '{"spec":{}}'` with the admin kubeconfig), then `tuppr.home-operations.com/reset` |
+| A drain times out (a PDB or a stuck pod) | tuppr uncordons, re-runs the health checks and drains again a minute later | `TalosUpgradeStuck` (`node-mid-upgrade`) pages once the node has been cordoned within every 5 minutes for 30 minutes without the target version |
 | A database does not come back between nodes | Run waits in `HealthChecking` | The existing alerts of the database and its app (the app's SLO burn, the CNPG backup alerts) |
 | Post-hook: a database not back in 15 minutes | Hook Job fails and is deleted; run outcome unchanged; window already off | `TalosUpgradeStuck` (`hook-failed`) pages |
 | Run suspended after the pre-hook | Window stays on until the run resumes and ends | The person who suspended it; the cheatsheet gives the `off` command |
@@ -367,27 +387,61 @@ effect is that the primary PDBs are absent, as they are during a run.
 
 The alerts, in `platform/kube-prometheus-stack/routes/tuppr-alerts.yaml`:
 
-- New `TalosUpgradeStuck` rule, `reason: hook-failed` (`severity:
-  warning`, `action: human`), on the counter tuppr increments before it
-  deletes the Job. The second term catches the first failure after a
-  controller start, when the series appears at 1 and `increase()` is 0:
+- New `TalosUpgradeStuck` rule, `reason: hook-failed`, on the counter
+  tuppr increments before it deletes the Job. The second term catches the
+  first failure after a controller start, when the series appears at 1
+  and `increase()` is 0:
+
+  ```yaml
+  - alert: TalosUpgradeStuck
+    expr: |
+      sum by (upgrade_name, hook_phase, hook_name) (increase(tuppr_hook_executions_total{result="failure"}[10h])) > 0
+      or
+      sum by (upgrade_name, hook_phase, hook_name) (
+        tuppr_hook_executions_total{result="failure"}
+        unless tuppr_hook_executions_total{result="failure"} offset 10h
+      )
+    labels:
+      severity: warning
+      action: human
+      reason: hook-failed
+    annotations:
+      runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/TalosUpgradeStuck.md
+      summary: "Talos upgrade {{ $labels.upgrade_name }}: {{ $labels.hook_phase }}-hook {{ $labels.hook_name }} failed"
+      description: >-
+        The hook Job failed and tuppr deleted it with its log. Run
+        sh platform/tuppr/upgrades/cnpg-maintenance.sh off from the Mac
+        with the admin kubeconfig: it switches the window off and prints
+        each Cluster that is not back and the condition it lacks. Silence
+        this alert once the Clusters are fixed.
+  ```
+
+  No `for`: the counter moves once per failure. The 10-hour window is
+  longer than the 9-hour quiet period (23:00-08:00,
+  `platform/kube-prometheus-stack/values.yaml`), where only a group still
+  firing at 08:00 notifies: a night failure, from a Renovate Talos bump,
+  still pages in the morning. The operator silences the alert once the
+  Clusters are fixed. A pre-hook failure also pages through
+  `TalosUpgradeFailed` (the phase gauge). The `job-failed` rule stays for
+  the upgrade Jobs.
+- The existing `node-mid-upgrade` rule reads the cordon over 5 minutes, so
+  the 1-minute uncordon between drain retries does not restart its
+  `for: 30m`:
 
   ```yaml
   expr: |
-    sum by (upgrade_name, hook_phase, hook_name) (increase(tuppr_hook_executions_total{result="failure"}[30m])) > 0
-    or
-    sum by (upgrade_name, hook_phase, hook_name) (
-      tuppr_hook_executions_total{result="failure"}
-      unless tuppr_hook_executions_total{result="failure"} offset 30m
+    tuppr:node:version_mismatch
+    and on (node) (
+      max by (node) (max_over_time(kube_node_spec_unschedulable[5m])) == 1
+      or on (node)
+      max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
     )
   ```
 
-  A pre-hook failure also pages through `TalosUpgradeFailed` (the phase
-  gauge). The `job-failed` rule stays for the upgrade Jobs.
-- The `job-hung` rule for `Draining` becomes its own rule, so the short
-  `HealthChecking` phases between drain retries do not restart its
-  `for: 45m`: `max by (name) (max_over_time(tuppr_talos_upgrade_phase{phase="Draining"}[15m])) == 1`.
-  The existing `job-hung` rule keeps `Upgrading|Rebooting`.
+  In a healthy run a node is cordoned from its drain until tuppr uncordons
+  it after its reboot, when its version already matches, so the rule stays
+  quiet. The `job-hung` rule (`Upgrading|Rebooting|Draining`, `for: 45m`)
+  stays as it is.
 
 `tests/alertmanager/` routes `TalosUpgradeStuck` by name only, so its
 fixtures do not change.
@@ -396,6 +450,12 @@ fixtures do not change.
 
 - Paging on the hook Job through kube-state-metrics (`job-failed`): the
   Job exists for about a second.
+- A separate `job-hung` rule on the `Draining` phase over a 15-minute
+  `max_over_time`: in a healthy run of several nodes, with a cycle of
+  about 10 to 17 minutes per node, it stays at 1 from the first drain to
+  past the last and pages after 45 minutes.
+- A 30-minute `hook-failed` window: a failure during quiet hours fires and
+  resolves before 08:00 and never notifies.
 - An alert on a missing primary PDB outside a run. Every failure path
   above already pages or has a person at the keyboard; the remaining case
   is a deliberate suspend, which the cheatsheet covers.
@@ -412,7 +472,8 @@ of the `ci` job, skipped with success when its paths do not change),
 running `scripts/ci/cnpg-maintenance-kind.sh`:
 
 1. A one-node kind cluster; Helm installs `cloudnative-pg` at the
-   `targetRevision` of `clusters/homelab/platform/cnpg.yaml`.
+   `targetRevision` of `clusters/homelab/platform/cnpg.yaml`, release
+   `cnpg` in namespace `cnpg-system` (Deployment `cnpg-cloudnative-pg`).
 2. A one-instance Cluster on kind's default StorageClass; wait `Ready`;
    the primary PDB exists.
 3. `kubectl create namespace system-upgrade && kubectl -n system-upgrade
@@ -432,7 +493,10 @@ running `scripts/ci/cnpg-maintenance-kind.sh`:
    is gone.
 6. `kubectl drain` the node (`--ignore-daemonsets --delete-emptydir-data
    --timeout=3m`): it succeeds, so the eviction passed.
-7. Uncordon; `KUBECONFIG=<that file> REQUIRE_ARCHIVING=false sh
+7. Uncordon; the drain evicted the CNPG operator too, and its Cluster
+   webhook (`failurePolicy: Fail`) refuses patches until it is back, so
+   `kubectl -n cnpg-system rollout status deployment/cnpg-cloudnative-pg
+   --timeout=3m` first; then `KUBECONFIG=<that file> REQUIRE_ARCHIVING=false sh
    platform/tuppr/upgrades/cnpg-maintenance.sh off`: exit 0, the Cluster
    `Ready`, the PDB back, the field gone, the PVC UID equal to the one in
    step 2.
@@ -456,16 +520,21 @@ its binding has `validationActions: [Deny]`; the TalosUpgrade has
 `waitForVolumeDetach: true`, no `nodrain`, the two hooks with the
 ServiceAccount and ConfigMap that exist in the render and equal in every
 field but `name`, `command` and `activeDeadlineSeconds`, and the Cluster
-health check; while task 2's selector is there,
+health check with `expr` equal to
+`status.conditions.exists(c, c.type == "Ready" && c.status == "True")`;
+while task 2's selector is there,
 `spec.nodeSelector == {matchLabels: {kubernetes.io/hostname: homelab-w-1}}`.
 
 **promtool** in `tests/prometheus/tuppr_test.yaml`: two `hook-failed`
 cases, `tuppr_hook_executions_total{upgrade_name="cluster",
 hook_phase="post", hook_name="cnpg-maintenance-off", result="failure"}`
 appearing at 1 and the same counter going from 1 to 2, each firing
-`TalosUpgradeStuck` with `reason: hook-failed`; and a case for phase
-`Draining` over 45 minutes with two short `HealthChecking` dips, firing it
-with `reason: job-hung`.
+`TalosUpgradeStuck` with `reason: hook-failed` 9 hours after the failure
+and resolved 11 hours after it; for `node-mid-upgrade`, a node with
+`tuppr:node:version_mismatch` cordoned 10 minutes and uncordoned 1 minute
+in a loop, firing within 35 minutes, and four nodes in turn, each cordoned
+8 minutes, 12 minutes apart, on the target version after their reboot,
+firing nothing.
 
 **Live, staged:** the first run selects `homelab-w-1` only
 (`spec.nodeSelector: {matchLabels: {kubernetes.io/hostname: homelab-w-1}}`;
@@ -495,7 +564,15 @@ the window.
 Before each run: every Argo CD Application `Healthy` (`kubectl -n argo get
 applications` shows no other health), as the TalosUpgrade's Application
 check holds the run in `HealthChecking` otherwise; on 2026-12-23 `signoz`
-is `Degraded` until #2886 removes it. An etcd snapshot (`task
+is `Degraded` until #2886 removes it. For each Cluster, with the admin
+kubeconfig, the hook's window patch is accepted in a server-side dry run,
+which passes through CNPG's webhooks and the admission policy
+([Access](#access)):
+`kubectl --as=system:serviceaccount:system-upgrade:cnpg-maintenance -n <ns>
+patch clusters.postgresql.cnpg.io <name> --type merge --dry-run=server -p
+'{"spec":{"nodeMaintenanceWindow":{"inProgress":true,"reusePVC":true}}}'`;
+a denial is fixed with the admin no-op update of
+[Failure handling](#failure-handling) before the run. An etcd snapshot (`task
 talos:etcd-snapshot`), the restic and CNPG backups under 24 hours (no
 ad-hoc backup otherwise), and `scripts/maintenance-silence.sh cluster`
 (1h for the first, 2h for the second: each drain moves the pods of many
@@ -524,8 +601,13 @@ With task 2, so the docs are true when the behaviour changes:
   command.
 - `docs/talos.md`: the `task talos:upgrade` row no longer says "as tuppr";
   the Upgrades section names the drain and the hooks.
-- `docs/runbooks/alerts/TalosUpgradeStuck.md`: the `hook-failed` reason
-  and the `Draining` rule of `job-hung`. A failed hook leaves no log
+- `docs/runbooks/alerts/TalosUpgradeFailed.md`: a pre-hook denied by
+  `cnpg-maintenance-window-only` after a CNPG upgrade, its cause (new
+  defaults from CNPG's webhook) and its recovery (the admin no-op update,
+  then `tuppr.home-operations.com/reset`).
+- `docs/runbooks/alerts/TalosUpgradeStuck.md`: the `hook-failed` reason,
+  silenced once the Clusters are fixed, and the drain retries under
+  `node-mid-upgrade`. A failed hook leaves no log
   (tuppr deletes the Job at once): `kubectl -n system-upgrade logs
   deploy/tuppr` has `Hook job failed` with the hook name, and `sh
   platform/tuppr/upgrades/cnpg-maintenance.sh off` from the Mac with the
@@ -550,7 +632,7 @@ section of `docs/talos.md`.
 | Step | Check | Rollback |
 | --- | --- | --- |
 | Task 1 merged (objects only) | Application `tuppr` `Synced` and `Healthy`; ServiceAccount, ClusterRole, binding, ConfigMap, admission policy and its binding present; CI job `cnpg-maintenance` green | Revert; the `tuppr` Application does not prune, so delete the six objects by name |
-| Task 2: run on `homelab-w-1` | Requirements 1.1-1.3, 2.1-2.4, 3.3, 4.1-4.2, 5.1 read live; no `Volumes did not detach before timeout` in the tuppr log and every evicted pod `Running` within 10 minutes; `immich-server` `Running` and the Immich public probe green; no new alert outside the silence | Suspend the TalosUpgrade; revert the PR; if the window is still on, `cnpg-maintenance.sh off` by hand; `kubectl uncordon` a node left cordoned; the Immich library: the `pre-cnpg-drain-<yyyymmdd>` snapshot |
+| Task 2: run on `homelab-w-1` | Requirements 1.1-1.3, 2.1-2.4, 3.3, 4.1-4.2, 5.1 read live; no `Volumes did not detach before timeout` in the tuppr log; every evicted pod that a ReplicaSet, a StatefulSet or a CNPG Cluster owns has a replacement `Running` within 10 minutes of its eviction, `theater/qbittorrent` within 10 minutes of the node's return to `Ready`, Job pods not counted; `immich-server` `Running` and the Immich public probe green; no new alert outside the silence | Suspend the TalosUpgrade; revert the PR; if the window is still on, `cnpg-maintenance.sh off` by hand; `kubectl uncordon` a node left cordoned; the Immich library: the `pre-cnpg-drain-<yyyymmdd>` snapshot |
 | Task 3: run on the control planes | As task 2 for each control plane, plus each database's downtime (eviction to `Ready`) and the stateful pods' placement in the PR | As task 2; a node that does not come back: the recovery list in `docs/talos-cheatsheet.md` |
 
 Auto-rollback never reverts the `tuppr` Application (`NO_REVERT_APPS` in

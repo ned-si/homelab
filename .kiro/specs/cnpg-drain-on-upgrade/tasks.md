@@ -56,12 +56,13 @@ alerts 15 minutes after the run as before it. Defaults:
       [The drain](design.md#the-drain), [The health check between
       nodes](design.md#the-health-check-between-nodes)), the TalosUpgrade
       cases in `tests/test_cnpg_maintenance.py` (the selector's shape
-      included), the `hook-failed` rule and the separate `Draining`
-      `job-hung` rule in
+      included), the new `hook-failed` rule and the 5-minute cordon
+      window of the `node-mid-upgrade` rule in
       `platform/kube-prometheus-stack/routes/tuppr-alerts.yaml` ([design,
       Failure handling](design.md#failure-handling)), their cases in
       `tests/prometheus/tuppr_test.yaml`, `docs/talos-cheatsheet.md`,
-      `docs/talos.md` and `docs/runbooks/alerts/TalosUpgradeStuck.md`
+      `docs/talos.md`, `docs/runbooks/alerts/TalosUpgradeStuck.md` and
+      `docs/runbooks/alerts/TalosUpgradeFailed.md`
       ([design, Docs](design.md#docs)), `task render`.
       Before merging: the TalosUpgrade suspended and a version pending
       (on 2026-12-23 both hold, #2851; if not, [design, The live
@@ -69,7 +70,9 @@ alerts 15 minutes after the run as before it. Defaults:
       `Healthy` (on 2026-12-23 `signoz` is Degraded until #2886); a ZFS
       snapshot `pre-cnpg-drain-<yyyymmdd>` of the Immich library zvol and
       the restic snapshot under 24 hours; record the PVC names and UIDs of
-      the nine instances; `scripts/maintenance-silence.sh cluster 1h
+      the nine instances; the window patch accepted for every Cluster in
+      the server-side dry run as the hook ServiceAccount ([design, The live
+      runs](design.md#the-live-runs)); `scripts/maintenance-silence.sh cluster 1h
       "<PR>"`. After merging, in the window: start the hook capture
       ([design, The live runs](design.md#the-live-runs)), then
       `kubectl annotate talosupgrade cluster tuppr.home-operations.com/suspend-`.
@@ -79,8 +82,11 @@ alerts 15 minutes after the run as before it. Defaults:
       hook output (or the read-back of `off` by hand) in the PR; the tuppr
       log has `Draining node before upgrade` and `Waiting for volumes to
       detach before reboot` for `homelab-w-1`, and no `Volumes did not
-      detach before timeout`; every pod evicted from `homelab-w-1`
-      `Running` within 10 minutes of its eviction; the upgrade Job's args
+      detach before timeout`; every pod evicted from `homelab-w-1` that a
+      ReplicaSet, a StatefulSet or a CNPG Cluster owns has a replacement
+      `Running` within 10 minutes of its eviction, except
+      `theater/qbittorrent`, `Running` within 10 minutes of the node's
+      return to `Ready`, Job pods not counted; the upgrade Job's args
       contain `--drain=false`; while the window was on, the nine primary
       PDBs were gone and the Applications `home`, `immich`, `keycloak`,
       `mealie`, `seerr` and `theater` stayed `Synced`; after the run, no
@@ -100,6 +106,8 @@ alerts 15 minutes after the run as before it. Defaults:
       Before merging: the TalosUpgrade suspended and a version pending
       for the control planes; every Argo CD Application `Healthy` (on
       2026-12-23 `signoz` is Degraded until #2886); the PVC UIDs recorded;
+      the window patch accepted for every Cluster in the server-side dry
+      run as the hook ServiceAccount;
       `scripts/maintenance-silence.sh cluster 2h "<PR>"`. After merging,
       in the window: start the hook capture, then resume the TalosUpgrade.
       Check: the run `Completed`, every node on the target; for each
@@ -107,8 +115,10 @@ alerts 15 minutes after the run as before it. Defaults:
       control plane on the same PVC and `Ready` before the next node
       started (the `HealthChecksPassed` events), each database's downtime
       (eviction to `Ready`) in the PR; for each node, no `Volumes did not
-      detach before timeout` in the tuppr log and every evicted pod
-      `Running` within 10 minutes; `tuppr_hook_executions_total` up by one
+      detach before timeout` in the tuppr log, and every evicted pod that a
+      ReplicaSet, a StatefulSet or a CNPG Cluster owns has a replacement
+      `Running` within 10 minutes of its eviction, Job pods not counted;
+      `tuppr_hook_executions_total` up by one
       with `result="success"` for both hooks; after the run, the checks of
       task 2 for all nine Clusters, and
       `kubectl get pods -A -l homelab.lilalala.com/spread=stateful -o wide`
