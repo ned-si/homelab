@@ -42,9 +42,9 @@ spec:
             - --exclude=**/Databases/com.plexapp.plugins.library.db
             - --exclude=**/Databases/com.plexapp.plugins.library.db-wal
             - --exclude=**/Databases/com.plexapp.plugins.library.db-shm
-            - --exclude=**/Databases/com.plexapp.plugins.blobs.db
-            - --exclude=**/Databases/com.plexapp.plugins.blobs.db-wal
-            - --exclude=**/Databases/com.plexapp.plugins.blobs.db-shm
+            - --exclude=**/Databases/com.plexapp.plugins.library.blobs.db
+            - --exclude=**/Databases/com.plexapp.plugins.library.blobs.db-wal
+            - --exclude=**/Databases/com.plexapp.plugins.library.blobs.db-shm
             - --exclude=**/Metadata
             - --exclude=**/Media
             - --exclude=**/Cache
