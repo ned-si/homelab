@@ -1,0 +1,130 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/home
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/home and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "5"
+  labels:
+    app.kubernetes.io/name: statistics-reader-setup
+  name: statistics-reader-setup
+  namespace: home
+spec:
+  activeDeadlineSeconds: 600
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: statistics-reader-setup
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - |
+          d=/creds
+          PGHOST="$(cat "$d/host")" PGPORT="$(cat "$d/port")"
+          PGUSER="$(cat "$d/user")" PGDATABASE="$(cat "$d/dbname")"
+          PGPASSWORD="$(cat "$d/password")"
+          export PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD
+          sql() { psql -X -A -t -q -v ON_ERROR_STOP=1 "$@"; }
+
+          # CloudNativePG creates the role on its own reconcile.
+          ready=0
+          for _ in $(seq 60); do
+            if pg_isready -q && [ "$(sql -c "SELECT 1 FROM pg_roles WHERE rolname = 'ha_statistics_reader'" 2>/dev/null)" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != 1 ]; then
+            echo "FAIL: role ha_statistics_reader not found within 5 minutes"
+            exit 1
+          fi
+
+          sql -c "GRANT SELECT ON TABLE public.statistics, public.statistics_short_term, public.statistics_meta TO ha_statistics_reader;"
+
+          sql <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS homelab;
+          CREATE TABLE IF NOT EXISTS homelab.tariffs (
+            valid_from date PRIMARY KEY,
+            normal numeric NOT NULL CHECK (normal > 0),
+            reduced numeric NOT NULL CHECK (reduced > 0)
+          );
+          SQL
+
+          # One transaction: a load error rolls back the TRUNCATE too.
+          # stderr dropped, as COPY errors quote the offending line.
+          if ! sql 2>/dev/null <<'SQL'
+          BEGIN;
+          TRUNCATE homelab.tariffs;
+          \copy homelab.tariffs FROM '/tariffs/tariffs.csv' WITH (FORMAT csv)
+          COMMIT;
+          SQL
+          then
+            echo "FAIL: tariffs.csv not loaded, previous periods kept"
+          fi
+
+          sql -c "GRANT USAGE ON SCHEMA homelab TO ha_statistics_reader; GRANT SELECT ON TABLE homelab.tariffs TO ha_statistics_reader;"
+
+          n=$(sql -c "SELECT count(*) FROM homelab.tariffs")
+          echo "ok: grants and $n tariff periods"
+        command:
+        - /bin/bash
+        - -euo
+        - pipefail
+        - -c
+        env:
+        - name: HOME
+          value: /tmp
+        image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
+        imagePullPolicy: IfNotPresent
+        name: setup
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /creds
+          name: creds
+          readOnly: true
+        - mountPath: /tariffs
+          name: tariffs
+          readOnly: true
+      restartPolicy: Never
+      securityContext:
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 16Mi
+        name: tmp
+      - name: creds
+        secret:
+          secretName: home-assistant-postgresql-app
+      - name: tariffs
+        secret:
+          secretName: energy-tariffs
