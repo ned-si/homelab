@@ -165,6 +165,7 @@ func nas(ctx context.Context, q Querier, at time.Time) (snapshot.NAS, error) {
 			}
 		}},
 		{"nas.pool", `max(nas:pool_used:ratio{pool="homelab"})`, func(v *float64) { n.Pool = mapped(v, snapshot.ToPercent) }},
+		{"nas.pool_days_to_85", `min(nas:pool_days_until_85pct:30d{pool="homelab"})`, func(v *float64) { n.PoolDaysTo85 = integer(v) }},
 		{"nas.cpu", `max(truenas_cpu_utilisation_ratio)`, func(v *float64) { n.CPU = mapped(v, snapshot.ToPercent) }},
 		{"nas.memory", `max(truenas_memory_used_bytes / truenas_memory_total_bytes)`, func(v *float64) { n.Memory = mapped(v, snapshot.ToPercent) }},
 		{"nas.load_per_core", `max(truenas_load1 / truenas_cpu_cores)`, func(v *float64) {

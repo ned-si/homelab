@@ -2,8 +2,10 @@
 # capacity, scrubs, iSCSI target limits; pre-change snapshots from
 # nas-snapshot-janitor (Pushgateway). The NAS's own alert list (SMART
 # included) is on the Storage dashboard, not paged. nas:pool_days_until_full: days to full at the 7-day trend, absent
-# while usage shrinks.
-# Tests: tests/prometheus/nas_test.yaml, nas_capacity_test.yaml, nas_disk_test.yaml.
+# while usage shrinks. nas:pool_days_until_85pct: days to 85% used at the 30- and 90-day trend
+# (homelab.nas.forecast).
+# Tests: tests/prometheus/nas_test.yaml, nas_capacity_test.yaml, nas_forecast_test.yaml,
+# nas_disk_test.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -25,6 +27,42 @@ spec:
             truenas_dataset_available_bytes{dataset=~"[^/]+"}
             / -(deriv(truenas_dataset_available_bytes{dataset=~"[^/]+"}[7d]) < 0)
             / 86400
+
+    # Growth by linear fit of the used bytes, per pool, and the days until 85%
+    # used at that rate; absent while usage is flat or shrinking, 0 past 85%.
+    # The subquery joins the exporter's series across pod restarts. Prometheus
+    # keeps 30 days, so the 90-day fit exists only once 89 days are kept.
+    - name: homelab.nas.forecast
+      interval: 2m
+      rules:
+        - record: nas:pool_growth_bytes_per_day:30d
+          expr: |
+            deriv((max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"}))[30d:1h]) * 86400
+        - record: nas:pool_growth_bytes_per_day:90d
+          expr: |
+            deriv((max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"}))[90d:1h]) * 86400
+            and on (pool, dataset)
+            max by (pool, dataset) (last_over_time(truenas_dataset_used_bytes{dataset=~"[^/]+"}[1d] offset 89d))
+        - record: nas:pool_days_until_85pct:30d
+          expr: |
+            clamp_min(
+              (
+                0.85 * max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+                - max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"})
+              )
+              / (nas:pool_growth_bytes_per_day:30d > 0),
+              0
+            )
+        - record: nas:pool_days_until_85pct:90d
+          expr: |
+            clamp_min(
+              (
+                0.85 * max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+                - max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"})
+              )
+              / (nas:pool_growth_bytes_per_day:90d > 0),
+              0
+            )
 
     - name: homelab.nas
       rules:
@@ -122,6 +160,17 @@ spec:
           annotations:
             runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolFillingUp.md
             summary: "NAS pool {{ $labels.pool }} is full in {{ $value | humanize }} days at the current trend"
+
+        # Time to plan capacity, not to act: the options are in the runbook.
+        - alert: NASPoolForecast85
+          expr: nas:pool_days_until_85pct:30d < 90
+          for: 6h
+          labels:
+            severity: warning
+            action: review
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolForecast85.md
+            summary: "NAS pool {{ $labels.pool }} reaches 85% in {{ $value | humanize }} days at the 30-day trend"
 
         - alert: NASScrubOverdue
           expr: time() - truenas_pool_scrub_end_timestamp_seconds > 40 * 86400

@@ -1,0 +1,35 @@
+# promtool unit test for the 90-day fit of homelab.nas.forecast in
+# platform/kube-prometheus-stack/routes/nas-alerts.yaml. Daily steps: 92
+# days at an hourly step take more than a minute. The 30-day fit and
+# NASPoolForecast85: nas_capacity_test.yaml.
+# Run: scripts/ci/promtool-check.sh (CI: promtool job).
+rule_files:
+  - homelab-nas.yaml
+evaluation_interval: 1d
+group_eval_order:
+  - homelab.nas.recording
+  - homelab.nas.forecast
+  - homelab.nas
+tests:
+  # A 10 TB pool growing 24 GB a day for 92 days: the 90-day fit appears
+  # once 89 days of data exist.
+  - interval: 1d
+    input_series:
+      - series: 'truenas_dataset_used_bytes{pool="homelab", dataset="homelab"}'
+        values: '6e12+2.4e10x92'
+      - series: 'truenas_dataset_available_bytes{pool="homelab", dataset="homelab"}'
+        values: '4e12-2.4e10x92'
+    promql_expr_test:
+      - expr: nas:pool_growth_bytes_per_day:90d
+        eval_time: 88d
+        exp_samples: []
+      - expr: round(nas:pool_growth_bytes_per_day:90d / 1e9, 0.1)
+        eval_time: 91d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 24
+      - expr: round(nas:pool_days_until_85pct:90d, 0.1)
+        eval_time: 91d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 13.2

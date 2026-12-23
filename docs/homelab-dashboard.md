@@ -61,7 +61,7 @@ nothing else leaves the web pod.
 ### The snapshot
 
 `snapshot.json` is the only thing that crosses from the collector to the
-web role: `schema_version` 16, `generated_at`, and one block per card, each
+web role: `schema_version` 17, `generated_at`, and one block per card, each
 with its own `as_of`.
 
 | Block | Holds |
@@ -513,7 +513,7 @@ the days summer time starts and ends), the last one from midnight to now
 | --- | --- | --- |
 | Availability, Platform (first) | The homelab as seen from the internet: state (the last outside round, "No data" when it is older than the freshness bound), the rolling 30 days, the error budget left, 30 daily bars; one line says it is up when more than half of the sites answer from the internet. Every figure is "No data" without a read of the outside probe in the last hour | `slo:availability:ratio_rate30d{app="platform"}`, `slo:error_budget_remaining:ratio_rate30d{app="platform"}`, `slo:platform_measured_since:timestamp_seconds`, and for the bars the outages of `outside-probe-exporter` over each day from the first round ([observability.md](observability.md#outside-probe)) |
 | Availability, one per shown app | State ("Up", "Down", "No data"), the rolling 30 days, the error budget left, 30 daily bars, the last one today so far | for the bars, the expression of the `slo:probe_error` rules over each day: probe results and failed scrapes, with gaps between scrapes as failed probes; `slo:availability:ratio_rate30d`, `slo:error_budget_remaining:ratio_rate30d` ([sre.md](sre.md#service-level)) |
-| Cluster | Per node and for the NAS: utilisation, saturation, errors (USE); at the Gateway: requests per second, `5xx` share and p95 over a rolling 5 min (RED); Argo CD Synced and Healthy, restarts over a rolling 24 h, volumes, versions | node-exporter, kube-state-metrics, `truenas_*`, Envoy, `argocd_app_info`, kubelet volume stats, all summed in PromQL |
+| Cluster | Per node and for the NAS: utilisation, saturation, errors (USE), and the days until the NAS pool is 85% used at the 30-day trend; at the Gateway: requests per second, `5xx` share and p95 over a rolling 5 min (RED); Argo CD Synced and Healthy, restarts over a rolling 24 h, volumes, versions | node-exporter, kube-state-metrics, `truenas_*`, Envoy, `argocd_app_info`, kubelet volume stats, all summed in PromQL |
 | Cluster, Databases and backups | Over every CloudNativePG database, no name: the databases seen in the rolling 24 h, how many are up and the data they hold; WAL archiving (archiving, files archived in the rolling 24 h); base backups in the rolling 26 h and the oldest; the shortest point-in-time recovery window; the weekly restore tests passed in the rolling 8 days, the rows compared and the median time to a restored copy; the lowest backup freshness over the rolling 30 days | The label-free `cluster:cnpg_*` aggregates of PrometheusRule `homelab-databases` ([backups.md](backups.md#reading-the-results)) and `min(slo:backup_freshness:ratio_rate30d{kind="cnpg"})` |
 | Cluster, Databases and backups, other engines | The SQLite apps seen in the rolling 24 h and up, their nightly backups in the rolling 26 h and the restore tests passed in the rolling 8 days; the Valkey/Redis instances seen and up, marked not backed up | The label-free `cluster:sqlite_*` and `cluster:valkey_redis_instances*` aggregates of the same PrometheusRule ([Other engines](#other-engines)) |
 | Project | The four DORA metrics with their band and the overall level (the lowest of the four bands, "No data" when one is missing), the rework rate without a band, Renovate's share, the median `ci` run, the last five `ci` runs on `main` | GitHub, the `action: human` alerts ([DORA figures](#dora-figures)) |
@@ -699,7 +699,7 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
   hidden apps' databases count like the others and are never singled out,
   so there is no per-database row. The same holds for the SQLite and
   Valkey/Redis counts: the page names engines, never apps.
-- The platform entry of `snapshot.json` (schema version 16) carries
+- The platform entry of `snapshot.json` (schema version 17) carries
   numbers, its state and the fixed id `platform` and name `Platform`
   only; the outside probe never names a hidden app.
 - The security card shows only cluster-wide counts by category: no

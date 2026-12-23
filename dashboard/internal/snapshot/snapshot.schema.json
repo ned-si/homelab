@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "generated_at", "availability", "certificates", "cluster", "project", "security", "supply_chain"],
   "properties": {
-    "schema_version": {"const": 16},
+    "schema_version": {"const": 17},
     "generated_at": {"$ref": "#/$defs/time"},
     "availability": {
       "type": "object",
@@ -88,11 +88,12 @@
         "nas": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["up", "pool_healthy", "pool", "cpu", "memory", "load_per_core", "device_errors", "scrub_errors"],
+          "required": ["up", "pool_healthy", "pool", "pool_days_to_85", "cpu", "memory", "load_per_core", "device_errors", "scrub_errors"],
           "properties": {
             "up": {"type": "boolean"},
             "pool_healthy": {"type": ["boolean", "null"]},
             "pool": {"$ref": "#/$defs/share"},
+            "pool_days_to_85": {"$ref": "#/$defs/count"},
             "cpu": {"$ref": "#/$defs/share"},
             "memory": {"$ref": "#/$defs/share"},
             "load_per_core": {"$ref": "#/$defs/rate"},

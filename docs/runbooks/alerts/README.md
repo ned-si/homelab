@@ -190,6 +190,7 @@ a link to their page.
 - [NodeEmmcWearHigh](NodeEmmcWearHigh.md): an eMMC past 80% of its rated wear
 - [NASPoolNearlyFull](NASPoolNearlyFull.md): a NAS pool over 80% used
 - [NASPoolFillingUp](NASPoolFillingUp.md): a NAS pool full within 30 days
+- [NASPoolForecast85](NASPoolForecast85.md): a NAS pool at 85% within 90 days at the 30-day trend
 - [NASScrubOverdue](NASScrubOverdue.md): no finished scrub in 40 days
 - [NASSnapshotsPastExpiry](NASSnapshotsPastExpiry.md): NAS snapshots older than 14 days left on the pool
 

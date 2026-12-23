@@ -1,5 +1,5 @@
 {
-  "schema_version": 16,
+  "schema_version": 17,
   "generated_at": "2026-11-20T17:00:00+01:00",
   "availability": {
     "as_of": "2026-11-20T17:00:00+01:00",
@@ -40,7 +40,7 @@
       {"name": "homelab-cp-3", "ready": true, "cpu": 28.4, "memory": 58.9, "disk": 65.6, "cpu_pressure": 4.3, "memory_pressure": 0.0, "io_pressure": 0.3, "net_errors_per_second": 0.0},
       {"name": "homelab-w-1", "ready": true, "cpu": 52.6, "memory": 80.4, "disk": 38.5, "cpu_pressure": 4.3, "memory_pressure": 0.0, "io_pressure": 0.3, "net_errors_per_second": 0.0}
     ],
-    "nas": {"up": true, "pool_healthy": true, "pool": 47.9, "cpu": 2.0, "memory": 88.1, "load_per_core": 0.02, "device_errors": 0, "scrub_errors": 0},
+    "nas": {"up": true, "pool_healthy": true, "pool": 47.9, "pool_days_to_85": 412, "cpu": 2.0, "memory": 88.1, "load_per_core": 0.02, "device_errors": 0, "scrub_errors": 0},
     "gateway": {"requests_per_second": 0.63, "errors_5xx": 0.59, "latency_p95_ms": 41},
     "restarts_24h": 3,
     "volumes": {"count": 35, "used_bytes": 412316860416, "capacity_bytes": 1099511627776, "fullest": 80.8},

@@ -427,6 +427,10 @@ func TestValidateRefuses(t *testing.T) {
 		// Version 16: ClickHouse removed with SigNoz.
 		{"version 15", func(d map[string]any) { d["schema_version"] = 15 }, false},
 		{"a clickhouse_count", func(d map[string]any) { obj(d, "cluster", "databases")["clickhouse_count"] = 1 }, false},
+		// Version 17: the days until the NAS pool is 85% used.
+		{"version 16", func(d map[string]any) { d["schema_version"] = 16 }, false},
+		{"no pool_days_to_85", func(d map[string]any) { delete(obj(d, "cluster", "nas"), "pool_days_to_85") }, false},
+		{"negative pool_days_to_85", func(d map[string]any) { obj(d, "cluster", "nas")["pool_days_to_85"] = -1 }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
