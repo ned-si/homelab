@@ -23,7 +23,9 @@ least 24 hours after task 1's rollout. Defaults:
       the "Machine config" and "Validation" bullets in `docs/talos.md`.
       Check: `scripts/ci/talos-validate.sh` passes locally and in the
       `talos` job; the `talos-upgrade` job runs and passes its `audit`
-      check; after the rollout, every control plane answers `/readyz`,
+      check, including `--audit-log-compress=true` in the static pod;
+      before the rollout, `kubectl get talosupgrade cluster` is `Pending`
+      or `Completed`; after the rollout, every control plane answers `/readyz`,
       `talosctl read` of `auditpolicy.yaml` shows the new rules, the last
       1,000 lines of cp-1's log hold no Lease, Event or `RequestReceived`
       event, a rotated file ends in `.gz`, and the manual `talos-drift`
@@ -34,22 +36,25 @@ least 24 hours after task 1's rollout. Defaults:
       `scripts/ci/`, `platform/`, `tests/`, `docs/`. Model:
       claude-opus-5.5 high. Before writing: per control plane, the audit
       volume over at least 24 hours (`talosctl ls -l` sizes and times, and
-      `increase(apiserver_audit_event_total{job="apiserver"}[1d])`), the
-      bytes per event, and the largest compressed backup; if one exceeds
+      `increase(apiserver_audit_event_total{job="apiserver"}[1d])` over
+      the same window), `B_node` for each of the three and the threshold
+      `T = floor(200e6 / max B_node)`, the share of the three service
+      accounts people act through, and the largest compressed backup; if one exceeds
       200 MB a day, first add `None` rules for its top talkers and measure
       again ([design, Rotation and retention](design.md#rotation-and-retention)).
       Files: `audit-log-maxage: "30"`, `audit-log-maxsize: "100"` and
       `audit-log-maxbackup: "<n>"` in `talos/patches/apiserver-audit.yaml`,
-      their invariants in `scripts/ci/talos-validate.sh`;
+      their invariants in `scripts/ci/talos-validate.sh` and the three
+      static-pod `grep`s in the rehearsal's `audit` check;
       `KubeAuditLogVolumeHigh` in a new group `audit.apiserver` of
       `platform/kube-prometheus-stack/routes/audit-records.yaml` with the
-      measured threshold ([design, Regression alert](design.md#regression-alert)),
+      threshold `T` in the expression and the summary ([design, Regression alert](design.md#regression-alert)),
       its cases in `tests/prometheus/audit_test.yaml`, its line in
       `tests/alertmanager/routes.txt`,
       `docs/runbooks/alerts/KubeAuditLogVolumeHigh.md`, its row in
       `docs/runbooks/alerts/README.md` and in the review table of
-      `docs/sre.md`. Check: the PR shows the measurement, `n` and the
-      budget check `n x C + 100 MB <= 1 GiB`; promtool and the Alertmanager
+      `docs/sre.md`. Check: the PR shows the measurement, the three
+      `B_node`, `T`, `n` and the budget check `n x C + 100 MB <= 1 GiB`; promtool and the Alertmanager
       route test pass; the rollout as in task 1, then `talosctl -n <ip>
       get staticpods kube-apiserver -o yaml` shows the three flags on each
       control plane; the alert is inactive after the rollout. [2.4, 3.2,
@@ -68,8 +73,11 @@ least 24 hours after task 1's rollout. Defaults:
       deleted, the closed line in the index, `Closes #736`. Check:
       `talosctl -n 192.168.1.247,192.168.1.238,192.168.1.239 ls -l
       /var/log/audit/kube` sums under 1 GiB per control plane and holds
-      every day since task 1's rollout; `grep -rn 'audit/kube' platform/ apps/
-      infrastructure/` prints nothing; repo policy `spec-lifecycle` is
+      every day since task 1's rollout, with directory `0700`, files
+      `0600` and owner 65534; `grep -rn 'audit/kube' platform/ apps/
+      infrastructure/` and `grep -rn 'path: /var/log/audit' platform/
+      apps/ infrastructure/` print nothing; Vector's container
+      `capabilities.drop` is `["ALL"]`; repo policy `spec-lifecycle` is
       green; `KubeAuditLogVolumeHigh` has not fired since task 2.
       [3.3, 6; all]
 

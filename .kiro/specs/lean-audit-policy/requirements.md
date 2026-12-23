@@ -57,13 +57,18 @@ compressed rotation, sets the retention from a day's measurement so that
 - **Stage**: the point at which an event is written: `RequestReceived`,
   `ResponseStarted` (long-running requests only), `ResponseComplete`,
   `Panic`.
-- **Workload identity**: a service account (`system:serviceaccounts`), a
-  kubelet (`system:nodes`) or a control-plane component
+- **Workload identity**: a service account (`system:serviceaccounts`)
+  other than the three people act through (see Person), a kubelet (`system:nodes`) or a control-plane component
   (`system:apiserver`, `system:kube-controller-manager`,
   `system:kube-scheduler`).
-- **Person**: any other identity: the Talos admin certificate (`admin`,
-  group `system:masters`), the Tailscale proxy's `tailnet-admins`, the
-  OIDC users that #711 adds, and Talos's own `talos:admin` client.
+- **Person**: an identity a person uses: the Talos admin certificate
+  (`admin`, group `system:masters`), Talos's own `talos:admin` client, the
+  OIDC users that #711 adds, and the three service accounts people act
+  through: `tailscale/operator` (the tailnet API server proxy, which
+  impersonates the tailnet user), `headlamp/headlamp` and
+  `kube-system/agent-readonly`. Policy rules match the authenticated
+  identity, not the impersonated one, so these three are named in the
+  policy.
 - **Audit volume**: bytes of audit log written per control plane per UTC
   day, before compression.
 
@@ -80,8 +85,10 @@ can be reconstructed afterwards.
 1. WHEN any identity reads, lists, watches or writes a Secret or requests
    a service-account token, THE apiserver SHALL log it at `Metadata`, never
    with a request or response body. (`scripts/ci/talos-validate.sh`
-   invariant; the rehearsal's audit check creates a Secret and finds its
-   event at `Metadata` without `requestObject`)
+   invariant: the first rule matching core `secrets` and the first
+   matching core `serviceaccounts/token` are `Metadata`; the rehearsal's
+   audit check creates a Secret and finds its event at `Metadata` without
+   `requestObject`)
 2. WHEN an identity other than Argo CD's application controller creates,
    changes or deletes a Role, ClusterRole, RoleBinding, ClusterRoleBinding
    or CertificateSigningRequest, THE apiserver SHALL log it at
@@ -89,16 +96,24 @@ can be reconstructed afterwards.
    admin is logged with `requestObject`)
 3. WHEN Argo CD's application controller writes an RBAC object, THE
    apiserver SHALL log it at `Metadata`: the body is in git at the synced
-   commit. (`talos-validate.sh` invariant on the rule order)
+   commit. (`talos-validate.sh` invariant: the Argo CD rule, write verbs
+   only, precedes the first `RequestResponse` rule on
+   `rbac.authorization.k8s.io`)
 4. WHEN anyone execs into, attaches to or port-forwards to a pod, THE
    apiserver SHALL log it at `RequestResponse`. (`talos-validate.sh`
-   invariant)
+   invariant: a `RequestResponse` rule lists `pods/exec`, `pods/attach`
+   and `pods/portforward`)
 5. WHEN any identity writes any object not dropped by Requirement 2, THE
-   apiserver SHALL log it at `Metadata`. (rehearsal audit check: a
+   apiserver SHALL log it at `Metadata`. (`talos-validate.sh` invariant:
+   the last rule is exactly `{level: Metadata}`; rehearsal audit check: a
    ConfigMap created by the admin is logged)
 6. WHEN a person reads any object, THE apiserver SHALL log it at
-   `Metadata`. (rehearsal audit check: a `kubectl get pods` by the admin is
-   logged)
+   `Metadata`, including reads through the tailnet proxy, Headlamp and the
+   agents' kubeconfig. (`talos-validate.sh` invariants: the last rule is
+   exactly `{level: Metadata}`, and the rule for the three service
+   accounts people act through precedes every `None` rule filtered on
+   `system:serviceaccounts`; rehearsal audit check: a `kubectl get pods`
+   by the admin is logged)
 7. No rule at `Request` or `RequestResponse` SHALL match Secrets, service
    account tokens or ConfigMaps: each such rule lists its resources, and a
    core-group entry names them one by one. (`talos-validate.sh` invariant)
@@ -114,7 +129,7 @@ out of the log, so that it stops wearing the eMMC and 30 days fit.
    invariant; rehearsal audit check: no event with that stage)
 2. THE apiserver SHALL log at `None`: health, metrics, OpenAPI, version and
    discovery paths; Leases; Events; token and access reviews; Kyverno and
-   Trivy reports; Argo CD's application controller writing Applications;
+   Trivy reports handled by workload identities; Argo CD's application controller writing Applications;
    status writes by kubelets and `kube-system` controllers; Kyverno's
    admission controller refreshing its own webhook configurations.
    (rehearsal audit check: no Lease event; live read on cp-1 after task 1)
@@ -155,7 +170,8 @@ checking by hand.
 #### Acceptance criteria
 
 1. WHEN one control plane's apiserver writes more audit events in 24
-   hours than 200 MB at the measured average event size,
+   hours than 200 MB at the largest measured bytes per event of the three
+   control planes ([design, Regression alert](design.md#regression-alert)),
    `KubeAuditLogVolumeHigh` (`severity: warning`, `action: review`) SHALL
    fire after 1 hour, with a runbook that finds the top talker.
    (`tests/prometheus/audit_test.yaml`; `tests/alertmanager/routes.txt`)
@@ -184,8 +200,11 @@ apiserver that does not start costs one node, not the cluster.
 4. WHEN the patch is merged and applied, `TalosConfigDrift` SHALL be clear
    for every node by the next run of `talos-drift`. (the CronJob's log)
 5. IF a node's apiserver does not come back within 5 minutes, THEN the
-   operator SHALL apply the previous config to that node and stop the
-   rollout ([design, Rollback](design.md#rollback)).
+   operator SHALL apply the previous config to that node, stop the
+   rollout, revert the merge, and re-apply every control plane already
+   applied, so no node is left on the new config
+   ([design, Rollback](design.md#rollback); `talos-drift` by hand reports
+   0 nodes differing).
 
 ### Requirement 6: The log stays local
 
@@ -195,9 +214,17 @@ accident.
 
 #### Acceptance criteria
 
-1. No component SHALL read `/var/log/audit/kube/`: no Vector source, no
-   hostPath mount of it. (repo read in the closing task:
-   `grep -rn 'audit/kube' platform/ apps/ infrastructure/` prints nothing)
+1. No component SHALL read `/var/log/audit/kube/`: no Vector source names
+   it, no hostPath mounts `/var/log/audit` or a path below it, and the
+   pods that mount `/var/log/` (Vector) run without `CAP_DAC_OVERRIDE` and
+   `CAP_DAC_READ_SEARCH`, so the log's `0700`/`0600` ownership by 65534
+   keeps them out. (closing task: `grep -rn 'audit/kube' platform/ apps/
+   infrastructure/` and `grep -rn 'path: /var/log/audit' platform/ apps/
+   infrastructure/` print nothing; `talosctl -n <cp> ls -l
+   /var/log/audit/kube` shows the modes and owner 65534;
+   `kubectl -n logging get ds vector -o
+   jsonpath='{.spec.template.spec.containers[0].securityContext.capabilities.drop}'`
+   prints `["ALL"]`)
 2. `docs/talos.md` SHALL describe the policy, the retention and how the
    operator reads the log with `talosctl`; `docs/threat-model.md` SHALL
    state the 30-day local log and drop "central logs including the audit
@@ -212,7 +239,7 @@ No operator questions are open.
 | Where | `talos/patches/apiserver-audit.yaml`, control planes only, through talhelper | Talos 1.14 holds the policy in `KubeAuditPolicyConfig`; talhelper 3.1.17 parses it and merges `KubeAPIServerConfig` `extraArgs` (rendered and validated locally on 2026-12-23) |
 | Secrets and tokens | `Metadata` for every verb and identity | Who read which Secret is the signal; the body is the secret |
 | RBAC and CSRs | `RequestResponse`, except Argo CD's own RBAC writes at `Metadata` | What was granted matters; Argo applies what git holds |
-| Reads | `None` for workload identities, `Metadata` for people | Workload reads are most of the volume; people's reads are few and are what an intruder with a stolen credential does |
+| Reads | `None` for workload identities, `Metadata` for people, including the three service accounts people act through | Workload reads are most of the volume; people's reads are few and are what an intruder with a stolen credential does |
 | Stage | `RequestReceived` omitted | It doubles every event and adds only the start time |
 | Compression | `--audit-log-compress` | JSON audit events compress 14 to 23 times (gzip of the simulated output, 2026-12-23) |
 | Retention | `maxage` 30, `maxsize` 100, `maxbackup` from task 2's measurement | 30 days is the intent of today's `maxage`; the count must not cut it short |
@@ -229,5 +256,5 @@ No operator questions are open.
 - The eMMC wear trend and NVMe (#738), and the other 90% of eMMC writes.
 - Argo CD patching unchanged objects on every reconcile (about 400
   CiliumNetworkPolicy patches in 19 minutes on cp-1): logged at
-  `Metadata` as writes; the cause is not this spec's.
+  `Metadata` as writes; the cause is #2852.
 - Webhook audit backends and dynamic audit sinks.
