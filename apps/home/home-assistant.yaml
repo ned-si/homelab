@@ -5,7 +5,8 @@
 # Login: Keycloak through the hass-oidc-auth custom component. The
 # `custom-components` init container installs the pinned components and the
 # missing dependencies (and libatomic for mini-racer) into /config, so Home
-# Assistant never installs packages at runtime.
+# Assistant never installs packages at runtime. It also installs the pinned
+# dashboard cards (config/cards.yaml), checked by SHA-256.
 #
 # Pod network: devices are added by static IP, no discovery needed. Non-root
 # without the s6 init: nothing needs root (no USB, Bluetooth through an
@@ -84,7 +85,8 @@ spec:
               mountPath: /git
               readOnly: true
         # Downloads only when the installed version differs from the pin, so a
-        # restart does not depend on GitHub or PyPI.
+        # restart does not depend on GitHub or PyPI. Dashboard cards are
+        # frontend code: checksum before replace, and a failure never blocks the start.
         - name: custom-components
           # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
           image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
@@ -146,6 +148,8 @@ spec:
                 echo "$deps" > /config/deps/.versions
               fi
               echo "ok: auth_oidc $OIDC_VERSION, dreame_vacuum $DREAME_VERSION, $deps"
+              python3 /git/install-cards.py /git/cards.yaml /config ||
+                echo "warn: cards not installed (docs/home-automation.md#dashboards)"
           env:
             - name: UV_CACHE_DIR
               value: /tmp/uv-cache
@@ -163,6 +167,9 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: git-config
+              mountPath: /git
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       containers:
