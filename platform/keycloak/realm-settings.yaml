@@ -94,6 +94,14 @@ spec:
                   name: keycloak-pentest
                   key: PENTEST_SETUP_CLIENT_SECRET
                   optional: true
+            # The onboarding client (platform.conf `onboarding_client`),
+            # platform/secrets/keycloak-onboarding.sops.yaml.
+            - name: ONBOARDING_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-onboarding
+                  key: ONBOARDING_CLIENT_SECRET
+                  optional: true
             # platform/secrets/signoz-sso.sops.yaml.
             - name: SIGNOZ_CLIENT_SECRET
               valueFrom:
