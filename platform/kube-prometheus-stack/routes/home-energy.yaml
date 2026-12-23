@@ -3,8 +3,10 @@
 # through Home Assistant's /api/prometheus. Review only: the house runs the
 # same with a board off, so nothing pages (docs/sre.md). Every expression
 # needs a board's status series, so all stay silent before it is added.
-# The two solar recording rules are the only house values the public
+# The three solar recording rules are the only house values the public
 # dashboard may read; no rule reads a grid entity (media-home Requirement 5).
+# Today and month come from Home Assistant utility meters, reset at Zurich
+# midnight and month start (docs/home-automation.md#entities).
 # Tests: tests/prometheus/home_energy_test.yaml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -19,7 +21,9 @@ spec:
         - record: home:solar_power_watts:max
           expr: max(hass_sensor_power_w{entity="sensor.solaire_puissance"})
         - record: home:solar_energy_today_kwh:max
-          expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_du_jour"})
+          expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_journaliere"})
+        - record: home:solar_energy_month_kwh:max
+          expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_mensuelle"})
     - name: homelab.home-energy
       rules:
         # The status sensor stays available while the board is offline; its
