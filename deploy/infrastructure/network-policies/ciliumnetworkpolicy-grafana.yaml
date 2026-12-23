@@ -15,7 +15,8 @@ metadata:
   namespace: monitoring
 spec:
   description: 'Grafana: HTTP from the Gateway and the o11y-compare benchmark; out
-    to the Kubernetes API (sidecars), HTTPS (Keycloak) and the o11y-compare stores.'
+    to the Kubernetes API (sidecars), HTTPS (Keycloak), the o11y-compare stores and
+    Home Assistant''s statistics database.'
   egress:
   - toEntities:
     - kube-apiserver
@@ -49,6 +50,14 @@ spec:
       - port: "3200"
         protocol: TCP
       - port: "9090"
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        cnpg.io/cluster: home-assistant-postgresql
+        k8s:io.kubernetes.pod.namespace: home
+    toPorts:
+    - ports:
+      - port: "5432"
         protocol: TCP
   enableDefaultDeny:
     egress: false
