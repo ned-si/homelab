@@ -22,7 +22,18 @@ spec:
     - expr: |
         sum by (policy, hook, namespace, workload, binary, node) (increase(tetragon_policy_events_total[5m])) > 0
         or
-        sum by (policy, hook, namespace, workload, binary, node) (tetragon_policy_events_total unless tetragon_policy_events_total offset 5m)
+        sum by (policy, hook, namespace, workload, binary, node) (
+          (tetragon_policy_events_total unless tetragon_policy_events_total offset 5m)
+          unless
+          (
+            (
+              (tetragon_policy_events_total == last_over_time(tetragon_policy_events_total[6h] offset 5m))
+              unless on (instance) (up{job="tetragon"} offset 5m == 1)
+            )
+            and on (instance, tetragon_pod)
+            (process_start_time_seconds{job="tetragon"} == min_over_time(process_start_time_seconds{job="tetragon"}[6h] offset 5m))
+          )
+        )
       record: tetragon:policy_events:increase5m
     - expr: |
         (

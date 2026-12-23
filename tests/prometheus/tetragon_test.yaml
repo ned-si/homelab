@@ -330,6 +330,41 @@ tests:
         alertname: RuntimeBlocked
         exp_alerts: []
 
+  # The agent's scrapes fail for 56 minutes: a counter back with its old
+  # value is no event; one that rose during the failure pages.
+  - interval: 1m
+    input_series:
+      - series: 'tetragon_policy_events_total{policy="privileges-raise",hook="kprobe:__sys_setuid",namespace="theater",workload="radarr",binary="/usr/bin/su",node="homelab-w-1",job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 stale _x55 1x20'
+      - series: 'tetragon_policy_events_total{policy="privileges-raise",hook="kprobe:__sys_setuid",namespace="theater",workload="radarr",binary="/usr/bin/sudo",node="homelab-w-1",job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 stale _x55 2x20'
+      - series: 'up{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1x60 0x56 1x20'
+      - series: 'process_start_time_seconds{job="tetragon",instance="192.168.1.240:2112",tetragon_pod="tetragon-hld2k"}'
+        values: '1000x60 stale _x55 1000x20'
+    alert_rule_test:
+      - eval_time: 118m
+        alertname: RuntimePrivilegeEscalation
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              action: human
+              mitre_technique: T1068
+              policy: privileges-raise
+              hook: kprobe:__sys_setuid
+              namespace: theater
+              workload: radarr
+              binary: /usr/bin/sudo
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimePrivilegeEscalation.md
+              summary: A process set its uid or gid to root
+              description: kprobe:__sys_setuid by /usr/bin/sudo in theater/radarr on homelab-w-1.
+      - eval_time: 125m
+        alertname: RuntimePrivilegeEscalation
+        exp_alerts: []
+
   # One node's agent stops being scraped: warning after 30 minutes, for that
   # node only.
   - interval: 1m
