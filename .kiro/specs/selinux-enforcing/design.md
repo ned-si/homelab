@@ -166,8 +166,9 @@ The steps, on a weekday: a ZFS snapshot of the zvol on the NAS, a restic
 snapshot of the library under 24 h (`immich-library-backup` runs daily),
 `scripts/maintenance-silence.sh immich 1h "<PR>"`, the dry run, `--apply`,
 a restart of `immich-server` (the two library backup CronJobs mount it
-at their next run), then the
-`/proc/mounts` line, an upload and a photo opened in the app, and the
+at their next run), then the volume's line with the option in
+`talosctl -n <ip> read /proc/mounts` on the node of `immich-server`, an
+upload and a photo opened in the app, and the
 AVC records from `immich-api` and `libuv-worker` gone. Rollback:
 `scripts/pv-selinux-label.sh <pv> --revert` and the restarts; the volume's
 contents never change in either direction.
@@ -192,10 +193,20 @@ row 9 is fixed or blocked before any flip.
 Node exporter's records are its filesystem collector: it reads
 `/proc/1/mounts` (`init_t`) and calls statfs on every mount point
 (`k8s_conf_t` is a Talos configuration mount). The `k8s_conf_t` mounts
-join the chart's existing `--collector.filesystem.mount-points-exclude`
-regex, by overriding the chart value that holds it: a second flag in
-`extraArgs` crash-loops node exporter (#1824, the comment in
-`platform/kube-prometheus-stack/values.yaml`). The `/proc/1` read stays
+join the existing `--collector.filesystem.mount-points-exclude` regex.
+The filters are `prometheus-node-exporter.defaultArgs`, the value of the
+`prometheus-node-exporter` subchart (6.0.1 in kube-prometheus-stack
+96.9.4; task 6 confirms it with `helm show values`), and `extraArgs`
+comes after them: a second flag in `extraArgs` crash-loops node exporter
+(#1824, the comment in `platform/kube-prometheus-stack/values.yaml`;
+repo-policy `container-args-unique` fails it). So the task sets
+`defaultArgs` in that file to the full list, both filters, with the
+mount-point regex widened:
+
+- `--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+|<k8s_conf_t mount points>)($|/)`
+- `--collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$`
+
+The exact mount points are the task's, named in its pull request. The `/proc/1` read stays
 and goes the Talos-policy path (upstream report and `blocked` issue).
 Rejected: `--no-collector.filesystem`, which blinds
 `NodeFilesystemNearlyFull`, `NodeFilesystemCriticallyFull`,
@@ -221,8 +232,9 @@ support enforcing mode yet. The kubelet (rows 7 and 8), `init` and the
 kernel worker run in Talos's own domains. Each cause gets a report
 upstream with the records, and an issue labelled `blocked` that the
 flips wait on. If one of these issues is still open 30 days after task 6
-merges, tasks 7 to 10 move to it (body: the flip procedure and links to
-this design at the closing commit) and the spec closes after task 6. A Talos release that fixes it reaches the nodes through
+merges, every task not ticked at that point, task 4 included, moves to
+it (body: the procedure and links to this design at the closing commit),
+and task 11 closes the spec. A Talos release that fixes it reaches the nodes through
 Renovate and tuppr; the readiness rule then turns 1 with no change here.
 The CI cluster cannot show the extension rows: its empty schematic has no
 extensions, and `iscsi-tools` does not boot on x86 (the rehearsal
@@ -246,12 +258,15 @@ flip (`talhelper genurl` without `--offline-mode`, docs/talos.md, "Image").
 tuppr keeps each node's running schematic, so a Talos version upgrade
 after a flip keeps the mode, and one before a flip does not change it.
 
-`talos-drift` compares each node's whole machine config with `main`'s
-(sha256), and `talosctl upgrade --image` does not rewrite the config's
-`machine.install.image`. So a flip runs in this order: merge, then
-`task talos:apply -- <node>` (the new `install.image`, applied without a
-reboot), then `task talos:upgrade -- <node>`; a manual `talos-drift` run
-after the boot shows the node matches `main`. The gate asks for no drift
+`talos-drift` compares each node's running config with `main`'s through
+`talosctl apply-config --dry-run` (`platform/talos-drift/check.sh`), so a
+changed `install.image` counts as drift, and `talosctl upgrade --image`
+does not rewrite the config's `machine.install.image`. So a flip runs in
+this order: merge, then `task talos:apply -- <node>` (the new
+`install.image`, applied without a reboot), then
+`task talos:upgrade -- <node>`; a manual `talos-drift` run
+([docs/talos.md, Drift check](../../../docs/talos.md#drift-check)) after
+the boot shows the node matches `main`. The gate asks for no drift
 on any node before the flip opens (Requirement 4.2): on 2026-12-23
 `TalosConfigDrift` fires on all four nodes (v1.14.8 running, v1.14.9 in
 `main`), and a flip's own drift must not hide in it.
@@ -300,13 +315,36 @@ if CI shows a labelling problem on upgrade).
   (`factory.talos.dev/metal-installer/<id>:<TO_TALOS>`). Before the first
   flip this is the flip's path, permissive to enforcing; after the last,
   every Talos upgrade is rehearsed enforcing to enforcing.
-- `smoke` adds the NFS check: the runner exports a directory on the QEMU
-  bridge (`nfs-kernel-server`, installed with apt like `qemu-system-x86`);
-  two PersistentVolumes on it, one with the `context=` option and one
-  without; two pods on one node write and read a file through each.
+- `smoke` adds the NFS check, in `ci/talos-rehearsal/nfs.yaml`: the
+  runner exports a directory on the QEMU bridge (`nfs-kernel-server`,
+  installed with apt like `qemu-system-x86`). In the base's mode:
+  - permissive: two PersistentVolumes on the export, one with the
+    `context=` option and one without, both pinned to one node. A pod on
+    the labelled one and a Job on the unlabelled one each write and read
+    a file, which proves the two contexts coexist on one node. The smoke
+    then deletes the Job with its PersistentVolume and claim, before
+    `upgrade`: in enforcing mode its write is refused (row 1).
+  - enforcing: only the labelled PersistentVolume and its pod.
 - `verify` adds `talosctl get securitystate` (`enabled, enforcing` on both
-  nodes in enforcing mode) and fails on any `avc:` line in
-  `talosctl logs auditd` of either node, printing them.
+  nodes in enforcing mode) and reads back, through the labelled mount, the
+  file the smoke wrote. It reads `talosctl logs auditd` of both nodes,
+  which holds only the boot after `upgrade` (Talos keeps its logs in
+  memory), and fails on any `avc:` line that matches no line of
+  `ci/talos-rehearsal/avc-known.txt`, printing each line with its match
+  or failure.
+- `ci/talos-rehearsal/avc-known.txt` holds one line per cause the CI
+  cluster shows that is not ours to fix (the Talos policy, such as row 7
+  or rows 6 and 11): source context, target context, class, permission,
+  and the URL of its open issue labelled `blocked`. `plan` fails a flip
+  (a change to the kernel arguments of a node in `talos/talconfig.yaml`)
+  while the file has a line: a cause CI sees on the nodes' path blocks
+  the flip, as its issue does.
+
+Decided: a Talos-own cause in CI is listed with its issue, so the
+rehearsal stays green for every other change. Rejected: task 3 waiting
+for upstream (a red rehearsal for a cause we cannot fix, and an unticked
+task for blocked work); ignoring all `avc:` lines from Talos domains (a
+new cause would pass unseen).
 
 The job's 30-minute timeout stays; the NFS check adds about a minute.
 
@@ -366,8 +404,8 @@ outage); parsing the namespace out of the record to page only for SLO apps
 | Rules and alerts | promtool cases; a live read of 4 `selinux:ready_to_enforce` and 4 `selinux:enforcing` series | `git revert` |
 | Report script | its bash test on a fixture; one live run in the pull request | `git revert` |
 | CI rehearsal | the `talos-upgrade` job green in enforcing mode, with the NFS check | `git revert` |
-| NFS labels (**live**) | `nfs-selinux-label`; `/proc/mounts` of one pod per workload group; row 1 gone from the report | `git revert`, then restart the workloads |
-| `immich-data` (**live**) | the PV's `mountOptions`, `/proc/mounts` of `immich-server`, an upload, row 2 gone | `scripts/pv-selinux-label.sh <pv> --revert`, restart |
+| NFS labels (**live**) | `nfs-selinux-label`; for one pod per workload group, `talosctl -n <ip> read /proc/mounts` on the pod's node shows the volume's line with the option; row 1 gone from the report | `git revert`, then restart the workloads |
+| `immich-data` (**live**) | the PV's `mountOptions`; `talosctl -n <ip> read /proc/mounts` on the node of `immich-server` shows the volume's line with the option; an upload; row 2 gone | `scripts/pv-selinux-label.sh <pv> --revert`, restart |
 | Platform and upstream causes (Cilium **live**) | rows 3 to 11 gone from the report, or their `blocked` issues; after a Cilium change, `kube-system/cilium` 4/4 Ready and `GatewayDown` silent | `git revert` of a chart change |
 | Each flip (**live**) | Requirement 4.6 in the after-boot comment; `SELinuxDenied` silent for the soak | `talosctl -n <ip> rollback`, `git revert`, `task talos:apply -- <node>`; a failed boot falls back to the previous slot on its own |
 
@@ -377,8 +415,13 @@ before Talos marked it good falls back to the previous slot, permissive,
 at the next power cycle
 ([node-power-cycle.md](../../../docs/runbooks/node-power-cycle.md)). A
 node that booted enforcing, was marked good and then lost `apid` or the
-network comes back enforcing: power-cycle it and choose the previous
-entry at the GRUB menu over the UART (`tpi --host turingpi.local uart -n
-<slot> set`). The last resort is the reflash in
+network comes back enforcing. Nothing yet shows that the GRUB menu
+prints on the BMC UART before its timeout (the command line has
+`console=ttyS9,115200 console=ttyS2,115200`), so task 7 captures the
+worker's boot on the UART (`uart get` during the upgrade reboot) and
+records in its after-boot comment whether the menu shows. If it does:
+power-cycle the node and
+`tpi --host turingpi.local uart -n <slot> set --cmd <key>` at the menu to
+choose the previous entry. Else, and as the last resort, the reflash in
 [node-replacement.md](../../../docs/runbooks/node-replacement.md), from the
 etcd snapshot taken before the flip.

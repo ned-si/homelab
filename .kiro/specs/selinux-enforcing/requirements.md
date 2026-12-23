@@ -76,7 +76,8 @@ claims (#1117 does it).
   `turingrk1` overlay, `iscsi-tools`, `tailscale`) plus
   `customization.extraKernelArgs: [enforcing=1]`.
 - **Flip**: the pull request that gives one node the enforcing schematic,
-  then the `task talos:upgrade -- <node>` that boots it.
+  then `task talos:apply -- <node>` and `task talos:upgrade -- <node>`,
+  which boot it.
 - **CI cluster**: the QEMU Talos cluster of the `talos-upgrade` CI job
   (`scripts/ci/talos-upgrade-rehearsal.sh`), one control plane and one
   worker on the Image Factory's empty schematic.
@@ -132,14 +133,16 @@ uses.
 4. EVERY NFS PersistentVolume SHALL carry the mount option
    `context=system_u:object_r:ephemeral_t:s0` once #1117 has moved every
    NFS mount to a claim. (repo-policy rule `nfs-selinux-label`, its test in
-   `tests/test_repo_policy.py`; after the restarts, the line in
-   `/proc/mounts` of one pod per workload group shows the option)
+   `tests/test_repo_policy.py`; after the restarts, for one pod per
+   workload group, `talosctl -n <ip> read /proc/mounts` on the pod's node
+   shows the volume's line with the option)
 5. WHEN the operator accepts the default for `immich-data`, ITS
    PersistentVolume SHALL carry the same option, set by
    `scripts/pv-selinux-label.sh`, with a ZFS snapshot of its zvol taken the
    same day and a restic snapshot of the library under 24 h old before the
    change. (`tests/bash/test_pv_selinux_label.sh`; the snapshot names in the
-   pull request; `/proc/mounts` of `immich-server` shows the option)
+   pull request; `talosctl -n <ip> read /proc/mounts` on the node of
+   `immich-server` shows the volume's line with the option)
 
 ### Requirement 3: Enforcing proven in CI before any node
 
@@ -158,13 +161,25 @@ throwaway cluster first, so the nodes only meet a mode CI has run.
    both CI nodes)
 2. IN enforcing mode THE `verify` stage SHALL pass its existing checks
    (nodes Ready, Cilium OK, the smoke Service and the Gateway answer, the
-   metrics firewall holds) and SHALL find no AVC record in
-   `talosctl logs auditd` of either CI node after the smoke. (the
-   `talos-upgrade` job of the pull request)
-3. THE smoke SHALL mount an NFS export served by the runner through a
-   PersistentVolume with the `context=` option and one without, on one
-   node, write and read a file through each, and pass in both modes. (the
-   `talos-upgrade` job)
+   metrics firewall holds) and SHALL fail on any `avc:` line in
+   `talosctl logs auditd` of either CI node that matches no line of
+   `ci/talos-rehearsal/avc-known.txt`. Each line of that file is one
+   cause (source context, target context, class, permission) and the URL
+   of its open issue labelled `blocked`. WHEN the pull request is a flip
+   (it changes the kernel arguments of a node in `talos/talconfig.yaml`,
+   which `plan` reports; the first flip prints
+   `selinux permissive -> enforcing`), THE file SHALL be empty. (the
+   `talos-upgrade` job of the pull request; `verify` prints each line it
+   matched or failed on)
+3. WHILE the CI cluster runs permissive, THE smoke SHALL mount the
+   runner's NFS export through a PersistentVolume with the `context=`
+   option and one without, on one node, and write and read a file through
+   each (two mounts of one export with different contexts coexist). The
+   pod of the unlabelled mount is a Job that the smoke deletes, with its
+   PersistentVolume and claim, before `upgrade`. WHILE the CI cluster
+   runs enforcing, THE smoke SHALL create only the labelled
+   PersistentVolume. `verify` SHALL read the file back through the
+   labelled mount after the upgrade. (the `talos-upgrade` job)
 4. THE `talos-upgrade` job SHALL run on a pull request that changes the
    kernel arguments of any node in `talos/talconfig.yaml`. (the `plan`
    output of the first flip's pull request: `rehearse=true`,
@@ -188,7 +203,8 @@ with the worker first, so a mistake costs one node for one boot.
    `TalosUpgrade` is not rolling out, `talos_config_drift` is 0 on every
    node, and etcd has 3 healthy members. (the flip pull request quotes the
    queries, their values and the time, and the last line of a manual
-   `talos-drift` run: `talos-drift: 0 node(s) differ from main`)
+   `talos-drift` run ([docs/talos.md, Drift check](../../../docs/talos.md#drift-check)):
+   `talos-drift: 0 node(s) differ from main`)
 3. FOR EACH monthly CronJob (the restic prunes on the 1st,
    `backup-verify-paperless` on the 3rd), THE flip pull request SHALL show
    that its last run fell inside the node's AVC-free stretch, or that it
@@ -215,7 +231,9 @@ with the worker first, so a mistake costs one node for one boot.
    pod on the node mounts NFS, one NFS line, each with
    `context=system_u:object_r:ephemeral_t:s0` (every mount is new after
    the reboot); `talosctl version` answers over the LAN and the tailnet;
-   a manual `talos-drift` run prints `homelab-<node> (<ip>) matches main`;
+   a manual `talos-drift` run
+   ([docs/talos.md, Drift check](../../../docs/talos.md#drift-check))
+   prints `homelab-<node> (<ip>) matches main`;
    no AVC record from the node for 60 minutes. (the after-boot comment)
 
 ### Requirement 5: A way back from every flip
@@ -231,9 +249,10 @@ denial is an incident and not an outage.
    `task talos:apply -- <node>` so the machine config matches `main`; on
    a failed boot, the automatic A/B fallback, read on the UART
    (`tpi uart`); on a node that booted enforcing but answers no
-   `talosctl`, the previous GRUB entry chosen at the menu over the UART,
-   else the reflash of `docs/runbooks/node-replacement.md`. (review of the
-   pull request)
+   `talosctl`: if the worker flip recorded the GRUB menu on the UART,
+   `tpi --host turingpi.local uart -n <slot> set --cmd <key>` at the menu
+   to choose the previous entry, else the reflash of
+   `docs/runbooks/node-replacement.md`. (review of the pull request)
 2. THE rollback SHALL depend only on the admin `talosconfig` over the LAN
    and the BMC: not on Kubernetes, Argo CD, Keycloak or the tailnet.
    (review)
@@ -303,7 +322,7 @@ which mode, so nobody has to read the kernel command line to know.
 | Soak | 7 days after the worker, 48 hours after each control plane | The worker's week covers a full cycle of CronJobs; the control planes already passed the same 7-day gate |
 | Window | Monday to Friday, 09:00-16:59 Europe/Zurich | Node work (run-conventions) |
 | Alert class | `SELinuxDenied` and `SELinuxNotEnforcing` are `action: review` | A person fixes a label within days; an app a denial breaks already pages |
-| Upstream causes | An issue labelled `blocked` and a report upstream; no flip while one is open for that node. If one is still open 30 days after task 6 merges, tasks 7 to 10 move to that issue (the flip procedure and links to this design at the closing commit) and the spec closes after task 6 | Talos documents that extensions do not support enforcing yet; we do not fork the policy. Blocked work is an issue, not an unticked task |
+| Upstream causes | An issue labelled `blocked` and a report upstream; no flip while one is open for that node. A cause the CI cluster shows goes in `ci/talos-rehearsal/avc-known.txt` with its issue, so task 3 merges; a flip needs that file empty. If one is still open 30 days after task 6 merges, every task not ticked at that point, task 4 included, moves to that issue (the procedure and links to this design at the closing commit), and task 11 closes the spec | Talos documents that extensions do not support enforcing yet; we do not fork the policy. Blocked work is an issue, not an unticked task. Rejected: task 3 waiting for upstream (a red rehearsal for a cause we cannot fix) |
 | node-autorecover during a flip | Off for the flipped node, by the cordon | The window is attended and a hung boot is read on the UART; a power cycle of a boot Talos marked good comes back enforcing, so it would not help |
 
 ## Out of scope
