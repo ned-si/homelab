@@ -33,6 +33,8 @@ spec:
       # default role in app.db only, so it is set on every start; accounts
       # with no rights at all (role 0) get the same. The OAuth redirect host
       # is in app.db too, so the public name lives here. docs/books.md#login.
+      # config_calibre: conversions keep comic pages at their own size and
+      # shape (docs/books.md#kindle).
       # cwa.db: CBZ is never converted and imports are not copied to
       # /config/processed_books (docs/books.md#storage). A failed update
       # (settings renamed by an upgrade) stops the pod on purpose.
@@ -49,6 +51,7 @@ spec:
               if [ -f /config/app.db ]; then
                 sqlite3 /config/app.db "UPDATE settings SET config_default_role = 258; UPDATE user SET role = 258 WHERE role = 0;"
                 sqlite3 /config/app.db "UPDATE settings SET config_oauth_redirect_host = 'https://read.lilalala.com';"
+                sqlite3 /config/app.db "UPDATE settings SET config_calibre = '--output-profile generic_eink_hd';"
               fi
               if [ -f /config/cwa.db ]; then
                 sqlite3 /config/cwa.db "UPDATE cwa_settings SET auto_convert_ignored_formats='cbz', auto_backup_imports=0;"
