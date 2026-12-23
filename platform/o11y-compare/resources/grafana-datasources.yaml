@@ -20,6 +20,14 @@ data:
         editable: false
         jsonData:
           manageAlerts: false
+          # trace_id is structured metadata, so the matcher is a label, not a regex on the line.
+          derivedFields:
+            - name: trace_id
+              matcherType: label
+              matcherRegex: trace_id
+              datasourceUid: o11y-tempo
+              url: '$${__value.raw}'
+              urlDisplayLabel: View trace
       - name: o11y-tempo
         uid: o11y-tempo
         type: tempo
