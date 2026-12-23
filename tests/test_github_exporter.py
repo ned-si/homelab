@@ -386,3 +386,104 @@ def test_counts_of_the_classified_run():
 def test_counts_title_matches_vuln_scan():
     text = (REPO / "scripts" / "ci" / "vuln_scan.py").read_text()
     assert f'COUNTS_TITLE = "{load().COUNTS_TITLE}"' in text
+
+
+def counting(calls):
+    def get(path):
+        calls.append(path)
+        return fake_get(path)
+    return get
+
+
+def test_cold_start_waits_for_the_reset_instead_of_spending_the_quota():
+    mod = load()
+    calls = []
+    mod.get = counting(calls)
+    reset = time.time() + 1200
+    mod.rate_limit = lambda: {"limit": 60, "remaining": mod.FIRST_CALLS - 1, "reset": reset}
+    wait = mod.cycle()
+    assert calls == []
+    # Inside keep_firing_for (1h) of the VulnScan alerts.
+    assert 1200 <= wait <= 1210
+    assert mod._metrics == "# no data yet\n"
+    mod.rate_limit = lambda: {"limit": 60, "remaining": 60, "reset": reset + 3600}
+    wait = mod.cycle()
+    assert calls
+    m = metrics(mod._metrics)
+    assert m["github_exporter_up"] == 1
+    assert m['github_workflow_runs{conclusion="success",workflow="ci"}'] == 1
+    assert wait >= mod.INTERVAL - 5
+
+
+def test_cold_start_with_the_token_collects_at_once():
+    mod = load()
+    calls = []
+    mod.get = counting(calls)
+    mod.rate_limit = lambda: {"limit": 5000, "remaining": 4990, "reset": time.time() + 3000}
+    mod.cycle()
+    assert calls
+    assert metrics(mod._metrics)["github_exporter_up"] == 1
+
+
+def test_warm_collection_needs_the_last_count_and_the_jobs_budgets():
+    mod = load()
+    mod.get = fake_get
+    mod._last_calls = 26
+    need = 26 + mod.JOBS_PER_CYCLE + mod.STEP_JOBS_PER_CYCLE
+    mod.rate_limit = lambda: {"limit": 60, "remaining": need - 1, "reset": time.time() + 600}
+    assert 600 <= mod.quota_wait() <= 610
+    mod.rate_limit = lambda: {"limit": 60, "remaining": need, "reset": time.time() + 600}
+    assert mod.quota_wait() == 0
+    # A reset already past (clock skew) retries soon, never at once in a loop.
+    mod.rate_limit = lambda: {"limit": 60, "remaining": 0, "reset": time.time() - 60}
+    assert mod.quota_wait() == 5
+
+
+def test_quota_read_failure_is_a_failed_collection():
+    mod = load()
+
+    def down():
+        raise urllib.error.URLError("unreachable")
+    mod.rate_limit = down
+    assert mod.cycle() >= 60
+    assert metrics(mod._metrics)["github_exporter_up"] == 0
+
+
+class Answer:
+    def __init__(self, body):
+        self.body, self.headers = body, {"ETag": '"e"'}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, *args):
+        return self.body
+
+
+def test_token_is_sent_when_mounted(tmp_path, monkeypatch):
+    mod = load()
+    sent = []
+
+    def urlopen(req, timeout=None, context=None):
+        sent.append(req)
+        return Answer(b'{"resources": {"core": {"limit": 5000, "remaining": 5000, "reset": 0}}}')
+    monkeypatch.setattr(mod.urllib.request, "urlopen", urlopen)
+    mod.TOKEN_FILE = str(tmp_path / "none")
+    mod.get("/x")
+    assert sent[-1].get_header("Authorization") is None
+    (tmp_path / "token").write_text("t0ken\n")
+    mod.TOKEN_FILE = str(tmp_path / "token")
+    mod.get("/y")
+    assert sent[-1].get_header("Authorization") == "Bearer t0ken"
+    assert mod.rate_limit()["limit"] == 5000
+    assert sent[-1].get_header("Authorization") == "Bearer t0ken"
+    assert sent[-1].full_url.endswith("/rate_limit")
+    # The quota read is not a collection request.
+    assert mod._calls == 2
+    # The sealed sentinel before the token exists: anonymous.
+    (tmp_path / "token").write_text("PENDING-GITHUB_EXPORTER_GITHUB_TOKEN\n")
+    mod.get("/z")
+    assert sent[-1].get_header("Authorization") is None

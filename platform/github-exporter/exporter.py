@@ -3,10 +3,13 @@
 Every INTERVAL seconds it reads, from the public GitHub REST API: the
 workflows and the last 30 runs of each, open pull requests, the 100 most
 recently updated closed pull requests, and Renovate's Dependency Dashboard
-issue; then serves the derived gauges on :PORT/metrics. About 11 requests per
-cycle; conditional requests (ETag, a 304 is free) keep that well inside the
-unauthenticated quota of 60 requests/hour per IP. The repository is public,
-so no credential is used. For auto-rollback (also while it is disabled) and
+issue; then serves the derived gauges on :PORT/metrics. About 30 requests per
+cycle, most of them one per workflow. Anonymous, the quota is 60 requests an
+hour per IP and a 304 counts too; with the optional read-only token in
+TOKEN_FILE it is 5,000 and a 304 is free. Before each collection it reads
+GET /rate_limit, which is free, and waits for the window to reset when the
+requests left cannot cover a whole collection: one that runs out half-way
+spends the rest of the window for nothing. For auto-rollback (also while it is disabled) and
 tofu it reads their last runs on main, and the jobs of each completed run
 once. For vuln-scan it reads the jobs of its completed main runs, at most
 STEP_JOBS_PER_CYCLE per cycle, and publishes the step conclusions of the
@@ -42,6 +45,11 @@ REPO = os.environ.get("REPO", "ned-si/homelab")
 INTERVAL = int(os.environ.get("INTERVAL", "900"))
 PORT = int(os.environ.get("PORT", "9171"))
 API = "https://api.github.com"
+# Secret github-exporter-github, mounted optional: without it, anonymous.
+TOKEN_FILE = os.environ.get("TOKEN_FILE", "/var/run/secrets/github/token")
+# The requests of a first collection, before one has been counted: about 35
+# with 20 workflows and an empty jobs cache.
+FIRST_CALLS = 40
 RENOVATE = "renovate[bot]"
 WINDOW = 30 * 86400
 EVENT_WINDOW = int(os.environ.get("EVENT_DAYS", "7")) * 86400
@@ -76,6 +84,10 @@ _views: dict[tuple[str, str], dict] = {}
 # job id -> the counts of its notice, {} without one.
 _counts: dict[int, dict[str, int]] = {}
 _metrics = "# no data yet\n"
+# Requests made by the running collection and by the last one that finished.
+_calls = 0
+_last_calls = 0
+_last_ok = 0.0
 _lock = threading.Lock()
 
 
@@ -85,13 +97,50 @@ def log(level: str, msg: str, **kw) -> None:
     print(json.dumps(rec), flush=True)
 
 
-def get(path: str):
-    """GET with ETag caching; returns (json, rate-limit headers)."""
-    req = urllib.request.Request(API + path, headers={
+def token() -> str:
+    """The token, or "" without one or with the PENDING sentinel."""
+    try:
+        with open(TOKEN_FILE) as f:
+            v = f.read().strip()
+    except OSError:
+        return ""
+    return "" if v.startswith("PENDING") else v
+
+
+def request(path: str) -> urllib.request.Request:
+    headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "homelab-github-exporter",
-    })
+    }
+    if tok := token():
+        headers["Authorization"] = f"Bearer {tok}"
+    return urllib.request.Request(API + path, headers=headers)
+
+
+def rate_limit() -> dict:
+    """The core quota: limit, remaining, reset. This read does not count."""
+    with urllib.request.urlopen(request("/rate_limit"), timeout=20) as r:
+        return json.load(r)["resources"]["core"]
+
+
+def quota_wait() -> float:
+    """0 when the requests left cover the last collection plus its jobs
+    budgets (FIRST_CALLS before one finished), else the seconds until the
+    window resets."""
+    core = rate_limit()
+    need = _last_calls + JOBS_PER_CYCLE + STEP_JOBS_PER_CYCLE if _last_calls else FIRST_CALLS
+    if core["remaining"] >= need:
+        return 0.0
+    log("info", "waiting for the rate limit", remaining=core["remaining"], need=need, reset=core["reset"])
+    return min(3600.0, max(5.0, core["reset"] - time.time() + 5))
+
+
+def get(path: str):
+    """GET with ETag caching; returns (json, rate-limit headers)."""
+    global _calls
+    _calls += 1
+    req = request(path)
     cached = _etags.get(path)
     if cached:
         req.add_header("If-None-Match", cached[0])
@@ -487,28 +536,38 @@ def http_json(url: str):
         return json.load(r)
 
 
+def cycle() -> float:
+    """One collection, unless the quota cannot cover it; returns the seconds
+    until the next try."""
+    global _metrics, _calls, _last_calls, _last_ok
+    begun = time.time()
+    try:
+        wait = quota_wait()
+        if wait:
+            return wait
+        _calls = 0
+        body = collect()
+        _last_calls = _calls
+        _last_ok = time.time()
+        up = 1
+        log("info", "collected", repo=REPO, seconds=round(_last_ok - begun, 2), calls=_calls)
+    except Exception as e:  # keep serving the previous data
+        body = None
+        up = 0
+        log("error", "collect failed", repo=REPO, error=f"{type(e).__name__}: {e}")
+    tail = (f"# TYPE github_exporter_up gauge\ngithub_exporter_up {up}\n"
+            f"# TYPE github_exporter_last_success_timestamp_seconds gauge\n"
+            f"github_exporter_last_success_timestamp_seconds {_last_ok}\n")
+    with _lock:
+        if body is not None:
+            _metrics = body
+        _metrics = re.sub(r"(?s)# TYPE github_exporter_up.*\Z", "", _metrics) + tail
+    return max(60, INTERVAL - (time.time() - begun))
+
+
 def loop() -> None:
-    global _metrics
-    last_ok = 0.0
     while True:
-        started = time.time()
-        try:
-            body = collect()
-            last_ok = time.time()
-            up = 1
-            log("info", "collected", repo=REPO, seconds=round(last_ok - started, 2))
-        except Exception as e:  # keep serving the previous data
-            body = None
-            up = 0
-            log("error", "collect failed", repo=REPO, error=f"{type(e).__name__}: {e}")
-        tail = (f"# TYPE github_exporter_up gauge\ngithub_exporter_up {up}\n"
-                f"# TYPE github_exporter_last_success_timestamp_seconds gauge\n"
-                f"github_exporter_last_success_timestamp_seconds {last_ok}\n")
-        with _lock:
-            if body is not None:
-                _metrics = body
-            _metrics = re.sub(r"(?s)# TYPE github_exporter_up.*\Z", "", _metrics) + tail
-        time.sleep(max(60, INTERVAL - (time.time() - started)))
+        time.sleep(cycle())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -533,6 +592,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    log("info", "starting", repo=REPO, interval=INTERVAL, port=PORT)
+    log("info", "starting", repo=REPO, interval=INTERVAL, port=PORT, token=bool(token()))
     threading.Thread(target=loop, daemon=True).start()
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()

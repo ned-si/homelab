@@ -1,4 +1,4 @@
-# One replica, no state: a restart costs one 15-minute collection. In the
+# One replica, no state: a restart costs one collection (exporter.py). In the
 # cluster it lists Argo CD Applications and reads Alertmanager silences for
 # the Homelab / Automation dashboard.
 ---
@@ -60,6 +60,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 65534
         runAsGroup: 65534
+        fsGroup: 65534
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -107,10 +108,20 @@ spec:
             - name: app
               mountPath: /app
               readOnly: true
+            - name: github
+              mountPath: /var/run/secrets/github
+              readOnly: true
       volumes:
         - name: app
           configMap:
             name: github-exporter
+        # Optional: without the token the exporter calls GitHub anonymously,
+        # 60 requests an hour per IP (exporter.py).
+        - name: github
+          secret:
+            secretName: github-exporter-github
+            optional: true
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

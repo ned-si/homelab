@@ -74,7 +74,11 @@ spec:
         - mountPath: /app
           name: app
           readOnly: true
+        - mountPath: /var/run/secrets/github
+          name: github
+          readOnly: true
       securityContext:
+        fsGroup: 65534
         runAsGroup: 65534
         runAsNonRoot: true
         runAsUser: 65534
@@ -83,5 +87,10 @@ spec:
       serviceAccountName: github-exporter
       volumes:
       - configMap:
-          name: github-exporter-gccgtc78tg
+          name: github-exporter-kbb4ttk5ff
         name: app
+      - name: github
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: github-exporter-github
