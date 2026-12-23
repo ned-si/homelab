@@ -12,6 +12,7 @@ from test_home_energy import HTTPS, IDS as ENERGY_IDS, PRIVATE
 HOME = REPO / "apps" / "home" / "config"
 CONFIG = HOME / "configuration.yaml"
 AUTOMATIONS = HOME / "evcc-automations.yaml"
+SCRIPTS = HOME / "evcc-scripts.yaml"
 ACL = HOME / "mosquitto" / "acl"
 SEALED = REPO / "apps" / "secrets" / "evcc-config.sops.yaml"
 EXAMPLE = REPO / "apps" / "secrets" / "evcc-config.sops.yaml.example"
@@ -43,6 +44,9 @@ TOPICS = [
     "evcc/loadpoints/1/sessionEnergy",
     "evcc/loadpoints/1/mode",
     "evcc/loadpoints/1/mode/set",
+    "evcc/loadpoints/1/effectivePlanSoc",
+    "evcc/loadpoints/1/effectivePlanTime",
+    "evcc/vehicles/car/planSoc/set",
     "car-cmd/charge",
     "car-cmd/current",
     "car-cmd/wakeup",
@@ -161,6 +165,55 @@ def test_mqtt_entity_topics_are_known():
 def test_mode_select_options():
     (select,) = config()["mqtt"]["select"]
     assert select["options"] == ["off", "smart", "now"]
+
+
+MODE_SET = "evcc/loadpoints/1/mode/set"
+PLAN_SET = "evcc/vehicles/car/planSoc/set"
+PLAN_DELETE = '{"time": "0001-01-01T00:00:00Z", "value": 0}'
+
+
+def scripts() -> dict[str, dict]:
+    return yaml.safe_load(SCRIPTS.read_text())
+
+
+def published(script: dict) -> list[tuple[str, str]]:
+    steps = []
+    for step in script["sequence"]:
+        assert step["action"] == "mqtt.publish"
+        assert set(step["data"]) == {"topic", "payload"}
+        assert step["data"]["topic"] in TOPICS, step["data"]["topic"]
+        steps.append((step["data"]["topic"], step["data"]["payload"]))
+    return steps
+
+
+def test_charge_scripts_are_included():
+    assert config()["script evcc"] == "!include evcc-scripts.yaml"
+
+
+def test_charge_scripts_only_tell_evcc():
+    s = scripts()
+    assert set(s) == {"charge_solar", "charge_plan", "charge_fast"}
+    for script in s.values():
+        assert script["mode"] == "single" and script["max_exceeded"] == "silent"
+    assert published(s["charge_solar"]) == [(MODE_SET, "smart"), (PLAN_SET, PLAN_DELETE)]
+    assert published(s["charge_fast"]) == [(PLAN_SET, PLAN_DELETE), (MODE_SET, "now")]
+    (mode, (topic, plan)) = published(s["charge_plan"])
+    assert mode == (MODE_SET, "smart") and topic == PLAN_SET
+    for part in ("today_at('06:00')", "timedelta(days=1)", "'value': 90", "to_json"):
+        assert part in plan, part
+
+
+def test_plan_topic_names_the_example_vehicle():
+    assert PLAN_SET == f"evcc/vehicles/{example()['vehicles'][0]['name']}/planSoc/set"
+
+
+def test_charge_choice_reads_the_mode_and_the_plan():
+    (choice,) = [s for t in config()["template"] for s in t.get("sensor", []) if s.get("unique_id") == "charge_choice"]
+    text = choice["state"] + choice["availability"]
+    assert set(re.findall(r"states\('([^']+)'\)", text)) == {"select.mode_de_charge", "sensor.charge_plan_target"}
+    plan = {s["unique_id"]: s for s in config()["mqtt"]["sensor"] if "unique_id" in s}
+    assert plan["evcc_plan_target"]["state_topic"] == "evcc/loadpoints/1/effectivePlanSoc"
+    assert plan["evcc_plan_time"]["state_topic"] == "evcc/loadpoints/1/effectivePlanTime"
 
 
 def test_command_bridge_checks_payloads():

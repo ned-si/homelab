@@ -27,6 +27,7 @@ configMapGenerator:
       - config/evcc-automations.yaml
       - config/watch-scripts.yaml
       - config/light-scripts.yaml
+      - config/evcc-scripts.yaml
       - config/hide-car-controls.py
       - config/cards.yaml
       - config/install-cards.py

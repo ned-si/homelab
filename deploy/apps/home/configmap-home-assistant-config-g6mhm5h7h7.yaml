@@ -119,6 +119,18 @@ data:
               {{ states.light | selectattr('state', 'eq', 'on')
                  | rejectattr('attributes.is_hue_group', 'eq', true) | list | count }}
             state_class: measurement
+          # The charging choice from evcc's mode and plan (evcc-scripts.yaml).
+          - name: Charge choice
+            unique_id: charge_choice
+            icon: mdi:ev-station
+            state: >-
+              {%- set mode = states('select.mode_de_charge') -%}
+              {%- if mode == 'now' -%}Fast
+              {%- elif mode == 'off' -%}Off
+              {%- elif states('sensor.charge_plan_target') | int(0) > 0 -%}Plan
+              {%- else -%}Solar
+              {%- endif -%}
+            availability: "{{ states('select.mode_de_charge') in ['off', 'smart', 'now'] }}"
 
     # Metrics at /api/prometheus for Prometheus. Only domains that describe the
     # house; the rest (automations, zones, sun, weather, ...) is noise.
@@ -158,6 +170,8 @@ data:
 
     # The command bridge, from git like this file.
     automation evcc: !include evcc-automations.yaml
+    # The charging choices Solar, Plan and Fast: they only tell evcc.
+    script evcc: !include evcc-scripts.yaml
 
     mqtt:
       sensor:
@@ -169,6 +183,18 @@ data:
           state_topic: evcc/loadpoints/1/sessionEnergy
           unit_of_measurement: Wh
           device_class: energy
+        # The car's charge plan as evcc applies it: 0 and empty without one.
+        - name: Charge plan target
+          unique_id: evcc_plan_target
+          state_topic: evcc/loadpoints/1/effectivePlanSoc
+          unit_of_measurement: "%"
+          value_template: "{{ value | int(0) }}"
+        - name: Charge plan time
+          unique_id: evcc_plan_time
+          state_topic: evcc/loadpoints/1/effectivePlanTime
+          device_class: timestamp
+          # Unix seconds; "None" is MQTT's empty state.
+          value_template: "{{ (value | int(0)) | as_datetime if value | int(0) > 0 else 'None' }}"
       select:
         - name: Mode de charge
           state_topic: evcc/loadpoints/1/mode
@@ -677,6 +703,62 @@ data:
             topic: ha-state/sensor/solaire_puissance/state
             payload: "{{ states('sensor.solaire_puissance') }}"
             retain: true
+  evcc-scripts.yaml: |
+    # The three charging choices (spec solar-surplus-charging), from git: the
+    # `config` init container copies it next to configuration.yaml on every
+    # start. Each script only publishes evcc's MQTT setters; evcc decides the
+    # charging. A plan delete is a value of 0; evcc refuses a time in the
+    # past, so Plan always sends the next 06:00. Topics are checked by
+    # tests/test_evcc.py.
+    charge_solar:
+      alias: "Charge: solar"
+      icon: mdi:solar-power
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: mqtt.publish
+          data:
+            topic: evcc/loadpoints/1/mode/set
+            payload: smart
+        - action: mqtt.publish
+          data:
+            topic: evcc/vehicles/car/planSoc/set
+            payload: '{"time": "0001-01-01T00:00:00Z", "value": 0}'
+
+    # 90% by the next 06:00: the surplus first, the rest from the grid in the
+    # cheapest hours before it. A day added to an aware time keeps 06:00
+    # across a DST change.
+    charge_plan:
+      alias: "Charge: plan, 90% by 06:00"
+      icon: mdi:calendar-clock
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: mqtt.publish
+          data:
+            topic: evcc/loadpoints/1/mode/set
+            payload: smart
+        - action: mqtt.publish
+          data:
+            topic: evcc/vehicles/car/planSoc/set
+            payload: >-
+              {% set t = today_at('06:00') %}{{ {'time': (t if t > now() else t + timedelta(days=1)).isoformat(), 'value': 90} | to_json }}
+
+    # Full power now, grid included; evcc goes back to solar on unplug.
+    charge_fast:
+      alias: "Charge: fast"
+      icon: mdi:lightning-bolt
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: mqtt.publish
+          data:
+            topic: evcc/vehicles/car/planSoc/set
+            payload: '{"time": "0001-01-01T00:00:00Z", "value": 0}'
+        - action: mqtt.publish
+          data:
+            topic: evcc/loadpoints/1/mode/set
+            payload: now
   hide-car-controls.py: |
     """Hide the car's controls from the auto-generated Overview (#2720).
 
@@ -1207,5 +1289,5 @@ data:
             entity_id: all
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-tc768kdgb5
+  name: home-assistant-config-g6mhm5h7h7
   namespace: home

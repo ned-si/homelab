@@ -1,0 +1,55 @@
+# The three charging choices (spec solar-surplus-charging), from git: the
+# `config` init container copies it next to configuration.yaml on every
+# start. Each script only publishes evcc's MQTT setters; evcc decides the
+# charging. A plan delete is a value of 0; evcc refuses a time in the
+# past, so Plan always sends the next 06:00. Topics are checked by
+# tests/test_evcc.py.
+charge_solar:
+  alias: "Charge: solar"
+  icon: mdi:solar-power
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: evcc/loadpoints/1/mode/set
+        payload: smart
+    - action: mqtt.publish
+      data:
+        topic: evcc/vehicles/car/planSoc/set
+        payload: '{"time": "0001-01-01T00:00:00Z", "value": 0}'
+
+# 90% by the next 06:00: the surplus first, the rest from the grid in the
+# cheapest hours before it. A day added to an aware time keeps 06:00
+# across a DST change.
+charge_plan:
+  alias: "Charge: plan, 90% by 06:00"
+  icon: mdi:calendar-clock
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: evcc/loadpoints/1/mode/set
+        payload: smart
+    - action: mqtt.publish
+      data:
+        topic: evcc/vehicles/car/planSoc/set
+        payload: >-
+          {% set t = today_at('06:00') %}{{ {'time': (t if t > now() else t + timedelta(days=1)).isoformat(), 'value': 90} | to_json }}
+
+# Full power now, grid included; evcc goes back to solar on unplug.
+charge_fast:
+  alias: "Charge: fast"
+  icon: mdi:lightning-bolt
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: evcc/vehicles/car/planSoc/set
+        payload: '{"time": "0001-01-01T00:00:00Z", "value": 0}'
+    - action: mqtt.publish
+      data:
+        topic: evcc/loadpoints/1/mode/set
+        payload: now

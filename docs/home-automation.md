@@ -581,8 +581,13 @@ flowchart LR
   `ha-state/<domain>/<object_id>/state`. Mosquitto keeps no retained
   message across a restart, so Home Assistant republishes them on every
   reconnect to the broker. evcc's own state comes back as the MQTT
-  sensors `Puissance de charge` and `Energie de la session` and the
-  select `Mode de charge`.
+  sensors `Puissance de charge`, `Energie de la session`,
+  `Charge plan target` and `Charge plan time` and the select
+  `Mode de charge`; `sensor.charge_choice` names the choice (Solar, Plan,
+  Fast or Off). The scripts `charge_solar`, `charge_plan` and
+  `charge_fast` (`apps/home/config/evcc-scripts.yaml`) only publish evcc's
+  MQTT setters for the three choices
+  ([runbooks/car-charging.md](runbooks/car-charging.md#charging-choices)).
 - Only `homeassistant` and `evcc` may publish to `car-cmd/#` (the
   Mosquitto ACL). evcc's egress is DNS, Mosquitto, the wall charger's
   local API (TCP 80), which it only reads, and HTTPS to public addresses
@@ -598,9 +603,9 @@ Charging defaults (owner, 2026-12-09):
 | Setting | Value |
 | --- | --- |
 | Default mode | solar only (`smart`, with always charge off): the car charges only from the surplus, and evcc applies it again on every unplug |
-| Fast mode (`now`) | by hand, in evcc's UI or the select `Mode de charge`; grid power included; ends on unplug or an evcc restart |
+| Fast mode (`now`) | by hand, in evcc's UI or with the `Charge: fast` button; grid power included; ends on unplug or an evcc restart |
 | Grid top-up | none: `enable` and `disable` thresholds 0, evcc's default delays (start after 1 minute of export above the minimum power, stop after 3 minutes of import) |
-| Minimum state of charge from the grid, charge plans | none |
+| Minimum state of charge from the grid, charge plans | none by default; Plan on request (90% by the next 06:00) |
 | Charge limit | 90%, the car's own, kept by the car without evcc |
 | Minimum and maximum current | 1 A and 15 A, in `evcc.db` |
 | Charger | the wall charger's local API, read-only: the car's connection, power and session energy |

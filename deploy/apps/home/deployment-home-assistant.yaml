@@ -115,6 +115,7 @@ spec:
           cp /git/evcc-automations.yaml /config/evcc-automations.yaml
           cp /git/watch-scripts.yaml /config/watch-scripts.yaml
           cp /git/light-scripts.yaml /config/light-scripts.yaml
+          cp /git/evcc-scripts.yaml /config/evcc-scripts.yaml
           # HTTP settings (reverse proxy, IP ban) live only in this store.
           mkdir -p /config/.storage
           cp /git/http-store.json /config/.storage/http
@@ -125,7 +126,8 @@ spec:
           # Not worth a failed start: the controls only show on the Overview.
           python3 /git/hide-car-controls.py /config/.storage/core.entity_registry ||
             echo "warn: car controls not hidden (docs/home-automation.md#dashboards)"
-          echo "ok: configuration.yaml, evcc-automations.yaml, watch-scripts.yaml, light-scripts.yaml, .storage/http and .storage/energy from git"
+          echo "ok: configuration.yaml, evcc-automations.yaml, watch-scripts.yaml, light-scripts.yaml," \
+            "evcc-scripts.yaml, .storage/http and .storage/energy from git"
         command:
         - /bin/sh
         - -euc
@@ -254,7 +256,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-tc768kdgb5
+          name: home-assistant-config-g6mhm5h7h7
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi
