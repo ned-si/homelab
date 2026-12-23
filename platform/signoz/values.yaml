@@ -109,7 +109,7 @@ signoz:
     registry: docker.io
     repository: signoz/signoz
     # renovate: datasource=docker depName=docker.io/signoz/signoz
-    tag: v0.157.0@sha256:512cdff80b135beddf601d2a2af2c2b094351a10e6493d096d401919848122ef
+    tag: v0.157.1@sha256:fcc46b7ff9671d7887bc04828307bfa4dd4776ceca4417fd0a9aeccd22852660
   # Metadata (users, dashboards, saved views): backed up nightly to S3
   # (platform/signoz/resources/backup.yaml), so the volume itself is plain
   # `iscsi`. The chart's global.storageClass wins over this key anyway.
