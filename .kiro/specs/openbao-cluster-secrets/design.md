@@ -54,8 +54,12 @@ and provider layout of `bootstrap/aws-backup/`:
   It names no other principal and delegates every decision to IAM, so the
   role's IAM policy is what allows the unseal.
 - `aws_iam_role.openbao_unseal` (`ned-si-homelab-openbao-unseal`): trust
-  on the cluster's IAM OIDC provider from #714 (read with a data source by
-  its URL, never re-created here), `StringEquals` on `<issuer>:sub` =
+  on the cluster's IAM OIDC provider from #714, named by its ARN string
+  `arn:aws:iam::${account_id}:oidc-provider/<issuer>` built in a local
+  from `data.aws_caller_identity` and a variable `cluster_oidc_issuer`
+  (the issuer's host and path, as #714 names it). No data source reads
+  the provider and nothing re-creates it, so neither `tofu` role needs
+  provider reads. `StringEquals` on `<issuer>:sub` =
   `system:serviceaccount:openbao:openbao` and `<issuer>:aud` =
   `sts.amazonaws.com`; inline policy `kms:Encrypt`, `kms:Decrypt`,
   `kms:DescribeKey` on the key's ARN only; permissions boundary
@@ -81,8 +85,9 @@ on a second OpenBao (a second always-on service); Shamir keys typed after
 each start (the sealed-after-power-cut objection of `docs/secrets.md`).
 
 Ordering: the module needs #714's `aws_iam_openid_connect_provider`. Its
-task starts when that provider exists in the account; it fails at plan
-time otherwise.
+task starts when that provider exists in the account; otherwise the plan
+passes but the apply fails, as IAM rejects a trust policy whose federated
+principal does not exist.
 
 ## Tofu roles
 
@@ -103,19 +108,22 @@ module:
 - Apply role, create and update with no delete: `kms:CreateKey` and
   `kms:TagResource` on `*` with `aws:RequestTag/Purpose =
   openbao-unseal`; `kms:PutKeyPolicy`, `kms:EnableKeyRotation`,
-  `kms:DisableKeyRotation`, `kms:TagResource` and the reads above on
-  `key/*` with the resource tag; `kms:CreateAlias` on the alias ARN and
+  `kms:DisableKeyRotation`, `kms:TagResource`, `kms:DescribeKey`,
+  `kms:GetKeyPolicy`, `kms:GetKeyRotationStatus` and
+  `kms:ListResourceTags` on `key/*` with the resource tag;
+  `kms:ListAliases` on `*` (the alias refresh needs it; both roles get
+  it); `kms:CreateAlias` on the alias ARN and
   the tagged key; `iam:CreateRole`, `iam:PutRolePolicy` and
   `iam:PutRolePermissionsBoundary` on `role/ned-si-homelab-openbao-*`
   only with `iam:PermissionsBoundary` equal to the boundary (the
   `ProbeRolesBounded` pattern); `iam:GetRole`, `iam:GetRolePolicy`,
   `iam:ListRolePolicies`, `iam:ListAttachedRolePolicies`, `iam:TagRole`
-  and `iam:UpdateAssumeRolePolicy` on the same roles;
-  `iam:GetOpenIDConnectProvider` on #714's provider and
-  `iam:ListOpenIDConnectProviders` on `*` for the data source, unless
-  #714 already grants them; `s3:GetObject` and `s3:PutObject` on
-  `bootstrap/openbao-kms/terraform.tfstate`, plus `s3:DeleteObject` on
-  its `.tflock`.
+  and `iam:UpdateAssumeRolePolicy` on the same roles; a
+  `StateReadWrite` statement (`s3:GetObject`, `s3:PutObject`) on
+  `bootstrap/openbao-kms/terraform.tfstate` and a `StateLock` statement
+  (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`) on its `.tflock`,
+  as for `aws-backup`. No IAM OIDC provider read: the trust policies
+  name #714's provider by its ARN string ([KMS key](#kms-key)).
 - `aws_iam_policy.openbao_boundary` (`ned-si-homelab-openbao-boundary`),
   the ceiling of every `ned-si-homelab-openbao-*` role:
   `kms:Encrypt`, `kms:Decrypt` and `kms:DescribeKey` on keys tagged
@@ -293,10 +301,16 @@ pod.
 | `mealie/openbao-reader` | Kubernetes (ESO, `SecretStore` `openbao`) | `mealie-reader` | `kv/data/keycloak/clients/mealie` read |
 
 Self-initialisation (`initialize` stanzas in the server configuration)
-runs once on an empty volume: it enables `auth/kubernetes`, writes its
-config (`kubernetes_host = "https://kubernetes.default.svc"`, the pod's
-own CA and token), writes the policy `openbao-config` and the role
-`openbao-config`. The transient root token is revoked when it finishes,
+runs once on an empty volume: it enables `auth/kubernetes`, writes
+`auth/kubernetes/config` with `kubernetes_host =
+"https://kubernetes.default.svc"` only, writes the policy
+`openbao-config` and the role `openbao-config`. `token_reviewer_jwt` and
+`kubernetes_ca_cert` stay unset and `disable_local_ca_jwt` stays
+`false`, so OpenBao re-reads the mounted
+`/var/run/secrets/kubernetes.io/serviceaccount/{token,ca.crt}` for every
+review. A reviewer token written into the config would be bound to pod
+`openbao-0` and stop working at its first delete, and every login with
+it. The transient root token is revoked when it finishes,
 on failure too (OpenBao 2.6, GH-3346). The `openbao-config` policy can
 write policies, so it is as strong as root; only cluster-admin can mint a
 token for its ServiceAccount, which the threat model states.
@@ -485,6 +499,12 @@ hold a sync at `Progressing` until they are `Ready`, so the PostSync
 `keycloak-realm-settings` Job runs after the Secret exists; the task
 confirms the checks are in the pinned Argo CD.
 
+The outage check of step 3 seals OpenBao, which turns `mealie` (maybe
+`keycloak`) Degraded in Argo CD; it runs only once the switch's merge is
+1 h old, so auto-rollback's `MAX_AGE` rail skips the revert. Rejected:
+disabling `auto-rollback.yaml` for the window (it works, but it is one
+more step to forget to undo).
+
 Rejected: reusing the Secret name `mealie-oidc` (Argo CD would prune the
 KSOPS copy while ESO takes it over, and ESO 3.0 refuses to adopt a
 Secret it does not own); seeding OpenBao with today's value (moves storage
@@ -561,7 +581,8 @@ CronJob `openbao/openbao-backup` at 03:10 (before Mealie's 03:20):
 
 The IAM role lives in `bootstrap/aws-backup/`, with the web-identity
 trust on `system:serviceaccount:openbao:openbao-backup` and `aud`
-`sts.amazonaws.com`. Today `local.restic_writers` makes an
+`sts.amazonaws.com`, naming #714's provider by its ARN string as in
+[KMS key](#kms-key), with no data source. Today `local.restic_writers` makes an
 `aws_iam_user`, a user policy and an `aws_iam_access_key` per entry, so
 while it does, the task adds a separate `aws_iam_role.restic_openbao`
 (`ned-si-homelab-openbao-backup`) outside the map, with the writers'
@@ -629,7 +650,7 @@ volume plus a sidecar (one more container for the same lines); the
 | Event | What happens | Action |
 | --- | --- | --- |
 | OpenBao pod restart | Unseals through KMS within a minute or two | None |
-| WAN or AWS down at start | Sealed, retries; ESO keeps every Secret; apps start from them | None; `OpenBaoSealed` after 30 min if it persists |
+| WAN or AWS down at start | Sealed, retries; ESO keeps every Secret; apps start from them. `mealie` and `keycloak` show Degraded in Argo CD until the unseal (`ArgoCDAppDegraded`, `action: auto`); the apps keep running. A merge to either app under 1 h old can be auto-reverted | None; `OpenBaoSealed` after 30 min if it persists |
 | Power cut | Cold start like above; nothing waits for OpenBao | None |
 | Volume lost | Restore the latest snapshot ([runbook](#docs)) | Restore |
 | KMS key or AWS account lost | Data and snapshots unreadable | Rebuild on an empty volume; the `PushSecrets` issue new values; sync `keycloak`, restart consumers |
@@ -649,7 +670,9 @@ volume plus a sidecar (one more container for the same lines); the
   and `generate-root`, rotation, "Back to SOPS", restore, rebuild from
   empty, upgrades (chart, image, plugin), replacing the CA.
 - `docs/runbooks/cold-start.md`: one paragraph in Step 6 (OpenBao sealed
-  while the WAN is down: wait; the apps are not affected).
+  while the WAN is down: wait; the apps are not affected; `mealie` and
+  `keycloak` show Degraded in Argo CD until the unseal
+  (`ArgoCDAppDegraded`, `action: auto`); the apps keep running).
 - `docs/architecture.md` (platform layer), `docs/threat-model.md` (the
   OpenBao and ESO boundaries: `openbao-config` and `admin` as root
   equivalents, ESO as cluster-admin grade, the KMS role's reach),
@@ -664,12 +687,12 @@ volume plus a sidecar (one more container for the same lines); the
 | Tofu roles | `tofu plan` of `bootstrap/github-oidc` changes only the two role policies and adds the boundary; the hand apply destroys nothing | Revert and apply by hand again |
 | KMS module | `tofu plan` adds the key, alias, role, policy only; the key policy has one statement; apply green; the key is proven by the server's unseal in task 4 | None needed before use; after use the key stays (`prevent_destroy`) |
 | ESO | Application Synced and Healthy; three pods Running on restricted; CRDs present; policy report clean | Revert; the CRDs stay (no prune on CRDs) |
-| Server | `bao status`: Initialized true, Sealed false, Seal Type awskms; no PDB; pod delete unseals again; audit lines in SigNoz; `OpenBaoSealed` inactive | Revert; the PVC stays (`Retain`); a re-merge starts from it |
-| Config Job | Job Complete with only `ok` lines; `bao policy list` and `bao list auth/kubernetes/role` equal the files | Revert the files; the Job re-applies the previous set |
+| Server | `bao status`: Initialized true, Sealed false, Seal Type awskms; no PDB; pod delete unseals again; `OpenBaoSealed` inactive | Revert; the PVC stays (`Retain`); a re-merge starts from it |
+| Config Job | Job Complete with only `ok` lines; `bao policy list` and `bao list auth/kubernetes/role` equal the files; the Job's audit entries in SigNoz; the Job runs `ok` again after a pod delete | Revert the files; the Job re-applies the previous set |
 | Backup | First run Complete, its log names the restic snapshot; `slo:backup_fresh` for `openbao-backup` is 1; the restore rehearsal | Revert; the S3 repository stays |
 | PoC 1 | Job log `matches` for `mealie`; Mealie login works | Revert |
 | PoC 2 | PushSecret and both ExternalSecrets `Ready`; KV `current_version` 1, unchanged after a forced refresh; the `mealie` reader gets `permission denied` on `kv/keycloak/clients/other`; the read's audit entry in SigNoz | Revert; the KV key stays |
-| PoC 3 | Job log `matches`; Mealie login works; with OpenBao sealed, the Secret stays and a restarted Mealie logs in; the pod delete unseals it; no new alerts | Revert (both sides back on the SOPS value) |
+| PoC 3 | Job log `matches`; Mealie login works; at least 1 h after the merge (auto-rollback's `MAX_AGE`), with OpenBao sealed, the Secret stays and a restarted Mealie logs in; `ArgoCDAppDegraded` for `mealie` (maybe `keycloak`) is expected while sealed and clears after the unseal; the pod delete unseals it; no new alerts 15 minutes after the `ExternalSecret` is `Ready` again | Revert (both sides back on the SOPS value) |
 | SOPS removal | `secrets-check.sh` and `secret_rotation.py coverage` pass; the `openbao:` row exists | Revert restores the files; the value in them is dead, so follow "Back to SOPS" |
 
 "No new alerts" means `ALERTS{alertstate="firing"}` holds the same

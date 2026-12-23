@@ -6,8 +6,10 @@ when #714's IAM OIDC provider for the cluster exists in the AWS account;
 until then this spec changes nothing live. Tasks marked **live** change
 AWS or the cluster and merge only on weekdays 09:00-16:59 Zurich. None is
 expected to fail a probe, so none needs `scripts/maintenance-silence.sh`;
-task 9 is the only one users can notice (Mealie logins fail for a few
-minutes, and its check restarts Mealie once more). No task writes to AWS
+the one expected alert is `ArgoCDAppDegraded` (`action: auto`, no page)
+for `mealie`, maybe `keycloak`, while task 9's outage check holds
+OpenBao sealed. Task 9 is the only one users can notice (Mealie logins
+fail for a few minutes, and its check restarts Mealie once more). No task writes to AWS
 or the cluster outside the `tofu` workflow and Argo CD, except the
 operator steps of tasks 1, 5 and 6 (the hand apply of
 `bootstrap/github-oidc`, the recovery key, the restore rehearsal) and the
@@ -33,15 +35,19 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       create and update (no delete) on that key and alias, `iam:CreateRole`
       and `iam:PutRolePolicy` on `role/ned-si-homelab-openbao-*` only with
       the boundary `ned-si-homelab-openbao-boundary`, the role reads and
-      `iam:TagRole`/`iam:UpdateAssumeRolePolicy`, the read of #714's OIDC
-      provider (unless #714 already grants it), and the state and lock
-      objects of `bootstrap/openbao-kms`; the boundary policy itself.
+      `iam:TagRole`/`iam:UpdateAssumeRolePolicy`, `kms:ListAliases` on
+      `*`, the `StateReadWrite` and `StateLock` statements of
+      `bootstrap/openbao-kms`; no OIDC provider read (the trust policies
+      name it by ARN string); the boundary policy itself.
       Operator step after merge: `scripts/tofu.sh bootstrap/github-oidc
-      apply` by hand, as the module header says (an agent never uses an
-      AWS profile on the Mac).
+      apply` by hand from the merged main within the window, as the
+      module header says (an agent never uses an AWS profile on the Mac).
+      The main `tofu` run is red until then (`tofu.yaml` fails a main run
+      while a plan-only module has pending changes).
       Check: the PR's `tofu` plan of `bootstrap/github-oidc` changes only
       the two role policies and adds the boundary; the hand apply prints
-      `0 destroyed`. [2.1, 2.2, 8.1]
+      `0 destroyed`; a rerun of the main `tofu` run after the apply is
+      green. [2.1, 2.2, 8.1]
 - [ ] 2. KMS key and unseal role (**live**, AWS). Areas: `bootstrap/`,
       `.github/`, `docs/`. Model: claude-opus-5.5 high.
       Files: `bootstrap/openbao-kms/{main,variables,outputs,providers}.tf`
@@ -106,7 +112,8 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       `tests/test_renovate_config.py`, `OpenBaoSealed` in
       `openbao-alerts.yaml` with its promtool cases, routes line,
       `docs/runbooks/alerts/OpenBaoSealed.md` and index row,
-      `tests/test_openbao.py` (pins, no AWS key, audit stanza,
+      `tests/test_openbao.py` (pins, no AWS key, audit stanza, no
+      `token_reviewer_jwt` in the `initialize` stanzas,
       `tls_auto_reload`, `plugin_auto_download = true`, `RollingUpdate`,
       no PodDisruptionBudget, no injector Deployment and no
       MutatingWebhookConfiguration, no `service_registration`, no
@@ -120,8 +127,8 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       plane; `kubectl -n openbao get pdb` returns no resources; `bao
       status` shows Initialized true, Sealed false, Seal Type awskms;
       `kubectl -n openbao delete pod openbao-0` and it is unsealed again
-      within 2 minutes; a SigNoz query on `k8s.namespace.name = openbao`
-      shows audit entries of the `openbao-config` and health requests;
+      within 2 minutes; `bao status` through the port-forward with
+      `BAO_CACERT=components/openbao-ca/ca.crt` succeeds and
       `components/openbao-ca/ca.crt` equals the sealed `tls.crt`;
       `OpenBaoSealed` inactive; the promtool cases pass; the server log
       reports self-initialisation finished with its root token revoked;
@@ -143,9 +150,13 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       print it.
       Check: Job Complete with only `ok` lines; `bao policy list` and
       `bao list auth/kubernetes/role` equal the files; no token in
-      `bao list auth/token/accessors` carries the `root` policy;
-      `secrets-check.sh` and `secret_rotation.py coverage` pass; no new
-      alerts. [3.1-3.5]
+      `bao list auth/token/accessors` carries the `root` policy; a SigNoz
+      query on `k8s.namespace.name = openbao` shows `request` and
+      `response` audit entries of the `openbao-config` Job; after
+      `kubectl -n openbao delete pod openbao-0` and the unseal, the
+      `openbao-config` Job runs again with only `ok` lines (a login after
+      the pod's token changed); `secrets-check.sh` and
+      `secret_rotation.py coverage` pass; no new alerts. [3.1-3.5, 9.2]
 - [ ] 6. Backup and restore rehearsal (**live**). Areas: `platform/`,
       `platform/secrets/`, `bootstrap/`, `ci/`, `tests/`. Model:
       claude-opus-5.5 high.
@@ -213,8 +224,9 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       query on `k8s.namespace.name = openbao` returns the audit entry of
       the `mealie-reader` read with a hashed value; Argo CD holds the
       sync until the `ExternalSecrets` are `Ready` (its built-in health
-      checks, confirmed in the pinned Argo CD); no new alerts. [4.2, 4.3,
-      5.1, 5.2, 9.2]
+      checks, confirmed in the pinned Argo CD); the `SecretStore`
+      `openbao` in `mealie` is `Ready=True` with `caProvider` set; no new
+      alerts. [1.4, 4.2, 4.3, 5.1, 5.2, 9.2]
 - [ ] 9. The switch (**live**, visible: a few minutes of failed Mealie
       logins; weekday, operator reachable). Areas: `apps/`, `platform/`.
       Model: claude-opus-5.5 high.
@@ -224,16 +236,21 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       `task render` (step 3). The PR body shows the revert's rendered
       diff: both references back on the SOPS Secrets.
       Check: the Job's log has `matches` for `mealie`; Mealie restarted
-      once; a Keycloak login to `https://cook.lilalala.com` works. Then
-      the outage check of Requirement 7.1: signed in as `admin`, `bao
-      operator seal`, `bao status` shows `Sealed true`; annotate
+      once; a Keycloak login to `https://cook.lilalala.com` works. Then,
+      not before the merge is 1 h old (auto-rollback's `MAX_AGE`, so a
+      Degraded `mealie` or `keycloak` cannot revert the switch; rejected:
+      disabling `auto-rollback.yaml` for the window, one more step to
+      forget to undo), the outage check of Requirement 7.1: signed in
+      as `admin`, `bao operator seal`, `bao status` shows `Sealed true`; annotate
       `ExternalSecret` `mealie-oidc-openbao` with `force-sync`, it goes
       `SecretSyncedError` and Secret `mealie-oidc-openbao` is still there
       (key names only); `kubectl -n mealie rollout restart deploy/mealie`
       comes back `Running` and a login works; `kubectl -n openbao delete
       pod openbao-0` and it is unsealed within 2 minutes; the annotation
-      removed and the `ExternalSecret` `Ready` again; no new alerts.
-      [5.3, 5.4, 5.5, 7.1]
+      removed and the `ExternalSecret` `Ready` again; `ArgoCDAppDegraded`
+      (`action: auto`) for `mealie`, maybe `keycloak`, is expected while
+      sealed and clears after the unseal; no new alerts 15 minutes after
+      the `ExternalSecret` is `Ready` again. [5.3, 5.4, 5.5, 7.1]
 - [ ] 10. SOPS copies removed, issued secrets tracked (7 days after task
       9 with no `ExternalSecretNotSynced` and no failed
       `keycloak-realm-settings` run). Areas: `apps/secrets/`,
@@ -256,7 +273,10 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       Files: `docs/secrets.md` (section "Issued secrets (OpenBao)", the
       failure modes, "Why it is like this" rewritten),
       `docs/runbooks/openbao.md` and its index row,
-      `docs/runbooks/cold-start.md` Step 6, `docs/architecture.md`,
+      `docs/runbooks/cold-start.md` Step 6 (with "`mealie` and
+      `keycloak` show Degraded in Argo CD until the unseal
+      (`ArgoCDAppDegraded`, `action: auto`); the apps keep running"),
+      `docs/architecture.md`,
       `docs/threat-model.md`, `docs/backups.md`, `docs/sre.md`, the
       `techradar/entries.yaml` ring `trial` and its rendered page
       ([design, Docs](design.md#docs)).

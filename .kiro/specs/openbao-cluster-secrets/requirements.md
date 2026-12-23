@@ -90,8 +90,11 @@ has a place to issue secrets.
    `platform/secrets/openbao-ca.sops.yaml`; ESO SHALL verify it against
    that CA's public copy `components/openbao-ca/ca.crt`, delivered to
    each consumer namespace as ConfigMap `openbao-ca` by the Kustomize
-   Component `components/openbao-ca/` (live: the `SecretStore` `openbao`
-   in `mealie` is `Ready=True` with `caProvider` set).
+   Component `components/openbao-ca/` (live, server task: `bao status`
+   through the port-forward with
+   `BAO_CACERT=components/openbao-ca/ca.crt` succeeds and the copy equals
+   the sealed `tls.crt`; issuing task: the `SecretStore` `openbao` in
+   `mealie` is `Ready=True` with `caProvider` set).
 5. THE `openbao` namespace SHALL be enforced by its Cilium network policy
    from its first sync: ingress on 8200 only from ESO's controller, the
    namespace's own Jobs, Prometheus and the node; egress only to cluster
@@ -261,13 +264,17 @@ app is unavailable.
 
 1. WHILE OpenBao is sealed or down, every Secret written by ESO SHALL stay
    in place, and a restarted consumer pod SHALL start from it (live, in
-   the switch task: as `admin`, `bao operator seal` and `bao status`
-   shows `Sealed true`; a `force-sync` of `ExternalSecret`
+   the switch task, not before its merge is 1 h old so auto-rollback's
+   `MAX_AGE` skips any revert: as `admin`, `bao operator seal` and
+   `bao status` shows `Sealed true`; a `force-sync` of `ExternalSecret`
    `mealie-oidc-openbao` turns it `SecretSyncedError` while Secret
    `mealie-oidc-openbao` stays, key names only;
    `kubectl -n mealie rollout restart deploy/mealie` comes back `Running`
    and a login works; `kubectl -n openbao delete pod openbao-0` unseals
-   it within 2 minutes).
+   it within 2 minutes; `ArgoCDAppDegraded` (`action: auto`) for
+   `mealie`, maybe `keycloak`, is expected while sealed and clears after
+   the unseal; no new alerts 15 minutes after the `ExternalSecret` is
+   `Ready` again).
 2. No app manifest SHALL reference OpenBao directly: apps read Kubernetes
    Secrets only (render test: no `openbao.openbao.svc` outside
    `platform/openbao/` and `platform/external-secrets/`).
