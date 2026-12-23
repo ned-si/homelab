@@ -325,7 +325,7 @@ downloads replaced on their own, so that the queue never waits for days.
    `qbittorrent-private`, in the WebUI API's units) SHALL be: queueing on,
    at most 30 active torrents of which 10 downloads and 10 uploads; slow
    torrents (under 2 KiB/s for 60 s) not counted; download 10485760 B/s
-   (10 MiB/s), upload 5242880 B/s (5 MiB/s), 150 connections, 30 per
+   (10 MiB/s), upload 5242880 B/s (5 MiB/s), 350 connections, 50 per
    torrent; no ratio,
    seeding-time or inactive-seeding-time limit; listen port 50000 without
    UPnP; automatic torrent management for new torrents; the WebUI auth

@@ -650,8 +650,9 @@ inherit that, so torrents seed until removed. Queueing is on: at most 30
 active torrents, of which 10 downloads and 10 uploads, and slow torrents
 (under 2 KiB/s for 60 s) are not counted in these limits. Beyond that, seeds
 are queued and stop uploading. Global caps: download 10 MiB/s, upload
-5 MiB/s, 150 connections, 30 per torrent, the values of 2026-12-10, under
-which qBittorrent did not stall (#2522), with Ethernet flow control off on
+5 MiB/s, the values of 2026-12-10, under which qBittorrent did not stall
+(#2522), and 350 connections, 50 per torrent, on test so inbound peers fit
+(#2461), with Ethernet flow control off on
 every node ([networking.md](networking.md#flow-control)); the reasons are
 under "Why it is like this". These settings are code: `preferences.json` in
 ConfigMap `qbittorrent-private` (`apps/theater/qbittorrent-private.yaml`), in
@@ -674,7 +675,7 @@ kubectl -n theater exec deploy/qbittorrent -- curl -s -m 10 \
   .max_connec_per_torrent] | @tsv'
 ```
 
-Expected: `true 30 10 10 true 10485760 5242880 150 30`.
+Expected: `true 30 10 10 true 10485760 5242880 350 50`.
 
 Private-tracker torrents are exempt. Add a manual grab from a private tracker
 with the category `private` (saved under `torrents/private`). Every 10 minutes
@@ -1361,6 +1362,8 @@ or the skip lines, exit 0.
   values (10 MiB/s down, 5 MiB/s up, 150 connections, 30 per torrent) it ran
   30 minutes at the cap at 0.2-0.5 cores without a stall (#2522), so those
   are the caps again. Which of the four values matters is not known.
+  On 2026-12-23 the connection caps went to 350 (50 per torrent) for a
+  1-2 day test, so inbound peers fit; the speed caps stayed (#2461).
 - Download stalls are restarted by a watchdog; no setting is proven to fix
   them. In the stalls of 2026-12-11 the share had nothing to write and no
   task waited on I/O, so the disk I/O mode is not the cause. The same caps
