@@ -297,6 +297,28 @@ kubectl -n theater logs job/$(kubectl -n theater get jobs -o name \
 Expected: `torrents <n>, copied <n>, skipped <n> (<reason> <n>, ...), pending <n>`.
 A volume still `pending` is copied on the next runs.
 
+## Kindle
+
+A Kindle over USB reads AZW3, MOBI and PDF, not EPUB or CBZ. Calibre-Web
+converts a book on demand: the book's page, Edit metadata, "Convert from"
+the EPUB or CBZ "to" AZW3, Convert book. The job shows under Tasks; when it
+is finished, the book's Download menu offers the AZW3, which goes into the
+Kindle's `documents` folder. Converting needs the edit right, which only the
+local `admin` account has (SSO accounts read and download).
+
+The init container `default-role` sets the converter settings
+(`config_calibre` in `app.db`) to `--output-profile generic_eink_hd` on
+every start. Check (expected `--output-profile generic_eink_hd`):
+
+```sh
+kubectl -n books exec deploy/calibre-web -c calibre-web -- \
+  sqlite3 /config/app.db "SELECT config_calibre FROM settings"
+```
+
+A manga volume (171 pages, 22 MB CBZ) converts in about 30 s and gives a
+60 MB AZW3: one page per image at the source size, landscape spreads split
+in two.
+
 ## Backups
 
 CronJob `books-config-backup-audiobookshelf` (05:10) copies
@@ -336,12 +358,24 @@ The audiobook and podcast files are not backed up, like the media library.
   nothing to monitor: one pack per series and language is the unit. The job
   copies rather than hardlinks because it writes the metadata into the file
   and the seeding file must stay as it is.
-- CBZ is not converted: Calibre-Web reads it in the browser, and a
-  conversion costs minutes of CPU per volume within the 2 GiB limit.
+- CBZ is not converted on import: Calibre-Web reads it in the browser, and
+  converting every volume costs CPU and space for files nobody asked for.
+  A Kindle copy is converted on demand ([Kindle](#kindle)).
   Import copies are off because manga would fill the 10 Gi config volume
   and send every volume to S3 a second time. CBZ is left out of the backup
   because it is re-downloadable; the alternative, backing it up, adds tens
   of GB of images to `books/configs`.
+- Kindle files from Calibre-Web's own converter with the profile
+  `generic_eink_hd`: the default profile resizes every comic page to
+  584x754, which stretches a manga page about 17 % sideways and drops
+  pixels; `generic_eink_hd` keeps each page as it is. The converter
+  settings apply to every input format, so comic-only options
+  (`--keep-aspect-ratio`, `--right2left`) cannot go there: EPUB
+  conversions fail on them. A spread is therefore split left half first,
+  the wrong order for a right-to-left manga. Kindle Comic Converter (KCC)
+  makes better comic files (full screen, manga order), but its AZW3 and
+  MOBI output needs Amazon's Kindle Previewer (Windows and macOS) or the
+  discontinued x86 KindleGen, so it cannot run in the arm64 cluster.
 
 - One `books` namespace for the book apps: they share the library and its
   NFS volume. The alternative, adding them to `theater`, would mix two
