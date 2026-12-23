@@ -7,7 +7,8 @@ pending, and its run is resumed on a weekday between 09:00 and 16:59
 Zurich with the operator reachable, after an etcd snapshot
 (`task talos:etcd-snapshot`) and with the restic and CNPG backups under
 24 hours ([design, The live runs](design.md#the-live-runs)). Task 1 is
-live only in that Argo CD creates four unused objects. "No new alerts"
+live only in that Argo CD creates six objects, which nothing uses until
+task 2 (the admission policy matches the hook identity only). "No new alerts"
 means `ALERTS{alertstate="firing"}` holds, outside the silence, the same
 alerts 15 minutes after the run as before it. Defaults:
 [requirements.md](requirements.md#decided-defaults). Model and effort per
@@ -15,85 +16,111 @@ alerts 15 minutes after the run as before it. Defaults:
 `platform/` or closes the spec.
 
 - [ ] 1. The maintenance script, its access and its proof (**live**:
-      objects only). Areas: `platform/`, `tests/`, `scripts/ci/`,
-      `.github/`. Model: claude-opus-5.5 high.
+      objects only). Areas: `platform/`, `clusters/`, `tests/`,
+      `scripts/ci/`, `.github/`. Model: claude-opus-5.5 high.
       Files: `platform/tuppr/upgrades/cnpg-maintenance.sh`
       ([design, The maintenance script](design.md#the-maintenance-script)),
       `platform/tuppr/upgrades/cnpg-maintenance.yaml` (ServiceAccount,
       ClusterRole, ClusterRoleBinding; [design, Access](design.md#access)),
-      the resource and the `configMapGenerator` `cnpg-maintenance-script`
+      `platform/tuppr/upgrades/cnpg-maintenance-guard.yaml`
+      (ValidatingAdmissionPolicy and binding; [design,
+      Access](design.md#access)), both kinds added to
+      `clusters/homelab/bootstrap/project-platform.yaml`,
+      the resources and the `configMapGenerator` `cnpg-maintenance-script`
       with `disableNameSuffixHash: true` in
       `platform/tuppr/upgrades/kustomization.yaml`,
       `tests/bash/test_cnpg_maintenance.sh`,
       `tests/test_cnpg_maintenance.py` (no rendered Cluster sets
-      `nodeMaintenanceWindow`; the ClusterRole's exact rules),
+      `nodeMaintenanceWindow`; the ClusterRole's exact rules; the policy
+      and its `Deny` binding),
       `scripts/ci/cnpg-maintenance-kind.sh` and the job `cnpg-maintenance`
       in `.github/workflows/ci.yaml`, needed by `ci`, with its path filter
       ([design, Proof](design.md#proof)), `task render`.
       The TalosUpgrade is not changed.
       Check: `ci` green with the job `cnpg-maintenance` run (not skipped)
-      and passing; `tests/run-bash-tests.sh` and the pytest pass;
+      and passing, the denied `spec.instances` and annotation patches in
+      its log; `tests/run-bash-tests.sh` and the pytest pass;
       Application `tuppr` `Synced` and `Healthy`;
       `kubectl -n system-upgrade get serviceaccount/cnpg-maintenance configmap/cnpg-maintenance-script`
-      and `kubectl get clusterrole/cnpg-maintenance clusterrolebinding/cnpg-maintenance`
-      list the four objects; no new alerts.
-      [2.1-2.3, 3.1, 3.2, 4.1-4.4, 6.1]
+      and `kubectl get clusterrole/cnpg-maintenance clusterrolebinding/cnpg-maintenance validatingadmissionpolicy/cnpg-maintenance-window-only validatingadmissionpolicybinding/cnpg-maintenance-window-only`
+      list the six objects; no new alerts.
+      [2.1-2.3, 3.1, 3.2, 3.4, 4.1-4.4, 6.1]
 - [ ] 2. Drain with the hooks, first on `homelab-w-1` (**live**, node
       work, window). Areas: `platform/`, `tests/`, `docs/`. Model:
       claude-opus-5.5 high.
       Files: `platform/tuppr/upgrades/talos-upgrade.yaml` (`nodrain`
       removed, `waitForVolumeDetach: true`, the two hooks, the Cluster
-      health check, `nodeSelector` `kubernetes.io/hostname: homelab-w-1`,
+      health check,
+      `nodeSelector: {matchLabels: {kubernetes.io/hostname: homelab-w-1}}`,
       the comments; [design, The hooks](design.md#the-hooks),
       [The drain](design.md#the-drain), [The health check between
       nodes](design.md#the-health-check-between-nodes)), the TalosUpgrade
-      cases in `tests/test_cnpg_maintenance.py`, the hook Job and
-      `Draining` cases in `tests/prometheus/tuppr_test.yaml`,
-      `docs/talos-cheatsheet.md`, `docs/talos.md` and
-      `docs/runbooks/alerts/TalosUpgradeStuck.md` ([design,
-      Docs](design.md#docs)), `task render`.
+      cases in `tests/test_cnpg_maintenance.py` (the selector's shape
+      included), the `hook-failed` rule and the separate `Draining`
+      `job-hung` rule in
+      `platform/kube-prometheus-stack/routes/tuppr-alerts.yaml` ([design,
+      Failure handling](design.md#failure-handling)), their cases in
+      `tests/prometheus/tuppr_test.yaml`, `docs/talos-cheatsheet.md`,
+      `docs/talos.md` and `docs/runbooks/alerts/TalosUpgradeStuck.md`
+      ([design, Docs](design.md#docs)), `task render`.
       Before merging: the TalosUpgrade suspended and a version pending
       (on 2026-12-23 both hold, #2851; if not, [design, The live
-      runs](design.md#the-live-runs)); record the PVC names and UIDs of
-      the nine instances; `scripts/maintenance-silence.sh node/homelab-w-1
-      1h "<PR>"`. After merging, in the window:
+      runs](design.md#the-live-runs)); every Argo CD Application
+      `Healthy` (on 2026-12-23 `signoz` is Degraded until #2886); a ZFS
+      snapshot `pre-cnpg-drain-<yyyymmdd>` of the Immich library zvol and
+      the restic snapshot under 24 hours; record the PVC names and UIDs of
+      the nine instances; `scripts/maintenance-silence.sh cluster 1h
+      "<PR>"`. After merging, in the window: start the hook capture
+      ([design, The live runs](design.md#the-live-runs)), then
       `kubectl annotate talosupgrade cluster tuppr.home-operations.com/suspend-`.
       Check: the run `Completed` with `homelab-w-1` alone on the target;
-      the pre-hook and post-hook Jobs (`app.kubernetes.io/name=talos-upgrade-hook`)
-      Complete, their logs saved in the PR before their 300 s TTL; the
-      tuppr log has `Draining node before upgrade` and `Waiting for
-      volumes to detach before reboot` for `homelab-w-1`; the upgrade
-      Job's args contain `--drain=false`; while the window was on, the
-      nine primary PDBs were gone and the Applications `home`, `immich`,
-      `keycloak`, `mealie`, `seerr` and `theater` stayed `Synced`; after
-      the run, no Cluster has `nodeMaintenanceWindow`, the nine primary
-      PDBs exist with `minAvailable: 1`, every Cluster `Ready` and
-      `ContinuousArchiving` true, the PVC UIDs unchanged; no
-      `Multi-Attach` event; `homelab-w-1` Ready and schedulable; no new
-      alerts; the silence expired.
+      `tuppr_hook_executions_total` up by one with `result="success"` for
+      `cnpg-maintenance-on` and `cnpg-maintenance-off`, and the captured
+      hook output (or the read-back of `off` by hand) in the PR; the tuppr
+      log has `Draining node before upgrade` and `Waiting for volumes to
+      detach before reboot` for `homelab-w-1`, and no `Volumes did not
+      detach before timeout`; every pod evicted from `homelab-w-1`
+      `Running` within 10 minutes of its eviction; the upgrade Job's args
+      contain `--drain=false`; while the window was on, the nine primary
+      PDBs were gone and the Applications `home`, `immich`, `keycloak`,
+      `mealie`, `seerr` and `theater` stayed `Synced`; after the run, no
+      Cluster has `nodeMaintenanceWindow`, the nine primary PDBs exist with
+      `minAvailable: 1`, every Cluster `Ready` and `ContinuousArchiving`
+      true, the PVC UIDs unchanged; `immich-server` `Running` and the
+      Immich public probe (`probe_success{job="blackbox-public"}` for
+      `media.lilalala.com`) green; `homelab-w-1` Ready and schedulable; no
+      new alerts; the silence expired; the capture loop's PID killed.
       [1.1-1.4, 2.1, 2.2, 2.4, 3.3, 4.1-4.3, 5, 6.2, 7]
 - [ ] 3. The control planes (**live**, node work, window). Areas:
-      `platform/`, `tests/`. Model: claude-opus-5.5 high.
+      `platform/`, `tests/`, `docs/`. Model: claude-opus-5.5 high.
       Files: `platform/tuppr/upgrades/talos-upgrade.yaml` (the
       `nodeSelector` removed), its case in `tests/test_cnpg_maintenance.py`,
-      `task render`.
+      the spread sentence in `docs/architecture.md` ([design,
+      Docs](design.md#docs)), `task render`.
       Before merging: the TalosUpgrade suspended and a version pending
-      for the control planes; the PVC UIDs recorded;
+      for the control planes; every Argo CD Application `Healthy` (on
+      2026-12-23 `signoz` is Degraded until #2886); the PVC UIDs recorded;
       `scripts/maintenance-silence.sh cluster 2h "<PR>"`. After merging,
-      in the window: resume the TalosUpgrade.
+      in the window: start the hook capture, then resume the TalosUpgrade.
       Check: the run `Completed`, every node on the target; for each
-      control plane, its CNPG instances evicted, started on another node
-      on the same PVC and `Ready` before the next node started (the
-      `HealthChecksPassed` events), each database's downtime (eviction to
-      `Ready`) in the PR; the post-hook Job Complete; after the run, the
-      checks of task 2 for all nine Clusters; etcd 3/3; no new alerts;
-      the silence expired. [1.1-1.3, 2.4, 3.3, 4.1, 4.2, 5, 6.2]
+      control plane, its CNPG instances evicted, started on another
+      control plane on the same PVC and `Ready` before the next node
+      started (the `HealthChecksPassed` events), each database's downtime
+      (eviction to `Ready`) in the PR; for each node, no `Volumes did not
+      detach before timeout` in the tuppr log and every evicted pod
+      `Running` within 10 minutes; `tuppr_hook_executions_total` up by one
+      with `result="success"` for both hooks; after the run, the checks of
+      task 2 for all nine Clusters, and
+      `kubectl get pods -A -l homelab.lilalala.com/spread=stateful -o wide`
+      recorded in the PR; etcd 3/3; no new alerts; the silence expired;
+      the capture loop's PID killed. [1.1-1.3, 2.4, 3.3, 4.1, 4.2, 5, 6.2]
 - [ ] 4. Close the spec. Areas: `.kiro/specs/`, `docs/`. Model:
       claude-opus-5.5 medium.
       Files: the drain requirements in the `platform-talos` area spec,
       each criterion naming its check; the decisions with their rejected
       options (the maintenance window, tuppr's drain, no
-      `ignoreDifferences`, the proof) in the "Why it is like this"
+      `ignoreDifferences`, the admission policy, the `hook-failed` alert,
+      the proof) in the "Why it is like this"
       section of `docs/talos.md`; every `.kiro/specs/cnpg-drain-on-upgrade`
       link repointed; the directory deleted; the closed line in the
       index, per [README](../README.md#closing-a-change-spec);

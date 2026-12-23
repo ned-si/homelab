@@ -36,7 +36,8 @@ State on 2026-12-23 (read live and in the tree):
   `theater/prowlarr-postgresql`, `theater/radarr-postgresql`,
   `theater/sonarr-postgresql`; and `signoz/chi-signoz-clickhouse-cluster`
   (`maxUnavailable: 1`), at 0 only because its one pod is in
-  CrashLoopBackOff (`currentHealthy: 0`, `desiredHealthy: 0`).
+  CrashLoopBackOff (`currentHealthy: 0`, `desiredHealthy: 0`). SigNoz is
+  being removed (#2886).
 - The CNPG instances run on the control planes (cp-1: mealie, sonarr;
   cp-2: immich, keycloak, seerr, lidarr; cp-3: home-assistant, prowlarr,
   radarr); `homelab-w-1` holds none.
@@ -69,6 +70,8 @@ Kubernetes upgrades, which do not reboot nodes. The full list is under
   creates for each Cluster.
 - **Pre-hook, post-hook**: Jobs tuppr runs in `system-upgrade` before the
   first node of a run and after the run reaches `Completed` or `Failed`.
+  tuppr counts each result in `tuppr_hook_executions_total` and then
+  deletes the Job and its pod at once.
 - **Maintenance script**: `platform/tuppr/upgrades/cnpg-maintenance.sh
   <on|off>`, the program both hooks run.
 
@@ -87,16 +90,20 @@ before the reboot instead of during it.
    true` and no `policy.nodrain` in the rendered TalosUpgrade)
 2. WHEN the drain has finished THEN tuppr SHALL wait for the node's CSI
    volumes to detach, up to 2 minutes, before the reboot. (live: the tuppr
-   log has `Waiting for volumes to detach before reboot`; no `Multi-Attach`
-   event in the run's window)
+   log has `Waiting for volumes to detach before reboot` and no `Volumes did
+   not detach before timeout` for the node; every pod evicted from it is
+   `Running` within 10 minutes of its eviction, so no `Multi-Attach` event
+   is older than 10 minutes)
 3. WHILE tuppr drains the node itself THE upgrade Job SHALL pass
    `--drain=false` to `talosctl upgrade`, so the node is not drained twice.
    (live: the upgrade Job's container args)
 4. IF the drain does not finish within tuppr's 10-minute drain timeout THEN
-   tuppr SHALL uncordon the node and retry the batch a minute later, and
-   `TalosUpgradeStuck` (`reason: job-hung`) SHALL page after 45 minutes in
-   phase `Draining`. (promtool: `tests/prometheus/tuppr_test.yaml`, a
-   `Draining` case)
+   tuppr SHALL uncordon the node, re-run the health checks and drain again
+   a minute later, and `TalosUpgradeStuck` (`reason: job-hung`) SHALL page
+   once the run has been `Draining` within every 15 minutes for 45 minutes,
+   the short `HealthChecking` phases between retries included. (promtool:
+   `tests/prometheus/tuppr_test.yaml`, a `Draining` case with short
+   `HealthChecking` dips)
 
 ## Requirement 2: Single-instance databases do not block the drain
 
@@ -110,7 +117,9 @@ on a PDB that can never allow an eviction.
    `spec.nodeMaintenanceWindow` to `{inProgress: true, reusePVC: true}` on
    every CNPG Cluster in the cluster, before any node is cordoned.
    (bash test `tests/bash/test_cnpg_maintenance.sh`; kind test
-   `scripts/ci/cnpg-maintenance-kind.sh`; live: the pre-hook Job Complete)
+   `scripts/ci/cnpg-maintenance-kind.sh`; live:
+   `tuppr_hook_executions_total{hook_name="cnpg-maintenance-on", result="success"}`
+   up by one and the captured hook output)
 2. WHEN the pre-hook has set the window THEN it SHALL wait until the primary
    PDB of every one-instance Cluster is gone, up to 2 minutes, and exit 0.
    (kind test: the PDB is gone and `kubectl drain` evicts the instance)
@@ -144,6 +153,13 @@ database.
 3. WHEN a run has finished THEN every database SHALL run on the PVC it ran
    on before the run. (live: the PVC names and UIDs of the nine instances
    before and after the run are equal)
+4. THE API server SHALL deny any update of a CNPG Cluster by the hook
+   ServiceAccount that changes its labels, its annotations or a `spec`
+   field other than `nodeMaintenanceWindow`. (kind test: as the
+   ServiceAccount, patching `spec.instances` or adding the annotation
+   `cnpg.io/hibernation` is denied with the policy's message, and the
+   window patch is allowed; pytest: the ValidatingAdmissionPolicy and its
+   binding with `validationActions: [Deny]` in the render)
 
 ## Requirement 4: Every run ends with the databases back to normal
 
@@ -159,13 +175,16 @@ that says which one is not.
 2. WHEN the post-hook has removed the window THEN it SHALL wait, up to
    15 minutes, until every Cluster has `Ready` and `ContinuousArchiving`
    true and its primary PDB exists, and exit 0. (kind test, with the
-   archiving check off; live: the post-hook Job Complete, nine primary PDBs
-   with `minAvailable: 1`)
+   archiving check off; live:
+   `tuppr_hook_executions_total{hook_name="cnpg-maintenance-off", result="success"}`
+   up by one, nine primary PDBs with `minAvailable: 1`)
 3. IF a Cluster is not back within 15 minutes THEN the post-hook SHALL exit
-   1 naming it, and `TalosUpgradeStuck` (`reason: job-failed`) SHALL page
-   for the hook Job; the run's outcome stays what it was. (bash test;
-   promtool: a failed hook Job owned by TalosUpgrade `cluster` fires
-   `TalosUpgradeStuck`)
+   1 naming it, and `TalosUpgradeStuck` (`reason: hook-failed`) SHALL page
+   from `tuppr_hook_executions_total{result="failure"}`, which tuppr counts
+   before it deletes the Job; the run's outcome stays what it was. (bash
+   test; promtool: a failure series that appears at 1 and a failure counter
+   that goes from 1 to 2 each fire `TalosUpgradeStuck` with `reason:
+   hook-failed`)
 4. WHEN a pre-hook fails or a node fails THEN the post-hook SHALL still
    run. (tuppr behaviour, upstream docs; bash test: `off` is idempotent and
    succeeds on Clusters that never had the window)
@@ -218,10 +237,14 @@ halfway is fixed from the docs alone.
    the two hooks and the CNPG health check, and SHALL no longer say that
    tuppr does not drain. (review; `grep -n 'No drain' docs/talos-cheatsheet.md`
    prints nothing)
-2. `docs/runbooks/alerts/TalosUpgradeStuck.md` SHALL say how to read a
-   failed hook Job's log (the Job is deleted 5 minutes after it finishes;
-   SigNoz keeps the log) and how to switch the window off by hand.
-   (review; repo-policy `alert-runbooks`)
+2. `docs/runbooks/alerts/TalosUpgradeStuck.md` SHALL describe the
+   `hook-failed` reason and say how to find the failing Cluster without
+   the hook's log, which tuppr deletes with the Job: the tuppr log line
+   `Hook job failed` names the hook, and `sh
+   platform/tuppr/upgrades/cnpg-maintenance.sh off` run from the Mac
+   (idempotent) switches the window off and prints each Cluster that is
+   not back and the condition it lacks. (review; repo-policy
+   `alert-runbooks`)
 3. The suspend steps in `docs/talos-cheatsheet.md` SHALL say that a run
    suspended after its pre-hook leaves the window on until the run resumes,
    and give the command that switches it off by hand. (review)
@@ -235,13 +258,15 @@ halfway is fixed from the docs alone.
 | Drain timeout | tuppr's fixed 10 minutes per node | `policy.drainTimeout` applies to `talosctl`'s drain only; 10 minutes cover CNPG's smart shutdown (180 s) and the slowest app stop |
 | Hook scope | Every CNPG Cluster in the cluster, for the whole run | tuppr has no per-node hook; listing every Cluster keeps a new database covered without a change here |
 | End of the window | The post-hook removes the field | The live Cluster matches git again; `inProgress: false` would leave a field git does not show |
-| Recovery check | Post-hook: `Ready`, `ContinuousArchiving` and the primary PDB, up to 15 minutes; a failure pages through `TalosUpgradeStuck` (`job-failed`) | A database left down or not archiving needs a person; the existing rule already pages on a failed Job owned by the TalosUpgrade |
+| Recovery check | Post-hook: `Ready`, `ContinuousArchiving` and the primary PDB, up to 15 minutes; a failure pages through a new `TalosUpgradeStuck` rule (`hook-failed`) on `tuppr_hook_executions_total{result="failure"}` | A database left down or not archiving needs a person; tuppr deletes a finished hook Job at once, so kube-state-metrics rarely sees it fail and the `job-failed` rule cannot be relied on for hooks |
+| Hook identity | RBAC plus a ValidatingAdmissionPolicy that lets the ServiceAccount change `spec.nodeMaintenanceWindow` only | `patch` cannot be narrowed to one field by RBAC, and the token sits in a pod of a third-party image; the policy runs in the API server, with no webhook to fail open ([design, Access](design.md#access)) |
 | Between nodes | A tuppr health check on every Cluster's `Ready` | The next node waits for the database that just moved |
 | Argo CD | No `ignoreDifferences` | No Cluster manifest sets the field, so Argo CD's diff ignores it; a pytest keeps it out of git ([design, Argo CD](design.md#argo-cd)) |
-| ClickHouse PDB | Unchanged | `maxUnavailable: 1` allows the eviction of a healthy pod, and the default `IfHealthyBudget` policy allows the eviction of its unhealthy one |
+| ClickHouse PDB | Unchanged | SigNoz is removed by #2886; while it is there, `maxUnavailable: 1` allows the eviction of a healthy pod, and the default `IfHealthyBudget` policy allows the eviction of its unhealthy one |
 | Proof | A kind job against the real CNPG chart, then a first run on `homelab-w-1` only, then the control planes | The Talos rehearsal runs `talosctl upgrade` directly, with no tuppr, no CSI and no CNPG ([design, Proof](design.md#proof)) |
-| Silences | `scripts/maintenance-silence.sh` for the two live runs | tuppr's `silences` needs the chart's Alertmanager connection, which is not configured |
-| Window for the live runs | Weekdays 09:00-16:59 Zurich, operator reachable, etcd snapshot first, backups under 24 h | Node work (run conventions) |
+| Silences | `scripts/maintenance-silence.sh cluster` for both live runs (1 h, then 2 h) | Each drain moves the pods of many namespaces (the `homelab-w-1` run moves Immich, the *arr apps and evcc); tuppr's `silences` needs the chart's Alertmanager connection, which is not configured |
+| Immich library before the `homelab-w-1` run | A ZFS snapshot `pre-cnpg-drain-<yyyymmdd>` of the library zvol (PVC `immich/immich-data`), plus the restic snapshot under 24 h | The drain detaches the photo library volume and attaches it on another node: a move of Immich data, which run conventions protect with a fresh snapshot ([docs/backups.md](../../../docs/backups.md#pre-change-snapshots)) |
+| Window for the live runs | Weekdays 09:00-16:59 Zurich, operator reachable, etcd snapshot first, backups under 24 h, every Argo CD Application `Healthy` | Node work (run conventions); the TalosUpgrade's Application check holds a run in `HealthChecking` otherwise |
 
 ## Out of scope
 
@@ -254,7 +279,7 @@ halfway is fixed from the docs alone.
   stay unrestricted (operator, 2026-11-02).
 - tuppr's Alertmanager silences (`silences.*` chart values).
 - Resuming tuppr and closing the node config drift: #2851.
-- SigNoz's ClickHouse crash loop and its PDB.
+- SigNoz and its ClickHouse PDB: removed by #2886.
 - Limiting tuppr's health-check read access: the chart's default
   `rbac.healthCheckRules` lets the controller read every resource,
-  Secrets included.
+  Secrets included (#2970).
