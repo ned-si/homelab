@@ -552,7 +552,8 @@ with its `PlexOnlineToken`:
 
 ## Indexers
 
-Prowlarr syncs its indexers to Sonarr and Radarr (full sync). The set is
+Prowlarr syncs its indexers to Sonarr, Radarr and Lidarr (full sync; Lidarr
+gets only those with music categories, #2264). The set is
 `EXPECTED` in `scripts/check-indexers.sh`:
 
 | Indexer | Privacy | State |
@@ -715,7 +716,7 @@ Anime series are in the same Sonarr as series type `anime`, with the profile
 The definition waits 2 seconds between requests and sends the configured
 category on every request; Prowlarr then filters the results by the
 request's categories, so `0_0` keeps Literature reachable for manga searches.
-Prowlarr syncs it to Sonarr and Radarr like the other indexers, as
+Prowlarr syncs it to Sonarr, Radarr and Lidarr like the other indexers, as
 `Nyaa.si (Prowlarr)`; Sonarr's copy has categories 5000 and anime categories
 5070. `scripts/check-indexers.sh` expects it: `ok   Nyaa.si ... public ...
 profile=Standard (auto)`, without `books`.
