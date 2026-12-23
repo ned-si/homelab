@@ -489,17 +489,18 @@ alertmanager:
         target_matchers:
           - alertname =~ "RuntimeEscapeToHost|RuntimeKernelModuleLoad"
         equal: [hook, namespace, workload, binary, node]
-      # The worse alert of the same object hides the milder one.
+      # The worse alert of the same object hides the milder one. A
+      # certificate's namespace is `exported_namespace` (routes/alerts.yaml).
       - source_matchers:
           - alertname = "CertificateExpiringVerySoon"
         target_matchers:
           - alertname =~ "CertificateExpiringSoon|CertificateNotReady"
-        equal: [namespace, name]
+        equal: [exported_namespace, name]
       - source_matchers:
           - alertname = "CertificateExpiringSoon"
         target_matchers:
           - alertname = "CertificateNotReady"
-        equal: [namespace, name]
+        equal: [exported_namespace, name]
       - source_matchers:
           - alertname = "PersistentVolumeCriticallyFull"
         target_matchers:
