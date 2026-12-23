@@ -316,6 +316,43 @@ kubectl -n theater logs job/$(kubectl -n theater get jobs -o name \
 Expected: `torrents <n>, copied <n>, skipped <n> (<reason> <n>, ...), pending <n>`.
 A volume still `pending` is copied on the next runs.
 
+## Comic reader
+
+Calibre-Web reads CBZ in the browser with its kthoom reader. Two of its
+files are replaced by patched copies from `apps/books/reader/`, mounted
+with `subPath` from the ConfigMap `calibre-web-reader`:
+
+| File under `/app/calibre-web-automated/` | Change |
+|---|---|
+| `cps/templates/readcbr.html` | The viewport allows pinch-zoom (upstream sets `user-scalable=no`) |
+| `cps/static/js/kthoom.js` | Only the current page holds a decoded canvas (long strip: the current page and 2 on each side); the other canvases are empty and keep their page's size; sidebar thumbnails load lazily |
+
+Upstream decodes every page into a full-size canvas: a 47-page album at
+2400 px needs about 760 MB of canvas, more than a phone tab can hold. The
+reader still downloads the whole CBZ before it shows page 1.
+
+`cwa-init` logs `Read-only file system` for the two files on every start
+(its `chown -R` of `/app/calibre-web-automated`) and carries on.
+
+`tests/test_calibre_reader.py` holds the CWA tag the copies are based on
+and the sha256 of the two upstream files at that tag. When the image is at
+another tag, the test fetches the files at that tag from GitHub and fails
+if either changed. To re-base:
+
+1. Diff each upstream file between the base tag and the new one:
+
+   ```sh
+   f=cps/static/js/kthoom.js   # then cps/templates/readcbr.html
+   u=https://raw.githubusercontent.com/crocodilestick/Calibre-Web-Automated
+   diff -u <(curl -sS "$u/<base-tag>/$f") <(curl -sS "$u/<new-tag>/$f")
+   ```
+
+2. Apply the upstream change to the copy in `apps/books/reader/`.
+3. Set `BASE` and `UPSTREAM` in the test to the new tag and to
+   `curl -sS "$u/<new-tag>/$f" | shasum -a 256`.
+4. On a phone: open a comic, pinch-zoom, turn pages, rotate, switch to
+   the long strip and scroll through it.
+
 ## Kindle
 
 A Kindle over USB reads AZW3, MOBI and PDF, not EPUB or CBZ. Calibre-Web
@@ -396,6 +433,11 @@ The audiobook and podcast files are not backed up, like the media library.
   MOBI output needs Amazon's Kindle Previewer (Windows and macOS) or the
   discontinued x86 KindleGen, so it cannot run in the arm64 cluster.
 
+- Comics on phones through a patched Calibre-Web reader rather than an
+  OPDS comic app or a second reader: Calibre-Web's OPDS takes a local
+  password per person, which bypasses Keycloak, and Komga was dropped
+  ([decisions](decisions.md)). The cost is two upstream files to re-base
+  when CWA changes them ([Comic reader](#comic-reader)).
 - One `books` namespace for the book apps: they share the library and its
   NFS volume. The alternative, adding them to `theater`, would mix two
   unrelated stacks in one Application.

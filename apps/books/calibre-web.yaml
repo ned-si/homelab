@@ -140,10 +140,22 @@ spec:
             - name: library
               mountPath: /cwa-book-ingest
               subPath: books/ingest
+            # The comic reader, patched for phones (docs/books.md#comic-reader).
+            - name: reader
+              mountPath: /app/calibre-web-automated/cps/templates/readcbr.html
+              subPath: readcbr.html
+              readOnly: true
+            - name: reader
+              mountPath: /app/calibre-web-automated/cps/static/js/kthoom.js
+              subPath: kthoom.js
+              readOnly: true
       volumes:
         - name: config
           persistentVolumeClaim:
             claimName: calibre-web-config
+        - name: reader
+          configMap:
+            name: calibre-web-reader
         # Inline, like the theater apps. SITE-SPECIFIC: the NAS address.
         - name: library
           nfs:

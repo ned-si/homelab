@@ -97,6 +97,14 @@ spec:
         - mountPath: /cwa-book-ingest
           name: library
           subPath: books/ingest
+        - mountPath: /app/calibre-web-automated/cps/templates/readcbr.html
+          name: reader
+          readOnly: true
+          subPath: readcbr.html
+        - mountPath: /app/calibre-web-automated/cps/static/js/kthoom.js
+          name: reader
+          readOnly: true
+          subPath: kthoom.js
       initContainers:
       - command:
         - sh
@@ -143,6 +151,9 @@ spec:
       - name: config
         persistentVolumeClaim:
           claimName: calibre-web-config
+      - configMap:
+          name: calibre-web-reader-5m42kf8gh5
+        name: reader
       - name: library
         nfs:
           path: /mnt/homelab/k8s/nfs

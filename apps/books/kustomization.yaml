@@ -11,6 +11,13 @@ resources:
   # restic CronJobs for the config volumes and the ebook library, plus the
   # monthly prune.
   - backup.yaml
+# Calibre-Web's comic reader patched for phones, mounted over the upstream
+# files (docs/books.md#comic-reader). The name hash restarts the pod on a change.
+configMapGenerator:
+  - name: calibre-web-reader
+    files:
+      - reader/readcbr.html
+      - reader/kthoom.js
 
 # After every sync: every Service answers on its health endpoint.
 components:
