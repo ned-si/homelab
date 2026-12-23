@@ -5,8 +5,10 @@ merged with `scripts/pr-merge.sh`; CI is the gate. Tasks marked **live**
 restart apps or change admission and merge only on weekdays 09:00-16:59
 Zurich, after `scripts/maintenance-silence.sh <namespace> 30m
 "read-only-root-filesystem task <n>, PR #<pr>"` (expired with `--expire
-<id>` once the checks pass); task 6 (Keycloak) and task 12 (Deny) only
-with the operator reachable. No task is one-way and none touches a
+<id>` after the 15-minute checks); task 6 (Keycloak) and task 12 (Deny)
+only with the operator reachable. The 24-hour log read of a container
+task (Requirement 3.4) goes into the PR body of the next container task,
+which starts only after it prints 0; task 10's goes into task 12's. No task is one-way and none touches a
 claim, so no ad-hoc backup (24 h rule); no node work, so no etcd
 snapshot. No task writes to the cluster outside Argo CD; the inventory
 runs are read-only. "No new alerts" means `ALERTS{alertstate="firing"}`
@@ -40,8 +42,10 @@ none of these areas is CI-strong, so every task is on Opus.
       Files: `scripts/ro-rootfs-inventory.sh` ([design,
       Inventory](design.md#inventory)), `tests/bash/test_ro_rootfs_inventory.sh`
       (fake `kubectl` and `talosctl`: a writable container, kubelet and
-      volume mount points dropped, a whiteout shown as `deleted`, a
-      read-only root and a missing upper directory exiting 1, any call
+      volume mount points dropped, a whiteout shown as `deleted`, the
+      image files of a written directory shown as `image` lines from the
+      lower layers, a read-only root and a missing upper directory
+      exiting 1, any call
       other than `kubectl get`, `talosctl read` or `talosctl ls`
       refused), `docs/runbooks/read-only-root.md` ([design, Docs](design.md#docs))
       and its row in `docs/runbooks/README.md`.
@@ -74,18 +78,31 @@ none of these areas is CI-strong, so every task is on Opus.
       `deploy/`, `ci/`. Model: claude-opus-5.5 high.
       Files: `platform/keycloak/deployment.yaml` (`kc-seed` and `kc-build`
       init containers, `kc-lib` 1Gi, `kc-data` and `tmp` 64Mi,
-      `start --optimized`, [design, Keycloak](design.md#keycloak)), its
-      gap line, `task render`.
-      Check: the container checks; a sign-in through
+      `start --optimized`, [design, Keycloak](design.md#keycloak); each
+      of the three `image:` lines preceded by `# renovate:
+      datasource=docker depName=quay.io/keycloak/keycloak`, with the same
+      `tag@digest`; the build options listed from `kc.sh show-config` or
+      the 26.8.4 configuration reference), its gap line, `task render`.
+      The local run is the four-step Docker volume run of [design,
+      Inventory](design.md#inventory).
+      Check: `grep -c 'image: quay.io/keycloak/keycloak:26'
+      platform/keycloak/deployment.yaml` prints 3, each line after the
+      comment, and `node scripts/renovate-dryrun.js` passes; the
+      container checks; a sign-in through
       `auth.lilalala.com` to two apps; the log shows no build step and no
       build-time option warning; `probe_success{app="auth"}` stays 1
       after the restart; no new alerts. [2.3, 3.1-3.5]
 - [ ] 7. Paperless (**live**). Areas: `apps/`, `deploy/`, `ci/`. Model:
       claude-opus-5.5 high.
       Files: `apps/paperless/deployment.yaml` (read-only root, `/run`
-      64Mi, `/tmp` 2Gi), its gap line, `task render`.
-      Check: the container checks; a multi-page scan dropped into the
-      consume folder is OCR'd and searchable. [2.3, 3.1-3.5]
+      64Mi, `/tmp` 2Gi, env
+      `S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES=1`, [design,
+      Per container](design.md#per-container)), its gap line, `task render`.
+      Check: the container checks; the container log has the s6 warning
+      that `/run` belongs to uid 0 instead of 1000, is world-writable and
+      that it was instructed to accept it, and no `fatal`; a multi-page
+      scan dropped into the consume folder is OCR'd and searchable.
+      [2.3, 3.1-3.5]
 - [ ] 8. Audiobookshelf (**live**, `books`). Areas: `apps/`, `deploy/`,
       `ci/`. Model: claude-opus-5.5 high.
       Files: `apps/books/audiobookshelf.yaml` (read-only root,
@@ -94,38 +111,57 @@ none of these areas is CI-strong, so every task is on Opus.
       and an audiobook plays. [2.3, 3.1-3.5]
 - [ ] 9. Immich server and machine learning (**live**). Areas: `apps/`,
       `ci/`. Model: claude-opus-5.5 high.
-      Files: `apps/immich/values.yaml` (read-only root and the scratch
-      volumes of [design, Per container](design.md#per-container) for
-      `server` and `machine-learning`; `immich-data` untouched), their two
-      gap lines.
+      Files: `apps/immich/values.yaml` (read-only root; `server`: `/tmp`,
+      `/cache`, `/config`, `/data`; `machine-learning`: `/tmp`; [design,
+      Per container](design.md#per-container); `immich-data` untouched),
+      their two gap lines.
       Check: the container checks on both; a photo upload gets its
       thumbnail and a smart search returns it. [2.3, 3.1-3.5]
 - [ ] 10. Jellyfin (**live**, `theater`). Areas: `apps/`, `deploy/`,
       `ci/`. Model: claude-opus-5.5 high.
-      Files: `apps/theater/jellyfin.yaml` (read-only root and its scratch
-      volumes), its gap line, `task render`.
+      Files: `apps/theater/jellyfin.yaml` (read-only root; `/tmp`,
+      `/var/tmp`, `/var/cache/fontconfig`, `/root/.aspnet`,
+      `/jellyfin/Dictionaries`), its gap line, `task render`.
       Check: the container checks; a film plays in the browser with a
       transcode. [2.3, 3.1-3.5]
 - [ ] 11. The exceptions (**live**, in Audit). Areas: `policies/kyverno/`,
       `deploy/`. Model: claude-opus-5.5 high.
-      Files: `require-ro-rootfs` in the `policyRefs` of
-      `democratic-csi-controller.yaml`, `democratic-csi-node.yaml`,
-      `signoz-clickhouse-operator.yaml` and `tetragon.yaml`; new
-      `signoz.yaml`, `calibre-web.yaml`, `theater-root-profile.yaml` and
-      their kustomization lines in `policies/kyverno/exceptions/`
-      ([design, Exceptions and Deny](design.md#exceptions-and-deny)),
-      `task render`.
-      Check: `scripts/ci/kyverno.sh` green; with `require-ro-rootfs`
-      added to `BLOCKING` locally (not committed), `scripts/ci/kyverno.sh`
-      reports no finding of it; the live PolicyReports show `skip` for
-      the excepted workloads. [4.1]
+      Files: new `democratic-csi-ro-rootfs.yaml`, `signoz-ro-rootfs.yaml`,
+      `tetragon-ro-rootfs.yaml`, `calibre-web-ro-rootfs.yaml`,
+      `theater-ro-rootfs.yaml` and their kustomization lines in
+      `policies/kyverno/exceptions/` ([design, Exceptions and
+      Deny](design.md#exceptions-and-deny)); the existing probes
+      exceptions unchanged; `require-ro-rootfs` and the new files in
+      `policies/kyverno/tests/exceptions/` with cases: a Pod
+      `iscsi-democratic-csi-controller-<hash>-<id>`, a Pod
+      `radarr-<hash>-<id>` labelled `radarr` and a Pod in `signoz`
+      without a read-only root give `skip`; a writable Pod
+      `radarr-postgresql-1` and a writable `theater` Pod labelled
+      `jellyfin` give `fail`; `task render`.
+      Check: `scripts/ci/kyverno.sh` green; run as CI does, with
+      `KYVERNO_EXTRA` set to the `render_apps.py` output (the
+      `render-policy` directory `scripts/ci/repo-policy.sh` writes under
+      `RUNNER_TEMP`) and `require-ro-rootfs` added to `BLOCKING` locally
+      (not committed), it reports no finding of it; after the sync the
+      live PolicyReports show `skip` for the excepted workloads and
+      `scripts/kyverno-deny-readiness.sh require-ro-rootfs` prints
+      `K1 ok`. [4.1]
 - [ ] 12. `require-ro-rootfs` to Deny (**live**, operator reachable).
       Areas: `infrastructure/`, `scripts/ci/`, `policies/kyverno/`,
       `deploy/`. Model: claude-opus-5.5 high.
       Precondition: `scripts/kyverno-deny-readiness.sh require-ro-rootfs`
-      prints `READY` at least 7 days after task 10 merged, and the log
-      store shows no `Read-only file system` line from the in-scope
-      containers over those 7 days (both outputs in the PR body).
+      prints `READY` at least 7 days after task 10 merged; for each of
+      the ten containers, `kubectl -n <namespace> logs <pod> -c
+      <container> --since=168h | grep -c 'Read-only file system'` prints
+      0 and
+      `increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
+      is 0, or, for a container that restarted, the SigNoz logs query
+      `body CONTAINS 'Read-only file system'` over 7 days in its namespace
+      returns nothing. The PR body carries every output, task 10's
+      24-hour read, and a line per run-time Pod creator (trivy-operator,
+      tuppr, CloudNativePG) confirming at its pinned version that it sets
+      a read-only root ([design, Exceptions and
+      Deny](design.md#exceptions-and-deny)).
       Files: the policy in the `[Deny]` patch of
       `infrastructure/kyverno-policies/kustomization.yaml`, `BLOCKING` in
       `scripts/ci/kyverno.sh`, a pass and a fail case in

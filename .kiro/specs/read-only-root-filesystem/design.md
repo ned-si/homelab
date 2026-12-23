@@ -32,14 +32,20 @@ the overlay upper directory on the node. `scripts/ro-rootfs-inventory.sh
 2. `talosctl -n <ip> read /run/containerd/io.containerd.runtime.v2.task/k8s.io/<id>/init.pid`:
    the container's first process.
 3. `talosctl -n <ip> read /proc/<pid>/mountinfo`: the root mount's
-   `upperdir=` and every mount point of the container. A root mounted
-   `ro` means the container is already read-only: exit 1.
+   `upperdir=` and `lowerdir=` layers and every mount point of the
+   container. A root mounted `ro` means the container is already
+   read-only: exit 1.
 4. `talosctl -n <ip> ls -l -r <upperdir>`: every entry with its size.
 5. Drop the mount points and the empty directories the runtime created to
    hold them (`/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`,
    `/run/secrets/kubernetes.io`, each volume's mount path), keep overlay
    whiteouts as `deleted` (a deletion is a write too), and print
    `<path> <bytes>` with a total per top-level directory.
+6. For every directory printed in step 5, `talosctl -n <ip> ls -l -r
+   <lowerdir>/<path>` over each lower layer: the image's own files at
+   that path, printed as `image <path> <bytes>` (none means the app
+   created the directory). These are the files a scratch volume at that
+   path would hide, the evidence for Requirement 3.3.
 
 Every call is a read; the script lists names and sizes and never reads a
 file's content. It is the same evidence `docker diff` gives locally, from
@@ -56,11 +62,11 @@ failing containers, kubelet and volume mount points left out:
 | `mealie/mealie` | nothing |
 | `syncthing/syncthing` | nothing |
 | `keycloak/keycloak` | `/opt/keycloak/lib` (176 MB, the start-time build), `/opt/keycloak/data` (0.8 MB: `tmp/kc-gzip-cache`, `transaction-logs`), `/tmp` (`hsperfdata_keycloak`, `uploads`, `vertx-cache`) |
-| `paperless/paperless` | `/run` (s6 service and state files, about 30 kB), `/tmp` (`paperless/`, `pymp-*`) |
+| `paperless/paperless` | `/run` (s6 service and state files, about 30 kB; the image ships only an empty `/run/adduser` and an empty `/run/lock`), `/tmp` (`paperless/`, `pymp-*`) |
 | `books/audiobookshelf` | `/app/client-react/.next/cache` (an empty directory it created) |
 | `immich/immich-server` (`main`) | `/tmp`; empty directories `/cache`, `/config`, `/data` |
 | `immich/immich-machine-learning` (`main`) | `/tmp` |
-| `theater/jellyfin` | `/jellyfin/Dictionaries` (empty), `/root/.aspnet/DataProtection-Keys` (one key, 1 kB), `/var/cache/fontconfig` (243 kB), `/tmp/jellyfin`, `/var/tmp` |
+| `theater/jellyfin` | `/jellyfin/Dictionaries` (empty, created by the app: the image does not ship it), `/root/.aspnet/DataProtection-Keys` (one key, 1 kB), `/var/cache/fontconfig` (243 kB; the image ships three `*-le64.cache-9` files there, which Jellyfin's font cache rebuilds), `/tmp/jellyfin`, `/var/tmp` |
 | `theater/{bazarr,lidarr,prowlarr,qbittorrent,radarr,sonarr}` (hotio) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/s6-overlay/...`, `/run`, `/tmp`, `/var/tmp` |
 | `theater/lazylibrarian` (LinuxServer) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/s6-overlay/...`, `/app`, `/defaults`, `/run`, `/tmp` |
 | `books/calibre-web` (Calibre-Web Automated) | `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/localtime`, `/etc/timezone`, `/etc/ImageMagick-6/policy.xml`, files under `/app/calibre-web-automated`, `/root/.config` |
@@ -70,13 +76,40 @@ Each task re-runs the script before it switches a container (the
 inventory may have changed with an image update) and puts the output in
 its PR body.
 
-The local check: `docker run --rm --read-only --user <uid>:<gid>
---tmpfs /tmp --tmpfs <path> ... -e <non-secret env> <image>@<digest>` on
-the operator's Mac (Docker 29.10.2, arm64, so the same image variant as
-the nodes), watched until the app has gone past the start steps that
-write. A start that later fails on a missing database or Secret is
-expected; a `Read-only file system` line names a path the inventory
-missed.
+The local check runs on the operator's Mac (Docker 29.10.2, arm64, so
+the same image variant as the nodes) and reproduces the container's
+`securityContext` and its `emptyDir`s:
+
+```sh
+docker run --rm --read-only --user <uid>:<gid> \
+  --cap-drop ALL [--cap-add <each capabilities.add of the pod>] \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,exec,mode=0777 --tmpfs <path>:rw,exec,mode=0777 ... \
+  -e <non-secret env> ... <image>@<digest>
+```
+
+A plain `--tmpfs <path>` is not enough: it gives a sticky 1777
+directory mounted `noexec`, while an `emptyDir` is a root-owned 0777
+directory without the sticky bit, executable, on disk. The difference
+decides whether an s6 image boots under a non-root uid (Paperless,
+[Per container](#per-container)). The run is watched until the app has
+gone past the start steps that write. A start that later fails on a
+missing database or Secret is expected; a `Read-only file system` line
+names a path the inventory missed.
+
+Keycloak's seeded, read-only lib needs a Docker volume, because a tmpfs
+cannot be filled and then mounted read-only. Every run uses `--read-only`
+and the flags above:
+
+1. `docker volume create kc-lib`.
+2. The seed: `-v kc-lib:/seed`, entrypoint `cp`, arguments `-a
+   /opt/keycloak/lib/. /seed/`. It also shows that the image has `cp`.
+3. The build: `-v kc-lib:/opt/keycloak/lib`, tmpfs at
+   `/opt/keycloak/data` and `/tmp`, the build options only, `build`.
+4. The start: `-v kc-lib:/opt/keycloak/lib:ro`, the same tmpfs mounts,
+   `start --optimized` with the start options (the start fails later on
+   the missing database, which is expected), then `docker volume rm
+   kc-lib`.
 
 Rejected:
 
@@ -111,9 +144,16 @@ an inventory taken on a quiet day may not show it.
   was rejected for that reason.
 - Same lifetime as the writable layer: kept across container restarts,
   lost when the Pod is deleted. Nothing that survives a Pod today is lost.
+- One rule for the paths: every path of the inventory gets its volume,
+  64Mi unless its row below says otherwise. When several written paths
+  share a parent the image ships empty, the parent gets one volume.
 - A volume is never mounted over an image directory that holds files
-  (it would hide them), except Keycloak's lib below. When several written
-  paths share a parent the image ships empty, the parent gets one volume.
+  (it would hide them), with three exceptions: Keycloak's lib, seeded
+  below; Jellyfin's `/var/cache/fontconfig`, a font cache that
+  fontconfig rebuilds when it finds none; Paperless's `/run`, whose
+  image content (an empty `/run/adduser`, an empty `/run/lock`) is
+  runtime state the s6 init recreates. Step 6 of the inventory lists
+  what each mount hides, and the task's PR body carries that list.
 
 ## Per container
 
@@ -123,11 +163,22 @@ an inventory taken on a quiet day may not show it.
 | `mealie/mealie` | `/tmp` | |
 | `syncthing/syncthing` | `/tmp` | |
 | `keycloak/keycloak` | see [Keycloak](#keycloak) | `kc-lib` 1Gi |
-| `paperless/paperless` | `/run`, `/tmp` | `/tmp` 2Gi: Paperless's scratch directory (`/tmp/paperless`) holds the pages of a document while it is OCR'd, far above what a quiet day shows |
+| `paperless/paperless` | `/run`, `/tmp`; env `S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES=1` | `/tmp` 2Gi: Paperless's scratch directory (`/tmp/paperless`) holds the pages of a document while it is OCR'd, far above what a quiet day shows |
 | `books/audiobookshelf` | `/app/client-react/.next/cache`, `/tmp` | |
-| `immich/immich-server` | `/tmp`, and `/cache`, `/config`, `/data` if the image and the chart's mounts show the app creates them | |
+| `immich/immich-server` | `/tmp`, `/cache`, `/config`, `/data` | |
 | `immich/immich-machine-learning` | `/tmp` | |
-| `theater/jellyfin` | `/tmp`, `/var/tmp`, `/var/cache/fontconfig`, `/root/.aspnet`, and `/jellyfin/Dictionaries` if the image ships it empty | |
+| `theater/jellyfin` | `/tmp`, `/var/tmp`, `/var/cache/fontconfig`, `/root/.aspnet`, `/jellyfin/Dictionaries` | |
+
+Paperless runs s6-overlay v3 as uid 1000. An `emptyDir` at `/run` is
+owned by uid 0 with mode 0777 and no sticky bit, and the s6-overlay
+preinit refuses to boot on such a `/run` under a non-root uid unless
+`S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES` is non-zero. The
+s6-overlay README documents the variable for exactly this case; s6 then
+boots and logs a warning that `/run` belongs to uid 0, is world-writable
+and that it was instructed to accept it. The `/run` volume is private to
+the container, so "world-writable" reaches only its own processes.
+Rejected: `fsGroup` on the pod, which does not make the directory sticky
+and changes the group of every file on the Paperless claims.
 
 Immich's two containers change through `apps/immich/values.yaml` (the
 chart's `persistence` and `securityContext`); the others through their
@@ -139,10 +190,11 @@ layer to a scratch volume with the same lifetime.
 ## Keycloak
 
 `kc.sh start` without `--optimized` rebuilds Keycloak at every start,
-because the Deployment sets build options (`KC_DB`, `KC_CACHE`,
-`KC_HEALTH_ENABLED`, `KC_METRICS_ENABLED`, `KC_FEATURES`,
-`KC_FEATURES_DISABLED`); the build rewrites `/opt/keycloak/lib` (176 MB in
-the inventory). The Deployment becomes:
+because the Deployment sets build options (for example `KC_DB`,
+`KC_CACHE`, `KC_HEALTH_ENABLED`, `KC_METRICS_ENABLED`, `KC_FEATURES`,
+`KC_FEATURES_DISABLED`, and possibly `KC_EVENT_METRICS_USER_ENABLED`);
+the build rewrites `/opt/keycloak/lib` (176 MB in the inventory). The
+Deployment becomes:
 
 - Volume `kc-lib` (`emptyDir`, 1Gi), `kc-data` (`/opt/keycloak/data`,
   64Mi), `tmp` (`/tmp`, 64Mi).
@@ -157,10 +209,22 @@ the inventory). The Deployment becomes:
   today. Its probes and resources do not change; it starts faster, as
   the build now runs before it.
 
-The task takes the build options from Keycloak's configuration reference
-at the pinned version, and the local Docker run checks that `start --optimized` raises
-no "build-time option changed" warning. Every image update repeats the
-build in `kc-build`, so a Renovate bump needs no other change.
+The task lists the build options from `kc.sh show-config` or Keycloak's
+configuration reference at the pinned version (26.8.4), and the local
+Docker run ([Inventory](#inventory)) checks that `start --optimized`
+raises no "build-time option changed" warning and starts with the lib
+read-only.
+
+Every image update repeats the build in `kc-build`, as long as all three
+containers move together. The Renovate digest manager in
+`.github/renovate.json5` matches only an `image:` line right after a
+`# renovate: datasource=docker depName=...` comment, so each of the three
+`image:` lines (`kc-seed`, `kc-build`, `keycloak`) carries the same
+`# renovate: datasource=docker depName=quay.io/keycloak/keycloak` comment
+and the same `tag@digest`. Renovate puts updates of one dependency in one
+file into one branch, so a bump moves all three. An unannotated init
+image would stay on the old version, and `start --optimized` would run
+the new server against a lib built by the old one.
 
 Rejected:
 
@@ -217,26 +281,64 @@ volume this spec adds sets one, read in its PR.
 
 ## Exceptions and Deny
 
-Before the move, `PolicyException`s in `policies/kyverno/exceptions/`
-(namespace `kyverno`, one file per workload as today, each with
-`homelab/reason`) turn the remaining findings into `skip`:
+`require-ro-rootfs` matches Pods, and its autogen variant matches
+Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs and CronJobs.
+The live reports fail it on hashed names such as
+`iscsi-democratic-csi-controller-6788959c75-qd5jx`. An exception that
+names a Deployment exactly leaves its ReplicaSets and Pods failing, so
+READY's K1 would never print `ok`, and Deny would reject the next
+controller Pod of the storage driver. The existing probes exceptions
+(`democratic-csi-controller.yaml`, `signoz-clickhouse-operator.yaml`) do
+name Deployments exactly, because `require-probes` matches Deployments
+only; they stay as they are.
+
+Before the move, new `PolicyException`s in `policies/kyverno/exceptions/`
+(namespace `kyverno`, one file per Application, each with
+`homelab/reason` and its kustomization line) turn the remaining findings
+into `skip`:
 
 | File | Matches | Reason |
 | --- | --- | --- |
-| `democratic-csi-controller.yaml`, `democratic-csi-node.yaml` (existing, `require-ro-rootfs` added to `policyRefs`) | the CSI controller and node plugin | the storage driver of every volume; its chart sets no read-only root |
-| `signoz-clickhouse-operator.yaml` (existing, added) | the ClickHouse operator | chart workload; SigNoz is on trial (#801) |
-| `signoz.yaml` (new) | `signoz`, `signoz-otel-collector`, `chi-signoz-clickhouse-cluster-*`, `signoz-zookeeper`, `signoz-telemetrystore-migrator` | the same |
-| `tetragon.yaml` (existing, added) | the agent and operator | a privileged eBPF agent |
-| `calibre-web.yaml` (new) | `books/calibre-web` | root-profile s6 image (#<follow-up>) |
-| `theater-root-profile.yaml` (new) | the eight theater root-profile s6 images by name | the same |
+| `democratic-csi-ro-rootfs.yaml` | namespace `democratic-csi`, name `startsWith('iscsi-democratic-csi-')` | the storage driver of every volume (controller and node plugin); its chart sets no read-only root |
+| `signoz-ro-rootfs.yaml` | namespace `signoz`, any name | the whole Application is chart workloads (SigNoz, its collector, ClickHouse and its operator, ZooKeeper, the migrator Jobs, the helm test Pod `signoz-test-connection`); SigNoz is on trial (#801) |
+| `tetragon-ro-rootfs.yaml` | namespace `tetragon`, name `startsWith('tetragon')` | the Tetragon agent (a privileged eBPF agent) and the Tetragon operator, both from the chart |
+| `calibre-web-ro-rootfs.yaml` | namespace `books`, label `app.kubernetes.io/name` `calibre-web` | root-profile s6 image (#<follow-up>) |
+| `theater-ro-rootfs.yaml` | namespace `theater`, label `app.kubernetes.io/name` in `bazarr`, `lazylibrarian`, `lidarr`, `plex`, `prowlarr`, `qbittorrent`, `radarr`, `sonarr` | the same; never Jellyfin |
+
+The two root-profile files match on the `app.kubernetes.io/name` label,
+which the Deployment carries and its ReplicaSets and Pods inherit from
+the pod template, guarded with `has(object.metadata.labels)` and a key
+check. A name prefix would not do there: `radarr-` also matches the
+CloudNativePG Pods `radarr-postgresql-<n>`, and `bazarr-`, `plex-` and
+`qbittorrent-` match the `bazarr-nightly`, `bazarr-settings`,
+`plex-label-sync`, `qbittorrent-cleanup`, `qbittorrent-private-seed` and
+`qbittorrent-watchdog` Jobs, which all pass today and must stay checked.
+In the chart namespaces every workload is excepted anyway, so a prefix is
+enough.
 
 `kube-system` and `tailscale` need none: the webhooks skip them, and so
 does the readiness script. The exceptions sync in Audit; the live reports
-then show `skip` for those workloads.
+then show `skip` for those workloads, and READY's K1 prints `ok`.
+
+Pods that operators create at run time are not in any report when READY
+runs, so they meet Deny untested unless their creator sets the field.
+Those creators already do: trivy-operator's scan Jobs
+(`scanJobPodTemplateContainerSecurityContext.readOnlyRootFilesystem:
+true` in `platform/trivy-operator/values.yaml`), tuppr's upgrade Jobs in
+`system-upgrade` (its job builder sets `ReadOnlyRootFilesystem`) and
+CloudNativePG's instance and Job Pods (read-only root by default). The
+Deny PR confirms each at the pinned version.
 
 The move is one PR, when READY has printed `READY` at least 7 days after
-the last container switch and the log store has no `Read-only file
-system` line from an in-scope namespace over those 7 days: add
+the last container switch and no in-scope container logged `Read-only
+file system` over those 7 days. That read does not depend on which log
+store is in place (SigNoz is on trial, #801): per in-scope container,
+`kubectl -n <namespace> logs <pod> -c <container> --since=168h | grep -c
+'Read-only file system'` prints 0, and
+`increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
+is 0 for each, so no earlier instance's log is missing; a container that
+did restart is read in SigNoz instead (`body CONTAINS 'Read-only file
+system'` over 7 days in its namespace). Then add
 `require-ro-rootfs` to the `[Deny]` patch of
 `infrastructure/kyverno-policies/kustomization.yaml` and to `BLOCKING` in
 `scripts/ci/kyverno.sh`, and a `policies/kyverno/tests` case (a Pod
@@ -270,7 +372,8 @@ running old version and compare. The security area spec takes the check
 | --- | --- | --- |
 | Check and gaps (task 1) | `ci` green; `tests/test_repo_policy.py` covers a missing line, a stale line and an init container | revert the PR |
 | Inventory script (task 2) | `tests/bash/test_ro_rootfs_inventory.sh`; one real run on `immich/valkey` prints `/data/dump.rdb` | revert the PR |
-| Each container switch (tasks 3-10) | `ci` green (render, kubeconform, Kyverno, repo policy; `preprod` for the Valkeys); PostSync smoke passes; the Pod's PolicyReport shows `pass` for `require-ro-rootfs`; `kubectl get pod -o jsonpath='{.spec.containers[*].securityContext.readOnlyRootFilesystem}'` prints `true`; no `Read-only file system` in the container's log 24 hours later; no new alerts | auto-rollback on a degraded or failed sync; otherwise a revert PR. Nothing is one-way: the revert gives back the writable layer, and no data lives on a scratch volume |
-| Keycloak (task 6) | also: a sign-in to an app through `auth.lilalala.com`; the log has `--optimized` and no build step | as above; if Keycloak is down, Argo CD's UI login is too, so the revert goes through GitHub and the auto-rollback, and `kubectl` over the tailnet still works |
-| Exceptions (task 11) | `scripts/ci/kyverno.sh` green; the live reports show `skip` for the excepted workloads | revert the PR |
-| Deny (task 12) | READY before the merge and an hour after; the live policy shows `validationActions: [Deny]`; no `KyvernoDenied` | revert the PR (Audit again); if admission blocks a needed Pod, the Kyverno break-glass in `docs/runbooks/alerts/KyvernoDenied.md` |
+| Each container switch (tasks 3-10) | `ci` green (render, kubeconform, Kyverno, repo policy; `preprod` for the Valkeys); within 15 minutes: PostSync smoke passes, the Pod's PolicyReport shows `pass` for `require-ro-rootfs`, `kubectl get pod -o jsonpath='{.spec.containers[*].securityContext.readOnlyRootFilesystem}'` prints `true`, no new alerts; 24 hours later, no `Read-only file system` in the container's log (recorded in the next container task's PR body) | auto-rollback on a degraded or failed sync; otherwise a revert PR. Nothing is one-way: the revert gives back the writable layer, and no data lives on a scratch volume |
+| Keycloak (task 6) | also: a sign-in to an app through `auth.lilalala.com`; the log has `--optimized` and no build step; three annotated Keycloak `image:` lines | as above; if Keycloak is down, Argo CD's UI login is too, so the revert goes through GitHub and the auto-rollback, and `kubectl` over the tailnet still works |
+| Paperless (task 7) | also: the log has the s6 warning that it was instructed to accept a world-writable `/run`, and no `fatal` | as above |
+| Exceptions (task 11) | `scripts/ci/kyverno.sh` green with the Helm renders; the exceptions test skips a hashed Pod name and fails a neighbour; the live reports show `skip` for the excepted workloads; READY's K1 prints `ok` | revert the PR |
+| Deny (task 12) | the 7-day log and restart reads; READY before the merge and an hour after; the live policy shows `validationActions: [Deny]`; no `KyvernoDenied` | revert the PR (Audit again); if admission blocks a needed Pod, the Kyverno break-glass in `docs/runbooks/alerts/KyvernoDenied.md` |

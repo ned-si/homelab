@@ -128,19 +128,24 @@ guessed wrong and no volume is mounted for nothing.
    its volumes and the kubelet's own mount points, with its size in bytes,
    from the overlay upper directory found through `talosctl` (the
    container's `init.pid`, its `/proc/<pid>/mountinfo`, then `talosctl ls
-   -l -r`). It SHALL make only `kubectl get` and `talosctl read`/`ls`
-   calls, list names and sizes and never read a file's content.
-   (`tests/bash/test_ro_rootfs_inventory.sh` with fake `kubectl` and
-   `talosctl`)
+   -l -r`). For every directory it reports, it SHALL also print the
+   image's files at that path, read from the `lowerdir=` layers, as the
+   files a scratch volume there would hide. It SHALL make only `kubectl
+   get` and `talosctl read`/`ls` calls, list names and sizes and never
+   read a file's content. (`tests/bash/test_ro_rootfs_inventory.sh` with
+   fake `kubectl` and `talosctl`)
 2. WHEN the container already has a read-only root, or the inventory
    cannot find its upper directory, THE script SHALL say so and exit 1
    rather than print an empty list. (`tests/bash/test_ro_rootfs_inventory.sh`)
 3. BEFORE a container is switched, its task SHALL record its inventory,
    taken at least 24 hours after its last restart, in the PR body, and
    SHALL start the pinned image with `docker run --read-only` on the
-   operator's Mac (arm64), the pod's uid and non-secret environment, and
-   a tmpfs per listed path, to show that the start gets past the point
-   where it writes. (the PR body)
+   operator's Mac (arm64), with the pod's uid, capabilities,
+   `no-new-privileges` and non-secret environment, and a root-owned,
+   non-sticky, executable tmpfs (`mode=0777`, like an `emptyDir`) per
+   scratch path, to show that the start gets past the point where it
+   writes ([design, Inventory](design.md#inventory); Keycloak's seeded
+   lib with a Docker volume). (the PR body)
 4. NO inventory step SHALL `exec` into a pod, search a file system
    (`find /`, `grep -r /`) or read a canary decoy.
    (review; `docs/runbooks/canary-tokens.md#never-touch`)
@@ -164,20 +169,30 @@ cannot change what the image runs.
    row in [design, Per container](design.md#per-container) gives. (the
    render, read in the task's PR)
 3. A scratch volume SHALL never be mounted over a directory that holds
-   files of the image, except Keycloak's `/opt/keycloak/lib`, which an
-   init container of the same image fills before the app starts and the
-   app mounts read-only ([design, Keycloak](design.md#keycloak)).
+   files of the image, except (a) Keycloak's `/opt/keycloak/lib`, which
+   an init container of the same image fills before the app starts and
+   the app mounts read-only ([design, Keycloak](design.md#keycloak)),
+   (b) a cache the app rebuilds at start (Jellyfin's
+   `/var/cache/fontconfig`), and (c) runtime state the init recreates
+   (Paperless's `/run`: an empty marker file and an empty lock
+   directory). Each task's PR body SHALL list the image files its mounts
+   hide, from the inventory's listing of the lower directories.
    (the render; the inventory against the image)
 4. WHEN a task's pull request syncs THEN its PostSync smoke test SHALL
-   pass, the Pod's PolicyReport SHALL show `pass` for `require-ro-rootfs`,
-   and `kubectl -n <namespace> logs <pod> -c <container> --since=24h`
-   SHALL contain no `Read-only file system` 24 hours after the sync.
-   (live read in each task)
+   pass and the Pod's PolicyReport SHALL show `pass` for
+   `require-ro-rootfs` within 15 minutes, and `kubectl -n <namespace>
+   logs <pod> -c <container> --since=24h | grep -c 'Read-only file
+   system'` SHALL print 0 24 hours after the sync. That 24-hour read
+   SHALL be recorded in the PR body of the next container task, which
+   SHALL start only after it prints 0; the read for the last container
+   goes into the PR body of the Deny move. (live read in each task)
 5. A switched container SHALL keep its behaviour: what it wrote to its
    writable layer it writes to a scratch volume with the same lifetime
    (kept across container restarts, lost with the Pod), and its volumes,
-   uid, capabilities and probes SHALL be unchanged except Keycloak's
-   start command ([design, Keycloak](design.md#keycloak)).
+   uid, capabilities, probes and environment SHALL be unchanged except
+   Keycloak's start command ([design, Keycloak](design.md#keycloak)) and
+   Paperless's s6 variable for an `emptyDir` `/run`
+   ([design, Per container](design.md#per-container)).
    (the render diff in the task's PR)
 
 ## Requirement 4: The policy reaches Deny
@@ -190,18 +205,30 @@ down, so that the policy means what it says.
 
 1. BEFORE the move to Deny, every workload that is not in scope and that
    admission sees SHALL have a `PolicyException` for `require-ro-rootfs`
-   in `policies/kyverno/exceptions/`, with a `homelab/reason`: the nine
-   root-profile s6 images (naming the follow-up issue) and the chart
-   workloads in `democratic-csi`, `signoz` and `tetragon`. (`scripts/ci/kyverno.sh`;
-   the live PolicyReports show `skip` for them)
+   in `policies/kyverno/exceptions/`, one new file per Application with a
+   `homelab/reason`, matching on namespace and name prefix (chart
+   namespaces) or the `app.kubernetes.io/name` label (root-profile
+   images), so that the workload's ReplicaSets and Pods with hashed names
+   are covered and no neighbour that passes today is:
+   the nine root-profile s6 images (naming the follow-up issue) and the
+   chart workloads in `democratic-csi`, `signoz` and `tetragon`. The
+   existing probes exceptions SHALL stay as they are. (a
+   `policies/kyverno/tests/exceptions` case for a hashed Pod name;
+   `scripts/ci/kyverno.sh` with the Helm renders; READY's K1 prints `ok`)
 2. `require-ro-rootfs` SHALL move to Deny only WHEN READY prints `READY`
    on a day at least 7 days after the last in-scope container was
-   switched, and the cluster log store holds no `Read-only file system`
-   line from an in-scope container over those 7 days. The move SHALL be one
-   pull request that adds the policy to the `[Deny]` patch of
+   switched, and over those 7 days no in-scope container logged `Read-only
+   file system`: for each one, `kubectl -n <namespace> logs <pod> -c
+   <container> --since=168h | grep -c 'Read-only file system'` prints 0,
+   and the Prometheus query
+   `increase(kube_pod_container_status_restarts_total{namespace=~"books|immich|keycloak|mealie|paperless|syncthing|theater",container=~"<the ten>"}[7d])`
+   is 0 for each (no earlier instance whose log is gone); for a container
+   that restarted, the SigNoz logs query `body CONTAINS 'Read-only file
+   system'` over 7 days in its namespace returns nothing. The move SHALL
+   be one pull request that adds the policy to the `[Deny]` patch of
    `infrastructure/kyverno-policies/kustomization.yaml` and to `BLOCKING`
-   in `scripts/ci/kyverno.sh`. (`scripts/kyverno-deny-readiness.sh`; the
-   PR body)
+   in `scripts/ci/kyverno.sh`. (`scripts/kyverno-deny-readiness.sh` and
+   the outputs of those reads in the PR body)
 3. WHILE `require-ro-rootfs` is in Deny, WHEN a Pod without a read-only
    root and without an exception is created outside the webhook-excluded
    namespaces THEN Kyverno SHALL reject it, and `KyvernoDenied` SHALL page
@@ -247,8 +274,7 @@ when an image starts writing a new one.
 - The chart workloads: Cilium, Hubble and the Tailscale operator and
   proxies run in namespaces the Kyverno webhooks skip; democratic-csi is
   the storage driver of every volume, Tetragon a privileged eBPF agent,
-  and SigNoz is on trial (#801). Each keeps its exception with its reason;
-  a chart value that can set the field later is a new issue per chart.
+  and SigNoz is on trial (#801). Each keeps its exception with its reason.
 - A `sizeLimit` on the `emptyDir`s that already exist without one (the
   `presync-backup` Jobs, `evcc`, `seerr`, `keycloak-realm-settings`): a
   new issue, opened by task 1.
@@ -269,6 +295,6 @@ when an image starts writing a new one.
 | Order | Both Valkeys, Mealie, Syncthing, Keycloak, Paperless, Audiobookshelf, Immich, Jellyfin | Smallest and best-tested first; Keycloak before the larger apps so a problem with the one shared login shows early and alone |
 | Pull requests | One per namespace; both Valkeys in one | Same image, same change, both booted by the `preprod` kind job |
 | CI check | `ro-rootfs` in `pod-hardening`, gap lines with reasons | The ratchet the other hardening checks use |
-| Deny | After 7 days READY with no `Read-only file system` line; exceptions per workload | The existing gate (security Requirement 8.3) and exception practice |
+| Deny | After 7 days READY with no `Read-only file system` line; one exception file per Application, matched by name prefix or app label | The existing gate (security Requirement 8.3); both cover the hashed Pod and ReplicaSet names the policy also matches ([design, Exceptions and Deny](design.md#exceptions-and-deny)) |
 | Window | Live tasks on weekdays 09:00-16:59 Zurich; Keycloak and the Deny move with the operator reachable | Run conventions; Keycloak is every app's login |
 | Operator questions | None | The issue fixes the goal; the scope follows from the inventory |
