@@ -111,7 +111,9 @@ mqtt_statestream:
       - number.voiture_charging_amps
       # The charge state as IEC 61851 letters (A, B, C, E, F), evcc's status.
       - sensor.voiture_iec_61851
-      # Stage 2: sensor.reseau_power, sensor.solaire_puissance
+      # evcc's grid and solar meters, in W; grid positive while importing.
+      - sensor.reseau_power
+      - sensor.solaire_puissance
 
 # The command bridge, from git like this file.
 automation evcc: !include evcc-automations.yaml

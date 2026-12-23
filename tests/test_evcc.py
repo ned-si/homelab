@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import yaml
 from conftest import REPO
+from test_home_energy import IDS as ENERGY_IDS
 HOME = REPO / "apps" / "home" / "config"
 CONFIG = HOME / "configuration.yaml"
 AUTOMATIONS = HOME / "evcc-automations.yaml"
@@ -28,11 +29,14 @@ ENTITIES = {
     # Disabled by default in Home Assistant: enabled once for the stream.
     "sensor.voiture_iec_61851",
 }
+# evcc's grid and solar meters (stage 2), from the energy readers' mapping.
+METERS = {"grid": "sensor.reseau_power", "pv": "sensor.solaire_puissance"}
 STREAMED = [
     "sensor.voiture_battery",
     "number.voiture_charging_limit",
     "number.voiture_charging_amps",
     "sensor.voiture_iec_61851",
+    *METERS.values(),
 ]
 TOPICS = [
     "evcc/loadpoints/1/chargePower",
@@ -178,9 +182,14 @@ def test_command_bridge_checks_payloads():
 
 
 def test_board_entities_come_from_one_list():
-    used = set(BOARD_ENTITY.findall(AUTOMATIONS.read_text())) | set(STREAMED)
+    car = set(STREAMED) - set(METERS.values())
+    used = set(BOARD_ENTITY.findall(AUTOMATIONS.read_text())) | car
     assert used <= ENTITIES
-    assert set(STREAMED) <= ENTITIES
+    assert car <= ENTITIES
+
+
+def test_meters_come_from_the_energy_readers():
+    assert set(METERS.values()) <= ENERGY_IDS
 
 
 def test_automations_are_included():
@@ -207,9 +216,36 @@ def test_example_topics_are_known():
     cfg = example()
     assert cfg["mqtt"]["topic"] == "evcc"
     assert cfg["mqtt"]["user"] == "evcc"
-    topics = mqtt_topics(cfg["vehicles"])
+    topics = mqtt_topics(cfg["vehicles"]) + mqtt_topics(cfg["meters"])
     assert topics and set(topics) <= set(TOPICS)
     assert set(topics) >= {f"ha-state/{e.replace('.', '/')}/state" for e in STREAMED}
+
+
+def test_example_meters():
+    """Grid and solar from the stream; solar reads 0 W while its bridge is offline."""
+    cfg = example()
+    meters = {m["name"]: m for m in cfg["meters"]}
+    assert set(meters) == set(METERS)
+    for name, entity in METERS.items():
+        assert meters[name]["type"] == "custom"
+        assert meters[name]["power"]["topic"] == f"ha-state/{entity.replace('.', '/')}/state"
+    assert cfg["site"]["meters"] == {"grid": "grid", "pv": ["pv"]}
+    grid, pv = meters["grid"]["power"], meters["pv"]["power"]
+    assert grid["timeout"] == "60s" and "default" not in grid
+    assert "timeout" not in pv
+    pattern = re.compile(pv["regex"])
+    assert pv["default"] == "0"
+    assert pattern.search("2983.0") and pattern.search("0")
+    assert not pattern.search("unavailable") and not pattern.search("unknown")
+
+
+def test_example_charging_defaults():
+    """Solar only and no grid top-up (design: Charging defaults); the currents live in evcc.db."""
+    (lp,) = example()["loadpoints"]
+    assert lp["mode"] == "pv"
+    assert lp["enable"] == {"threshold": 0}
+    assert lp["disable"] == {"threshold": 0}
+    assert not {"minCurrent", "maxCurrent"} & set(lp)
 
 
 def test_no_plaintext_evcc_config():

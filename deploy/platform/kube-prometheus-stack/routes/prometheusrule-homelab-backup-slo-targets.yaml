@@ -133,3 +133,9 @@ spec:
         kind: restic
         namespace: signoz
       record: slo:backup_target:info
+    - expr: vector(1)
+      labels:
+        cronjob: evcc-backup
+        kind: restic
+        namespace: evcc
+      record: slo:backup_target:info

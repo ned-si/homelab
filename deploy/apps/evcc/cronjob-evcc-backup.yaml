@@ -112,4 +112,4 @@ spec:
             name: cache
   schedule: 10 2 * * *
   successfulJobsHistoryLimit: 3
-  suspend: true
+  suspend: false

@@ -94,3 +94,13 @@
         topic: ha-state/sensor/voiture_iec_61851/state
         payload: "{{ states('sensor.voiture_iec_61851') }}"
         retain: true
+    - action: mqtt.publish
+      data:
+        topic: ha-state/sensor/reseau_power/state
+        payload: "{{ states('sensor.reseau_power') }}"
+        retain: true
+    - action: mqtt.publish
+      data:
+        topic: ha-state/sensor/solaire_puissance/state
+        payload: "{{ states('sensor.solaire_puissance') }}"
+        retain: true

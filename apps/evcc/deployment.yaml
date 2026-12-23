@@ -9,10 +9,7 @@ metadata:
   name: evcc
   namespace: evcc
 spec:
-  # 0 until the grid and solar meters are in (stage 2 of spec
-  # solar-surplus-charging): until then evcc must not change how the car
-  # charges. The one supervised control test: docs/runbooks/car-charging.md.
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:

@@ -502,6 +502,8 @@ flowchart LR
   evcc[evcc] -- "car-cmd/charge, current, wakeup" --> mq[Mosquitto]
   mq --> bridge[Command bridge in Home Assistant] -- "switch, number, button" --> ck[Car key board .23] -- Bluetooth --> car[Car]
   car --> ck --> ha[Home Assistant] -- "state stream ha-state/#" --> mq --> evcc
+  gr[Grid reader] --> ha
+  sb[Solar bridge .21] --> ha
   evcc -- "HTTP 80, read-only" --> wc[Wall charger .156]
 ```
 
@@ -520,7 +522,9 @@ flowchart LR
   the Home Assistant log.
 - The state stream (`mqtt_statestream`) publishes, retained, the car's
   battery level, charge limit, current and charge state
-  (`sensor.voiture_iec_61851`, evcc's status) under
+  (`sensor.voiture_iec_61851`, evcc's status), and evcc's two meters,
+  grid power (`sensor.reseau_power`, positive while importing) and solar
+  power (`sensor.solaire_puissance`), under
   `ha-state/<domain>/<object_id>/state`. Mosquitto keeps no retained
   message across a restart, so Home Assistant republishes them on every
   reconnect to the broker. evcc's own state comes back as the MQTT
@@ -534,24 +538,24 @@ flowchart LR
   are the only settings in `evcc.db`. Both in
   [runbooks/car-charging.md](runbooks/car-charging.md).
 
-Charging defaults, today (stage 1, before the grid reader and the solar
-bridge feed evcc):
+Charging defaults (owner, 2026-12-09):
 
 | Setting | Value |
 | --- | --- |
-| evcc | `replicas: 0`: it changes nothing about how the car charges, except during the runbook's supervised control test |
-| Loadpoint mode | `off`; fast (`now`) by hand only |
-| Charger | the wall charger's local API, read-only: the car's connection, power and session energy |
-| Charge limit | the car's own, kept by the car without evcc |
+| Default mode | solar only (`pv`): the car charges only from the surplus, and evcc applies it again on every unplug |
+| Fast mode (`now`) | by hand, in evcc's UI or the select `Mode de charge`; grid power included; ends on unplug or an evcc restart |
+| Grid top-up | none: `enable` and `disable` thresholds 0, evcc's default delays (start after 1 minute of export above the minimum power, stop after 3 minutes of import) |
+| Minimum state of charge from the grid, charge plans | none |
+| Charge limit | 90%, the car's own, kept by the car without evcc |
 | Minimum and maximum current | 6 A and 16 A, in `evcc.db` |
+| Charger | the wall charger's local API, read-only: the car's connection, power and session energy |
 
-Stage 2 adds the grid and solar meters from the state stream and sets the
-default mode to solar only (`pv`). The wall charger charges on three
-phases, so the floor at 6 A is about 4.1 kW.
+The wall charger charges on three phases, so the floor at 6 A is about
+4.1 kW: on a winter day the surplus rarely reaches it, and the car then
+charges only in fast mode.
 
-`evcc-data` (the volume holding `evcc.db`) has the restic CronJobs
-`evcc-backup` and `evcc-prune`, both suspended while evcc runs at 0
-replicas; the supervised control test runs one backup by hand
+`evcc-data` (the volume holding `evcc.db`) is backed up nightly by
+`evcc-backup` and pruned monthly by `evcc-prune`
 ([backups.md](backups.md)).
 
 ## Backups
@@ -637,5 +641,8 @@ replicas; the supervised control test runs one backup by hand
   template: one path for both meters, no second poller and no second
   egress rule when the reader's address changes.
 - evcc carries no SLO and no portal tile: the car charges without it, and
-  the operator is its only user. It stays at 0 replicas until the meters
-  are in, so it cannot change how the car charges before then.
+  the operator is its only user.
+- Solar only by default, with no grid top-up and no minimum state of
+  charge (owner, 2026-12-09): the utility has one price, so grid power at
+  night saves nothing. The default lives in `evcc.yaml`, which evcc
+  applies on every unplug, so a fast session never carries over.

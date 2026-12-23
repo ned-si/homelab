@@ -4,7 +4,3 @@ theater/recyclarr-sync
 democratic-csi/nas-iscsi-guard
 o11y-compare/o11y-bench
 books/calibre-web-pages
-# A backup and its prune, suspended while evcc runs at 0 replicas; both
-# move to ci/active-cronjobs.txt with task 9 of spec solar-surplus-charging.
-evcc/evcc-backup
-evcc/evcc-prune

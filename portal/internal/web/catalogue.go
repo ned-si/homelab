@@ -76,8 +76,8 @@ var apps = []app{
 }
 
 // notTiles are the access.conf clients that are deliberately not tiles: the
-// operator tools, the download apps, the portal itself, and evcc (no tile
-// while it runs at 0 replicas, spec solar-surplus-charging). A new client fails
+// operator tools, the download apps, the portal itself, and evcc (the
+// operator is its only user, spec solar-surplus-charging). A new client fails
 // catalogue_test.go until it is a tile or listed here.
 var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "signoz", "syncthing", "portal", "evcc"}
 
