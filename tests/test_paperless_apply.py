@@ -661,3 +661,51 @@ def test_the_api_version_is_pinned():
         return 200, b"{}"
     apply.Client("http://p:8000", "t", transport=transport).request("GET", "/api/")
     assert re.fullmatch(r"application/json; version=\d+", seen["Accept"])
+
+
+# --- orphan grants (the database file) --------------------------------------
+
+def test_orphan_readers_grants_are_removed(tmp_path, capsys):
+    import sqlite3
+
+    db = tmp_path / "db.sqlite3"
+    con = sqlite3.connect(db)
+    con.executescript("""
+        CREATE TABLE auth_group (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE django_content_type (id INTEGER PRIMARY KEY, app_label TEXT, model TEXT);
+        CREATE TABLE auth_permission (id INTEGER PRIMARY KEY, codename TEXT, content_type_id INTEGER);
+        CREATE TABLE documents_document (id INTEGER PRIMARY KEY, deleted_at TEXT);
+        CREATE TABLE guardian_groupobjectpermission (
+            id INTEGER PRIMARY KEY, object_pk TEXT, content_type_id INTEGER,
+            group_id INTEGER, permission_id INTEGER);
+        INSERT INTO auth_group VALUES (1, 'readers'), (2, 'members');
+        INSERT INTO django_content_type VALUES (1, 'documents', 'document'), (2, 'documents', 'correspondent');
+        INSERT INTO auth_permission VALUES (10, 'view_document', 1), (11, 'change_document', 1),
+                                           (12, 'view_correspondent', 2);
+        INSERT INTO documents_document VALUES (5, NULL), (6, '2026-12-01');
+        INSERT INTO guardian_groupobjectpermission VALUES
+            (1, '5', 1, 1, 10),   -- live document: kept
+            (2, '6', 1, 1, 10),   -- in the trash: kept
+            (3, '50', 1, 1, 10),  -- purged: removed
+            (4, '51', 1, 1, 10),  -- purged: removed
+            (5, '52', 1, 1, 11),  -- not a view grant: kept
+            (6, '53', 1, 2, 10),  -- another group: kept
+            (7, '54', 2, 1, 12);  -- a correspondent: kept
+    """)
+    con.commit()
+    con.close()
+
+    assert apply.main(["--orphan-grants", str(db)]) == 0
+    assert capsys.readouterr().out == "orphan grants removed: 2\n"
+    con = sqlite3.connect(db)
+    assert [r[0] for r in con.execute("SELECT id FROM guardian_groupobjectpermission ORDER BY id")] == [
+        1, 2, 5, 6, 7]
+    con.close()
+    assert apply.main(["--orphan-grants", str(db)]) == 0
+    assert capsys.readouterr().out == "orphan grants removed: 0\n"
+
+
+def test_orphan_grants_without_a_database_fail(tmp_path, capsys):
+    assert apply.main(["--orphan-grants", str(tmp_path / "missing.sqlite3")]) == 1
+    assert "FAILED: orphan grants" in capsys.readouterr().err
+    assert not (tmp_path / "missing.sqlite3").exists()

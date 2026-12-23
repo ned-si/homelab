@@ -82,7 +82,10 @@ differs and deletes nothing. It runs as the PostSync Job `paperless-apply`
 after each sync of `paperless`, and as the CronJob `paperless-apply-nightly`
 at 04:40 UTC with `--nightly`, which adds the `Retain until` recomputation,
 the [household rule](#the-household-rule) passes and the
-[ownerless count](#objects-without-an-owner).
+[ownerless count](#objects-without-an-owner). Before them, the nightly
+Job's init container deletes the `readers` grants Paperless leaves on
+purged documents (`apply.py --orphan-grants`, from the database file: the
+API cannot list them) and logs `orphan grants removed: <n>` (#2096).
 
 - Document types, tags and saved views are written with `owner: null` and
   no object grants, so every account with the model's view permission sees

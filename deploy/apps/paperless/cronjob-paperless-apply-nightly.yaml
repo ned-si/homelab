@@ -27,6 +27,13 @@ spec:
           labels:
             app.kubernetes.io/name: paperless-apply-nightly
         spec:
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: paperless
+                topologyKey: kubernetes.io/hostname
           automountServiceAccountToken: false
           containers:
           - command:
@@ -67,6 +74,35 @@ spec:
             - mountPath: /members
               name: members
               readOnly: true
+          initContainers:
+          - command:
+            - python3
+            - -u
+            - /app/apply.py
+            - --orphan-grants
+            - /data/db.sqlite3
+            image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+            name: orphan-grants
+            resources:
+              limits:
+                memory: 128Mi
+              requests:
+                cpu: 20m
+                memory: 32Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+              runAsGroup: 1000
+              runAsUser: 1000
+            volumeMounts:
+            - mountPath: /app
+              name: app
+              readOnly: true
+            - mountPath: /data
+              name: data
           restartPolicy: Never
           securityContext:
             runAsGroup: 65534
@@ -76,7 +112,7 @@ spec:
               type: RuntimeDefault
           volumes:
           - configMap:
-              name: paperless-apply-mf692b426c
+              name: paperless-apply-t2cdt2gd8d
             name: app
           - name: token
             secret:
@@ -84,6 +120,9 @@ spec:
           - name: members
             secret:
               secretName: paperless-config
+          - name: data
+            persistentVolumeClaim:
+              claimName: paperless-data
   schedule: 40 4 * * *
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 1
