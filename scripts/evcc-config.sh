@@ -8,7 +8,7 @@
 #             (Docker on the Mac, no network). It only parses the file.
 #   edit      task secrets:edit on the sealed file, then check
 #   settings  set the loadpoint's minimum current to <minCurrent> A and the
-#             maximum to 16 A, through a port-forward to svc/evcc, and read
+#             maximum to 15 A, through a port-forward to svc/evcc, and read
 #             both back. evcc 0.320 keeps them in evcc.db, not in evcc.yaml.
 #
 # Exit codes: 0 ok, 1 failure, 2 usage or missing tool.
@@ -17,7 +17,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 sealed=apps/secrets/evcc-config.sops.yaml
 deployment=apps/evcc/deployment.yaml
-max_current=16
+# The wall charger's pilot current: the car never draws more
+# (docs/runbooks/car-charging.md#settings-in-evccdb).
+max_current=15
 usage() {
   echo "usage: scripts/evcc-config.sh <check|edit|settings <minCurrent>>" >&2
   exit 2

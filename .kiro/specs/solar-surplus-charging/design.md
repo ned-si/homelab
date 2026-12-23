@@ -168,7 +168,7 @@ Two settings cannot be in git. evcc `0.320.0` ignores the loadpoint's
 a log line) and reads them from `evcc.db`, defaults 6 A and 16 A.
 `scripts/evcc-config.sh settings <minCurrent>` sets them through a
 `kubectl port-forward`: `POST /api/loadpoints/1/mincurrent/<A>` and
-`POST /api/loadpoints/1/maxcurrent/16`. It then reads `GET /api/state` and
+`POST /api/loadpoints/1/maxcurrent/15`. It then reads `GET /api/state` and
 fails unless `.loadpoints[0].minCurrent` and `.maxCurrent` match. The
 runbook lists these two values as the only settings held in `evcc.db`,
 re-applied with that command after a restore.
@@ -603,7 +603,7 @@ only when the operator asks for it. Task 9 sets them.
 | After a session | evcc returns to `smart` when the car is unplugged, so a fast session never carries over to the next plug-in | evcc applies the loadpoint's configured `mode` on every disconnect; that is the reason the default lives in `evcc.yaml` |
 | Charge limit | 90% | the car's own charge limit, set once through `number.voiture_charging_limit` and kept by the car without evcc; evcc reads it (`limitsoc`) and sets no limit of its own, so fast mode stops at 90% too |
 | Minimum state of charge from the grid | none | evcc's vehicle `minSoc` stays 0 |
-| Minimum and maximum current | the measured minimum (task 10), 16 A | `evcc.db`, set by `scripts/evcc-config.sh settings` |
+| Minimum and maximum current | 1 A, the measured minimum (task 10), and 15 A, the wall charger's pilot current: the car draws no more, and the car key board takes the range of `number.voiture_charging_amps` from the car | `evcc.db`, set by `scripts/evcc-config.sh settings` |
 | Grid top-up when the surplus is low | none: `enable.threshold: 0` (start only when the export exceeds the minimum charging power, for 1 minute), `disable.threshold: 0` (stop when the house imports, for 3 minutes, evcc's default delays) | loadpoint `enable` and `disable` in `evcc.yaml` |
 | Charge plans, ready-by targets | none set | evcc's UI; the runbook says not to add one without the operator |
 
@@ -720,7 +720,7 @@ range stays 1-16 A.
   settings in `evcc.db`, re-applied with `scripts/evcc-config.sh settings`
   after a restore; the wall charger's address change; the charging
   defaults, and that an evcc restart ends a fast session; "evcc down for
-  long: set `number.voiture_charging_amps` to 16 in Home Assistant" (a
+  long: set `number.voiture_charging_amps` to 15 in Home Assistant" (a
   charge evcc stopped resumes only on a re-plug, at the last current set);
   the MQTT password rotation in both Secrets in one PR; the stage checks.
 - `docs/backups.md`, `docs/networking.md` (the address `.23`),

@@ -57,13 +57,27 @@ the only settings held there. Set them, and set them again after a restore
 of `evcc.db`, with evcc running:
 
 ```sh
-scripts/evcc-config.sh settings 6
+scripts/evcc-config.sh settings 1
 ```
 
-Expected: `evcc-config: minCurrent=6 maxCurrent=16`. The command opens a
+Expected: `evcc-config: minCurrent=1 maxCurrent=15`. The command opens a
 `kubectl port-forward` to `svc/evcc`, posts both values and reads them back
 from `/api/state`. It exits 1 when evcc is not running or when the values
 do not match.
+
+Where the two values come from (measured 2026-12-23):
+
+- Minimum 1 A: the lowest current the car holds over Bluetooth. Set to 5,
+  4, 3, 2 and 1 A while charging, the wall charger read 5.1, 4.0, 3.1, 2.1
+  and 1.2 A per phase; at 1 A the car takes about 0.8 kW on three phases.
+  This is the floor of solar-only charging: evcc starts once the export
+  is above it.
+- Maximum 15 A: the wall charger's pilot current (`sensor.voiture_charger_max`).
+  The car never draws more than the pilot, and the car key board takes
+  the range of `number.voiture_charging_amps` from the car, so a 16 A
+  command is rejected. The pilot comes from the wall charger's own
+  maximum, set at commissioning for the circuit breaker and cable. Raise
+  evcc's maximum only after an electrician has raised that.
 
 The admin password of evcc's UI is in `evcc.db` too, stored hashed, and
 kept in the operator's password manager. With a new or lost `evcc.db`,
@@ -74,7 +88,7 @@ port-forward (step 3 of the
 
 After a restore of `evcc.db` (the restic repository `evcc/data`,
 [backups.md](../backups.md#how-to-restore)), run
-`scripts/evcc-config.sh settings 6` again with evcc running, and check
+`scripts/evcc-config.sh settings 1` again with evcc running, and check
 that the admin password still works.
 
 ## Charging defaults
@@ -89,7 +103,7 @@ and fast only when the operator asks for it.
 | Grid top-up | none: start after 1 minute of export above the minimum charging power, stop after 3 minutes of import | loadpoint `enable` and `disable` thresholds 0 in `evcc.yaml`, evcc's default delays |
 | Charge limit | 90% | the car, `number.voiture_charging_limit`; evcc reads it and sets none of its own |
 | Minimum state of charge, charge plans | none | nothing set in evcc |
-| Minimum and maximum current | 6 A and 16 A | `evcc.db` ([Settings in evcc.db](#settings-in-evccdb)) |
+| Minimum and maximum current | 1 A and 15 A | `evcc.db` ([Settings in evcc.db](#settings-in-evccdb)) |
 
 Do not set a minimum state of charge, a limit, a plan, always charge, the
 solar share or the thresholds in evcc's UI without the operator: evcc keeps them in `evcc.db`, where they
@@ -130,11 +144,11 @@ fast session. Pick fast again after the restart.
 The car keeps the last current evcc set, and a charge that evcc stopped
 resumes only on a re-plug. If evcc is down for more than a day, or will be:
 
-1. In Home Assistant, set `number.voiture_charging_amps` to 16.
+1. In Home Assistant, set `number.voiture_charging_amps` to 15.
 2. Turn `switch.voiture_charger` on, or unplug the car and plug it back
    in.
 
-Expected: `sensor.voiture_charger_current` near 16 A within two minutes.
+Expected: `sensor.voiture_charger_current` near 15 A within two minutes.
 The car then charges as it did before evcc, up to its own charge limit.
 
 ## Supervised control test
@@ -169,8 +183,8 @@ charges with evcc stopped, and that the backup runs.
    (`evcc.db` new or lost), set it now,
    before anyone uses the public route, so that nobody else sets it
    first. Then, in the first
-   terminal: `scripts/evcc-config.sh settings 6`. Expected:
-   `evcc-config: minCurrent=6 maxCurrent=16`.
+   terminal: `scripts/evcc-config.sh settings 1`. Expected:
+   `evcc-config: minCurrent=1 maxCurrent=15`.
 4. The pod runs as non-root with a read-only root filesystem:
 
    ```sh
@@ -190,14 +204,14 @@ charges with evcc stopped, and that the backup runs.
    the car is awake and `sensor.voiture_battery` shows a fresh value.
 7. Fast mode: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/now`.
    Within a minute, Home Assistant shows `switch.voiture_charger` on,
-   `number.voiture_charging_amps` at 16, and the car charging.
+   `number.voiture_charging_amps` at 15, and the car charging.
 8. Current: in evcc's UI at `http://127.0.0.1:7070`, lower the
    loadpoint's maximum current to 8 A, or
    `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/maxcurrent/8`.
    Expected: `number.voiture_charging_amps` goes to 8, and
    `sensor.voiture_charger_current` follows within two minutes. Restore
-   the maximum with `scripts/evcc-config.sh settings 6`. Expected:
-   `evcc-config: minCurrent=6 maxCurrent=16`.
+   the maximum with `scripts/evcc-config.sh settings 1`. Expected:
+   `evcc-config: minCurrent=1 maxCurrent=15`.
 9. Stop: `curl -s -m 10 -X POST http://127.0.0.1:7070/api/loadpoints/1/mode/off`.
    Expected: within 60 s, `switch.voiture_charger` goes off and the car
    stops charging.
@@ -214,7 +228,7 @@ charges with evcc stopped, and that the backup runs.
     Expected: 5 minutes later, `sensor.voiture_charger_current` is still
     above 0. Unplug the car and plug it back in, with evcc still at 0.
     Expected: the car charges (`sensor.voiture_charger_power` above 0, or
-    `sensor.voiture_charger_current` near 16 A, in Home Assistant).
+    `sensor.voiture_charger_current` near 15 A, in Home Assistant).
     Then start evcc again:
 
     ```sh

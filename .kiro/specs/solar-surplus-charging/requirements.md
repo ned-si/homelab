@@ -169,7 +169,7 @@ possible.
    only, so that fast mode never carries over to the next session.
 5. THE loadpoint's minimum current SHALL be the lowest current the car is
    measured to hold over Bluetooth, and its maximum the wall charger's
-   rating (16 A), set through evcc's API and checked by
+   pilot current (15 A, measured 2026-12-23), set through evcc's API and checked by
    `scripts/evcc-config.sh settings`.
 6. A surplus-charging test session SHALL be recorded: at least 60 minutes
    in solar-only mode where the charge current follows the surplus, and
@@ -235,7 +235,7 @@ the car.
    setting the mode to off stops it within two control cycles (60 s);
    lowering the loadpoint's maximum current in evcc's UI to 8 A sets the
    car's charging current to 8 A, read back in Home Assistant; then
-   `scripts/evcc-config.sh settings` sets the maximum back to 16 A and
+   `scripts/evcc-config.sh settings` sets the maximum back to 15 A and
    reads it back. `button.voiture_wake_up` wakes the asleep car with the
    board's key.
 9. Home Assistant shows the car's charging state and evcc's mode, and
