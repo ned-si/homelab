@@ -51,3 +51,6 @@ configMapGenerator:
   - name: grafana-dashboard-homelab-alerts
     files:
       - homelab-alerts.json
+  - name: grafana-dashboard-home-energy
+    files:
+      - home-energy.json

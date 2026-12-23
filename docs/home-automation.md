@@ -10,6 +10,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Mosquitto | Service `mosquitto.home:1883`, in-cluster only | MQTT broker for Zigbee2MQTT and ESPHome/MQTT devices |
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
+| Grafana dashboard "Home / Energy" | uid `home-energy` | Solar, house, grid, car, heating and import costs, now and over days, months and seasons ([observability.md](observability.md#dashboards)) |
 | Energy readers | Solar bridge: ESPHome, `192.168.1.21`, firmware in `esphome/`; grid reader: a ready-made P1 reader, its reserved address | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
 | Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, driver role, for evcc ([Charging](#charging)) |
 

@@ -1,0 +1,1834 @@
+{
+  "uid": "home-energy",
+  "title": "Home / Energy",
+  "description": "Solar, house, grid, car and heating. Now and up to 30 days from Prometheus (Home Assistant's /api/prometheus); days, months, seasons and costs from Home Assistant's long-term statistics (datasource ha-statistics, docs/home-automation.md#energy).",
+  "tags": [
+    "homelab",
+    "home",
+    "energy"
+  ],
+  "timezone": "browser",
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "statistics",
+        "label": "Statistics",
+        "type": "datasource",
+        "query": "grafana-postgresql-datasource",
+        "current": {},
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Now",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Solar",
+      "description": "Solar production now (home:solar_power_watts:max). 0 while the inverter sleeps.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "home:solar_power_watts:max or vector(0)",
+          "legendFormat": "W",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Grid",
+      "description": "Net grid power now: positive is import, negative is export.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_power_w{entity=\"sensor.reseau_power\"})",
+          "legendFormat": "W",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "House",
+      "description": "House consumption now: solar plus net grid power.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(max(hass_sensor_power_w{entity=\"sensor.solaire_puissance\"}) or vector(0)) + max(hass_sensor_power_w{entity=\"sensor.reseau_power\"})",
+          "legendFormat": "W",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Self-consumption",
+      "description": "Share of the solar production now that the house uses instead of exporting.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp_min(max(hass_sensor_power_w{entity=\"sensor.solaire_puissance\"}) - clamp_min(-max(hass_sensor_power_w{entity=\"sensor.reseau_power\"}), 0), 0) / (max(hass_sensor_power_w{entity=\"sensor.solaire_puissance\"}) > 0)",
+          "legendFormat": "%",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Car charging",
+      "description": "Wall connector power now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_power_kw{entity=\"sensor.voiture_charger_power\"}) or vector(0)",
+          "legendFormat": "kW",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatt",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Outdoor",
+      "description": "Outdoor temperature (sensor.temperature_exterieure, the weather service).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})",
+          "legendFormat": "°C",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Today",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Energy today",
+      "description": "Since Zurich midnight, from Home Assistant's 5-minute statistics. House = import + solar - export.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics_short_term s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < date_part('epoch', now()) + 1\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT sum(solar_kwh) AS \"Solar\", sum(house_kwh) AS \"House\", sum(import_kwh) AS \"Import\", sum(export_kwh) AS \"Export\" FROM e",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Self-sufficiency today",
+      "description": "Share of the house consumption today covered by its own solar.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics_short_term s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < date_part('epoch', now()) + 1\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT sum(self_kwh) / NULLIF(sum(house_kwh), 0) AS self_sufficiency FROM e",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 6
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Import cost today",
+      "description": "Energy component only, per register at the price of today's tariff period: no network fee, taxes or VAT; export earns nothing here.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics_short_term s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < date_part('epoch', now()) + 1\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT sum(cost_normal + cost_reduced) AS cost FROM e",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyCHF",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Power",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Power",
+      "description": "From Prometheus, 60 s samples; Prometheus keeps 30 days.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_power_w{entity=\"sensor.solaire_puissance\"}) or vector(0)",
+          "legendFormat": "Solar",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(max(hass_sensor_power_w{entity=\"sensor.solaire_puissance\"}) or vector(0)) + max(hass_sensor_power_w{entity=\"sensor.reseau_power\"})",
+          "legendFormat": "House",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp_min(max(hass_sensor_power_w{entity=\"sensor.reseau_power\"}), 0)",
+          "legendFormat": "Import",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp_min(-max(hass_sensor_power_w{entity=\"sensor.reseau_power\"}), 0)",
+          "legendFormat": "Export",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(max(hass_sensor_power_kw{entity=\"sensor.voiture_charger_power\"}) or vector(0)) * 1000",
+          "legendFormat": "Car",
+          "refId": "E"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Days",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "panels": []
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Energy per day",
+      "description": "Per Zurich day, last 31 days. Bars stacked: self-consumed solar + import = house consumption; export and car beside them. From Home Assistant's hourly statistics.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('day', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(self_kwh) AS \"Self-consumed solar\", sum(import_kwh) AS \"Import\", sum(export_kwh) AS \"Export\", sum(car_kwh) AS \"Car\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Export"
+            },
+            "properties": [
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none",
+                  "group": "B"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Car"
+            },
+            "properties": [
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none",
+                  "group": "B"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 21
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Self-consumption and self-sufficiency per day",
+      "description": "Self-consumption: share of the solar production used in the house. Self-sufficiency: share of the house consumption covered by solar.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('day', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(self_kwh) / NULLIF(sum(solar_kwh), 0) AS \"Self-consumption\", sum(self_kwh) / NULLIF(sum(house_kwh), 0) AS \"Self-sufficiency\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 21
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 17,
+      "type": "row",
+      "title": "Months and seasons",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "panels": []
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Energy per month",
+      "description": "Per Zurich month, last 12 months.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('month', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(solar_kwh) AS \"Solar\", sum(house_kwh) AS \"House\", sum(import_kwh) AS \"Import\", sum(export_kwh) AS \"Export\", sum(car_kwh) AS \"Car\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 31
+      },
+      "timeFrom": "1y",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 19,
+      "type": "table",
+      "title": "Seasons",
+      "description": "Meteorological seasons over all history: December to February is winter, counted in the year of its January. Cost as in Costs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT CASE WHEN mo IN (12, 1, 2) THEN 'Winter' WHEN mo IN (3, 4, 5) THEN 'Spring'\n            WHEN mo IN (6, 7, 8) THEN 'Summer' ELSE 'Autumn' END AS \"Season\",\n       sy AS \"Year\",\n       sum(solar_kwh) AS \"Solar\", sum(house_kwh) AS \"House\", sum(import_kwh) AS \"Import\",\n       sum(export_kwh) AS \"Export\", sum(car_kwh) AS \"Car\",\n       sum(self_kwh) / NULLIF(sum(house_kwh), 0) AS \"Self-sufficiency\",\n       sum(cost_normal + cost_reduced) AS \"Cost\"\nFROM (\n  SELECT e.*, date_part('month', lt)::int AS mo,\n         date_part('year', lt)::int + CASE WHEN date_part('month', lt) = 12 THEN 1 ELSE 0 END AS sy\n  FROM e\n) s\nGROUP BY 1, 2\nORDER BY 2, min(CASE WHEN mo IN (12, 1, 2) THEN 1 WHEN mo IN (3, 4, 5) THEN 2 WHEN mo IN (6, 7, 8) THEN 3 ELSE 4 END)",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Self-sufficiency"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyCHF"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Season|Year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 31
+      },
+      "timeFrom": "10y",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Costs",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 40
+      },
+      "panels": []
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Import cost per day",
+      "description": "Import per register at the price of that day's tariff period (normal: register 1, reduced: register 2). Energy component only: no network fee, taxes or VAT. No export revenue.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('day', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(cost_normal) AS \"Normal\", sum(cost_reduced) AS \"Reduced\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyCHF",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 9,
+        "x": 0,
+        "y": 41
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Import cost per month",
+      "description": "Import per register at the price of that day's tariff period (normal: register 1, reduced: register 2). Energy component only: no network fee, taxes or VAT. No export revenue.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('month', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(cost_normal) AS \"Normal\", sum(cost_reduced) AS \"Reduced\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyCHF",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 9,
+        "x": 9,
+        "y": 41
+      },
+      "timeFrom": "1y",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Reduced register share",
+      "description": "Share of the import counted on the reduced register, last 31 days.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT sum(import2_kwh) / NULLIF(sum(import_kwh), 0) AS reduced_share FROM e",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 41
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "Tariff periods",
+      "description": "The periods loaded from the sealed energy-tariffs into homelab.tariffs; a period runs until the next one starts.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "SELECT valid_from AS \"Valid from\", lead(valid_from) OVER (ORDER BY valid_from) AS \"Until\" FROM homelab.tariffs ORDER BY valid_from",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 45
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Car",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
+      "panels": []
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Car per day",
+      "description": "Energy the car added (sensor.voiture_energy_added). The car reports only near the house, so a session charged elsewhere counts as charged at home (docs/home-automation.md).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('day', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(car_kwh) AS \"Car\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 51
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Car per month",
+      "description": "Energy the car added (sensor.voiture_energy_added). The car reports only near the house, so a session charged elsewhere counts as charged at home (docs/home-automation.md).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT date_trunc('month', lt) AT TIME ZONE 'Europe/Zurich' AS time, sum(car_kwh) AS \"Car\" FROM e GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 8,
+        "y": 51
+      },
+      "timeFrom": "1y",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 28,
+      "type": "stat",
+      "title": "Car share of the house",
+      "description": "Car energy over house consumption, last 31 days. Energy the car added (sensor.voiture_energy_added). The car reports only near the house, so a session charged elsewhere counts as charged at home (docs/home-automation.md).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n)\nSELECT sum(car_kwh) / NULLIF(sum(house_kwh), 0) AS car_share FROM e",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 14,
+        "y": 51
+      },
+      "timeFrom": "31d",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Charging power",
+      "description": "Wall connector power, from Prometheus (30 days).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_power_kw{entity=\"sensor.voiture_charger_power\"}) or vector(0)",
+          "legendFormat": "Car",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatt",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 51
+      }
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Heating",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 59
+      },
+      "panels": []
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Zone temperatures",
+      "description": "Current temperature per heating zone and outdoor, from Prometheus (30 days).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"})",
+          "legendFormat": "{{friendly_name}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})",
+          "legendFormat": "Outdoor",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outdoor"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 60
+      }
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Zone targets",
+      "description": "Target temperature per heating zone, from Prometheus (30 days).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"})",
+          "legendFormat": "{{friendly_name}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 60
+      }
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Daily mean temperature",
+      "description": "Daily mean indoor (the heating's house reading, from the day sensor.temperature_interieure was added) and outdoor, from Home Assistant's statistics.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time,\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_interieure') AS \"Indoor\",\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_exterieure') AS \"Outdoor\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id IN ('sensor.temperature_interieure', 'sensor.temperature_exterieure')\n  AND s.start_ts >= $__unixEpochFrom() AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 69
+      },
+      "timeFrom": "1y",
+      "hideTimeOverride": false
+    },
+    {
+      "id": 34,
+      "type": "xychart",
+      "title": "House consumption against outdoor temperature",
+      "description": "One point per Zurich day: house kWh against the daily mean outdoor temperature, last 12 months.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2', 'sensor.voiture_energy_added')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= $__unixEpochFrom() - 86400 AND s.start_ts < $__unixEpochTo()\n), h AS (\n  SELECT start_ts, to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich' AS lt,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_1'), 0) AS import1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_import_tariff_2'), 0) AS import2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_1'), 0) AS export1_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.reseau_energy_export_tariff_2'), 0) AS export2_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.voiture_energy_added'), 0) AS car_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= $__unixEpochFrom()\n  GROUP BY start_ts\n), e AS (\n  SELECT h.*,\n         import1_kwh + import2_kwh AS import_kwh,\n         export1_kwh + export2_kwh AS export_kwh,\n         GREATEST(solar_kwh - export1_kwh - export2_kwh, 0) AS self_kwh,\n         GREATEST(import1_kwh + import2_kwh + solar_kwh - export1_kwh - export2_kwh, 0) AS house_kwh,\n         import1_kwh * t.normal AS cost_normal,\n         import2_kwh * t.reduced AS cost_reduced\n  FROM h\n  LEFT JOIN LATERAL (\n    SELECT normal, reduced FROM homelab.tariffs\n    WHERE valid_from <= h.lt::date ORDER BY valid_from DESC LIMIT 1\n  ) t ON true\n), x AS (\n  SELECT date_trunc('day', lt) AT TIME ZONE 'Europe/Zurich' AS day, sum(house_kwh) AS house FROM e GROUP BY 1\n), o AS (\n  SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS day,\n         avg(s.mean) AS outdoor\n  FROM statistics s\n  JOIN statistics_meta m ON m.id = s.metadata_id\n  WHERE m.statistic_id = 'sensor.temperature_exterieure' AND s.start_ts >= $__unixEpochFrom() AND s.start_ts < $__unixEpochTo()\n  GROUP BY 1\n)\nSELECT o.outdoor AS \"Outdoor °C\", x.house AS \"House kWh\"\nFROM x\nJOIN o ON o.day = x.day\nORDER BY 1",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 0,
+          "custom": {
+            "show": "points",
+            "pointSize": {
+              "fixed": 6
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Outdoor °C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "manual",
+        "series": [
+          {
+            "frame": {
+              "matcher": {
+                "id": "byIndex",
+                "options": 0
+              }
+            },
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Outdoor °C"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byName",
+                "options": "House kWh"
+              }
+            }
+          }
+        ],
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 69
+      },
+      "timeFrom": "1y",
+      "hideTimeOverride": false
+    }
+  ]
+}
