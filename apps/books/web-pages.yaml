@@ -1,0 +1,457 @@
+# Web-sized comic pages (docs/books.md#web-sized-pages). Run by hand: for
+# each CBZ in the library with a page over 2400 px on its long side or over
+# 1.5 MB, it writes a copy with those pages as JPEG (quality 80, long side at
+# most 2400 px), moves the original to books/originals/ and swaps the library
+# file with `calibredb add_format`, after a backup of metadata.db.
+# The page functions are shared with manga-ingest
+# (apps/theater/manga-ingest.yaml); a test keeps the two copies equal.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: calibre-web-pages
+  namespace: books
+data:
+  web_pages.py: |
+    import fcntl, io, os, shutil, sqlite3, struct, subprocess, sys, time, zipfile, zlib
+    from datetime import datetime, timezone
+
+    MB = 1 << 20
+    KEEP_BACKUPS = 7
+    QUERY = """SELECT b.id, b.path, d.name FROM books b JOIN data d ON d.book = b.id
+               WHERE d.format = 'CBZ' ORDER BY b.id"""
+
+
+    class BadArchive(Exception):
+        pass
+
+
+    ARCHIVE_ERRORS = (BadArchive, zipfile.BadZipFile, KeyError, ValueError, RuntimeError,
+                      NotImplementedError, EOFError, zlib.error)
+
+
+    def copy_info(info):
+        new = zipfile.ZipInfo(info.filename, info.date_time)
+        new.compress_type = info.compress_type
+        new.external_attr = info.external_attr
+        return new
+
+
+    def remove(path):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+    # Web-sized pages, the same in manga-ingest.
+    WEB_SIDE = 2400  # px, the long side
+    WEB_PAGE_BYTES = 1_500_000
+    WEB_QUALITY = 80
+    PAGES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
+    SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+
+
+    def is_page(name):
+        base = name.rsplit("/", 1)[-1]
+        return name.lower().endswith(PAGES) and not base.startswith("._") and not name.startswith("__MACOSX/")
+
+
+    def image_size(f):
+        """(width, height) from the header of a JPEG, PNG, GIF or WebP stream, else None."""
+        head = f.read(2)
+        if head == b"\xff\xd8":
+            while True:
+                byte = f.read(1)
+                if not byte:
+                    return None
+                if byte != b"\xff":
+                    continue
+                marker = f.read(1)
+                while marker == b"\xff":
+                    marker = f.read(1)
+                if not marker or marker[0] in (0xD9, 0xDA):
+                    return None
+                if marker[0] == 0x01 or 0xD0 <= marker[0] <= 0xD7:
+                    continue
+                if marker[0] in SOF:
+                    seg = f.read(7)
+                    return struct.unpack(">HH", seg[5:7] + seg[3:5]) if len(seg) == 7 else None
+                length = f.read(2)
+                if len(length) < 2 or struct.unpack(">H", length)[0] < 2:
+                    return None
+                f.seek(struct.unpack(">H", length)[0] - 2, 1)
+        head += f.read(28)
+        if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) >= 24:
+            return struct.unpack(">II", head[16:24])
+        if head[:6] in (b"GIF87a", b"GIF89a") and len(head) >= 10:
+            return struct.unpack("<HH", head[6:10])
+        if head[:4] == b"RIFF" and head[8:12] == b"WEBP" and len(head) == 30:
+            kind = head[12:16]
+            if kind == b"VP8X":
+                return 1 + int.from_bytes(head[24:27], "little"), 1 + int.from_bytes(head[27:30], "little")
+            if kind == b"VP8 ":
+                w, h = struct.unpack("<HH", head[26:30])
+                return w & 0x3FFF, h & 0x3FFF
+            if kind == b"VP8L":
+                bits = int.from_bytes(head[21:25], "little")
+                return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
+        return None
+
+
+    def over_limits(info, size):
+        return info.file_size > WEB_PAGE_BYTES or bool(size and max(size) > WEB_SIDE)
+
+
+    def needs_web(z):
+        """Whether a page of the open CBZ is over WEB_SIDE px on its long side or over WEB_PAGE_BYTES."""
+        pages = [i for i in z.infolist() if not i.is_dir() and is_page(i.filename)]
+        if any(i.file_size > WEB_PAGE_BYTES for i in pages):
+            return True
+        for info in pages:
+            with z.open(info) as f:
+                if over_limits(info, image_size(f)):
+                    return True
+        return False
+
+
+    def web_page(data):
+        """The page as JPEG bytes, long side at most WEB_SIDE px, transparency on white."""
+        from PIL import Image  # in the Calibre-Web Automated image only
+        try:
+            im = Image.open(io.BytesIO(data))
+            orientation = im.getexif().get(0x0112, 1)
+            if im.mode not in ("RGB", "L", "CMYK"):
+                im = im.convert("RGBA")
+            # reducing_gap lets a JPEG decode at a smaller scale first.
+            im.thumbnail((WEB_SIDE, WEB_SIDE), Image.Resampling.LANCZOS, reducing_gap=3.0)
+            if im.mode == "RGBA":
+                page = Image.new("RGB", im.size, "white")
+                page.paste(im, mask=im.getchannel("A"))
+                im = page
+            elif im.mode == "CMYK":
+                im = im.convert("RGB")
+            # The EXIF block is not copied, so its orientation is applied.
+            turn = {2: Image.Transpose.FLIP_LEFT_RIGHT, 3: Image.Transpose.ROTATE_180,
+                    4: Image.Transpose.FLIP_TOP_BOTTOM, 5: Image.Transpose.TRANSPOSE,
+                    6: Image.Transpose.ROTATE_270, 7: Image.Transpose.TRANSVERSE,
+                    8: Image.Transpose.ROTATE_90}.get(orientation)
+            if turn is not None:
+                im = im.transpose(turn)
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=WEB_QUALITY)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+            raise BadArchive(f"page {type(e).__name__}") from e
+        return out.getvalue()
+
+
+    def web_copy(src, dst):
+        """Writes the CBZ src to dst, each page over the limits as web_page() named .jpg, every
+        other entry and the ZIP comment unchanged. Returns (pages, re-encoded pages)."""
+        pages = encoded = 0
+        with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
+            names = set(zin.namelist())
+            for info in zin.infolist():
+                if info.is_dir():
+                    zout.writestr(copy_info(info), b"")
+                    continue
+                if not is_page(info.filename):
+                    with zin.open(info) as r, zout.open(copy_info(info), "w") as w:
+                        shutil.copyfileobj(r, w, MB)
+                    continue
+                pages += 1
+                data = zin.read(info)
+                if not over_limits(info, image_size(io.BytesIO(data))):
+                    zout.writestr(copy_info(info), data)
+                    continue
+                stem, ext = os.path.splitext(info.filename)
+                name = info.filename if ext.lower() in (".jpg", ".jpeg") else stem + ".jpg"
+                if name != info.filename and name in names:
+                    raise BadArchive("page name taken")
+                names.add(name)
+                new = zipfile.ZipInfo(name, info.date_time)
+                new.external_attr = info.external_attr
+                # Stored: JPEG does not compress, and the reader unpacks it faster.
+                zout.writestr(new, web_page(data), compress_type=zipfile.ZIP_STORED)
+                encoded += 1
+            zout.comment = zin.comment
+        return pages, encoded
+
+
+    def count_pages(path):
+        """Pages of a CBZ whose entries all pass their CRC check."""
+        with zipfile.ZipFile(path) as z:
+            if z.testzip() is not None:
+                raise BadArchive("crc")
+            return sum(1 for i in z.infolist() if not i.is_dir() and is_page(i.filename))
+
+
+    def zip_ok(path):
+        try:
+            with zipfile.ZipFile(path):
+                return True
+        except (zipfile.BadZipFile, OSError):
+            return False
+
+
+    def backup(db, folder):
+        """An online copy of metadata.db that passes integrity_check; keeps the last KEEP_BACKUPS."""
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, datetime.now(timezone.utc).strftime("metadata-%Y%m%dT%H%M%SZ.db"))
+        src = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=60)
+        out = sqlite3.connect(dest + ".tmp")
+        try:
+            src.backup(out)
+            ok = out.execute("PRAGMA integrity_check").fetchone()[0]
+        finally:
+            out.close()
+            src.close()
+        if ok != "ok":
+            remove(dest + ".tmp")
+            raise RuntimeError(f"integrity_check: {ok}")
+        os.replace(dest + ".tmp", dest)
+        kept = sorted(n for n in os.listdir(folder) if n.startswith("metadata-") and n.endswith(".db"))
+        for name in kept[:-KEEP_BACKUPS]:
+            remove(os.path.join(folder, name))
+        return os.path.basename(dest)
+
+
+    def cbz_of(db, book):
+        """The book's CBZ (path, name) in metadata.db, or None."""
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=60)
+        try:
+            return con.execute("SELECT b.path, d.name FROM books b JOIN data d ON d.book = b.id "
+                               "WHERE b.id = ? AND d.format = 'CBZ'", (book,)).fetchone()
+        finally:
+            con.close()
+
+
+    def swap(book, library, path, name, original, tmp, calibredb):
+        """Original to books/originals, then calibredb writes tmp as the book's CBZ.
+        On any failure the original goes back; returns an error or None."""
+        current = os.path.join(library, path, name + ".cbz")
+        os.makedirs(os.path.dirname(original), exist_ok=True)
+        os.rename(current, original)
+        error = None
+        try:
+            # add_format replaces an existing format unless --dont-replace.
+            r = subprocess.run([calibredb, "add_format", "--with-library", library, str(book), tmp],
+                               capture_output=True, text=True, timeout=900)
+            row = cbz_of(os.path.join(library, "metadata.db"), book)
+            written = os.path.join(library, row[0], row[1] + ".cbz") if row else None
+            if r.returncode != 0:
+                lines = (r.stderr or r.stdout).strip().splitlines()
+                error = f"calibredb exit {r.returncode}: {lines[-1][:200] if lines else ''}"
+            elif written != current:
+                error = "calibredb wrote another path"
+            elif os.path.getsize(current) != os.path.getsize(tmp):
+                error = "size differs after calibredb"
+        except (OSError, subprocess.SubprocessError, sqlite3.Error) as e:
+            error = f"{type(e).__name__}: {e}"[:200]
+        if error:
+            os.replace(original, current)
+        return error
+
+
+    def main():
+        library = os.environ.get("LIBRARY", "/data/books/ebooks")
+        originals = os.environ.get("ORIGINALS", "/data/books/originals")
+        work = os.environ.get("WORK_DIR", "/data/books/.web-pages")
+        calibredb = os.environ.get("CALIBREDB", "/app/calibre/calibredb")
+        limit = int(os.environ.get("LIMIT") or 0)  # books converted per run, 0 for all
+        budget = int(os.environ.get("TIME_BUDGET") or 21600)  # s, no new book after it
+        only = {int(b) for b in (os.environ.get("BOOK_IDS") or "").replace(",", " ").split()}
+        dry = os.environ.get("DRY_RUN") == "1"
+        db = os.path.join(library, "metadata.db")
+        if not os.path.isfile(db):
+            print("ERROR metadata.db missing")
+            return 1
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=60)
+        try:
+            rows = [r for r in con.execute(QUERY) if not only or r[0] in only]
+        finally:
+            con.close()
+
+        tmp_dir = os.path.join(work, "tmp")
+        if not dry:
+            os.makedirs(tmp_dir, exist_ok=True)
+            lock = open(os.path.join(work, "lock"), "w")
+            try:
+                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                print("ERROR another run holds the lock")
+                return 1
+            for leftover in os.listdir(tmp_dir):  # from a run that hit its deadline
+                remove(os.path.join(tmp_dir, leftover))
+
+        started, saved = time.monotonic(), None
+        done = bytes_in = bytes_out = pending = 0
+        skipped = {}
+        for n, (book, path, name) in enumerate(rows):
+            if (limit and done >= limit) or time.monotonic() - started > budget:
+                pending = len(rows) - n
+                break
+            current = os.path.join(library, path, name + ".cbz")
+            original = os.path.join(originals, path, name + ".cbz")
+            has_original = os.path.exists(original)
+            # An interrupted swap leaves the original alone or next to a torn copy.
+            if has_original and not (os.path.exists(current) and zip_ok(current)):
+                if dry:
+                    print(f"book {book} would restore its original")
+                    continue
+                os.replace(original, current)
+                has_original = False
+                print(f"book {book} restored its original")
+            if has_original:
+                reason = "converted"
+            elif not os.path.exists(current):
+                reason = "missing"
+            else:
+                try:
+                    with zipfile.ZipFile(current) as z:
+                        reason = None if needs_web(z) else "web-sized"
+                except ARCHIVE_ERRORS:
+                    reason = "bad-archive"
+            if reason:
+                skipped[reason] = skipped.get(reason, 0) + 1
+                print(f"book {book} skipped: {reason}")
+                continue
+            size = os.path.getsize(current)
+            if dry:
+                done += 1
+                bytes_in += size
+                print(f"book {book} would convert ({size / MB:.1f} MB)")
+                continue
+            if saved is None:
+                saved = backup(db, os.path.join(work, "backups"))
+                print(f"backup metadata.db -> {saved}")
+            tmp = os.path.join(tmp_dir, f"{book}.cbz")
+            try:
+                pages, encoded = web_copy(current, tmp)
+                if count_pages(tmp) != pages:
+                    raise BadArchive("page count")
+            except ARCHIVE_ERRORS as e:
+                remove(tmp)
+                skipped["bad-page"] = skipped.get("bad-page", 0) + 1
+                print(f"book {book} skipped: bad-page ({e})")
+                continue
+            except BaseException:
+                remove(tmp)
+                raise
+            new_size = os.path.getsize(tmp)
+            error = swap(book, library, path, name, original, tmp, calibredb)
+            remove(tmp)
+            if error:
+                print(f"ERROR book {book} swap failed, original kept in the library: {error}")
+                return 1
+            done += 1
+            bytes_in += size
+            bytes_out += new_size
+            print(f"book {book} converted: {encoded} of {pages} pages, "
+                  f"{size / MB:.1f} MB -> {new_size / MB:.1f} MB")
+
+        kept = [os.path.getsize(p) for p in (os.path.join(originals, r[1], r[2] + ".cbz") for r in rows)
+                if os.path.exists(p)]
+        detail = ", ".join(f"{r} {c}" for r, c in sorted(skipped.items()))
+        sizes = f"{bytes_in / MB:.1f} MB" if dry else f"{bytes_in / MB:.1f} MB -> {bytes_out / MB:.1f} MB"
+        print(f"books {len(rows)}, {'would convert' if dry else 'converted'} {done} ({sizes}), "
+              f"skipped {sum(skipped.values())} ({detail}), pending {pending}, "
+              f"originals {len(kept)} ({sum(kept) / (1 << 30):.2f} GiB)")
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: calibre-web-pages
+  namespace: books
+spec:
+  # Started by hand only, one batch first (docs/books.md#web-sized-pages).
+  suspend: true
+  schedule: "30 10 * * 1-5"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A failed swap is looked at, not retried.
+      backoffLimit: 0
+      # TIME_BUDGET plus the last book.
+      activeDeadlineSeconds: 25200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: calibre-web-pages
+        spec:
+          restartPolicy: Never
+          # uid 1000 owns the library, as Calibre-Web's PUID.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: pages
+              # Pillow and calibredb, the same calibre as the app.
+              # renovate: datasource=docker depName=crocodilestick/calibre-web-automated
+              image: crocodilestick/calibre-web-automated:v4.0.8@sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/web_pages.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: HOME
+                  value: /tmp
+                - name: CALIBRE_CONFIG_DIRECTORY
+                  value: /tmp/calibre
+                # Books converted per run; 0 converts all.
+                - name: LIMIT
+                  value: "10"
+                # Seconds; no new book is started after it.
+                - name: TIME_BUDGET
+                  value: "21600"
+                # Space-separated Calibre book ids; empty for every CBZ.
+                - name: BOOK_IDS
+                  value: ""
+                # 1 lists what it would convert and writes nothing.
+                - name: DRY_RUN
+                  value: "0"
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 256Mi
+                # One decoded print-size page and calibredb.
+                limits:
+                  memory: 1536Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                # The share root: books/ebooks and books/originals on one
+                # mount, so moving an original is a rename.
+                - name: data
+                  mountPath: /data
+          volumes:
+            - name: scripts
+              configMap:
+                name: calibre-web-pages
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+            # SITE-SPECIFIC: the NAS.
+            - name: data
+              nfs:
+                server: 192.168.1.228
+                path: /mnt/homelab/k8s/nfs
