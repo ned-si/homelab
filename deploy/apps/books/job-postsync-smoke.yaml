@@ -32,7 +32,6 @@ spec:
       - args:
         - http://audiobookshelf:13378/healthcheck
         - http://calibre-web:8083/login
-        - http://komga:25600/actuator/health
         command:
         - /bin/sh
         - -c

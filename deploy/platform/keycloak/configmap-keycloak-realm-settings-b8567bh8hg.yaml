@@ -44,7 +44,6 @@ data:
     immich=admins household relatives friends
     audiobookshelf=admins household relatives friends
     calibre-web=admins household relatives friends
-    komga=admins household
     mealie=admins household relatives friends
     paperless=admins household relatives friends
     portal=admins household relatives friends
@@ -863,24 +862,17 @@ data:
       if [ -n "$(name_id groups "$g")" ]; then got=present; else got=absent; fi
       check "group $g" present "$got"
 
-      pkce=S256
-      case " $(conf no_pkce_clients) " in *" $c "*) pkce="" ;; esac
       if [ -z "$(client_id "$c")" ]; then
         echo "creating client $c"
         kc create clients -r "$REALM" -s clientId="$c" -s protocol=openid-connect \
           -s publicClient=false -s standardFlowEnabled=true -s directAccessGrantsEnabled=false \
           -s implicitFlowEnabled=false -s serviceAccountsEnabled=false \
-          -s "attributes.\"pkce.code.challenge.method\"=$pkce" >/dev/null
+          -s 'attributes."pkce.code.challenge.method"=S256' >/dev/null
       fi
       id=$(client_id "$c")
       if [ -z "$id" ]; then
         check "client $c" present ""
         continue
-      fi
-      if [ -z "$pkce" ]; then
-        kc update "clients/$id" -r "$REALM" -s 'attributes."pkce.code.challenge.method"='
-        got=$(kc get "clients/$id" -r "$REALM" | sed -n 's/^ *"pkce\.code\.challenge\.method" : "\(.*\)",\{0,1\}$/\1/p')
-        check "client $c pkce.code.challenge.method" none "${got:-none}"
       fi
 
       # The secret is never printed: only whether the live one matches.
@@ -1397,10 +1389,6 @@ data:
     calibre-web.redirectUris=https://read.lilalala.com/login/generic/authorized https://ebooks.lilalala.com/login/generic/authorized
     calibre-web.webOrigins=https://read.lilalala.com https://ebooks.lilalala.com
 
-    # Komga on trial (apps/books/komga.yaml), the web login only.
-    komga.redirectUris=https://comics.lilalala.com/login/oauth2/code/keycloak
-    komga.webOrigins=https://comics.lilalala.com
-
     # hass-oidc-auth (apps/home/config/configuration.yaml), public client + PKCE.
     home-assistant.redirectUris=https://home.lilalala.com/auth/oidc/callback
     home-assistant.webOrigins=https://home.lilalala.com
@@ -1553,9 +1541,9 @@ data:
 
     # Clients deleted if present, space-separated. `myclient` is the Keycloak
     # getting-started client: public, direct access grants on, redirects to
-    # keycloak.org. `grimmory`: the trial dropped on 2026-12-22
-    # (docs/decisions.md). Listed here so they stay deleted.
-    removed_clients=myclient grimmory
+    # keycloak.org. `grimmory` and `komga`: the trials dropped
+    # on 2026-12-22 (docs/decisions.md). Listed here so they stay deleted.
+    removed_clients=myclient grimmory komga
 
     # Confidential clients for oauth2-proxy, created if absent, as
     # <clientId>:<group>, space-separated. apply.sh creates the client (standard
@@ -1563,19 +1551,14 @@ data:
     # group, and sets the client secret from the environment variable
     # <CLIENT_ID>_CLIENT_SECRET (upper case, `-` as `_`). Group members stay in
     # the admin console. Redirect URIs are in clients.conf.
-    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins portal:household evcc:household komga:household
+    proxy_clients=theater-sso:TheaterAdmins headlamp:admins hubble:admins signoz:admins syncthing:admins portal:household evcc:household
 
-    # proxy_clients whose app cannot send PKCE, space-separated: apply.sh keeps
-    # their PKCE requirement off. Komga's Spring Security adds PKCE to public
-    # clients only; its secret is from KOMGA_CLIENT_SECRET
-    # (platform/secrets/komga-sso.sops.yaml).
-    no_pkce_clients=komga
 
     # The access.conf clients that receive the groups claim (client scope
     # `groups` as a default scope), space-separated. apply.sh reads the scopes of
     # every access.conf client and fails unless exactly these have it, as a
     # default scope; it never changes them.
-    groups_scope_clients=argocd evcc grafana-oauth headlamp home-assistant hubble komga portal signoz syncthing theater-sso
+    groups_scope_clients=argocd evcc grafana-oauth headlamp home-assistant hubble portal signoz syncthing theater-sso
 
     # The pentest test user and its setup client (docs/pentest/README.md, Setup
     # credentials). apply.sh creates pentest_user and keeps it disabled between
@@ -1659,5 +1642,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-744k574228
+  name: keycloak-realm-settings-b8567bh8hg
   namespace: keycloak

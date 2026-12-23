@@ -1,4 +1,4 @@
-# books: Audiobookshelf, Calibre-Web Automated and Komga
+# books: Audiobookshelf and Calibre-Web Automated
 # (apps/books/), the restic CronJobs and the PostSync smoke Job. LazyLibrarian
 # runs in `theater` and reaches the library through the NFS share only
 # (10-theater.yaml).
@@ -143,61 +143,6 @@ spec:
             - port: "443"
               protocol: TCP
 ---
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: komga
-  namespace: books
-spec:
-  description: >-
-    Komga: HTTP from the Gateway and the smoke Job, egress to Keycloak over
-    HTTPS.
-  endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: komga
-  enableDefaultDeny:
-    ingress: false
-    egress: false
-  ingress:
-    # comics.lilalala.com -> komga :25600.
-    # apps/books/komga.yaml -- HTTPRoute `komga`.
-    - fromEntities:
-        - ingress
-        - host
-        - remote-node
-      toPorts:
-        - ports:
-            - port: "25600"
-              protocol: TCP
-    # apps/books/kustomization.yaml -- postsync-smoke
-    # http://komga:25600/actuator/health.
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: postsync-smoke
-      toPorts:
-        - ports:
-            - port: "25600"
-              protocol: TCP
-  egress:
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: kube-system
-            k8s-app: kube-dns
-      toPorts:
-        - ports:
-            - port: "53"
-              protocol: UDP
-            - port: "53"
-              protocol: TCP
-    # OIDC at https://auth.lilalala.com (`world`; clients.conf -- `komga`)
-    # and Komga's release check on GitHub.
-    - toEntities:
-        - world
-      toPorts:
-        - ports:
-            - port: "443"
-              protocol: TCP
----
 # The restic CronJobs (apps/books/backup.yaml): two nightly backups and the
 # monthly prune, all to S3. They read volumes and talk to nothing in the
 # cluster. Selector as in 10-theater.yaml: job-name Exists.
@@ -267,11 +212,4 @@ spec:
       toPorts:
         - ports:
             - port: "8083"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: komga
-      toPorts:
-        - ports:
-            - port: "25600"
               protocol: TCP

@@ -1,5 +1,4 @@
-# Books: Audiobookshelf (audiobooks, podcasts), Calibre-Web Automated (ebooks),
-# Komga (on trial, #2798).
+# Books: Audiobookshelf (audiobooks, podcasts), Calibre-Web Automated (ebooks).
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
