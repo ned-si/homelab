@@ -130,7 +130,9 @@ Details, schedules and rehearsed restores: [backups.md](backups.md#rpo-and-rto).
 
 A service fault is anything fixed without restoring data: a revert, a pod or
 node restart, a configuration fix. Tier 1 waits for tier 0; tier 2 waits for
-both. The full Immich library restore (about 256 GiB) is not rehearsed; at the
+both. A dead Turing Pi 2 board is outside these RTOs: every tier is down for
+the lead time of a new board, with no data lost
+([cold-start.md](runbooks/cold-start.md#the-board-is-dead)). The full Immich library restore (about 256 GiB) is not rehearsed; at the
 rate of the sampled restore it fits in the tier 1 RTO.
 
 ## Error-budget policy

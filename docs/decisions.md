@@ -1063,3 +1063,15 @@ as Released PVs with their zvols
 until the operator removes both (#2887). The next log store
 is #801's choice
 ([No log store until the stack is chosen](#no-log-store-until-the-stack-is-chosen)).
+
+## No spare Turing Pi board
+
+A dead Turing Pi 2 board is replaced by ordering a new one; no spare is kept
+at home (operator, 2026-12-23, #985). The homelab is down for the lead time,
+and the steps are in
+[cold-start.md](runbooks/cold-start.md#the-board-is-dead).
+
+Why: a dead board loses no data. The volumes are on the NAS, the backups in
+S3, and each RK1 keeps its install on its own eMMC, so the modules move to
+the new board as they are. Rejected: a spare board, which shortens the
+outage to the swap but is bought to sit unused.

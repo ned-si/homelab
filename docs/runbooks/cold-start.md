@@ -151,7 +151,8 @@ printf 'VIP %s:6443 ' "$VIP"; nc -z -G 3 -w 3 "$VIP" 6443 && echo listening || e
   maintenance mode on a DHCP address has lost its config: apply it again
   ([node-replacement.md step 4](node-replacement.md#step-4-apply-the-machine-config)).
   A node that no longer boots: carry on with the other three and rebuild it
-  afterwards ([node-replacement.md](node-replacement.md)).
+  afterwards ([node-replacement.md](node-replacement.md)). All four `DOWN`
+  and the BMC silent too: [The board is dead](#the-board-is-dead).
 - The VIP `DOWN` while the control planes are up: the VIP follows etcd, so
   check etcd first (below). Then see which control plane holds it, and read
   the VIP and etcd lines of the controller log:
@@ -404,6 +405,66 @@ on this cluster.
 4. From the Mac, re-run the etcd quorum check of step 3, then steps 4 to 8.
 
 There is no rollback once the data is wiped: the snapshot is the state.
+
+## The board is dead
+
+The Turing Pi 2 powers and connects all four slots, so a dead board stops
+every node at once. Nothing is lost: the volumes are on the NAS, the backups
+in S3, and each RK1 keeps its Talos install and machine config on its own
+eMMC. There is no spare board; the homelab stays down for the lead time of a
+new one ([decision](../decisions.md#no-spare-turing-pi-board), #985). Nothing
+takes over meanwhile: the cloud DR site of spec `disaster-recovery-strategy`
+is not built.
+
+1. Confirm it is the board. The NAS answers (step 2), but no node and not
+   the BMC do:
+
+   ```sh
+   for h in $NODES 192.168.1.194; do   # .194: the BMC's DHCP lease
+     printf '%-15s ' "$h"; ping -c1 -W2000 "$h" >/dev/null 2>&1 && echo up || echo DOWN
+   done
+   ```
+
+   Expected for a dead board: five `DOWN`. Rule out the power supply first,
+   with another supply if one is at hand: a dead supply looks the same. A BMC
+   that answers while the slots stay off is not this section: power the
+   slots from it (step 3).
+2. Order a replacement. The Turing Pi 2.5 is the current model and takes
+   the RK1 modules ([turingpi.com](https://turingpi.com/product/turing-pi-2-5/)).
+   Open an issue with the order date; the arrival date goes in it too.
+3. While you wait, leave the NAS on and change nothing in the cluster. No app
+   runs, so no data changes and no backup runs; phones keep their photos
+   until Immich is back. Merges to `main` keep landing, and Argo CD applies
+   them on its first sync.
+4. Swap the board, powered off: move each RK1 to the slot of the same number
+   (Node 1 `homelab-cp-1` to Node 4 `homelab-w-1`, as in
+   [Facts](#facts-this-runbook-relies-on)), with its heatsink and fan, and
+   plug the uplink cable into the same port.
+5. Set up the new BMC before the nodes: on its web UI, set the login stored
+   in `platform/secrets/node-autorecover-bmc.sops.yaml` (keys `username`,
+   `password`, the same login `tpi` asks for), then read its address from the
+   router's DHCP client list. A new address or certificate goes into
+   node-autorecover through a pull request
+   ([node-autorecover.md](node-autorecover.md#rotate-or-change)), and the
+   address also into `platform/blackbox-exporter/probes/lan.yaml`.
+6. Power on the board and work through steps 3 to 8 of this runbook. A
+   module that does not come back is replaced on its own afterwards
+   ([node-replacement.md](node-replacement.md)), with the other three up.
+7. Take the backups of step 9. A wait over 26 hours leaves every restic
+   CronJob past its freshness window, so `BackupNotFresh` pages for each one
+   until it succeeds again: run them by hand as in
+   [BackupNotFresh](alerts/BackupNotFresh.md#fix) step 3 (the list is in
+   [backups.md](../backups.md#schedule)). If a smoke-suite failure names only
+   the node MACs, recreate `node-macs.txt` as in step 8.
+8. Check that node-autorecover reaches the new BMC: the
+   `NodeAutorecoverBMCDown` alert is not firing, and the next run logs
+   `BMC ok` ([node-autorecover.md](node-autorecover.md)).
+
+If every module died with the board, the nodes are new hardware: flash and
+configure all four ([node-replacement.md](node-replacement.md) steps 3 and 4),
+then bootstrap etcd from the latest snapshot ([Restore](#restore), step 3).
+Without a snapshot, rebuild from git ([bootstrap.md](../bootstrap.md)); the
+volumes are still on the NAS (`Retain`) and are re-bound by hand.
 
 ## Planned shutdown
 
