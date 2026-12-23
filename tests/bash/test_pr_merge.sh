@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/pr-merge.sh against the fake gh of lib.sh and a local git origin:
 # the auto-merge flow, refusals, the freeze and its exemption, the revert
-# wait, the rebase, and gh's stderr hints (#1793).
+# wait, the rebase and its push errors (#2775), and gh's stderr hints (#1793).
 set -euo pipefail
 # shellcheck source=tests/bash/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -377,6 +377,30 @@ git -C "$tmp/work" config commit.gpgsign false
 expect_eq "signing refused -> exit 2" 2 "$rc"
 expect_contains "signing refused -> Bitwarden" "refused: up-to-date: signing failed (Bitwarden locked?)" "$out"
 expect_eq "signing refused -> nothing pushed" "$HEAD_SHA" "$(git --git-dir="$ORIGIN" rev-parse refs/heads/feature)"
+
+setup prepush
+mkdir -p "$tmp/hooks"
+cat > "$tmp/hooks/pre-push" <<'EOF'
+#!/bin/sh
+echo "WRONG RENDERER: kubectl embeds kustomize v0.0.0"
+exit 3
+EOF
+chmod +x "$tmp/hooks/pre-push"
+git -C "$tmp/work" config core.hooksPath "$tmp/hooks"
+run_merge 7
+git -C "$tmp/work" config --unset core.hooksPath
+expect_eq "pre-push hook fails -> exit 1" 1 "$rc"
+expect_contains "pre-push hook fails -> its output" "WRONG RENDERER: kubectl embeds kustomize v0.0.0" "$out"
+expect_contains "pre-push hook fails -> push status" "git push exited 1 (a failing pre-push hook prints above)" "$out"
+no "pre-push hook fails -> not blamed on origin" "changed on origin" "$out"
+expect_eq "pre-push hook fails -> nothing pushed" "$HEAD_SHA" "$(git --git-dir="$ORIGIN" rev-parse refs/heads/feature)"
+
+setup lease
+git --git-dir="$ORIGIN" update-ref refs/heads/feature "$main_c"
+run_merge 7
+git --git-dir="$ORIGIN" update-ref refs/heads/feature "$HEAD_SHA"
+expect_eq "branch moved on origin -> exit 1" 1 "$rc"
+expect_contains "branch moved on origin -> said so" "cannot push the rebased feature: it changed on origin" "$out"
 
 setup rebase
 echo on > "$FAKE_GH_DIR/live"

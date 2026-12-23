@@ -26,6 +26,11 @@ installs the hooks for `pre-commit`, `commit-msg` and `pre-push`.
 - On push: `ci-render` (`scripts/ci/render-validate.sh`), which runs the CI
   `render` job end to end: render every Application, kubeconform,
   `scripts/ci/repo-policy.sh`.
+- On an Apple silicon Mac the renders run CI's Helm and kubectl (the
+  kustomize renderer), not Homebrew's: `scripts/lib/helm_pin.sh` and
+  `scripts/lib/kubectl_pin.sh` download the versions pinned in `ci.yaml`
+  once, check their sha256 and keep them in
+  `~/Library/Caches/homelab-render/`.
 
 Run everything by hand:
 

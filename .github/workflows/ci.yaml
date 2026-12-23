@@ -69,8 +69,11 @@ env:
   HELM_DARWIN_SHA256: 4c9982a6cdeb458b60258df66b55398ca5b19293f6877faffe2909ad6f23dfe0
   # kubectl is the kustomize renderer: v1.36.3 embeds kustomize v5.8.1, the
   # EXPECT_KUSTOMIZE of scripts/render-deploy.sh in the layered tree.
+  # KUBECTL_DARWIN_SHA256 pins the macOS binary scripts/lib/kubectl_pin.sh
+  # runs for the local renders.
   KUBECTL_VERSION: v1.36.3
   KUBECTL_SHA256: ebbd080e7c2e275093b55915722043257eb24004363e20acb3c4d71919f88336
+  KUBECTL_DARWIN_SHA256: fc8582acde13869a606730a79379d6515f30c68afcced0b5ac8789d5d002b7d6
   # kind v0.33.0 ships a node image of the cluster's minor (1.37); the image is
   # pinned by digest from its release notes. repo-policy (k8s-version-match)
   # keeps its minor on talos/talconfig.yaml.

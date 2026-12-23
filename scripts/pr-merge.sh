@@ -320,7 +320,7 @@ disable_auto() {
 # --- rebase ---------------------------------------------------------------------
 main_sha=""
 rebase_and_push() { # sets head to the rebased head
-  local old=$head new
+  local old=$head new prc
   git fetch --quiet "$REMOTE" main "$old" 2>/dev/null || fail "cannot fetch $REMOTE main and the head commit"
   main_sha=$(git rev-parse "refs/remotes/$REMOTE/main")
   rebase_wt=$(mktemp -d "${TMPDIR:-/tmp}/pr-merge-rebase.XXXXXX")
@@ -337,9 +337,17 @@ rebase_and_push() { # sets head to the rebased head
     refused_exit
   fi
   new=$(git -C "$rebase_wt" rev-parse HEAD)
-  if ! git -C "$rebase_wt" push --quiet --force-with-lease="refs/heads/$pr_ref:$old" \
-        "$REMOTE" "$new:refs/heads/$pr_ref"; then
-    fail "cannot push the rebased $pr_ref (it changed on $REMOTE?)"
+  # The pre-push hooks run here: their output and exit status go to the log.
+  : > "$rebase_log"
+  prc=0
+  git -C "$rebase_wt" push --quiet --force-with-lease="refs/heads/$pr_ref:$old" \
+    "$REMOTE" "$new:refs/heads/$pr_ref" >"$rebase_log" 2>&1 || prc=$?
+  if [ "$prc" != 0 ]; then
+    cat "$rebase_log" >&2
+    if grep -q '(stale info)' "$rebase_log"; then
+      fail "cannot push the rebased $pr_ref: it changed on $REMOTE"
+    fi
+    fail "cannot push the rebased $pr_ref: git push exited $prc (a failing pre-push hook prints above)"
   fi
   git worktree remove --force "$rebase_wt"
   rebase_wt=""
