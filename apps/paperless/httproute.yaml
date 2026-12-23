@@ -24,6 +24,7 @@ spec:
     # bypasses Keycloak, OTP and its brute-force lockout (#1033). Strip the
     # header so those requests arrive unauthenticated; sessions and Token
     # headers are untouched, and the in-cluster Jobs call the Service.
+    # `\s`, not a space: Paperless (DRF) splits the header on any whitespace.
     - matches:
         - path:
             type: PathPrefix
@@ -31,7 +32,7 @@ spec:
           headers:
             - type: RegularExpression
               name: Authorization
-              value: "^[Bb][Aa][Ss][Ii][Cc] .*"
+              value: '^\s*[Bb][Aa][Ss][Ii][Cc]\s.*'
       filters:
         - type: RequestHeaderModifier
           requestHeaderModifier:

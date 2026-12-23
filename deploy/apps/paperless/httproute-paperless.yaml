@@ -49,7 +49,7 @@ spec:
     - headers:
       - name: Authorization
         type: RegularExpression
-        value: ^[Bb][Aa][Ss][Ii][Cc] .*
+        value: ^\s*[Bb][Aa][Ss][Ii][Cc]\s.*
       path:
         type: PathPrefix
         value: /
