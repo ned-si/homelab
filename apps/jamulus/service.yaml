@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/name: jamulus
   annotations:
     lbipam.cilium.io/ips: "192.168.1.202"
-    external-dns.alpha.kubernetes.io/hostname: jam.lilalala.com
+    external-dns.kubernetes.io/hostname: jam.lilalala.com
 spec:
   type: LoadBalancer
   allocateLoadBalancerNodePorts: false

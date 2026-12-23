@@ -330,12 +330,14 @@ address, DNS only (not proxied). Two sources:
 | Source | Publishes |
 | --- | --- |
 | `gateway-httproute` | the `hostnames` of every HTTPRoute on the shared Gateway |
-| `service` | the `external-dns.alpha.kubernetes.io/hostname` annotation of a `LoadBalancer` Service (`--service-type-filter=LoadBalancer`): only `jam.lilalala.com` on `jamulus/jamulus` |
+| `service` | the `external-dns.kubernetes.io/hostname` annotation of a `LoadBalancer` Service (`--service-type-filter=LoadBalancer`): only `jam.lilalala.com` on `jamulus/jamulus` |
 
 A LoadBalancer Service without the annotation publishes nothing (no
 `--fqdn-template`). The wildcard redirect route opts out with
-`external-dns.alpha.kubernetes.io/controller: none`; CI requires that
-annotation on any wildcard route.
+`external-dns.kubernetes.io/controller: none`; CI requires that
+annotation on any wildcard route. external-dns v0.22 and later ignore the
+old `external-dns.alpha.kubernetes.io/` prefix, so CI (repo-policy
+`external-dns-annotation-prefix`) rejects it everywhere but the docs.
 
 ```sh
 dig +short jam.lilalala.com @1.1.1.1; dig +short TXT a-jam.lilalala.com @1.1.1.1

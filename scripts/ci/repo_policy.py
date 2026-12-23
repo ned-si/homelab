@@ -24,9 +24,12 @@ objects and rule ids only; values are never printed.
                         /spec/capacity with RespectIgnoreDifferences=true, so a
                         claim increase grows the zvol in one PR (#2546)
   no-external-dns-exclude  the external-dns `exclude` annotation (not a real
-                        annotation in v0.15.0) appears in no non-doc file or render
+                        annotation) appears in no non-doc file or render
+  external-dns-annotation-prefix  the pre-v0.22 `external-dns.alpha` annotation
+                        prefix, which external-dns ignores, appears in no non-doc
+                        file or render (#1742)
   wildcard-route-dns    every HTTPRoute with a `*` hostname carries
-                        external-dns.alpha.kubernetes.io/controller: none
+                        external-dns.kubernetes.io/controller: none
   route-security-headers  every rule of an HTTPRoute attached to the `https`
                         listener has a ResponseHeaderModifier that sets
                         Strict-Transport-Security and X-Content-Type-Options
@@ -256,8 +259,9 @@ import app_profiles  # noqa: E402
 
 # Built from parts so this file does not trip its own literal rules.
 LAN_GONE = "192.168." + "2."
-EXCLUDE_ANN = "external-dns.alpha.kubernetes.io/" + "exclude"
-CONTROLLER_ANN = "external-dns.alpha.kubernetes.io/controller"
+EXCLUDE_ANN = "external-dns.kubernetes.io/" + "exclude"
+LEGACY_ANN_PREFIX = "external-dns." + "alpha.kubernetes.io/"
+CONTROLLER_ANN = "external-dns.kubernetes.io/controller"
 MONITOR_KINDS = {"ServiceMonitor", "PodMonitor", "Probe", "PrometheusRule"}
 # Kubernetes API groups served by the apiserver itself; any other group needs a CRD.
 BUILTIN_GROUPS = {"", "admissionregistration.k8s.io", "apiextensions.k8s.io", "apiregistration.k8s.io", "apps",
@@ -688,6 +692,17 @@ class Policy:
             for d in self.docs_of(e):
                 if EXCLUDE_ANN in ((d.get("metadata") or {}).get("annotations") or {}):
                     self.fail("no-external-dns-exclude", f"{e['app']}: {d.get('kind')} {self.ns_of(d, e)}/{self.name_of(d)}")
+        # external-dns v0.22+ ignores the old prefix unless --enable-legacy-annotation-prefix is set (#1742).
+        rule = "external-dns-annotation-prefix"
+        self.on(rule)
+        for rel in self.non_doc_files():
+            for n, line in self.lines(rel):
+                if LEGACY_ANN_PREFIX in line:
+                    self.fail(rule, f"{rel}:{n}")
+        for e in self.entries():
+            for d in self.docs_of(e):
+                if any(k.startswith(LEGACY_ANN_PREFIX) for k in ((d.get("metadata") or {}).get("annotations") or {})):
+                    self.fail(rule, f"{e['app']}: {d.get('kind')} {self.ns_of(d, e)}/{self.name_of(d)}")
 
     def rule_wildcard_routes(self) -> None:
         for e in self.entries():

@@ -9,7 +9,8 @@ import pytest
 from conftest import FIXTURES, REPO, SCRIPTS, git_init, write
 
 LAN_GONE = "192.168." + "2.0/24"
-EXCLUDE = "external-dns.alpha.kubernetes.io/" + "exclude"
+EXCLUDE = "external-dns.kubernetes.io/" + "exclude"
+LEGACY_ANN_PREFIX = "external-dns." + "alpha.kubernetes.io/"
 
 
 def policy(tmp_path, files=None, renders=None):
@@ -144,8 +145,19 @@ def test_wildcard_route_needs_controller_none(tmp_path):
              "metadata": {"name": "redirect", "namespace": "gateway"}, "spec": {"hostnames": ["*.example.org"]}}
     r = policy(tmp_path, renders=[("gateway", "2+3", "infrastructure", "gateway", [route])])
     assert any("wildcard-route-dns" in f for f in fails(r))
-    route["metadata"]["annotations"] = {"external-dns.alpha.kubernetes.io/controller": "none"}
+    route["metadata"]["annotations"] = {"external-dns.kubernetes.io/controller": "none"}
     assert policy(tmp_path / "b", renders=[("gateway", "2+3", "infrastructure", "gateway", [route])]).returncode == 0
+def test_legacy_annotation_prefix_fails(tmp_path):
+    svc = {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "jamulus", "namespace": "jamulus",
+           "annotations": {LEGACY_ANN_PREFIX + "hostname": "jam.example.org"}}}
+    r = policy(tmp_path, files={"apps/jamulus/service.yaml": f"annotations:\n  {LEGACY_ANN_PREFIX}hostname: x\n"},
+               renders=[("jamulus", "2+3", "apps", "jamulus", [svc])])
+    assert [f for f in fails(r) if "external-dns-annotation-prefix" in f] == [
+        "FAIL external-dns-annotation-prefix: apps/jamulus/service.yaml:2",
+        "FAIL external-dns-annotation-prefix: jamulus: Service jamulus/jamulus"]
+    svc["metadata"]["annotations"] = {"external-dns.kubernetes.io/hostname": "jam.example.org"}
+    files = {"apps/jamulus/service.yaml": "annotations:\n  external-dns.kubernetes.io/hostname: x\n"}
+    assert policy(tmp_path / "b", files=files, renders=[("jamulus", "2+3", "apps", "jamulus", [svc])]).returncode == 0
 
 
 def test_monitor_needs_release_label(tmp_path):

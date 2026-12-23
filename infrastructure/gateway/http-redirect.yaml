@@ -8,7 +8,7 @@ metadata:
   name: https-redirect
   namespace: gateway
   annotations:
-    external-dns.alpha.kubernetes.io/controller: none
+    external-dns.kubernetes.io/controller: none
 spec:
   # group/kind and the catch-all match are the API server's defaults, spelled
   # out so that Argo CD's diff sees no drift.

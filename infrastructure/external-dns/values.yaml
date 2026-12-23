@@ -19,7 +19,7 @@ env:
         key: api-token
 
 # The shared Gateway's HTTPRoutes publish hostnames (ADR 0011); the redirect
-# route opts out with `external-dns.alpha.kubernetes.io/controller: none`.
+# route opts out with `external-dns.kubernetes.io/controller: none`.
 # `service` is for raw UDP/TCP on a LoadBalancer: only LoadBalancer Services
 # with the hostname annotation publish (no --fqdn-template).
 sources:
