@@ -1,11 +1,14 @@
 #!/bin/bash
 # renovate-next.sh -- rebase the next Renovate pull request, and only that one.
 #
-# main requires a strict `ci`, so only an up-to-date pull request merges.
+# While main requires a strict `ci`, only an up-to-date pull request merges.
 # Renovate rebases on conflicts only (`rebaseWhen: conflicted`); this script,
 # run by .github/workflows/renovate-next.yaml after each push to main, after
 # each finished `ci` or renovate-render run and every 30 minutes, ticks the
 # rebase checkbox of one pull request at a time, so CI runs once per merge.
+# Without strict, a pull request behind main merges as it is, and only one
+# that GitHub cannot merge gets the tick
+# (docs/decisions.md#merging-without-an-up-to-date-branch).
 #
 # Candidates: open, not draft, by Renovate, oldest first; auto-merge is turned
 # on where Renovate did not (#837). Skipped: label `no-automerge`, label
@@ -17,7 +20,8 @@
 #   1. A rebase is requested, or an up-to-date pull request's `ci` is queued
 #      or running: do nothing.
 #   2. Otherwise tick the oldest pull request behind main whose `ci` did not
-#      fail.
+#      fail and whose merge state is `behind` (strict) or `dirty` (a
+#      conflict), or still `unknown` after MERGE_STATE_READS reads.
 #
 # Paused while RENOVATE_TRAIN_PAUSED (a manual pause, "<pr> <utc time>"; no
 # time: until deleted) is younger than PAUSE_STALE_MIN
@@ -30,6 +34,7 @@
 # `ci`, then one line, what it did and why. Environment: REPO (owner/name),
 # GH (default gh), DRY_RUN (1: decide, change nothing),
 # RENOVATE_TRAIN_PAUSED (the variable's value), PAUSE_STALE_MIN,
+# MERGE_STATE_READS (5), MERGE_STATE_WAIT (3 s between them),
 # NOW (`<weekday 1-7> <hour>`, default the time in
 # Europe/Zurich) and NOW_EPOCH (default now; both for tests). Needs gh and jq.
 set -euo pipefail
@@ -50,6 +55,26 @@ prs=$($GH pr list --repo "$REPO" --author app/renovate --state open --limit 100 
 
 behind() { # <sha>: commits on main that the head does not have
   $GH api "repos/$REPO/compare/main...$1" --jq .behind_by
+}
+
+# needs_update <number>: GitHub cannot merge the pull request as it is. The
+# token cannot read branch protection; the merge state `behind` exists only
+# while main is strict. GitHub computes the state on the first read.
+MERGE_STATE_READS=${MERGE_STATE_READS:-5}
+MERGE_STATE_WAIT=${MERGE_STATE_WAIT:-3}
+needs_update() {
+  local state=unknown i=0
+  while [ "$i" -lt "$MERGE_STATE_READS" ]; do
+    i=$((i + 1))
+    state=$($GH api "repos/$REPO/pulls/$1" --jq '.mergeable_state // "unknown"') || state=unknown
+    [ "$state" = unknown ] || break
+    [ "$i" -ge "$MERGE_STATE_READS" ] || sleep "$MERGE_STATE_WAIT"
+  done
+  case "$state" in
+    behind | dirty | unknown) return 0 ;;
+  esac
+  echo "#$1: behind main, GitHub can merge it as it is ($state); skipped"
+  return 1
 }
 
 PAUSED=${RENOVATE_TRAIN_PAUSED:-}
@@ -172,13 +197,13 @@ while IFS=$'\t' read -r n sha ci ticked branch; do
         exit 0
         ;;
     esac
-  elif [ -z "$next" ] && [ "$ci" != FAILURE ]; then
+  elif [ -z "$next" ] && [ "$ci" != FAILURE ] && needs_update "$n"; then
     next=$n
   fi
 done <<<"$rows"
 
 if [ -z "$next" ]; then
-  echo "nothing to rebase: every pull request is up to date or failed ci"
+  echo "nothing to rebase: every pull request is up to date, failed ci or merges as it is"
   exit 0
 fi
 

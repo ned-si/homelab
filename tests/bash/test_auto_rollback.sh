@@ -621,7 +621,8 @@ echo "keep"
 # A fake GitHub: the repository $UP stands for the one on GitHub, the fake gh
 # stores blobs, trees, commits and refs in it, and the pull request's head is
 # its auto-revert/ branch. On the n-th `pr view`, $HOOKS/<n> runs first (it
-# moves main, merges or closes the pull request).
+# moves main, merges or closes the pull request). The merge state comes from
+# $KLOG/mstate (BEHIND by default, as under strict).
 KEEP="$REPO_ROOT/scripts/ci/auto-rollback-keep.sh"
 mkdir -p "$tmp/kbin"
 cat > "$tmp/kbin/gh" <<'EOF'
@@ -634,11 +635,11 @@ in=""
 case " $* " in *" --input - "*) in=$(cat); printf '%s' "$in" > "$KLOG/$n.stdin" ;; esac
 up() { git -C "$UP" "$@"; }
 case "$*" in
-  "pr view 77 --repo o/r --json state,headRefOid --jq "*)
+  "pr view 77 --repo o/r --json state,headRefOid,mergeStateStatus --jq "*)
     v=$(( $(cat "$KLOG/views" 2>/dev/null || echo 0) + 1 ))
     echo "$v" > "$KLOG/views"
     if [ -x "$HOOKS/$v" ]; then "$HOOKS/$v" >/dev/null; fi
-    echo "$(cat "$KLOG/state" 2>/dev/null || echo OPEN) $(up for-each-ref --format='%(objectname)' refs/heads/auto-revert/)" ;;
+    echo "$(cat "$KLOG/state" 2>/dev/null || echo OPEN) $(up for-each-ref --format='%(objectname)' refs/heads/auto-revert/) $(cat "$KLOG/mstate" 2>/dev/null || echo BEHIND)" ;;
   "pr close 77 --repo o/r --comment "*) echo CLOSED > "$KLOG/state" ;;
   "api repos/o/r/git/blobs --input - --jq .sha")
     jq -r .content <<<"$in" | base64 --decode | up hash-object -w --stdin ;;
@@ -803,6 +804,40 @@ git update-ref refs/heads/auto-revert/${k_bad:0:12} main"
 out=$(keep) || bad "pushed by someone: keep failed: $out"
 expect_contains "pushed by someone: left as is" "by someone else" "$out"
 check "pushed by someone: branch not moved" [ -z "$(kcall 'PATCH')" ]
+
+# Without strict (docs/decisions.md#merging-without-an-up-to-date-branch),
+# a revert that GitHub can merge as it is keeps its head, so its ci goes on.
+keep_setup clean
+echo CLEAN > "$K/log/mstate"
+hook 2 "$(on_main "$tmp/vals.later" "echo two > other.txt" "fix(other): unrelated (#6)")"
+hook 5 'echo MERGED > "$KLOG/state"'
+out=$(keep) || bad "not strict: keep failed: $out"
+expect_contains "not strict: merged" "#77 merged" "$out"
+expect_eq "not strict: checked once per move of main" 1 "$(grep -c 'not rebuilt' <<<"$out")"
+check "not strict: nothing rebuilt" [ -z "$(kcall 'git/')" ]
+expect_eq "not strict: head untouched" "$k_act" "$(head_of)"
+
+keep_setup clean-conflict
+echo CLEAN > "$K/log/mstate"
+hook 1 "$(on_main "$tmp/vals.conflict" "rm app/new.yaml" "fix(app): another fix (#6)")"
+if out=$(keep); then bad "not strict, conflict: keep succeeded"; else ok "not strict, conflict: keep fails"; fi
+expect_contains "not strict, conflict: said so" "no longer applies" "$out"
+check "not strict, conflict: branch not moved" [ -z "$(kcall 'PATCH')" ]
+
+keep_setup clean-undone
+echo CLEAN > "$K/log/mstate"
+hook 1 "$(on_main "$tmp/vals.base" "rm app/new.yaml" "revert: feat(app): break it (#6)")"
+out=$(keep) || bad "not strict, already undone: keep failed: $out"
+check "not strict, already undone: pull request closed" [ -n "$(kcall 'pr close')" ]
+
+keep_setup unknown
+echo UNKNOWN > "$K/log/mstate"
+hook 2 "$(on_main "$tmp/vals.later" "echo two > other.txt" "fix(other): unrelated (#6)")"
+hook 3 'echo BEHIND > "$KLOG/mstate"'
+hook 5 'echo MERGED > "$KLOG/state"'
+out=$(keep) || bad "unknown, then behind: keep failed: $out"
+expect_eq "unknown, then behind: rebuilt once" 1 "$(grep -c 'rebuilt as' <<<"$out")"
+expect_eq "unknown, then behind: on the newest main" "$(git -C "$K/up" rev-parse main)" "$(git -C "$K/up" rev-parse "$(head_of)^")"
 
 keep_setup timeout
 if out=$(keep MAX_POLLS=2); then bad "timeout: keep succeeded"; else ok "timeout: keep fails"; fi

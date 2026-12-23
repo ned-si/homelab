@@ -135,8 +135,8 @@ jobs:
           PR_TOKEN: ${{ secrets.AUTO_ROLLBACK_TOKEN }}
         run: scripts/ci/auto-rollback-act.sh
 
-      # main requires an up-to-date ci: rebuild the revert on main whenever
-      # main moves, until it merges (#991).
+      # While main requires an up-to-date ci, rebuild the revert on main
+      # whenever main moves and it is BEHIND, until it merges (#991).
       - name: Keep
         if: ${{ steps.revert.outputs.pr != '' }}
         env:

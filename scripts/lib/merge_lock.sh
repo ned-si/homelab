@@ -9,7 +9,8 @@
 # ticket or a lock is stale when its pid is gone or it was not refreshed for
 # LOCK_STALE_MIN minutes.
 #
-# The caller provides pr, POLL, LOCK_WAIT, LOCK_STALE_MIN, log, nap and now,
+# The caller provides pr, FAST (seconds between lock tries), LOCK_WAIT,
+# LOCK_STALE_MIN, log, nap and now,
 # and the globals lock_held, LOCK_DIR, QUEUE_DIR and ticket.
 
 owner_field() { # name -> value from the lock's owner file
@@ -189,7 +190,7 @@ lock_acquire() { # branch
       log "waiting for the merge lock, $(queue_status); waited $(( (t - start) / 60 )) min"
       last_log=$t
     fi
-    nap "$POLL"
+    nap "$FAST"
   done
 }
 lock_refresh() {

@@ -33,7 +33,7 @@ check, policies, merge, revert) is a script with fixed inputs, run in CI.
 | `components/postsync-smoke` | Deploy-time probe Job per user-facing app |
 | `.github/workflows/auto-rollback.yaml`, `scripts/ci/auto-rollback-{decide,guard,act,keep}.sh` | Revert decision, outage guard, revert PR (with the review issue and Renovate gate of a reverted update), kept on top of `main` until it merges |
 | `.github/workflows/auto-rollback-lift.yaml`, `scripts/ci/auto-rollback-lift.sh` | Removes a Renovate review gate once its issue is closed or a later version merged |
-| `scripts/pr-merge.sh`, `scripts/lib/merge_lock.sh` | Auto-merge on a green `ci`, requested inside the merge lock after a signed rebase |
+| `scripts/pr-merge.sh`, `scripts/lib/merge_lock.sh` | Auto-merge on a green `ci`, requested inside the merge lock after a signed rebase when the branch needs one |
 | `.github/workflows/renovate-next.yaml`, `scripts/ci/renovate-next.sh` | The Renovate train: one Renovate pull request rebased at a time, held while another merge is in flight |
 | `infrastructure/cilium-smoke`, `scripts/ci/talos-upgrade-rehearsal.sh`, `GatewayDown` | A Cilium change proves the Gateway before and after it merges |
 | `bootstrap/argocd-values.yaml` (notifications) | Trigger `on-deployed`, template `argocd-commit-status`: an `argocd/<app>` commit status once per revision, when a sync succeeds and the Application is Healthy, read by the homelab dashboard's lead time ([homelab-dashboard.md](../../../docs/homelab-dashboard.md#dora-figures)) |

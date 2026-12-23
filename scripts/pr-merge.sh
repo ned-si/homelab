@@ -6,11 +6,18 @@
 # (unless its value ends with "(allow #<n>)" for this pull request) and a `ci`
 # that completed without success. Then, inside the merge lock
 # (scripts/lib/merge_lock.sh), it waits while an auto-rollback revert younger
-# than PR_MERGE_REVERT_STALE_MIN is open, rebases the branch locally when it is
-# behind main (signed with the operator's key; never update-branch), turns on
+# than PR_MERGE_REVERT_STALE_MIN is open, rebases the branch locally when it
+# needs it (signed with the operator's key; never update-branch), turns on
 # `gh pr merge --auto --squash --match-head-commit` and polls until GitHub has
 # merged it. GitHub is read only through `gh api --jq`, every value validated.
 # Why it works this way: docs/decisions.md#squash-merge.
+#
+# When a branch behind main needs the rebase (PR_MERGE_REBASE): `always`, or
+# `conflict`: only when GitHub reports a conflict or the merge state `behind`
+# (main requires up-to-date branches), or the head has no `ci` run; and it
+# waits for a pending `ci` outside the lock. The default follows
+# branch protection: `always` when main is `strict` or that is unreadable
+# (docs/decisions.md#merging-without-an-up-to-date-branch).
 #
 # --dry-run prints "would merge (squash) PR #<n> at <sha>" and changes nothing.
 # --ff always refuses: main is protected.
@@ -19,8 +26,8 @@
 # Environment (defaults): PR_MERGE_REPO / GH_VAR_REPO (ned-si/homelab),
 # PR_MERGE_REMOTE (origin), PR_MERGE_POLL (30 s), PR_MERGE_LOCK_WAIT (3600 s),
 # PR_MERGE_LOCK_STALE_MIN (30), PR_MERGE_CI_TIMEOUT (2700 s),
-# PR_MERGE_READ_RETRIES (5), PR_MERGE_REVERT_STALE_MIN (70) and
-# PR_MERGE_NOW_EPOCH (tests only).
+# PR_MERGE_READ_RETRIES (5), PR_MERGE_REVERT_STALE_MIN (70), PR_MERGE_REBASE
+# (from branch protection) and PR_MERGE_NOW_EPOCH (tests only).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -79,7 +86,15 @@ knob PR_MERGE_CI_TIMEOUT "$CI_TIMEOUT" 0
 knob PR_MERGE_READ_RETRIES "$READ_RETRIES" 1
 knob PR_MERGE_REVERT_STALE_MIN "$REVERT_STALE_MIN" 1
 [ -z "${PR_MERGE_NOW_EPOCH:-}" ] || knob PR_MERGE_NOW_EPOCH "$PR_MERGE_NOW_EPOCH" 0
+REBASE=${PR_MERGE_REBASE:-}
+case "$REBASE" in
+  "" | always | conflict) ;;
+  *) echo "pr-merge: PR_MERGE_REBASE must be always or conflict, not '$REBASE'" >&2; usage ;;
+esac
 MAX_RETRIES=3
+# Seconds between checks in the first minute after the merge request and
+# between lock tries: GitHub merges a green head within seconds.
+FAST=$(( 10#$POLL < 5 ? 10#$POLL : 5 ))
 
 refusals=0
 refuse() { # guard reason
@@ -171,19 +186,23 @@ reader() { # <read function> [args]: a read error is retried, READ_RETRIES in a 
 }
 
 read_pr() { # sets pr_state pr_merged pr_draft pr_base pr_ref pr_head pr_repo pr_user pr_am pr_merge_sha
+  # pr_mergeable (true, false, null while GitHub computes it) pr_mstate
   local rest
   api "repos/$REPO/pulls/$pr" '[.state, (.merged | tostring), (.draft | tostring), .base.ref, .head.ref, .head.sha,
     (.head.repo.full_name // "-"), .user.login, (if .auto_merge == null then "off" else "on" end),
-    (.merge_commit_sha // "-")] | map(if . == null or . == "" then "-" else . end) | @tsv'
+    (.merge_commit_sha // "-"), (.mergeable | tostring), (.mergeable_state // "unknown")]
+    | map(if . == null or . == "" then "-" else . end) | @tsv'
   got || { unreadable "PR #$pr"; return 1; }
-  IFS=$'\t' read -r pr_state pr_merged pr_draft pr_base pr_ref pr_head pr_repo pr_user pr_am pr_merge_sha rest <<<"$out"
+  IFS=$'\t' read -r pr_state pr_merged pr_draft pr_base pr_ref pr_head pr_repo pr_user pr_am pr_merge_sha \
+    pr_mergeable pr_mstate rest <<<"$out"
   if [ -n "$rest" ] \
      || ! [[ "$pr_state" =~ ^(open|closed)$ ]] || ! [[ "$pr_merged" =~ ^(true|false)$ ]] \
      || ! [[ "$pr_draft" =~ ^(true|false)$ ]] || ! [[ "$pr_base" =~ $RE_REF ]] \
      || ! [[ "$pr_ref" =~ $RE_REF ]] || ! [[ "$pr_head" =~ $RE_SHA ]] \
      || { [ "$pr_repo" != - ] && ! [[ "$pr_repo" =~ $RE_REPO ]]; } \
      || ! [[ "$pr_user" =~ $RE_LOGIN ]] || ! [[ "$pr_am" =~ ^(on|off)$ ]] \
-     || { [ "$pr_merged" = true ] && ! [[ "$pr_merge_sha" =~ $RE_SHA ]]; }; then
+     || { [ "$pr_merged" = true ] && ! [[ "$pr_merge_sha" =~ $RE_SHA ]]; } \
+     || ! [[ "$pr_mergeable" =~ ^(true|false|null)$ ]] || ! [[ "$pr_mstate" =~ ^[a-z_]+$ ]]; then
     unreadable "PR #$pr"
     return 1
   fi
@@ -225,11 +244,43 @@ behind_by() { # <sha>: sets behind and main_tip
   main_tip=${out##* }
 }
 
+rebase_why=""
+needs_rebase() { # 0 when the head must contain main before it can merge; sets rebase_why
+  rebase_why=""
+  [ "$behind" -gt 0 ] || return 1
+  if [ "$REBASE" = always ]; then
+    rebase_why="head does not contain main ${main_tip:0:7}"
+  elif [ "$pr_mergeable" = false ] || [ "$pr_mstate" = dirty ]; then
+    rebase_why="head conflicts with main ${main_tip:0:7}"
+  elif [ "$pr_mstate" = behind ]; then
+    rebase_why="GitHub requires the head to contain main ${main_tip:0:7}"
+  elif [ "$ci" = missing ] && [ "$pushed" = 0 ]; then
+    rebase_why="no ci on the head, which does not contain main ${main_tip:0:7}"
+  else
+    return 1
+  fi
+}
+
+rebase_mode() { # sets REBASE from branch protection unless PR_MERGE_REBASE set it
+  [ -z "$REBASE" ] || return 0
+  api "repos/$REPO/branches/main/protection/required_status_checks" '.strict | tostring'
+  if got && [ "$out" = false ]; then
+    REBASE=conflict
+  elif got && [ "$out" = true ]; then
+    REBASE=always
+  else
+    [ "$rc" != 0 ] || why="unexpected value '${out:0:80}'"
+    log "cannot read whether main requires up-to-date branches ($why); rebasing whenever behind"
+    REBASE=always
+  fi
+  log "rebase mode: $REBASE"
+}
+
 reverts="" # lines "<number> <created_at>"
 open_reverts() {
   local line n t
   api "repos/$REPO/issues?state=open&labels=auto-rollback&per_page=20" \
-    '.[] | select(.pull_request != null) | "\(.number)\t\(.created_at)"'
+    '.[] | select(.pull_request != null and .state == "open") | "\(.number)\t\(.created_at)"'
   [ "$rc" = 0 ] || { unreadable "the open auto-rollback reverts"; return 1; }
   reverts=""
   while IFS= read -r line; do
@@ -300,10 +351,10 @@ check_pr() { # read the PR, ci and behind; exit on a refusal or when merged
     *) refuse checks "ci is $ci on ${head:0:7}" ;;
   esac
   reader behind_by "$head"
-  if [ "$dry_run" = 0 ] && [ "$behind" -gt 0 ]; then
+  if [ "$dry_run" = 0 ] && needs_rebase; then
     [ -n "$me" ] || reader read_me
     if [ "$pr_repo" != "$REPO" ] || [ "$pr_user" != "$me" ]; then
-      refuse up-to-date "head does not contain main ${main_tip:0:7} and the branch is not ours to rebase (author $pr_user); rebase it by hand"
+      refuse up-to-date "$rebase_why and the branch is not ours to rebase (author $pr_user); rebase it by hand"
     fi
   fi
   [ "$refusals" -eq 0 ] || refused_exit
@@ -325,7 +376,7 @@ rebase_and_push() { # sets head to the rebased head
   main_sha=$(git rev-parse "refs/remotes/$REMOTE/main")
   rebase_wt=$(mktemp -d "${TMPDIR:-/tmp}/pr-merge-rebase.XXXXXX")
   git worktree add --quiet --detach "$rebase_wt" "$old"
-  log "rebasing $pr_ref onto $REMOTE/main ${main_sha:0:7}"
+  log "rebasing $pr_ref onto $REMOTE/main ${main_sha:0:7} ($rebase_why)"
   : > "$rebase_log"
   if ! git -C "$rebase_wt" rebase --quiet "$main_sha" 2>"$rebase_log"; then
     cat "$rebase_log" >&2
@@ -399,7 +450,7 @@ request_merge() {
   fi
   reader ci_state "$head"
   reader behind_by "$head"
-  if [ "$pr_head" = "$head" ] && [ "$behind" -eq 0 ] && [ "$ci" = success ]; then
+  if [ "$pr_head" = "$head" ] && [ "$ci" = success ] && ! needs_rebase; then
     if ! freeze_ok; then refuse merge-freeze "$freeze_reason"; refused_exit; fi
     log "cannot enable auto-merge ($mwhy); squash-merging PR #$pr at ${head:0:7}"
     : > "$errlog"
@@ -412,11 +463,13 @@ request_merge() {
   fail "cannot enable auto-merge: $mwhy"
 }
 
-# --- poll (flow step 7): returns when behind main again, else exits ---------------------------------
+# --- poll (flow step 7): returns when the head needs a rebase, else exits -------
 poll() {
-  local deadline=$(( $(now) + CI_TIMEOUT ))
+  local start deadline
+  start=$(now)
+  deadline=$(( start + CI_TIMEOUT ))
   while :; do
-    nap "$POLL"
+    if [ $(( $(now) - start )) -lt 60 ]; then nap "$FAST"; else nap "$POLL"; fi
     lock_refresh
     reader read_pr
     if [ "$pr_merged" = true ]; then log "merged PR #$pr as $pr_merge_sha"; exit 0; fi
@@ -434,7 +487,13 @@ poll() {
     esac
     [ "$pr_am" = on ] || fail "auto-merge was turned off on PR #$pr; nothing merged"
     reader behind_by "$head"
-    [ "$behind" -eq 0 ] || return 0
+    if needs_rebase; then return 0; fi
+    # Without strict, GitHub merges the head once its ci passes, whatever main
+    # does: the next green pull request need not wait for this ci run.
+    if [ "$REBASE" = conflict ] && [ "$ci" != success ] && [ "$lock_held" = 1 ]; then
+      lock_release
+      log "waiting for ci on ${head:0:7} outside the merge lock; auto-merge stays on"
+    fi
     if [ "$(now)" -ge "$deadline" ]; then
       fail "timed out after $((CI_TIMEOUT / 60)) min waiting for ci on ${head:0:7}; auto-merge stays on"
     fi
@@ -483,33 +542,34 @@ if [ "$ff" = 1 ]; then
   refused_exit
 fi
 
+rebase_mode
 check_pr
 if [ "$dry_run" = 1 ]; then
   case "$ci" in success) ;; *) refuse checks "ci is $ci" ;; esac
-  [ "$behind" -eq 0 ] || refuse up-to-date "head does not contain main ${main_tip:0:7}; rebase first"
+  if needs_rebase; then refuse up-to-date "$rebase_why; rebase first"; fi
   [ "$refusals" -eq 0 ] || refused_exit
   echo "would merge (squash) PR #$pr at $head"
   exit 0
 fi
 
 # A failing ci refuses before the run queues for the lock.
-if [ "$behind" -eq 0 ] && [ "$ci" != success ]; then
+if [ "$ci" != success ] && ! needs_rebase; then
   deadline=$(( $(now) + CI_TIMEOUT ))
   log "waiting for ci on ${head:0:7}"
-  while [ "$behind" -eq 0 ] && [ "$ci" != success ]; do
+  while [ "$ci" != success ] && ! needs_rebase; do
     [ "$(now)" -lt "$deadline" ] || fail "timed out after $((CI_TIMEOUT / 60)) min waiting for ci on ${head:0:7}; nothing merged"
     nap "$POLL"
     check_pr
   done
 fi
 
-lock_acquire "$pr_ref"
 rebases=0
 while :; do
+  [ "$lock_held" = 1 ] || lock_acquire "$pr_ref"
   lock_refresh
   check_pr
   if revert_wait; then continue; fi
-  if [ "$behind" -gt 0 ]; then
+  if needs_rebase; then
     if [ "$rebases" -gt "$MAX_RETRIES" ]; then
       fail "main kept moving: $rebases rebases of PR #$pr inside the lock; giving up"
     fi

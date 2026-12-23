@@ -62,11 +62,12 @@
 
   timezone: 'Europe/Zurich',
   // No schedule and no PR limits: Renovate opens every update as soon as it
-  // is released. Merges are serialised by branch protection (the required
-  // `ci` check is strict, so a PR must be up to date with main). Renovate
-  // rebases on conflicts only; .github/workflows/renovate-next.yaml ticks the
-  // rebase checkbox of one PR after each merge, so CI runs on the PR that
-  // merges next, not on every open one (scripts/ci/renovate-next.sh).
+  // is released. While the required `ci` check is strict (a PR must be up to
+  // date with main), branch protection serialises merges. Renovate rebases
+  // on conflicts only; .github/workflows/renovate-next.yaml ticks the rebase
+  // checkbox of one PR GitHub cannot merge as it is, so CI runs on the PR
+  // that merges next, not on every open one (scripts/ci/renovate-next.sh,
+  // docs/decisions.md#merging-without-an-up-to-date-branch).
   prConcurrentLimit: 0,
   prHourlyLimit: 0,
   branchConcurrentLimit: 0,
@@ -241,8 +242,8 @@
       // AUTOMERGE EVERYTHING, AT ANY TIME. First in the list so the exceptions
       // below can override it (later rules win). `platformAutomerge` turns on
       // GitHub auto-merge when the PR is opened, so GitHub, not Renovate,
-      // decides when to merge: branch protection on main requires the strict
-      // `ci` check and signed commits. No `automergeSchedule`: the default is
+      // decides when to merge: branch protection on main requires the `ci`
+      // check and signed commits. No `automergeSchedule`: the default is
       // "at any time". deploy/ is re-rendered on Renovate PRs (see the note
       // further down), so a bump can pass `render-deploy --check`.
       description: 'Automerge every update type on green CI',

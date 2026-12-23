@@ -78,7 +78,7 @@ the delete, hold every merge and land the revert.
 
 3. Turn GitHub auto-merge off on every open pull request that has it (the
    train turns it on for its candidates; disabling the workflow does not stop
-   a pull request that is up to date and running `ci`):
+   a pull request with auto-merge on and `ci` running):
 
    ```sh
    held=$(gh pr list -R ned-si/homelab --state open --json number,autoMergeRequest \

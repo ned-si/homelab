@@ -50,10 +50,11 @@ to deploy", so that merging needs no person.
 
 #### Acceptance criteria
 
-1. THE branch `main` SHALL require the strict status check `ci`, signed
-   commits and linear history, for admins too, with no force push, no
-   deletion and 0 required approvals. (`gh api
-   repos/ned-si/homelab/branches/main/protection`)
+1. THE branch `main` SHALL require the status check `ci`, signed commits
+   and linear history, for admins too, with no force push, no deletion and
+   0 required approvals; up-to-date branches (`strict`) are not required
+   for now ([decisions.md](../../../docs/decisions.md#merging-without-an-up-to-date-branch)).
+   (`gh api repos/ned-si/homelab/branches/main/protection`)
 2. THE `ci` check SHALL aggregate the jobs `lint`, `render`, `tests`,
    `promtool`, `alertmanager`, `security`, `talos`, `talos-upgrade`,
    `pr-metadata` and `preprod`.
@@ -71,13 +72,17 @@ to deploy", so that merging needs no person.
    `disallow-privileged-containers` and `require-probes`) SHALL block CI;
    `require-requests-limits` SHALL report only (#1406). (`scripts/ci/kyverno.sh`,
    `policies/kyverno/tests/`; security Requirements 1.3 and 8.3)
-6. WHEN the pull request is up to date with `main` and its `ci` is pending,
+6. WHEN the pull request needs no rebase and its `ci` is pending,
    `scripts/pr-merge.sh` SHALL wait for `ci` before it takes the merge
    lock, so that a failing `ci` refuses without queueing; WHILE it rebases,
    enables auto-merge or polls for the merge, IT SHALL hold the merge lock
    and its FIFO ticket queue in the git common dir (`pr-merge.lock`,
-   `pr-merge.queue/`), shared by every run on the Mac; WHEN the pull
-   request is behind `main`, IT SHALL rebase it locally only when the
+   `pr-merge.queue/`), shared by every run on the Mac, except that WHILE
+   `main` is not strict IT SHALL wait for a running `ci` outside the lock;
+   a pull request behind `main` needs a rebase WHILE `main` is strict (or
+   its protection is unreadable, or `PR_MERGE_REBASE=always`), else only
+   WHEN GitHub reports a conflict or the merge state `behind`, or its head
+   has no `ci` run; WHEN it needs one, IT SHALL rebase it locally only when the
    branch belongs to `ned-si/homelab` and its author is the `gh` user
    (any other branch is refused as not ours to rebase), sign it with the
    operator's key, push it with `--force-with-lease`, never call the
@@ -128,8 +133,9 @@ green, so that nothing waits in a queue.
    Renovate. (repo-policy `immich-db-image`; Renovate rules "Never update
    the Immich database image" and "Immich chart and server image move
    together")
-7. THE Renovate train SHALL rebase one Renovate pull request at a time, and
-   SHALL rebase nothing WHILE another pull request is in flight (not
+7. THE Renovate train SHALL rebase one Renovate pull request at a time,
+   only one whose merge state is `behind` or `dirty` (or still unknown after
+   five reads), and SHALL rebase nothing WHILE another pull request is in flight (not
    Renovate's, not a draft, auto-merge on, up to date, a check run of the
    `ci` workflow not completed), WHILE an `auto-rollback` pull request is
    open, or WHILE `RENOVATE_TRAIN_PAUSED` is set by hand.
