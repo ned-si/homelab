@@ -30,17 +30,20 @@ mostly in a few bursts of several thousand. The records point to these
 causes ([design, Today's denials](design.md#todays-denials)):
 
 - NFS mounts: pods write the media and book library (`network_fs_t`). The
-  NFS volumes carry no SELinux mount option, and 13 workloads mount NFS
+  NFS volumes carry no SELinux mount option, and 14 workloads mount NFS
   inline, where a pod cannot set one; #1117 moves them to claims.
 - `immich-data`: the photo library is the one iSCSI volume left
   unlabelled (41 of 42 iSCSI PersistentVolumes carry the label), by the
   decision [SELinux labels on CSI volumes](../../../docs/decisions.md#selinux-labels-on-csi-volumes).
 - Privileged platform pods: the Cilium agent running BPF programs, node
-  exporter reading host files.
+  exporter's filesystem collector reading host mounts, the Tetragon agent
+  reading `init`'s process, a pod running `lsblk`.
 - The system extensions `iscsi-tools` (`iscsid`) and `tailscale`
   (`tailscaled`). Talos documents that extensions do not support enforcing
   mode yet.
-- Talos itself (`init`, `capability2 syslog`).
+- Talos itself: the kubelet mounting NFS and connecting to a plugin
+  socket, `init` (`capability2 syslog`), a kernel worker executing
+  `init`.
 
 So the order is: denials to zero first, with nodes untouched, then
 enforcing in the CI Talos cluster, then the nodes one at a time, the worker
@@ -90,12 +93,15 @@ read from one series, so the gate is a query and not a judgement.
 1. THE recording rule `selinux:ready_to_enforce{node}` SHALL be 1 only WHEN
    no AVC record was counted on that node in the last 7 days, a counter
    series that appeared once and never changed included, AND Vector on
-   that node was scraped (`up{job="monitoring/vector"}`) for at least 99%
-   of the 7 days; 0 otherwise, one series per node. (promtool cases in
-   `tests/prometheus/audit_test.yaml`: steady zero gives 1 after 7 days; a
-   series that appears once at 1 gives 0 for 7 days; a series unchanged
-   since before the window gives 1; a series that rose and vanished inside
-   the window gives 0; Vector down for a day gives 0)
+   that node was scraped for at least 99% of the 7 days, a missing target
+   counted as down (`selinux:vector:up{node}`, 0 for a node of
+   `node_uname_info` without an `up{job="monitoring/vector"}` series), AND
+   that series holds at least 99% of 7 days of samples; 0 otherwise, one
+   series per node. (promtool cases in `tests/prometheus/audit_test.yaml`:
+   no AVC series and Vector up for 7 days gives 1; a series that appears
+   once at 1 gives 0 for 7 days; a series that rose and vanished inside
+   the window gives 0; Vector `up` 0 for a day gives 0; the Vector target
+   absent for a day gives 0; under 7 days of history gives 0)
 2. THE recording rule `selinux:enforcing{node}` SHALL be 1 for a node whose
    `node_selinux_current_mode` is 1, joined to the node name through
    `node_uname_info`, and 0 for a permissive one. (promtool case; a live
@@ -172,13 +178,17 @@ with the worker first, so a mistake costs one node for one boot.
 #### Acceptance criteria
 
 1. A flip SHALL give one node a schematic override in
-   `talos/talconfig.yaml` and change nothing else under `talos/`;
+   `talos/talconfig.yaml` and change nothing else under `talos/`, except
+   the last flip, which makes the enforcing schematic the default and
+   removes the overrides, with the node IDs unchanged;
    `scripts/ci/talos-validate.sh` SHALL pin both schematic IDs and the
    node each applies to. (the `talos` CI job; review of the diff)
 2. A flip SHALL open only WHEN its node's `selinux:ready_to_enforce` is 1,
    every node runs `talosVersion` of `talos/talconfig.yaml`, tuppr's
-   `TalosUpgrade` is not rolling out, and etcd has 3 healthy members. (the
-   flip pull request quotes the query, its value and the time)
+   `TalosUpgrade` is not rolling out, `talos_config_drift` is 0 on every
+   node, and etcd has 3 healthy members. (the flip pull request quotes the
+   queries, their values and the time, and the last line of a manual
+   `talos-drift` run: `talos-drift: 0 node(s) differ from main`)
 3. FOR EACH monthly CronJob (the restic prunes on the 1st,
    `backup-verify-paperless` on the 3rd), THE flip pull request SHALL show
    that its last run fell inside the node's AVC-free stretch, or that it
@@ -189,16 +199,24 @@ with the worker first, so a mistake costs one node for one boot.
    48 hours after a control plane's, with no `SELinuxDenied` in between.
    (the next flip pull request links the previous one)
 5. A flip SHALL run Monday to Friday, 09:00-16:59 Europe/Zurich, after
-   `task talos:etcd-snapshot` and
-   `scripts/maintenance-silence.sh node/<node> 1h "<PR>"`, through
-   `task talos:upgrade -- <node>`. (the flip pull request's after-boot
-   comment)
+   `task talos:etcd-snapshot`,
+   `scripts/maintenance-silence.sh node/<node> 1h "<PR>"` and
+   `kubectl cordon <node>` (admin kubeconfig; it also keeps
+   node-autorecover off that node), through `task talos:apply -- <node>`
+   (the new `install.image`, no reboot) and then
+   `task talos:upgrade -- <node>`, and SHALL end with
+   `kubectl uncordon <node>` once the node is Ready. (the flip pull
+   request's after-boot comment)
 6. AFTER the boot, THE runner SHALL record: `talosctl get securitystate`
-   reads `enabled, enforcing`; the node is Ready; every pod on it Running
-   or Completed; one iSCSI and one NFS mount freshly made on it carry the
-   label in `/proc/mounts`; `talosctl version` answers over the LAN and
-   the tailnet; no AVC record from the node for 60 minutes. (the after-boot
-   comment)
+   reads `enabled, enforcing`; `talosctl -n <ip> read /proc/cmdline`
+   contains `enforcing=1`; the node is Ready; every pod on it Running or
+   Completed, the democratic-csi node plugin among them;
+   `talosctl -n <ip> read /proc/mounts` shows one iSCSI line and, where a
+   pod on the node mounts NFS, one NFS line, each with
+   `context=system_u:object_r:ephemeral_t:s0` (every mount is new after
+   the reboot); `talosctl version` answers over the LAN and the tailnet;
+   a manual `talos-drift` run prints `homelab-<node> (<ip>) matches main`;
+   no AVC record from the node for 60 minutes. (the after-boot comment)
 
 ### Requirement 5: A way back from every flip
 
@@ -212,13 +230,16 @@ denial is an incident and not an outage.
    slot, permissive), then the `git revert` of the flip and
    `task talos:apply -- <node>` so the machine config matches `main`; on
    a failed boot, the automatic A/B fallback, read on the UART
-   (`tpi uart`). (review of the pull request)
+   (`tpi uart`); on a node that booted enforcing but answers no
+   `talosctl`, the previous GRUB entry chosen at the menu over the UART,
+   else the reflash of `docs/runbooks/node-replacement.md`. (review of the
+   pull request)
 2. THE rollback SHALL depend only on the admin `talosconfig` over the LAN
    and the BMC: not on Kubernetes, Argo CD, Keycloak or the tailnet.
    (review)
 3. WHEN a denial breaks an app after a flip, THE runner SHALL roll the
    node back first and look for the cause after. (the runbook
-   `docs/runbooks/selinux-denied.md`)
+   `docs/runbooks/alerts/SELinuxDenied.md`)
 
 ### Requirement 6: Denials on an enforcing node are seen
 
@@ -231,14 +252,24 @@ household reports it.
 1. WHEN a node with `selinux:enforcing` 1 logs an AVC record (an increase,
    or a new counter series) within 10 minutes, `SELinuxDenied{node}` SHALL
    fire, `severity: warning`, `action: review`, with `runbook_url`
-   `docs/runbooks/selinux-denied.md`. (promtool cases: a denial on an
-   enforcing node fires, on a permissive node does not; repo-policy
-   `alert-runbooks`)
-2. `AuditAVCRateHigh` SHALL keep counting permissive nodes as today.
-   (`tests/prometheus/audit_test.yaml` unchanged cases pass)
+   `https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SELinuxDenied.md`,
+   the page linked from `docs/runbooks/alerts/README.md`. (promtool cases:
+   a denial on an enforcing node fires, on a permissive node does not;
+   repo-policy `alert-runbooks`; the line
+   `null alertname=SELinuxDenied severity=warning node=homelab-w-1` in
+   `tests/alertmanager/routes.txt`, `scripts/ci/alertmanager-test.sh`)
+2. `AuditAVCRateHigh` SHALL count only nodes whose `selinux:enforcing` is
+   not 1 (`... > 10 unless on (node) selinux:enforcing == 1`), as
+   `SELinuxDenied` covers enforcing nodes. (the existing cases of
+   `tests/prometheus/audit_test.yaml` pass; a new case: silent on an
+   enforcing node)
 3. AFTER the last flip, `SELinuxNotEnforcing{node}` SHALL fire WHEN a node
    reports `selinux:enforcing` 0 for 30 minutes (a rollback boot or a
-   reflash), `action: review`. (promtool case)
+   reflash), `severity: warning`, `action: review`, with `runbook_url`
+   `https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SELinuxNotEnforcing.md`,
+   linked from `docs/runbooks/alerts/README.md`. (promtool case;
+   repo-policy `alert-runbooks`; its `null` line in
+   `tests/alertmanager/routes.txt`, `scripts/ci/alertmanager-test.sh`)
 4. AN app that a denial breaks SHALL page through its existing alerts
    (`SLOErrorBudgetBurnFastPersistent`, `ArgoCDAppStillDegraded`, the
    backup pages); no new page. (review of the rule labels)
@@ -272,7 +303,8 @@ which mode, so nobody has to read the kernel command line to know.
 | Soak | 7 days after the worker, 48 hours after each control plane | The worker's week covers a full cycle of CronJobs; the control planes already passed the same 7-day gate |
 | Window | Monday to Friday, 09:00-16:59 Europe/Zurich | Node work (run-conventions) |
 | Alert class | `SELinuxDenied` and `SELinuxNotEnforcing` are `action: review` | A person fixes a label within days; an app a denial breaks already pages |
-| Upstream causes | An issue labelled `blocked` and a report upstream; no flip while one is open for that node | Talos documents that extensions do not support enforcing yet; we do not fork the policy |
+| Upstream causes | An issue labelled `blocked` and a report upstream; no flip while one is open for that node. If one is still open 30 days after task 6 merges, tasks 7 to 10 move to that issue (the flip procedure and links to this design at the closing commit) and the spec closes after task 6 | Talos documents that extensions do not support enforcing yet; we do not fork the policy. Blocked work is an issue, not an unticked task |
+| node-autorecover during a flip | Off for the flipped node, by the cordon | The window is attended and a hung boot is read on the UART; a power cycle of a boot Talos marked good comes back enforcing, so it would not help |
 
 ## Out of scope
 

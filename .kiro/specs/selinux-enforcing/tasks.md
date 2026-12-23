@@ -1,7 +1,8 @@
 # Tasks: selinux-enforcing
 
 One PR per task, in order unless a task says otherwise, each `Spec: selinux-enforcing#<n>`, merged with
-`scripts/pr-merge.sh`; CI is the gate. Tasks marked **live** change the
+`scripts/pr-merge.sh`; CI is the gate. Tasks 5 and 6 may merge before
+task 4 while #1117 is open; task 7 waits for all three. Tasks marked **live** change the
 nodes or restart apps: Monday to Friday, 09:00-16:59 Europe/Zurich, after
 `scripts/maintenance-silence.sh` on the narrowest target, with an etcd
 snapshot (`task talos:etcd-snapshot`) before node work. Backups follow the
@@ -28,16 +29,22 @@ CI-strong areas. Requirement numbers in brackets.
       Files: group `audit.selinux` in
       `platform/kube-prometheus-stack/routes/audit-records.yaml`
       ([design, The readiness gate](design.md#the-readiness-gate),
-      [Alerts](design.md#alerts)) without `SELinuxNotEnforcing`; the five
-      readiness cases, the `selinux:enforcing` case and the
-      `SELinuxDenied` cases in `tests/prometheus/audit_test.yaml`;
-      `docs/runbooks/selinux-denied.md` and its line in
-      `docs/runbooks/README.md`; the audit records section of
+      [Alerts](design.md#alerts)) without `SELinuxNotEnforcing`;
+      `AuditAVCRateHigh` limited to nodes not enforcing, its description
+      with the NFS case; the six readiness cases, the
+      `selinux:enforcing` case, the `SELinuxDenied` cases and the
+      `AuditAVCRateHigh` case on an enforcing node in
+      `tests/prometheus/audit_test.yaml`;
+      `docs/runbooks/alerts/SELinuxDenied.md` and its line in
+      `docs/runbooks/alerts/README.md` ("Not urgent");
+      `null alertname=SELinuxDenied severity=warning node=homelab-w-1` in
+      `tests/alertmanager/routes.txt`; the audit records section of
       `docs/observability.md`; the review table in `docs/sre.md`; the
       Alerts dashboard if it lists review alerts by name.
-      Check: `scripts/ci/promtool-check.sh`; repo-policy
-      `alert-runbooks`; after the sync, 4 `selinux:ready_to_enforce` and
-      4 `selinux:enforcing` series, all 0. [1.1, 1.2, 6.1, 6.2, 6.4]
+      Check: `scripts/ci/promtool-check.sh`;
+      `scripts/ci/alertmanager-test.sh`; repo-policy `alert-runbooks`;
+      after the sync, 4 `selinux:ready_to_enforce` and 4
+      `selinux:enforcing` series, all 0. [1.1, 1.2, 5.3, 6.1, 6.2, 6.4]
 - [ ] 3. `ci(talos): rehearse SELinux enforcing and NFS mounts`. Areas:
       `scripts/ci/`, `ci/`, `.github/`, `docs/`. Model: claude-opus-5.5
       high.
@@ -51,8 +58,9 @@ CI-strong areas. Requirement numbers in brackets.
       Check: the `talos-upgrade` job of the pull request rehearses
       `permissive -> enforcing` and passes. If it fails on a refusal of
       Cilium or the kubelet, that cause moves to task 6, whose pull
-      request merges first, proven by a manual run of this branch.
-      [3.1, 3.2, 3.3]
+      request merges first, proven by a manual run of this branch. The
+      kubelet-to-CSI path is not in CI (no CSI driver); the 7-day gate and
+      task 7 prove it. [3.1, 3.2, 3.3]
 - [ ] 4. `feat(storage): SELinux label on the NFS volumes` (**live**),
       after the last move of #1117. Areas: `infrastructure/`,
       `scripts/ci/`, `tests/`, `deploy/`, `docs/`. Model: claude-opus-5.5
@@ -84,26 +92,40 @@ CI-strong areas. Requirement numbers in brackets.
       an upload and a photo opened; no row 2 in the report 24 h later.
       If the operator declines: this task and tasks 7 to 10 move to one
       issue labelled `deferred`, and the spec closes after task 6. [2.5]
-- [ ] 6. `fix(platform): SELinux denials of the platform pods`. Areas:
-      `infrastructure/`, `platform/`, `policies/kyverno/`, `docs/`.
-      Model: claude-opus-5.5 high.
-      Files: per cause in rows 3 to 6 of the report, and any row tasks 4
+- [ ] 6. `fix(platform): SELinux denials of the platform pods` (**live**
+      for a Cilium change). Areas: `infrastructure/`, `platform/`,
+      `policies/kyverno/`, `docs/`. Model: claude-opus-5.5 high.
+      One PR per chart changed (Cilium, node exporter, Tetragon), each
+      `Spec: selinux-enforcing#6`; the task is ticked with all of them.
+      Files: per cause in rows 3 to 11 of the report, and any row tasks 4
       and 5 did not remove, the fix of
       [design, Platform pods](design.md#platform-pods) and
       [Extensions and Talos](design.md#extensions-and-talos): a chart
-      value (`infrastructure/cilium/values.yaml`, the node exporter values
-      in `platform/kube-prometheus-stack/`), a PolicyException only where
-      a `seLinuxOptions` type is the fix; a "SELinux" section in
-      `docs/talos.md` with the mode per node and each open upstream
+      value (`infrastructure/cilium/values.yaml`; for node exporter, the
+      `k8s_conf_t` mounts added to the chart's
+      `--collector.filesystem.mount-points-exclude` regex through the
+      value that holds it, not a second flag, the exact regex in the PR;
+      the Tetragon values in `platform/tetragon/`), a PolicyException
+      only where a `seLinuxOptions` type is the fix; a "SELinux" section
+      in `docs/talos.md` with the mode per node and each open upstream
       cause.
+      Live (Cilium): Monday to Friday, 09:00-16:59 Europe/Zurich, after
+      `scripts/maintenance-silence.sh cluster 30m "<PR>"` (every agent
+      restarts at the sync).
       Outside git: one report upstream per cause that is Talos's, and one
-      issue here labelled `blocked`, `area/platform`, on the board.
-      Check: the pull request lists every cause and its outcome; a
-      manual `ci` run of the branch with `selinux: enforcing` passes the
-      `talos-upgrade` job (when task 6 goes before task 3, the run is of
-      task 3's branch with task 6's change on top); the readiness
-      series of each node, read 7 days after the merge or after the
-      upstream fix reaches the nodes. [2.1, 2.2, 2.3]
+      issue here labelled `blocked`, `area/platform`, on the board. If
+      one is still open 30 days after this task merges, tasks 7 to 10
+      move to it (body: the flip procedure and links to this spec's
+      design at the closing commit), and the spec closes after this task.
+      Check: the pull requests list every cause and its outcome; after a
+      Cilium change, `kube-system/cilium` 4/4 Ready and `GatewayDown`
+      silent; after a node exporter change, the `node_filesystem_*`
+      series of each node still present; a manual `ci` run of the branch
+      with `selinux: enforcing` passes the `talos-upgrade` job (when task
+      6 goes before task 3, the run is of task 3's branch with task 6's
+      change on top); the readiness series of each node, read 7 days
+      after the merge or after the upstream fix reaches the nodes.
+      [2.1, 2.2, 2.3, 7.1]
 - [ ] 7. `feat(talos): SELinux enforcing on homelab-w-1` (**live**). Areas:
       `talos/`, `scripts/ci/`, `docs/`. Model: claude-opus-5.5 high.
       Files: the enforcing schematic as an override on `homelab-w-1` in
@@ -113,11 +135,14 @@ CI-strong areas. Requirement numbers in brackets.
       SELinux section).
       Gate: Requirements 4.2 and 4.3, quoted in the pull request; no open
       `blocked` issue of task 6 for this node.
-      Live: `kubectl annotate talosupgrade cluster
+      Live (admin kubeconfig): `kubectl annotate talosupgrade cluster
       tuppr.home-operations.com/suspend="true"` if not suspended,
       `task talos:etcd-snapshot`,
       `scripts/maintenance-silence.sh node/homelab-w-1 1h "<PR>"`,
-      `task talos:upgrade -- homelab-w-1`, the suspension restored to
+      `kubectl cordon homelab-w-1` (node-autorecover off for it),
+      `task talos:apply -- homelab-w-1`,
+      `task talos:upgrade -- homelab-w-1`, `kubectl uncordon homelab-w-1`
+      once Ready, a manual `talos-drift` run, the suspension restored to
       what it was.
       Check: the after-boot comment of Requirement 4.6; `## Rollback` of
       Requirement 5.1 in the body. [3.1, 3.2, 3.4, 4.1-4.6, 5.1, 5.2, 7.1]
@@ -133,9 +158,13 @@ CI-strong areas. Requirement numbers in brackets.
       [4.1-4.6, 5.1, 5.2, 7.1]
 - [ ] 10. `feat(talos): SELinux enforcing on homelab-cp-1` (**live**), 48
       hours after task 9 with no `SELinuxDenied`. As task 8 for
-      `homelab-cp-1` (`192.168.1.247`), plus `SELinuxNotEnforcing` and
-      its promtool case in `audit-records.yaml` and the runbook section
-      for it; the nodes' default schematic in `talos/talconfig.yaml`
+      `homelab-cp-1` (`192.168.1.247`), plus `SELinuxNotEnforcing` in
+      `audit-records.yaml` with its promtool case,
+      `docs/runbooks/alerts/SELinuxNotEnforcing.md` and its line in
+      `docs/runbooks/alerts/README.md`, its `null` line in
+      `tests/alertmanager/routes.txt` (checks:
+      `scripts/ci/alertmanager-test.sh`, repo-policy `alert-runbooks`);
+      the nodes' default schematic in `talos/talconfig.yaml`
       becomes the enforcing one and the overrides go; the planned SELinux
       line of `docs/threat-model.md` becomes the current state. Areas:
       `talos/`, `scripts/ci/`, `platform/`, `tests/`, `docs/`. Model:
