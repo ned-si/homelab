@@ -1,0 +1,598 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/books
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/books and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  kthoom.js: "/*\n * kthoom.js\n *\n * Licensed under the MIT License\n *\n * Copyright(c)
+    2011 Google Inc.\n * Copyright(c) 2011 antimatter15\n*/\n\n/*\n * Homelab override
+    of Calibre-Web Automated's cps/static/js/kthoom.js (base\n * and sha256 in tests/test_calibre_reader.py):
+    only the pages on screen hold a\n * decoded bitmap, so a phone can open a large
+    comic. docs/books.md#comic-reader\n */\n\n/* Reference Documentation:\n\n  * Web
+    Workers: http://www.whatwg.org/specs/web-workers/current-work/\n  * Web Workers
+    in Mozilla: https://developer.mozilla.org/En/Using_web_workers\n  * File API (FileReader):
+    http://www.w3.org/TR/FileAPI/\n  * Typed Arrays: http://www.khronos.org/registry/typedarray/specs/latest/#6\n\n*/\n/*
+    global screenfull, bitjs, Uint8Array, opera, loadArchiveFormats, archiveOpenFile
+    */\n/* exported init, event */\n\n\nif (window.opera) {\n    window.console.log
+    = function(str) {\n        opera.postError(str);\n    };\n}\n\nvar kthoom;\n\n//
+    gets the element with the given id\nfunction getElem(id) {\n    if (document.documentElement.querySelector)
+    {\n        // querySelector lookup\n        return document.body.querySelector(\"#\"
+    + id);\n    }\n    // getElementById lookup\n    return document.getElementById(id);\n}\n\nif
+    (typeof window.kthoom === \"undefined\" ) {\n    kthoom = {};\n}\n\n// key codes\nkthoom.Key
+    = {\n    ESCAPE: 27,\n    SPACE: 32,\n    LEFT: 37,\n    UP: 38,\n    RIGHT: 39,\n
+    \   DOWN: 40,\n    A: 65, B: 66, C: 67, D: 68, E: 69, F: 70, G: 71, H: 72, I:
+    73, J: 74, K: 75, L: 76, M: 77,\n    N: 78, O: 79, P: 80, Q: 81, R: 82, S: 83,
+    T: 84, U: 85, V: 86, W: 87, X: 88, Y: 89, Z: 90,\n    QUESTION_MARK: 191,\n    LEFT_SQUARE_BRACKET:
+    219,\n    RIGHT_SQUARE_BRACKET: 221\n};\n\n// global variables\nvar unarchiver
+    = null;\nvar currentImage = 0;\nvar imageFiles = [];\nvar imageFilenames = [];\nvar
+    totalImages = 0;\nvar prevScrollPosition = 0;\n\nvar settings = {\n    hflip:
+    false,\n    vflip: false,\n    rotateTimes: 0,\n    fitMode: kthoom.Key.B,\n    theme:
+    \"light\",\n    direction: 0, // 0 = Left to Right, 1 = Right to Left\n    nextPage:
+    0, // 0 = Reset to Top, 1 = Remember Position\n\tscrollbar: 1, // 0 = Hide Scrollbar,
+    1 = Show Scrollbar\n    pageDisplay: 0 // 0 = Single Page, 1 = Long Strip\n};\n\nkthoom.saveSettings
+    = function() {\n    localStorage.kthoomSettings = JSON.stringify(settings);\n};\n\nkthoom.loadSettings
+    = function() {\n    try {\n        if (!localStorage.kthoomSettings) {\n            return;\n
+    \       }\n\n        $.extend(settings, JSON.parse(localStorage.kthoomSettings));\n\n
+    \       kthoom.setSettings();\n    } catch (err) {\n        alert(\"Error load
+    settings\");\n    }\n};\n\nkthoom.setSettings = function() {\n    // Set settings
+    control values\n    $.each(settings, function(key, value) {\n        if (typeof
+    value === \"boolean\") {\n            $(\"input[name=\" + key + \"]\").prop(\"checked\",
+    value);\n        } else {\n            $(\"input[name=\" + key + \"]\").val([value]);\n
+    \       }\n    });\n};\n\nvar createURLFromArray = function(array, mimeType) {\n
+    \   var offset = 0; // array.byteOffset;\n    var len = array.byteLength;\n    var
+    blob;\n\n    if (mimeType === \"image/xml+svg\") {\n        var xmlStr = new TextDecoder(\"utf-8\").decode(array);\n
+    \       return \"data:image/svg+xml;UTF-8,\" + encodeURIComponent(xmlStr);\n    }\n\n
+    \   // TODO: Move all this browser support testing to a common place\n    //     and
+    do it just once.\n\n    // Blob constructor, see http://dev.w3.org/2006/webapi/FileAPI/#dfn-Blob.\n
+    \   if (typeof Blob === \"function\") {\n        blob = new Blob([array], {type:
+    mimeType});\n    } else {\n        throw \"Browser support for Blobs is missing.\";\n
+    \   }\n\n    if (blob.slice) {\n        blob = blob.slice(offset, offset + len,
+    mimeType);\n    } else {\n        throw \"Browser support for Blobs is missing.\";\n
+    \   }\n\n    if ((typeof URL !== \"function\" && typeof URL !== \"object\") ||\n
+    \       typeof URL.createObjectURL !== \"function\") {\n            throw \"Browser
+    support for Object URLs is missing\";\n    }\n\n    return URL.createObjectURL(blob);\n};\n\n\n//
+    Stores an image filename and its data: URI.\nkthoom.ImageFile = function(file)
+    {\n    this.filename = file.filename;\n    var fileExtension = file.filename.split(\".\").pop().toLowerCase();\n
+    \   switch (fileExtension) {\n        case \"jpg\":\n        case \"jpeg\":\n
+    \           this.mimeType = \"image/jpeg\";\n            break;\n        case
+    \"png\":\n            this.mimeType = \"image/png\";\n            break;\n        case
+    \"gif\":\n            this.mimeType = \"image/gif\";\n            break;\n        case
+    \"svg\":\n            this.mimeType = \"image/svg+xml\";\n            break;\n
+    \       case \"webp\":\n            this.mimeType = \"image/webp\";\n            break;\n
+    \       default:\n            this.mimeType = undefined;\n            break;\n
+    \   }\n\n    // Reset mime type for special files originating from Apple devices\n
+    \   // This folder may contain files having image extensions (for example .jpg)
+    but those files are not actual images\n    // Trying to view these files cause
+    corrupted/empty pages in the comic reader and files should be ignored\n    if
+    (this.filename.indexOf(\"__MACOSX\") !== -1) {\n        this.mimeType = undefined;\n
+    \   }\n\n    if ( this.mimeType !== undefined) {\n        this.dataURI = createURLFromArray(file.fileData,
+    this.mimeType);\n    }\n};\n\nfunction updateDirectionButtons(){\n    var left
+    = 1;\n    var right = 1;\n    if (currentImage <= 0 ) {\n        if (settings.direction
+    === 0) {\n            left = 0;\n        } else {\n            right = 0;\n        }\n
+    \   }\n    if ((currentImage + 1) >= Math.max(totalImages, imageFiles.length))
+    {\n        if (settings.direction === 0) {\n            right = 0;\n        }
+    else {\n            left = 0;\n       }\n    }\n    left === 1 ? $(\"#left\").show()
+    : $(\"#left\").hide();\n    right === 1 ? $(\"#right\").show() : $(\"#right\").hide();\n}\nfunction
+    initProgressClick() {\n    $(\"#progress\").click(function(e) {\n        var offset
+    = $(this).offset();\n        var x = e.pageX - offset.left;\n        var rate
+    = settings.direction === 0 ? x / $(this).width() : 1 - x / $(this).width();\n
+    \       currentImage = Math.max(1, Math.ceil(rate * totalImages)) - 1;\n        updateDirectionButtons();\n
+    \       setBookmark();\n        updatePage();\n    });\n}\n\nfunction loadFromArrayBuffer(ab)
+    {\n    const collator = new Intl.Collator('en', { numeric: true, sensitivity:
+    'base' });\n    loadArchiveFormats(['rar', 'zip', 'tar'], function() {\n        //
+    Open the file as an archive\n        archiveOpenFile(ab, function (archive) {\n
+    \           if (archive) {\n                totalImages = archive.entries.length\n
+    \               console.info('Uncompressing ' + archive.archive_type + ' ...');\n
+    \               entries = archive.entries.sort((a,b) => collator.compare(a.name,
+    b.name));\n                entries.forEach(function(e, i) {\n                    updateProgress(
+    (i + 1)/ totalImages * 100);\n                    if (e.is_file) {\n                        e.readData(function(d)
+    {\n                            // add any new pages based on the filename\n                            if
+    (imageFilenames.indexOf(e.name) === -1) {\n                                let
+    data = {filename: e.name, fileData: d};\n                                var test
+    = new kthoom.ImageFile(data);\n                                if (test.mimeType
+    !== undefined) {\n                                    imageFilenames.push(e.name);\n
+    \                                   imageFiles.push(test);\n                                    //
+    add thumbnails to the TOC list\n                                    $(\"#thumbnails\").append(\n
+    \                                       \"<li>\" +\n                                        \"<a
+    data-page='\" + imageFiles.length + \"'>\" +\n                                        \"<img
+    loading='lazy' src='\" + imageFiles[imageFiles.length - 1].dataURI + \"'/>\" +\n
+    \                                       \"<span>\" + imageFiles.length + \"</span>\"
+    +\n                                        \"</a>\" +\n                                        \"</li>\"\n
+    \                                   );\n\n                                    drawCanvas();\n
+    \                                   probeSize(imageFiles.length - 1);\n                                    renderWindow();\n\n
+    \                                   // display first page if we haven't yet\n
+    \                                   if (imageFiles.length === currentImage + 1)
+    {\n                                        updateDirectionButtons();\n                                        updatePage();\n
+    \                                   }\n                                } else
+    {\n                                    totalImages--;\n                                }\n
+    \                           }\n                        });\n                    }\n
+    \               });\n            }\n        });\n    });\n}\n\nfunction scrollTocToActive()
+    {\n    $(\".page\").text((currentImage + 1 ) + \"/\" + totalImages);\n\n    //
+    Mark the current page in the TOC\n    $(\"#tocView a[data-page]\")\n        //
+    Remove the currently active thumbnail\n        .removeClass(\"active\")\n        //
+    Find the new one\n        .filter(\"[data-page=\" + (currentImage + 1) + \"]\")\n
+    \       // Set it to active\n        .addClass(\"active\");\n\n    // Scroll to
+    the thumbnail in the TOC on page change\n    $(\"#tocView\").stop().animate({\n
+    \       scrollTop: $(\"#tocView a.active\").position().top\n    }, 200);\n}\n\n//
+    Only the current page holds a decoded bitmap (long strip: +-2 pages and any\n//
+    page on screen); the others are empty canvases that keep their page's box.\nfunction
+    renderWindow() {\n    var strip = settings.pageDisplay === 1;\n    var view =
+    $(\"#mainContent\")[0].getBoundingClientRect();\n    $(\".mainImage\").each(function(i,
+    canvas) {\n        var box = strip && canvas.getBoundingClientRect();\n        var
+    near = Math.abs(i - currentImage) <= (strip ? 2 : 0) ||\n            (strip &&
+    box.bottom > view.top && box.top < view.bottom);\n        if (near && !canvas.drawn
+    && imageFiles[i]) {\n            canvas.drawn = true;\n            setImage(imageFiles[i].dataURI,
+    canvas);\n        } else if (!near && canvas.drawn) {\n            releaseCanvas(canvas,
+    imageFiles[i]);\n        }\n    });\n}\n\n// Frees a page's pixels and gives the
+    canvas the box the page takes under the\n// fit mode (the CSS of updateScale),
+    so the long strip does not jump.\nfunction releaseCanvas(canvas, imageFile) {\n
+    \   var w = imageFile && imageFile.width;\n    var h = imageFile && imageFile.height;\n
+    \   canvas.drawn = false;\n    canvas.width = 0;\n    canvas.height = 0;\n    if
+    (!w || !h) {\n        return;\n    }\n    if (settings.rotateTimes % 2 === 1)
+    {\n        var t = w;\n        w = h;\n        h = t;\n    }\n    var heightCap
+    = (innerHeight - 50) * w / h + \"px\";\n    switch (settings.fitMode) {\n        case
+    kthoom.Key.B:\n            canvas.style.width = \"min(100%, \" + w + \"px, \"
+    + heightCap + \")\";\n            break;\n        case kthoom.Key.H:\n            canvas.style.width
+    = \"min(\" + w + \"px, \" + heightCap + \")\";\n            break;\n        case
+    kthoom.Key.W:\n            canvas.style.width = \"100%\";\n            break;\n
+    \       default:\n            canvas.style.width = w + \"px\";\n            break;\n
+    \   }\n    canvas.style.aspectRatio = w + \" / \" + h;\n}\n\n// Reads a page's
+    size without keeping its pixels, so a page not drawn yet\n// already has its box.\nfunction
+    probeSize(index) {\n    var img = new Image();\n    img.onload = function() {\n
+    \       imageFiles[index].width = img.naturalWidth;\n        imageFiles[index].height
+    = img.naturalHeight;\n        var canvas = $(\".mainImage\")[index];\n        if
+    (canvas && !canvas.drawn) {\n            releaseCanvas(canvas, imageFiles[index]);\n
+    \           renderWindow();\n        }\n    };\n    img.src = imageFiles[index].dataURI;\n}\n\nfunction
+    updatePage() {\n    scrollTocToActive();\n    scrollCurrentImageIntoView();\n
+    \   updateProgress();\n    pageDisplayUpdate();\n    setTheme();\n\n    kthoom.setSettings();\n
+    \   kthoom.saveSettings();\n}\n\nfunction setTheme() {\n    $(\"body\").toggleClass(\"dark-theme\",
+    settings.theme === \"dark\");\n\t$(\"#mainContent\").toggleClass(\"disabled-scrollbar\",
+    settings.scrollbar === 0);\n}\n\nfunction pageDisplayUpdate() {\n    renderWindow();\n
+    \   if(settings.pageDisplay === 0) {\n        $(\".mainImage\").addClass(\"hide\");\n
+    \       $(\".mainImage\").eq(currentImage).removeClass(\"hide\");\n        $(\"#mainContent\").removeClass(\"long-strip\");\n
+    \   } else {\n        $(\".mainImage\").removeClass(\"hide\");\n        $(\"#mainContent\").addClass(\"long-strip\");\n
+    \       scrollCurrentImageIntoView();\n    }\n}\n\nfunction updateProgress(loadPercentage)
+    {\n    if (settings.direction === 0) {\n        $(\"#progress .bar-read\")\n            .removeClass(\"from-right\")\n
+    \           .addClass(\"from-left\");\n        $(\"#progress .bar-load\")\n            .removeClass(\"from-right\")\n
+    \           .addClass(\"from-left\");\n    } else {\n        $(\"#progress .bar-read\")\n
+    \           .removeClass(\"from-left\")\n            .addClass(\"from-right\");\n
+    \       $(\"#progress .bar-load\")\n            .removeClass(\"from-left\")\n
+    \           .addClass(\"from-right\");\n    }\n\n    // Set the load/unzip progress
+    if it's passed in\n    if (loadPercentage) {\n        $(\"#progress .bar-load\").css({
+    width: loadPercentage + \"%\" });\n\n        if (loadPercentage === 100) {\n            $(\"#progress\")\n
+    \               .removeClass(\"loading\")\n                .find(\".load\").text(\"\");\n
+    \       }\n    }\n    // Set page progress bar\n    $(\"#progress .bar-read\").css({
+    width: totalImages === 0 ? 0 : Math.round((currentImage + 1) / totalImages * 100)
+    + \"%\"});\n}\n\nfunction setImage(url, _canvas) {\n    var canvas = _canvas ||
+    $(\".mainImage\").slice(-1)[0]; // Select the last item on the array if _canvas
+    is null\n    var x = canvas.getContext(\"2d\");\n\n    $(\"#mainText\").hide();\n
+    \   if (url === \"error\") {\n        x.fillStyle = \"black\";\n        x.textAlign
+    = \"center\";\n        x.font = \"24px sans-serif\";\n        x.strokeStyle =
+    (settings.theme === \"dark\") ? \"white\" : \"black\";\n        x.fillText(\"Unable
+    to decompress image #\" + (currentImage + 1), innerWidth / 2, 100);\n\n        $(\".mainImage\").slice(-1).addClass(\"error\");\n
+    \   } else {\n        if ($(\"body\").css(\"scrollHeight\") / innerHeight > 1)
+    {\n            $(\"body\").css(\"overflowY\", \"scroll\");\n        }\n\n        var
+    img = new Image();\n        img.onerror = function() {\n            canvas.width
+    = innerWidth - 100;\n            canvas.height = 300;\n            x.fillStyle
+    = \"black\";\n            x.font = \"50px sans-serif\";\n            x.strokeStyle
+    = \"black\";\n            x.fillText(\"Page #\" + (currentImage + 1) + \" (\"
+    +\n                imageFiles[currentImage].filename + \")\", innerWidth / 2,
+    100);\n            x.fillStyle = \"black\";\n            x.fillText(\"Is corrupt
+    or not an image\", innerWidth / 2, 200);\n\n            var xhr = new XMLHttpRequest();\n
+    \           if (/(html|htm)$/.test(imageFiles[currentImage].filename)) {\n                xhr.open(\"GET\",
+    url, true);\n                xhr.onload = function() {\n                    $(\"#mainText\").css(\"display\",
+    \"\");\n                    $(\"#mainText\").innerHTML(\"<iframe style=\\\"width:100%;height:700px;border:0\\\"
+    src=\\\"data:text/html,\" + escape(xhr.responseText) + \"\\\"></iframe>\");\n
+    \               };\n                xhr.send(null);\n            } else if (!/(jpg|jpeg|png|gif|webp)$/.test(imageFiles[currentImage].filename)
+    && imageFiles[currentImage].data.uncompressedSize < 10 * 1024) {\n                xhr.open(\"GET\",
+    url, true);\n                xhr.onload = function() {\n                    $(\"#mainText\").css(\"display\",
+    \"\");\n                    $(\"#mainText\").innerText(xhr.responseText);\n                };\n
+    \               xhr.send(null);\n            }\n        };\n        img.onload
+    = function() {\n            // Released while loading: stays empty.\n            if
+    (!canvas.drawn) {\n                return;\n            }\n            var h =
+    img.height,\n                w = img.width,\n                sw = w,\n                sh
+    = h;\n            settings.rotateTimes =  (4 + settings.rotateTimes) % 4;\n            x.save();\n
+    \           if (settings.rotateTimes % 2 === 1) {\n                sh = w;\n                sw
+    = h;\n            }\n            canvas.height = sh;\n            canvas.width
+    = sw;\n            canvas.style.aspectRatio = \"\";\n            canvas.style.width
+    = settings.fitMode === kthoom.Key.W ? \"100%\" : \"\";\n            x.translate(sw
+    / 2, sh / 2);\n            x.rotate(Math.PI / 2 * settings.rotateTimes);\n            x.translate(-w
+    / 2, -h / 2);\n            if (settings.vflip) {\n                x.scale(1, -1);\n
+    \               x.translate(0, -h);\n            }\n            if (settings.hflip)
+    {\n                x.scale(-1, 1);\n                x.translate(-w, 0);\n            }\n
+    \           canvas.style.display = \"none\";\n            scrollTo(0, 0);\n            x.drawImage(img,
+    0, 0);\n\n            canvas.style.display = \"\";\n            $(\"body\").css(\"overflowY\",
+    \"\");\n            x.restore();\n        };\n        img.src = url;\n    }\n}\n\n//
+    Rotating or mirroring redraws the drawn pages; the empty ones get the new\n//
+    box now and the new orientation when they are drawn.\nfunction reloadImages()
+    {\n    $(\".mainImage\").each(function(i, canvas) {\n        if (canvas.drawn)
+    {\n            setImage(imageFiles[i].dataURI, canvas);\n        } else {\n            releaseCanvas(canvas,
+    imageFiles[i]);\n        }\n    });\n    renderWindow();\n}\n\nfunction showLeftPage()
+    {\n    if (settings.direction === 0) {\n        showPrevPage();\n    } else {\n
+    \       showNextPage();\n    }\n    setBookmark();\n}\n\nfunction showRightPage()
+    {\n    if (settings.direction === 0) {\n        showNextPage();\n    } else {\n
+    \       showPrevPage();\n    }\n    setBookmark();\n}\n\nfunction showPrevPage()
+    {\n    currentImage--;\n    if (currentImage < 0) {\n        // Freeze on the
+    current page.\n        currentImage++;\n    } else {\n        updatePage();\n
+    \   }\n    updateDirectionButtons();\n}\n\nfunction showNextPage() {\n    currentImage++;\n
+    \   if (currentImage >= Math.max(totalImages, imageFiles.length)) {\n        //
+    Freeze on the current page.\n        currentImage--;\n    } else {\n        updatePage();\n
+    \   }\n    updateDirectionButtons();\n}\n\nfunction scrollCurrentImageIntoView()
+    {\n    if(settings.pageDisplay == 0) {\n        // This will scroll all the way
+    up when Single Page is selected\n\t\t$(\"#mainContent\").scrollTop(0);\n    }
+    else {\n        // This will scroll to the image when Long Strip is selected\n
+    \       $(\"#mainContent\").stop().animate({\n            scrollTop: $(\".mainImage\").eq(currentImage).offset().top
+    + $(\"#mainContent\").scrollTop() - $(\"#mainContent\").offset().top\n        },
+    200);\n    }\n}\n\nfunction updateScale() {\n    var canvasArray = $(\"#mainContent
+    > canvas\");\n    var maxheight = innerHeight - 50;\n\n    canvasArray.css(\"width\",
+    \"\");\n    canvasArray.css(\"height\", \"\");\n    canvasArray.css(\"maxWidth\",
+    \"\");\n    canvasArray.css(\"maxHeight\", \"\");\n\n    if(settings.pageDisplay
+    === 0) {\n        canvasArray.addClass(\"hide\");\n        pageDisplayUpdate();\n
+    \   }\n\n    switch (settings.fitMode) {\n        case kthoom.Key.B:\n            canvasArray.css(\"maxWidth\",
+    \"100%\");\n            canvasArray.css(\"maxHeight\", maxheight + \"px\");\n
+    \           break;\n        case kthoom.Key.H:\n            canvasArray.css(\"maxHeight\",
+    maxheight + \"px\");\n            break;\n        case kthoom.Key.W:\n            canvasArray.css(\"width\",
+    \"100%\");\n            break;\n        default:\n            break;\n    }\n\n
+    \   $(\"#mainContent > canvas.error\").css(\"width\", innerWidth - 100);\n    $(\"#mainContent
+    > canvas.error\").css(\"height\", 200);\n\n    $(\"#mainContent\").css({maxHeight:
+    maxheight + 5});\n    // The boxes of the empty canvases follow the new fit mode
+    and size.\n    $(\".mainImage\").each(function(i, canvas) {\n        if (!canvas.drawn)
+    {\n            releaseCanvas(canvas, imageFiles[i]);\n        }\n    });\n    renderWindow();\n
+    \   kthoom.setSettings();\n    kthoom.saveSettings();\n}\n\nfunction keyHandler(evt)
+    {\n    var hasModifier = evt.ctrlKey || evt.shiftKey || evt.metaKey;\n    switch
+    (evt.keyCode) {\n        case kthoom.Key.LEFT:\n            if (hasModifier) break;\n
+    \           showLeftPage();\n            break;\n        case kthoom.Key.RIGHT:\n
+    \           if (hasModifier) break;\n            showRightPage();\n            break;\n
+    \       case kthoom.Key.S:\n            if (hasModifier) break;\n            settings.pageDisplay
+    = 0;\n            pageDisplayUpdate();\n            kthoom.setSettings();\n            kthoom.saveSettings();\n
+    \           break;\n        case kthoom.Key.O:\n            if (hasModifier) break;\n
+    \           settings.pageDisplay = 1;\n            pageDisplayUpdate();\n            kthoom.setSettings();\n
+    \           kthoom.saveSettings();\n            break;\n        case kthoom.Key.L:\n
+    \           if (hasModifier) break;\n            settings.rotateTimes--;\n            if
+    (settings.rotateTimes < 0) {\n                settings.rotateTimes = 3;\n            }\n
+    \           updatePage();\n\t\t\treloadImages();\n            break;\n        case
+    kthoom.Key.R:\n            if (hasModifier) break;\n            settings.rotateTimes++;\n
+    \           if (settings.rotateTimes > 3) {\n                settings.rotateTimes
+    = 0;\n            }\n            updatePage();\n\t\t\treloadImages();\n            break;\n
+    \       case kthoom.Key.F:\n            if (hasModifier) break;\n            if
+    (!settings.hflip && !settings.vflip) {\n                settings.hflip = true;\n
+    \           } else if (settings.hflip === true && settings.vflip === true) {\n
+    \               settings.vflip = false;\n                settings.hflip = false;\n
+    \           } else if (settings.hflip === true) {\n                settings.vflip
+    = true;\n                settings.hflip = false;\n            } else if (settings.vflip
+    === true) {\n                settings.hflip = true;\n            }\n            updatePage();\n\t\t\treloadImages();\n
+    \           break;\n        case kthoom.Key.W:\n            if (hasModifier) break;\n
+    \           settings.fitMode = kthoom.Key.W;\n            updateScale();\n            break;\n
+    \       case kthoom.Key.H:\n            if (hasModifier) break;\n            settings.fitMode
+    = kthoom.Key.H;\n            updateScale();\n            break;\n        case
+    kthoom.Key.B:\n            if (hasModifier) break;\n            settings.fitMode
+    = kthoom.Key.B;\n            updateScale();\n            break;\n        case
+    kthoom.Key.N:\n            if (hasModifier) break;\n            settings.fitMode
+    = kthoom.Key.N;\n            updateScale();\n            break;\n        case
+    kthoom.Key.SPACE:\n            if (evt.shiftKey) {\n                evt.preventDefault();\n
+    \               // If it's Shift + Space and the container is at the top of the
+    page\n                showPrevPage();\n            } else {\n                evt.preventDefault();\n
+    \               // If you're at the bottom of the page and you only pressed space\n
+    \               showNextPage();\n            }\n            break;\n        default:\n
+    \           //console.log('KeyCode', evt.keyCode);\n            break;\n    }\n}\n\nfunction
+    drawCanvas() {\n    var maxheight = innerHeight - 50;\n    var canvasElement =
+    $(\"<canvas></canvas>\");\n    var x = canvasElement[0].getContext(\"2d\");\n
+    \   canvasElement.addClass(\"mainImage\");\n\n    switch (settings.fitMode) {\n
+    \       case kthoom.Key.B:\n            canvasElement.css(\"maxWidth\", \"100%\");\n
+    \           canvasElement.css(\"maxHeight\", maxheight + \"px\");\n            break;\n
+    \       case kthoom.Key.H:\n            canvasElement.css(\"maxHeight\", maxheight
+    + \"px\");\n            break;\n        case kthoom.Key.W:\n            canvasElement.css(\"width\",
+    \"100%\");\n            break;\n        default:\n            break;\n    }\n\n
+    \   if(settings.pageDisplay === 0) {\n        canvasElement.addClass(\"hide\");\n
+    \   }\n\n    //Fill with Placeholder text. setImage will override this\n    canvasElement.width
+    = innerWidth - 100;\n    canvasElement.height = 200;\n    x.fillStyle = \"black\";\n
+    \   x.textAlign = \"center\";\n    x.font = \"24px sans-serif\";\n    x.strokeStyle
+    = (settings.theme === \"dark\") ? \"white\" : \"black\";\n    x.fillText(\"Loading
+    Page #\" + (currentImage + 1), innerWidth / 2, 100);\n\n    $(\"#mainContent\").append(canvasElement);\n}\n\nfunction
+    updateArrows() {\n    if ($('input[name=\"direction\"]:checked').val() === \"0\")
+    {\n        $(\"#prev_page_key\").html(\"&larr;\");\n        $(\"#next_page_key\").html(\"&rarr;\");\n
+    \   } else {\n        $(\"#prev_page_key\").html(\"&rarr;\");\n        $(\"#next_page_key\").html(\"&larr;\");\n
+    \   }\n};\n\nfunction init(filename) {\n    var request = new XMLHttpRequest();\n
+    \   request.open(\"GET\", filename);\n    request.responseType = \"arraybuffer\";\n
+    \   request.addEventListener(\"load\", function () {\n        if (request.status
+    >= 200 && request.status < 300) {\n            loadFromArrayBuffer(request.response);\n
+    \       } else {\n            console.warn(request.statusText, request.responseText);\n
+    \       }\n    });\n    kthoom.loadSettings();\n    setTheme();\n    updateScale();\n
+    \   request.send();\n    initProgressClick();\n    document.body.className +=
+    /AppleWebKit/.test(navigator.userAgent) ? \" webkit\" : \"\";\n\n    $(document).keydown(keyHandler);\n\n
+    \   $(window).resize(function () {\n        updateScale();\n    });\n\n    //
+    Open TOC menu\n    $(\"#slider\").click(function () {\n        $(\"#sidebar\").toggleClass(\"open\");\n
+    \       $(\"#main\").toggleClass(\"closed\");\n        $(this).toggleClass(\"icon-menu
+    icon-right\");\n\n        // We need this in a timeout because if we call it during
+    the CSS transition, IE11 shakes the page ¯\\_(ツ)_/¯\n        setTimeout(function
+    () {\n            // Focus on the TOC or the main content area, depending on which
+    is open\n            $(\"#main:not(.closed) #mainContent, #sidebar.open #tocView\").focus();\n
+    \           scrollTocToActive();\n        }, 500);\n    });\n\n    // Open Settings
+    modal\n    $(\"#setting\").click(function () {\n        $(\"#settings-modal\").toggleClass(\"md-show\");\n
+    \   });\n\n    // On Settings input change\n    $(\"#settings input\").on(\"change\",
+    function () {\n        // Get either the checked boolean or the assigned value\n
+    \       var value = this.type === \"checkbox\" ? this.checked : this.value;\n\n
+    \       // If it's purely numeric, parse it to an integer\n        value = /^\\d+$/.test(value)
+    ? parseInt(value) : value;\n\n        settings[this.name] = value;\n\n        if
+    ([\"hflip\", \"vflip\", \"rotateTimes\"].includes(this.name)) {\n            reloadImages();\n
+    \       } else if (this.name === \"direction\") {\n            updateDirectionButtons();\n
+    \           return updateProgress();\n        }\n\n        updatePage();\n        updateScale();\n
+    \   });\n\n    // Close modal\n    $(\".closer, .overlay\").click(function ()
+    {\n        $(\".md-show\").removeClass(\"md-show\");\n        $(\"#mainContent\").focus();
+    // focus back on the main container so you use up/down keys without having to
+    click on it\n    });\n\n    // TOC thumbnail pagination\n    $(\"#thumbnails\").on(\"click\",
+    \"a\", function () {\n        currentImage = $(this).data(\"page\") - 1;\n        updatePage();\n
+    \   });\n\n    // Fullscreen mode\n    if (typeof screenfull !== \"undefined\")
+    {\n        $(\"#fullscreen\").click(function () {\n            screenfull.toggle($(\"#container\")[0]);\n
+    \           // Focus on main container so you can use up/down keys immediately
+    after fullscreen\n            $(\"#mainContent\").focus();\n        });\n\n        if
+    (screenfull.raw) {\n            var $button = $(\"#fullscreen\");\n            document.addEventListener(screenfull.raw.fullscreenchange,
+    function () {\n                screenfull.isFullscreen\n                    ?
+    $button.addClass(\"icon-resize-small\").removeClass(\"icon-resize-full\")\n                    :
+    $button.addClass(\"icon-resize-full\").removeClass(\"icon-resize-small\");\n            });\n
+    \       }\n    }\n\n    // Focus the scrollable area so that keyboard scrolling
+    work as expected\n    $(\"#mainContent\").focus();\n\n    $(\"#mainContent\").swipe({\n
+    \       swipeRight: function () {\n            showLeftPage();\n        },\n        swipeLeft:
+    function () {\n            showRightPage();\n        },\n    });\n    $(\".mainImage\").click(function
+    (evt) {\n        // Firefox does not support offsetX/Y, so we have to manually
+    calculate\n        // where the user clicked in the image.\n        var mainContentWidth
+    = $(\"#mainContent\").width();\n        var mainContentHeight = $(\"#mainContent\").height();\n
+    \       var comicWidth = evt.target.clientWidth;\n        var comicHeight = evt.target.clientHeight;\n
+    \       var offsetX = (mainContentWidth - comicWidth) / 2;\n        var offsetY
+    = (mainContentHeight - comicHeight) / 2;\n        var clickX = evt.offsetX ? evt.offsetX
+    : (evt.clientX - offsetX);\n        var clickY = evt.offsetY ? evt.offsetY : (evt.clientY
+    - offsetY);\n\n        // Determine if the user clicked/tapped the left side or
+    the\n        // right side of the page.\n        var clickedLeft = false;\n        switch
+    (settings.rotateTimes) {\n            case 0:\n                clickedLeft = clickX
+    < (comicWidth / 2);\n                break;\n            case 1:\n                clickedLeft
+    = clickY < (comicHeight / 2);\n                break;\n            case 2:\n                clickedLeft
+    = clickX > (comicWidth / 2);\n                break;\n            case 3:\n                clickedLeft
+    = clickY > (comicHeight / 2);\n                break;\n        }\n        if (clickedLeft)
+    {\n            showLeftPage();\n        } else {\n            showRightPage();\n
+    \       }\n    });\n\n    // Scrolling up/down will update current image if a
+    new image is into view (for Long Strip Display)\n    $(\"#mainContent\").scroll(function
+    (){\n        var scroll = $(\"#mainContent\").scrollTop();\n        var viewLength
+    = 0;\n        $(\".mainImage\").each(function(){\n            viewLength += $(this).height();\n
+    \       });\n        if (settings.pageDisplay === 0) {\n            // Don't trigger
+    the scroll for Single Page\n        } else if (scroll > prevScrollPosition) {\n
+    \           //Scroll Down\n            if (currentImage + 1 < imageFiles.length)
+    {\n                if (currentImageOffset(currentImage + 1) <= 1) {\n                    currentImage
+    = Math.floor((imageFiles.length) / (viewLength-viewLength/(imageFiles.length))
+    * scroll, 0);\n                    if ( currentImage >= imageFiles.length) {\n
+    \                       currentImage = imageFiles.length - 1;\n                    }\n
+    \                   console.log(currentImage);\n                    scrollTocToActive();\n
+    \                   updateProgress();\n                }\n            }\n        }
+    else {\n            //Scroll Up\n            if (currentImage - 1 > -1) {\n                if
+    (currentImageOffset(currentImage - 1) >= 0) {\n                    currentImage
+    = Math.floor((imageFiles.length) / (viewLength-viewLength/(imageFiles.length))
+    * scroll, 0);\n                    console.log(currentImage);\n                    scrollTocToActive();\n
+    \                   updateProgress();\n                }\n            }\n        }\n
+    \       if (settings.pageDisplay === 1) {\n            renderWindow();\n        }\n
+    \       // Update scroll position\n        prevScrollPosition = scroll;\n    });\n}\n\nfunction
+    currentImageOffset(imageIndex) {\n    return $(\".mainImage\").eq(imageIndex).offset().top
+    - $(\"#mainContent\").position().top\n}\n\nfunction setBookmark() {\n  // get
+    csrf_token\n    let csrf_token = $(\"input[name='csrf_token']\").val();\n    //This
+    sends a bookmark update to calibreweb.\n    $.ajax(calibre.bookmarkUrl, {\n        method:
+    \"post\",\n        data: {\n            csrf_token: csrf_token,\n            bookmark:
+    currentImage\n        }\n    }).fail(function (xhr, status, error) {\n        console.error(error);\n
+    \   });\n}\n\n$(function() {\n    $('input[name=\"direction\"]').change(function
+    () {\n        updateArrows();\n    });\n\n    $('#left').click(function () {\n
+    \       showLeftPage();\n    });\n    $('#right').click(function () {\n        showRightPage();\n
+    \   });\n});\n"
+  readcbr.html: |
+    <!DOCTYPE html>
+    <html>
+
+    <head>
+      <meta charset="utf-8">
+      <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+      <meta name="description" content="">
+      <title>{{_('Comic Reader')}} | {{title}}</title>
+      {# Homelab override (docs/books.md#comic-reader): pinch-zoom allowed. #}
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="mobile-web-app-capable" content="yes">
+      {% if g.google_site_verification|length > 0 %}
+        <meta name="google-site-verification" content="{{g.google_site_verification}}">
+      {% endif %}
+
+      <link rel="stylesheet" href="{{ url_for('static', filename='css/libs/normalize.css') }}">
+      <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" type="text/css"/>
+      <link rel="stylesheet" href="{{ url_for('static', filename='css/kthoom.css') }}" type="text/css"/>
+
+      <script src="{{ url_for('static', filename='js/libs/jquery.min.js') }}"></script>
+      <script src="{{ url_for('static', filename='js/libs/plugins.js') }}"></script>
+      <script src="{{ url_for('static', filename='js/libs/screenfull.min.js') }}"></script>
+      <script src="{{ url_for('static', filename='js/compress/uncompress.js') }}"></script>
+      <script src="{{ url_for('static', filename='js/kthoom.js') }}"></script>
+    </head>
+    <body>
+    <div id="sidebar">
+      <div id="tocView" class="view" tabindex="-1">
+        <ul id="thumbnails"></ul>
+      </div>
+      <div id="bookmarksView" class="view">
+        <ul id="bookmarks"></ul>
+      </div>
+    </div>
+
+    <div id="main" class="main">
+      <div id="titlebar" class="main">
+        <div id="opener">
+          <a id="slider" class="icon-menu">Menu</a>
+        </div>
+        <div id="metainfo">
+          <span id="book-title">{{ title | shortentitle }}</span>
+          <span id="title-seperator">&nbsp;&nbsp;–&nbsp;&nbsp;</span>
+          <span id="chapter-title"></span>
+        </div>
+        <div id="title-controls">
+          <a id="setting" class="icon-cog">Settings</a>
+          <a id="fullscreen" class="icon-resize-full">Fullscreen</a>
+        </div>
+        <div id="progress" role="progressbar" class="loading">
+          <div class="bar-load from-left">
+            <div class="text load">
+              Loading...
+            </div>
+          </div>
+          <div class="bar-read from-left">
+            <div class="text page"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="mainContent" tabindex="-1">
+        <div id="mainText" style="display:none"></div>
+      </div>
+      <div id="left" class="arrow" style="display:none">‹</div>
+      <div id="right" class="arrow" style="display:none">›</div>
+    </div>
+
+    <div class="modal md-effect-1" id="settings-modal">
+      <div class="md-content">
+        <h3>{{_('Settings')}}</h3>
+        <div>
+          <div class="settings-column">
+            <table>
+              <thead>
+              <tr><th colspan="2">{{_('Keyboard Shortcuts')}}</th></tr>
+                </thead>
+                <tbody>
+              <tr><td id="prev_page_key">&larr;</td> <td>{{_('Previous Page')}}</td></tr>
+              <tr><td id="next_page_key">&rarr;</td> <td>{{_('Next Page')}}</td></tr>
+              <tr><td>S</td>      <td>{{_('Single Page Display')}}</td></tr>
+              <tr><td>O</td>      <td>{{_('Long Strip Display')}}</td></tr>
+              <tr><td>B</td>      <td>{{_('Scale to Best')}}</td></tr>
+              <tr><td>W</td>      <td>{{_('Scale to Width')}}</td></tr>
+              <tr><td>H</td>      <td>{{_('Scale to Height')}}</td></tr>
+              <tr><td>N</td>      <td>{{_('Scale to Native')}}</td></tr>
+              <tr><td>R</td>      <td>{{_('Rotate Right')}}</td></tr>
+              <tr><td>L</td>      <td>{{_('Rotate Left')}}</td></tr>
+              <tr><td>F</td>      <td>{{_('Flip Image')}}</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="settings-column">
+              <table id="settings">
+                <thead>
+                  <tr>
+                    <th>{{_('Settings')}}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>{{_('Theme')}}:</th>
+                    <td>
+                      <div class="inputs">
+                    <label for="lightTheme"><input type="radio" id="lightTheme" name="theme" value="light" /> {{_('Light')}}</label>
+                    <label for="darkTheme"><input type="radio" id="darkTheme" name="theme" value="dark" /> {{_('Dark')}}</label>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>{{_('Display')}}:</th>
+                <td>
+                  <div class="inputs">
+                    <label for="singlePage"><input type="radio" id="singlePage" name="pageDisplay" value="0" /> {{_('Single Page')}}</label>
+                    <label for="longStrip"><input type="radio" id="longStrip" name="pageDisplay" value="1" /> {{_('Long Strip')}}</label>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>{{_('Scale')}}:</th>
+                <td>
+                  <div class="inputs">
+                    <label for="fitBest"><input type="radio" id="fitBest" name="fitMode" value="66" /> {{_('Best')}}</label>
+                    <label for="fitWidth"><input type="radio" id="fitWidth" name="fitMode" value="87" /> {{_('Width')}}</label>
+                    <label for="fitHeight"><input type="radio" id="fitHeight" name="fitMode" value="72" /> {{_('Height')}}</label>
+                    <label for="fitNative"><input type="radio" id="fitNative" name="fitMode" value="78" /> {{_('Native')}}</label>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>{{_('Rotate')}}:</th>
+                    <td>
+                      <div class="inputs">
+                        <label for="r0"><input type="radio" id="r0" name="rotateTimes" value="0" /> 0&deg;</label>
+                        <label for="r90"><input type="radio" id="r90" name="rotateTimes" value="1" /> 90&deg;</label>
+                        <label for="r180"><input type="radio" id="r180" name="rotateTimes" value="2" /> 180&deg;</label>
+                        <label for="r270"><input type="radio" id="r270" name="rotateTimes" value="3" /> 270&deg;</label>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>{{_('Flip')}}:</th>
+                    <td>
+                      <div class="inputs">
+                        <label for="vflip"><input type="checkbox" id="vflip" name="vflip" /> {{_('Horizontal')}}</label>
+                        <label for="hflip"><input type="checkbox" id="hflip" name="hflip" /> {{_('Vertical')}}</label>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>{{_('Direction')}}:</th>
+                    <td>
+                      <div class="inputs">
+                    <label for="leftToRight"><input type="radio" id="leftToRight" name="direction" value="0" /> {{_('Left to Right')}}</label>
+                    <label for="rightToLeft"><input type="radio" id="rightToLeft" name="direction" value="1" /> {{_('Right to Left')}}</label>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>{{_('Next Page')}}:</th>
+                <td>
+                  <div class="inputs">
+                    <label for="resetToTop"><input type="radio" id="resetToTop" name="nextPage" value="0" /> {{_('Reset to Top')}}</label>
+                    <label for="rememberPosition"><input type="radio" id="rememberPosition" name="nextPage" value="1" /> {{_('Remember Position')}}</label>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                <th>{{_('Scrollbar')}}:</th>
+                <td>
+                  <div class="inputs">
+                    <label for="showScrollbar"><input type="radio" id="showScrollbar" name="scrollbar" value="1" /> {{_('Show')}}</label>
+                    <label for="hideScrollbar"><input type="radio" id="hideScrollbar" name="scrollbar" value="0" /> {{_('Hide')}}</label>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="closer icon-cancel-circled"></div>
+        </div>
+      </div>
+      <div class="overlay"></div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <script>
+        window.calibre = {
+            bookmarkUrl: "{{ url_for('web.set_bookmark', book_id=comicfile, book_format=extension.upper()) }}",
+            bookmark: "{{ bookmark.bookmark_key if bookmark != None }}",
+            useBookmarks: "{{ current_user.is_authenticated | tojson }}"
+        };
+
+        document.onreadystatechange = function () {
+          if (document.readyState == "complete") {
+              if (calibre.useBookmarks) {
+                  currentImage = eval(calibre.bookmark);
+                  if (typeof currentImage !== 'number') {
+                      currentImage = 0;
+                  }
+              }
+              init("{{ url_for('web.serve_book', book_id=comicfile, book_format=extension) }}");
+          }
+        }
+      </script>
+    </body>
+    </html>
+kind: ConfigMap
+metadata:
+  name: calibre-web-reader-5m42kf8gh5
+  namespace: books
