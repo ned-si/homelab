@@ -61,10 +61,10 @@ Assistant UI; the PR describes the rule, not the entity IDs
       only for the alarm and safety sensors, the cooldowns. Check: from the
       Home Assistant pod, `curl -m 5 https://ntfy.sh` fails once the `home`
       egress allow-list (#709) is enforced. [10.1, 10.2, 10.3, 10.4]
-- [ ] 8. Dashboards: the main Home dashboard as default, the area
+- [x] 8. Dashboards: the main Home dashboard as default, the area
       dashboards, the admin-only System dashboard; screenshots with names
       blurred in the PR, or none. Tiles for devices of later tasks are
-      added by those tasks. [8.1, 8.2, 8.3, 8.4]
+      added by those tasks. [8.1, 8.2, 8.3, 8.4] (#2882)
 - [ ] 9. Wall tablet trial: the local user `wall`, Fully Kiosk Browser with
       its PLUS licence and its integration, the tablet dashboard, screen on
       between 07:00 and 22:00 or by motion. Check: a day on the wall
