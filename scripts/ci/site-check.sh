@@ -5,14 +5,16 @@
 # The markup check also covers the landing page (apps/website/landing/),
 # every page's translation or fallback stub (site/content/) and
 # the dashboard's golden pages (dashboard/internal/web/testdata/); the
-# copies of site/assets/css/layout.css (landing page, dashboard, tech radar)
+# copies of site/assets/css/layout.css (landing page, dashboard, portal,
+# tech radar, drum charts)
 # and of the palette, theme-*.css, must equal their source byte for byte.
 # Both palettes pass the contrast check, and no other stylesheet holds a
 # colour (docs/website.md#palette).
 #
 # Without --all it exits 0 when SITE_BASE..HEAD (default HEAD^1, main for a
 # pull request's merge commit) touches neither site/, apps/website/, the
-# dashboard's page (dashboard/internal/web/) nor these checks. SITE_OUT:
+# dashboard's or the portal's page (dashboard/internal/web/,
+# portal/internal/web/) nor these checks. SITE_OUT:
 # build directory (default a temp dir, removed on exit).
 # Writes built=true to $GITHUB_OUTPUT when the build succeeded.
 # Needs hugo, htmltest, exiftool and python3 on PATH.
@@ -22,8 +24,8 @@ cd "$root"
 
 if [ "${1:-}" != "--all" ]; then
   changed=$(git diff --name-only "${SITE_BASE:-HEAD^1}" HEAD)
-  if ! grep -qE '^(site/|apps/website/|dashboard/internal/web/|drumcharts/|scripts/ci/(site[-_]|layout-check))' <<<"$changed"; then
-    echo "site: nothing under site/, apps/website/, dashboard/internal/web/ or drumcharts/ changed; skipped"
+  if ! grep -qE '^(site/|apps/website/|dashboard/internal/web/|portal/internal/web/|drumcharts/|scripts/ci/(site[-_]|layout-check))' <<<"$changed"; then
+    echo "site: nothing under site/, apps/website/, dashboard/internal/web/, portal/internal/web/ or drumcharts/ changed; skipped"
     exit 0
   fi
 fi
@@ -70,14 +72,14 @@ fi
 
 echo "== shared layout copies"
 for copy in apps/website/landing/layout.css dashboard/internal/web/assets/layout.css \
-  techradar/internal/radar/assets/layout.css apps/website/techradar/layout.css \
-  drumcharts/internal/site/assets/layout.css; do
+  portal/internal/web/assets/layout.css techradar/internal/radar/assets/layout.css \
+  apps/website/techradar/layout.css drumcharts/internal/site/assets/layout.css; do
   cmp -s site/assets/css/layout.css "$copy" || fail "$copy differs from site/assets/css/layout.css; run \`task site:layout-sync\`"
 done
 
 echo "== palette copies, contrast and colour literals"
-palette_copies=(apps/website/landing dashboard/internal/web/assets techradar/internal/radar/assets apps/website/techradar
-  drumcharts/internal/site/assets)
+palette_copies=(apps/website/landing dashboard/internal/web/assets portal/internal/web/assets
+  techradar/internal/radar/assets apps/website/techradar drumcharts/internal/site/assets)
 for theme in dark light; do
   for copy in "${palette_copies[@]}"; do
     cmp -s "site/assets/css/theme-$theme.css" "$copy/theme-$theme.css" \
