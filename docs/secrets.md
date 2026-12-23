@@ -129,10 +129,23 @@ P8 of the 2026-11-10 assessment). Mint one with the operator's kubeconfig
 ```sh
 scripts/agent-kubeconfig.sh readonly            # kubeconfig-readonly
 scripts/agent-kubeconfig.sh pentest-setup 4h    # kubeconfig-pentest-setup, per run
-KUBECONFIG=~/homelab-backups/agent/kubeconfig-readonly kubectl auth can-i get secrets -A
 ```
 
-Expected: `no`. The pentest setup credential (ServiceAccount
+A token is not renewed: after its 12 hours the kubeconfig gets `Unauthorized`.
+On the operator's Mac a session-start hook re-mints `kubeconfig-readonly`
+when it has under 6 hours left, so every agent session starts with a working
+one. With `KUBECONFIG` set to it:
+
+```sh
+kubectl auth can-i list pods -A                                   # yes
+kubectl auth can-i get secrets -A                                 # no
+kubectl auth can-i create pods --subresource=exec -A              # no
+kubectl auth can-i create pods --subresource=portforward -A       # no
+kubectl auth can-i create deployments -A                          # no
+kubectl auth can-i create serviceaccounts --subresource=token -A  # no
+```
+
+The pentest setup credential (ServiceAccount
 `pentest/pentest-setup`, `platform/pentest/rbac.yaml`, docs/pentest/README.md
 Setup credentials) is minted per run, so its pod-create in `theater` exists
 only while a run is going. Its check:
