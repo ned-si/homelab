@@ -16,6 +16,8 @@ resources:
   - zigbee2mqtt.yaml
   # ServiceMonitor for Home Assistant's /api/prometheus.
   - monitoring.yaml
+  # PostSync: Grafana's read-only grants on the statistics, the tariff periods.
+  - statistics-reader.yaml
 
 # Config files from git. The hash suffix restarts the pod when one changes.
 configMapGenerator:

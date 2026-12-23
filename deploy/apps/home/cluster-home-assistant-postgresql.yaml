@@ -22,6 +22,21 @@ spec:
       owner: app
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
   instances: 1
+  managed:
+    roles:
+    - bypassrls: false
+      comment: Grafana Home / Energy dashboard, read-only on the statistics
+      connectionLimit: 4
+      createdb: false
+      createrole: false
+      ensure: present
+      inherit: true
+      login: true
+      name: ha_statistics_reader
+      passwordSecret:
+        name: ha-statistics-reader
+      replication: false
+      superuser: false
   plugins:
   - enabled: true
     isWALArchiver: true

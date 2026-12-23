@@ -6,6 +6,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 |---|---|---|
 | Home Assistant | https://home.lilalala.com, Service `home-assistant:8123` | The hub: integrations, automations, dashboards |
 | PostgreSQL `home-assistant-postgresql` | CNPG cluster, `apps/home/database.yaml` | The recorder (history and statistics) |
+| Statistics reader | Role `ha_statistics_reader` (`apps/home/database.yaml`), PostSync Job `statistics-reader-setup` (`apps/home/statistics-reader.yaml`) | Grafana's read-only login: `SELECT` on `statistics`, `statistics_short_term`, `statistics_meta` and `homelab.tariffs` only |
 | Mosquitto | Service `mosquitto.home:1883`, in-cluster only | MQTT broker for Zigbee2MQTT and ESPHome/MQTT devices |
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
@@ -263,6 +264,16 @@ from local interfaces only:
   counts as a meter reset and the statistics add the sessions up. The
   board reads the car only near the house: a session charged elsewhere
   shows up when the car comes back, as if charged at home.
+- Grafana reads the long-term statistics through the datasource
+  `ha-statistics`, logged in as `ha_statistics_reader`. The role's table
+  grants are not CloudNativePG's: the PostSync Job
+  `statistics-reader-setup` grants them on every `home` sync, then loads
+  the tariff periods from the sealed `energy-tariffs` into
+  `homelab.tariffs` (one row per period: start day, normal and reduced
+  price). A file that does not load keeps the previous rows and logs
+  `FAIL: tariffs.csv not loaded`; the sync goes on. The role never sees
+  `states`, which holds presence and location attributes.
+  `tests/test_ha_statistics_reader.py` keeps it read-only.
 - Recorder: the grid reader's per-phase entities and its two totals are
   excluded (`recorder.exclude` in `config/configuration.yaml`) to bound
   the rows of its 5 s poll; the dashboard reads the per-tariff counters.

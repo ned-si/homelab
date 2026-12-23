@@ -20,6 +20,23 @@ spec:
     initdb:
       database: app
       owner: app
+  # Grafana's read-only login for the dashboard `Home / Energy`. Its table
+  # grants are in statistics-reader.yaml: CloudNativePG manages no grants.
+  managed:
+    roles:
+      - name: ha_statistics_reader
+        comment: Grafana Home / Energy dashboard, read-only on the statistics
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        inherit: true
+        connectionLimit: 4
+        passwordSecret:
+          name: ha-statistics-reader
   resources:
     requests:
       cpu: 50m
