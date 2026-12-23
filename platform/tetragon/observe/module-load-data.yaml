@@ -1,0 +1,29 @@
+# init_module loads a module from a memory buffer through
+# security_kernel_load_data(LOADING_MODULE), which monitor-kernel-modules
+# (security_kernel_read_file, finit_module) does not see. Observe only, host
+# and pods: its 30 days of events are the zero-hit gate of a later block
+# (#2024, docs/runbooks/tetragon-enforcement.md). LOADING_MODULE is 2
+# (enum kernel_load_data_id, include/linux/kernel_read_file.h).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: homelab-observe-module-load-data
+  annotations:
+    description: Kernel module loads from memory (init_module)
+spec:
+  kprobes:
+    - call: security_kernel_load_data
+      syscall: false
+      message: Kernel module is being loaded from memory
+      return: true
+      args:
+        - index: 0
+          type: int
+      returnArg:
+        index: 0
+        type: int
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Equal
+              values: ["2"] # LOADING_MODULE

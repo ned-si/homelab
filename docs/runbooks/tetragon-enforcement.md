@@ -71,7 +71,9 @@ return no result. Paste the queries and their results in the flip PR's body.
 `<h>` is the whole hours since the staging merge, rounded up. `<vendored>` and
 `<hook>` are `privileges-raise` and `create_user_ns` for
 `homelab-block-userns`, `monitor-kernel-modules` and
-`security_kernel_read_file` for `homelab-block-module-load`.
+`security_kernel_read_file` for `homelab-block-module-load`. For a block of
+`init_module` (#2024) they are `homelab-observe-module-load-data` and
+`security_kernel_load_data`, observed since its staging merge.
 
 ```promql
 # Since staging: no event of the enforcing policy.

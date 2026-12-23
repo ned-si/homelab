@@ -49,6 +49,9 @@ tests:
         alertname: RuntimeKernelModuleLoad
         exp_alerts: []
       - eval_time: 31m
+        alertname: RuntimeKernelModuleLoadFromMemory
+        exp_alerts: []
+      - eval_time: 31m
         alertname: RuntimeUnexpectedBPF
         exp_alerts: []
 
@@ -209,6 +212,54 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeKernelModuleLoad.md
               summary: A kernel module was loaded from a file
               description: kprobe:security_kernel_read_file by /usr/bin/udevadm in the host on homelab-w-1.
+
+  # A module load from memory (init_module): a review alert on its first
+  # sample, in a pod or on the host, except on a node in its first 15
+  # minutes after boot. A finit_module load is not this alert's.
+  - interval: 1m
+    input_series:
+      - series: 'tetragon_policy_events_total{policy="homelab-observe-module-load-data",hook="kprobe:security_kernel_load_data",namespace="home",workload="home-assistant",binary="/usr/bin/x",node="homelab-w-1"}'
+        values: '_x2 1+0x10'
+      - series: 'tetragon_policy_events_total{policy="homelab-observe-module-load-data",hook="kprobe:security_kernel_load_data",binary="/usr/bin/udevadm",node="homelab-cp-3"}'
+        values: '_x2 1+0x10'
+      - series: 'tetragon_policy_events_total{policy="monitor-kernel-modules",hook="kprobe:security_kernel_read_file",namespace="democratic-csi",workload="iscsi-democratic-csi-node",binary="/usr/sbin/modprobe",node="homelab-w-1"}'
+        values: '_x2 1+0x10'
+      - series: 'node_boot_time_seconds{instance="192.168.1.239:9100"}'
+        values: '0+0x12'
+      - series: 'node_boot_time_seconds{instance="192.168.1.240:9100"}'
+        values: '-864000+0x12'
+      - series: 'kube_node_info{node="homelab-cp-3",internal_ip="192.168.1.239",job="kube-state-metrics"}'
+        values: '1+0x12'
+      - series: 'kube_node_info{node="homelab-w-1",internal_ip="192.168.1.240",job="kube-state-metrics"}'
+        values: '1+0x12'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: RuntimeKernelModuleLoadFromMemory
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: RuntimeKernelModuleLoadFromMemory
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: security
+              action: review
+              mitre_technique: T1547.006
+              policy: homelab-observe-module-load-data
+              hook: kprobe:security_kernel_load_data
+              namespace: home
+              workload: home-assistant
+              binary: /usr/bin/x
+              node: homelab-w-1
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeKernelModuleLoadFromMemory.md
+              summary: A kernel module was loaded from memory (init_module)
+              description: kprobe:security_kernel_load_data by /usr/bin/x in home/home-assistant on homelab-w-1.
+      - eval_time: 3m
+        alertname: RuntimeKernelModuleLoad
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RuntimeKernelModuleLoadFromMemory
+        exp_alerts: []
 
   # Restart noise that does not page: an autoload request from any pod, a
   # valkey entrypoint dropping capabilities with setpriv, Plex's tuner

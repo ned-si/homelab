@@ -327,6 +327,14 @@ In `enforce` mode a match is blocked and pages `RuntimeBlocked`. In
 `monitor` mode a match is a would-be block: it is counted and pages
 `RuntimeBlocked`, nothing is killed or refused.
 
+Observe-only homelab policies, in `platform/tetragon/observe/`, record a hook
+no vendored policy has, as the observe period of a later block:
+`homelab-observe-module-load-data`, a kernel module load from memory
+(`init_module`, `security_kernel_load_data` with `LOADING_MODULE`, T1547.006),
+host and pods. Its events raise the review alert
+[RuntimeKernelModuleLoadFromMemory](runbooks/alerts/RuntimeKernelModuleLoadFromMemory.md),
+no page (#2024).
+
 The canary policy, `homelab-canary-files` in `platform/tetragon/canary/`,
 only records: a read of the decoy ServiceAccount token in a pod labelled
 `homelab.lilalala.com/canary: plant` (MITRE T1552.001). Its events page
