@@ -1034,7 +1034,7 @@ in `bootstrap/argocd-values.yaml`):
 | `ArgoCDSyncFailed` | a sync ended `Failed` or `Error` in the last 10m | `warning` |
 | `ArgoCDAppOutOfSync` | an Application is `OutOfSync` for 30m | `warning` |
 | `ArgoCDAppStillOutOfSync` | an Application is `OutOfSync` for 3h (review: objects to prune, [runbook](runbooks/alerts/ArgoCDAppStillOutOfSync.md)) | `warning` |
-| `ArgoCDAppStillProgressing` | an Application of project `apps` is `Progressing` for 1h (pages) | `warning` |
+| `ArgoCDAppStillProgressing` | an Application of any project but `signoz` (on trial) is `Progressing` for 1h (pages) | `warning` |
 | `ArgoCDMetricsAbsent` | no `argocd_app_info` for 15m | `warning` |
 
 A CronJob is always Healthy for Argo CD (`resource.customizations.health.batch_CronJob`

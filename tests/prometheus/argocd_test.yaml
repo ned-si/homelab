@@ -221,7 +221,7 @@ tests:
                 https://argo.lilalala.com/applications/argo/home.
 
   # theater cannot pull an image from minute 5: the page at 65. mealie
-  # rolls out for 20 minutes; cilium (not project apps) stays Progressing.
+  # rolls out for 20 minutes; signoz (on trial, excluded) stays Progressing.
   - interval: 1m
     input_series:
       - series: 'argocd_app_info{name="theater", project="apps", dest_namespace="theater", health_status="Healthy", sync_status="Synced"}'
@@ -232,7 +232,7 @@ tests:
         values: '_x4 1x20 _x60'
       - series: 'argocd_app_info{name="mealie", project="apps", dest_namespace="mealie", health_status="Healthy", sync_status="Synced"}'
         values: '1x4 _x20 1x60'
-      - series: 'argocd_app_info{name="cilium", project="infrastructure", dest_namespace="kube-system", health_status="Progressing", sync_status="Synced"}'
+      - series: 'argocd_app_info{name="signoz", project="platform", dest_namespace="signoz", health_status="Progressing", sync_status="Synced"}'
         values: '1x85'
     alert_rule_test:
       - eval_time: 60m
@@ -254,6 +254,40 @@ tests:
                 hour: a pod that cannot pull its image or never gets Ready.
                 Check
                 https://argo.lilalala.com/applications/argo/theater.
+
+  # Every project counts (#1989): kube-prometheus-stack (platform),
+  # Progressing from minute 4, pages at 64; cilium (infrastructure),
+  # Progressing for 50 minutes and then Healthy, does not.
+  - interval: 1m
+    input_series:
+      - series: 'argocd_app_info{name="kube-prometheus-stack", project="platform", dest_namespace="monitoring", health_status="Healthy"}'
+        values: '1x4 _x80'
+      - series: 'argocd_app_info{name="kube-prometheus-stack", project="platform", dest_namespace="monitoring", health_status="Progressing"}'
+        values: '_x4 1x80'
+      - series: 'argocd_app_info{name="cilium", project="infrastructure", dest_namespace="kube-system", health_status="Progressing"}'
+        values: '1x49 _x35'
+      - series: 'argocd_app_info{name="cilium", project="infrastructure", dest_namespace="kube-system", health_status="Healthy"}'
+        values: '_x49 1x35'
+    alert_rule_test:
+      - eval_time: 63m
+        alertname: ArgoCDAppStillProgressing
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: ArgoCDAppStillProgressing
+        exp_alerts:
+          - exp_labels:
+              name: kube-prometheus-stack
+              namespace: monitoring
+              severity: warning
+              action: human
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/ArgoCDAppStillProgressing.md
+              summary: kube-prometheus-stack has been Progressing for an hour
+              description: >-
+                Argo CD has reported kube-prometheus-stack as Progressing for an
+                hour: a pod that cannot pull its image or never gets Ready.
+                Check
+                https://argo.lilalala.com/applications/argo/kube-prometheus-stack.
 
   # books: its first sync failure at minute 20 leaves it OutOfSync: the page
   # at 50. mealie: a failure at minute 20, reverted and Synced at 30: no page.

@@ -1,7 +1,7 @@
 # Argo CD alerts from the application controller's metrics. `action: auto`
 # (Degraded 5m, sync failed, OutOfSync 30m) is what auto-rollback and
 # self-heal handle: Grafana only. `action: human` pages (docs/sre.md
-# "Paging"): still Degraded after 30m, a user-facing app Progressing for 1h,
+# "Paging"): still Degraded after 30m, an app Progressing for 1h,
 # a stuck sync, absent metrics. `action: review`: OutOfSync for 3h, which
 # self-heal never clears (objects a `prune: false` Application keeps).
 # `namespace` is the destination namespace, so an app-level alert there
@@ -104,14 +104,15 @@ spec:
               auto-rollback run on the Homelab / Automation dashboard, then
               https://argo.lilalala.com/applications/argo/{{ $labels.name }}.
 
-        # A user-facing app (project `apps`) that never becomes Healthy: an
-        # image that cannot be pulled, a pod that never gets Ready.
-        # Auto-rollback acts only on Progressing that began with a sync
-        # (20 min); a Progressing app also holds tuppr's health gate.
+        # An app of any project that never becomes Healthy: an image that
+        # cannot be pulled, a pod that never gets Ready. Auto-rollback acts
+        # only on Progressing that began with a sync (20 min); a Progressing
+        # app also holds tuppr's health gate. signoz is on trial (#801): its
+        # failures are scored by signoz_trial:pass and never page.
         - alert: ArgoCDAppStillProgressing
           expr: |
             max by (name, namespace) (
-              label_replace(argocd_app_info{project="apps", health_status="Progressing"}, "namespace", "$1", "dest_namespace", "(.*)")
+              label_replace(argocd_app_info{health_status="Progressing", name!="signoz"}, "namespace", "$1", "dest_namespace", "(.*)")
             ) == 1
           for: 1h
           labels:
