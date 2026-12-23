@@ -1,0 +1,155 @@
+# Language tags (docs/books.md, "Library metadata"). Calibre-Web Automated
+# imports a book with its language and no tag. Twice an hour this CronJob
+# makes the EN, FR and ES tags follow the language, in one short transaction
+# on metadata.db: it adds the tag of each eng, fra or spa language and
+# removes a language tag that matches none of the book's languages. A book
+# with no language keeps its tags.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: calibre-language-tags
+  namespace: books
+data:
+  language_tags.py: |
+    import os, sqlite3, sys
+
+    TAGS = {"eng": "EN", "fra": "FR", "spa": "ES"}
+    DB = os.environ.get("CALIBRE_DB", "/calibre-library/metadata.db")
+    # Tag and language names compare without case (COLLATE NOCASE in
+    # Calibre's schema), so a tag "en" already counts as EN.
+    MISSING = """
+        SELECT bl.book FROM books_languages_link bl
+        JOIN languages l ON l.id = bl.lang_code
+        WHERE l.lang_code = ? AND NOT EXISTS (
+            SELECT 1 FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+            WHERE bt.book = bl.book AND t.name = ?)
+        ORDER BY bl.book"""
+    # A language changed after the tag was added (CWA imports a CBZ as eng,
+    # set_metadata makes it fra): the old tag goes.
+    STALE = """
+        SELECT bt.id, bt.book FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+        WHERE t.name = ?
+          AND EXISTS (SELECT 1 FROM books_languages_link bl WHERE bl.book = bt.book)
+          AND NOT EXISTS (
+            SELECT 1 FROM books_languages_link bl JOIN languages l ON l.id = bl.lang_code
+            WHERE bl.book = bt.book AND l.lang_code = ?)
+        ORDER BY bt.book"""
+    def tag_books(con):
+        """Adds and removes language tags, returns ({tag: books}, {tag: books})."""
+        added, removed = {}, {}
+        # IMMEDIATE takes the write lock first, so the read and the writes see
+        # the same library; calibredb waits for it (10 s busy timeout).
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            for code, tag in TAGS.items():
+                stale = con.execute(STALE, (tag, code)).fetchall()
+                if stale:
+                    con.executemany("DELETE FROM books_tags_link WHERE id = ?",
+                                    [(r[0],) for r in stale])
+                    removed[tag] = stale
+                books = [r[0] for r in con.execute(MISSING, (code, tag))]
+                if books:
+                    con.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (tag,))
+                    tag_id = con.execute("SELECT id FROM tags WHERE name = ?", (tag,)).fetchone()[0]
+                    con.executemany("INSERT INTO books_tags_link (book, tag) VALUES (?, ?)",
+                                    [(b, tag_id) for b in books])
+                    added[tag] = books
+            # As an edit in Calibre-Web does: the book's metadata.opf, which a
+            # database restore reads, is due for a rewrite.
+            changed = {b for books in added.values() for b in books}
+            changed |= {r[1] for rows in removed.values() for r in rows}
+            con.executemany("INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)",
+                            [(b,) for b in sorted(changed)])
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        return ({t: len(b) for t, b in added.items()},
+                {t: len(r) for t, r in removed.items()})
+    def summary(verb, counts):
+        detail = ", ".join(f"{t} {n}" for t, n in counts.items())
+        return f"{verb} {sum(counts.values())}" + (f" ({detail})" if detail else "")
+    def main():
+        # mode=rw: a missing library fails instead of creating an empty one.
+        con = sqlite3.connect(f"file:{DB}?mode=rw", uri=True, timeout=60, isolation_level=None)
+        try:
+            added, removed = tag_books(con)
+        finally:
+            con.close()
+        print(summary("tagged", added) + ", " + summary("untagged", removed))
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: calibre-language-tags
+  namespace: books
+spec:
+  suspend: false
+  # 20 minutes after manga-ingest (:07, :37), clear of the 05:10 and 05:20
+  # backups.
+  schedule: "27,57 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: calibre-language-tags
+        spec:
+          restartPolicy: Never
+          # uid 1000 owns the library, as Calibre-Web's PUID.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          automountServiceAccountToken: false
+          containers:
+            - name: tags
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/language_tags.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # SQLite writes its journal next to metadata.db.
+                - name: library
+                  mountPath: /calibre-library
+                  subPath: books/ebooks
+          volumes:
+            - name: scripts
+              configMap:
+                name: calibre-language-tags
+            # Calibre-Web's library; NFS 4.2, so SQLite's locks reach the
+            # NAS and hold across pods. SITE-SPECIFIC: the NAS.
+            - name: library
+              nfs:
+                server: 192.168.1.228
+                path: /mnt/homelab/k8s/nfs

@@ -154,11 +154,30 @@ Series:
 Languages: every book has its language set (`eng`, `fra`, `spa`) and the
 matching tag `EN`, `FR` or `ES` next to its other tags, like the recipe
 tags in Mealie. Calibre-Web filters on them under Categories and
-Languages. New imports get no tag yet (#2794).
+Languages.
 
-By hand, as an admin in Calibre-Web: the book, Edit metadata, then Tags
-(add `EN`, `FR` or `ES`), Language, Series and its number; Save. Then write
-it into the EPUB, `<id>` being the Calibre book id:
+The CronJob `calibre-language-tags` (`apps/books/language-tags.yaml`,
+namespace `books`, at :27 and :57) keeps the tags in line with the
+languages, in one transaction on `metadata.db`. It adds `EN`, `FR` or `ES`
+to every book whose language is `eng`, `fra` or `spa` and that lacks the
+tag, and removes an `EN`, `FR` or `ES` tag that matches none of the book's
+languages, so a French CBZ that Calibre-Web Automated imported as `eng`
+loses its `EN` once its language is set to `fra`. A book with no language
+keeps its tags; one in another language has none. Check:
+
+```sh
+kubectl -n books logs job/$(kubectl -n books get jobs -o name \
+  | grep calibre-language-tags | sort | tail -1 | cut -d/ -f2)
+```
+
+Expected: `tagged <n>, untagged <m>`, with the count per tag when a
+number is not 0, as in `tagged 3 (FR 3), untagged 1 (EN 1)`. A failed run
+is a `KubeJobFailed`, reviewed, never paged.
+
+By hand, as an admin in Calibre-Web: the book, Edit metadata, then
+Language, Series and its number; Save. The job moves the language tag
+within half an hour, after `calibredb set_metadata` as well. Then
+write it into the EPUB, `<id>` being the Calibre book id:
 
 ```sh
 kubectl -n books exec deploy/calibre-web -c calibre-web -- s6-setuidgid abc env HOME=/tmp \
