@@ -66,7 +66,11 @@ from `/api/state`. It exits 1 when evcc is not running or when the values
 do not match.
 
 The admin password of evcc's UI is in `evcc.db` too, stored hashed, and
-kept in the operator's password manager.
+kept in the operator's password manager. With a new or lost `evcc.db`,
+evcc asks for it at the first visit, and any `household` member who opens
+https://charge.lilalala.com first could set it. Set it at once through the
+port-forward (step 3 of the
+[supervised control test](#supervised-control-test)).
 
 After a restore of `evcc.db` (the restic repository `evcc/data`,
 [backups.md](../backups.md#how-to-restore)), run
@@ -159,9 +163,10 @@ charges with evcc stopped, and that the backup runs.
    kubectl -n evcc port-forward svc/evcc 7070:7070
    ```
 
-   Open `http://127.0.0.1:7070`. If evcc asks for an admin password (its
-   first run, or `evcc.db` lost), set it now, before anyone uses the
-   public route, so that nobody else sets it first. Then, in the first
+   Open `http://127.0.0.1:7070`. If evcc asks for a new admin password
+   (`evcc.db` new or lost), set it now,
+   before anyone uses the public route, so that nobody else sets it
+   first. Then, in the first
    terminal: `scripts/evcc-config.sh settings 6`. Expected:
    `evcc-config: minCurrent=6 maxCurrent=16`.
 4. The pod runs as non-root with a read-only root filesystem:
