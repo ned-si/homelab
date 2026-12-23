@@ -84,14 +84,15 @@ and fast only when the operator asks for it.
 
 | Setting | Value | Where it lives |
 | --- | --- | --- |
-| Default mode | `pv` (solar only), applied again on every unplug | loadpoint `mode` in `evcc.yaml` |
+| Default mode | `smart` (solar only), applied again on every unplug | loadpoint `mode: pv` in `evcc.yaml`, which evcc 0.316 and later reads as `smart` |
+| Always charge | off: no charging at the minimum power from the grid when the surplus is low | `evcc.db`, set in evcc's UI; it replaced the old `minpv` mode and stays set across unplugs |
 | Grid top-up | none: start after 1 minute of export above the minimum charging power, stop after 3 minutes of import | loadpoint `enable` and `disable` thresholds 0 in `evcc.yaml`, evcc's default delays |
 | Charge limit | 90% | the car, `number.voiture_charging_limit`; evcc reads it and sets none of its own |
 | Minimum state of charge, charge plans | none | nothing set in evcc |
 | Minimum and maximum current | 6 A and 16 A | `evcc.db` ([Settings in evcc.db](#settings-in-evccdb)) |
 
-Do not set a minimum state of charge, a limit, a plan or the thresholds in
-evcc's UI without the operator: evcc keeps them in `evcc.db`, where they
+Do not set a minimum state of charge, a limit, a plan, always charge, the
+solar share or the thresholds in evcc's UI without the operator: evcc keeps them in `evcc.db`, where they
 override `evcc.yaml`.
 
 Set the charge limit once in Home Assistant: `number.voiture_charging_limit`
@@ -103,14 +104,15 @@ PF=$!
 sleep 3
 curl -s -m 10 http://127.0.0.1:7070/api/state | jq '(.result // .) | {
   grid: .grid.power, pv: .pvPower,
-  loadpoint: (.loadpoints[0] | {mode, minSoc, limitSoc, vehicleLimitSoc}),
+  loadpoint: (.loadpoints[0] | {mode, alwaysCharge, solarShare, minSoc, limitSoc, vehicleLimitSoc}),
   car: (.vehicles.car | {minSoc: (.minSoc // 0), plan: (.plan // null), repeatingPlans})}'
 kill "$PF"
 ```
 
 Expected: `grid` and `pv` within 10 s of what Home Assistant shows for
 `sensor.reseau_power` and `sensor.solaire_puissance` (grid negative while
-exporting); the loadpoint's `"mode": "pv"`, `"minSoc": 0`,
+exporting); the loadpoint's `"mode": "smart"`, `"alwaysCharge": "off"`,
+`"solarShare": 1`, `"minSoc": 0`,
 `"limitSoc": 0` and `"vehicleLimitSoc": 90`; the car's `"minSoc": 0`,
 `"plan": null` and no `repeatingPlans`. With no surplus, a car plugged in
 stops within 4 minutes and stays stopped.
@@ -221,7 +223,7 @@ charges with evcc stopped, and that the backup runs.
     ```
 
     The port-forward ended with the old pod: start it again in the second
-    terminal. Expected: evcc starts in mode `pv` (from `evcc.yaml`) and,
+    terminal. Expected: evcc starts in mode `smart` (from `evcc.yaml`) and,
     with no surplus, stops the charge within 4 minutes, so it controls the
     car again.
 12. Backup: a Job created from `evcc-backup` runs on evcc's node; the
@@ -245,7 +247,7 @@ charges with evcc stopped, and that the backup runs.
     ```
 
     Expected: in Argo CD, `evcc` is `Synced` and `Healthy`, with 1 pod.
-14. Set the mode back to `pv` in evcc's UI or with `Mode de charge`, or
+14. Set the mode back to `smart` in evcc's UI or with `Mode de charge`, or
     unplug the car: it then charges from the surplus only.
 
 If a step fails, go straight to step 13.

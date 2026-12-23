@@ -160,7 +160,7 @@ def test_mqtt_entity_topics_are_known():
 
 def test_mode_select_options():
     (select,) = config()["mqtt"]["select"]
-    assert select["options"] == ["off", "pv", "minpv", "now"]
+    assert select["options"] == ["off", "smart", "now"]
 
 
 def test_command_bridge_checks_payloads():
