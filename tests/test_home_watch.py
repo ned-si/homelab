@@ -30,7 +30,7 @@ ONE_TAP_ACTIONS = {
     ("switch.turn_on", "switch.voiture_heated_steering"),
     ("switch.turn_off", "switch.voiture_heated_steering"),
     ("select.select_option", "select.mode_de_charge"),
-    ("light.turn_off", "all"),
+    ("light.turn_off", "{{ lamps }}"),
 }
 # The charging choices of evcc-scripts.yaml and the defrost buttons of
 # car-scripts.yaml, called without a target.
@@ -92,6 +92,17 @@ def test_opening_a_cover_takes_two_taps():
         for step in script["sequence"]:
             assert step.get("action") != "cover.open_cover", key
             assert "garage" not in str(step.get("target")), key
+
+
+def test_all_off_skips_groups_and_wall_switch_only_lamps():
+    """All off turns off what sensor.lights_on counts, resolved at runtime by label."""
+    lamps = scripts()["watch_lights_all_off"]["variables"]["lamps"]
+    lights_on = next(s for block in config()["template"] for s in block.get("sensor", [])
+                     if s.get("unique_id") == "lights_on")["state"]
+    for rule in ("rejectattr('attributes.is_hue_group', 'eq', true)",
+                 "rejectattr('entity_id', 'in', label_entities('wall_switch_only'))"):
+        assert rule in lamps
+        assert rule in lights_on
 
 
 def test_two_taps_keeps_its_allow_list_and_gap():

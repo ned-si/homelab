@@ -150,12 +150,15 @@ data:
             device_class: temperature
             state_class: measurement
           # For the dashboards and their statistics. Hue room and zone groups
-          # are left out: they repeat their lamps.
+          # are left out: they repeat their lamps. So are the wall-switch-only
+          # lamps, which no all-off turns off.
           - name: Lights on
             unique_id: lights_on
             state: >-
               {{ states.light | selectattr('state', 'eq', 'on')
-                 | rejectattr('attributes.is_hue_group', 'eq', true) | list | count }}
+                 | rejectattr('attributes.is_hue_group', 'eq', true)
+                 | rejectattr('entity_id', 'in', label_entities('wall_switch_only'))
+                 | list | count }}
             state_class: measurement
           # The charging choice from evcc's mode and plan (evcc-scripts.yaml).
           - name: Charge choice
@@ -1254,8 +1257,9 @@ data:
           target:
             entity_id: light.staircase_hallway
 
-    # The night ball and the night table in the kids' room keep their state:
-    # they are in no house zone.
+    # The night ball in the kids' room keeps its state: it is in no house zone.
+    # No script drives a lamp labelled "Wall switch only"
+    # (docs/home-automation.md#wall-switch-only-lamps).
     lights_goodnight:
       alias: "Lights: goodnight"
       icon: mdi:weather-night
@@ -1271,8 +1275,6 @@ data:
               - light.upstairs
               - light.downstairs
               - light.staircase_hallway
-              - light.hue_ambiance_candle_1
-              - light.hue_ambiance_candle_2
   watch-scripts.yaml: |
     # Scripts for the watch's tiles (docs/home-automation.md#watch), from git:
     # the `config` init container copies it next to configuration.yaml on every
@@ -1510,16 +1512,27 @@ data:
           data:
             option: "off"
 
+    # The lamps sensor.lights_on counts: no Hue group (it would drive every lamp
+    # in it) and nothing labelled "Wall switch only"
+    # (docs/home-automation.md#wall-switch-only-lamps).
     watch_lights_all_off:
       alias: "Lights: all off"
       icon: mdi:lightbulb-group-off
       mode: single
       max_exceeded: silent
+      variables:
+        lamps: >-
+          {{ states.light | selectattr('state', 'eq', 'on')
+             | rejectattr('attributes.is_hue_group', 'eq', true)
+             | rejectattr('entity_id', 'in', label_entities('wall_switch_only'))
+             | map(attribute='entity_id') | list }}
       sequence:
+        - condition: template
+          value_template: "{{ lamps | count > 0 }}"
         - action: light.turn_off
           target:
-            entity_id: all
+            entity_id: "{{ lamps }}"
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-fdht2mm45c
+  name: home-assistant-config-89d5hm2t2k
   namespace: home

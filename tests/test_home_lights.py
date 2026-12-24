@@ -30,8 +30,6 @@ ACTIONS = {
     ("light.turn_off", "light.office_office"),
     ("light.turn_off", "light.staircase_hallway"),
     ("light.turn_off", "light.downstairs"),
-    ("light.turn_off", "light.hue_ambiance_candle_1"),
-    ("light.turn_off", "light.hue_ambiance_candle_2"),
     ("light.turn_on", "light.living_room_living_room_corner"),
     ("light.turn_on", "light.extended_color_light_1_2"),
     ("light.turn_on", "light.staircase_hallway"),
@@ -42,10 +40,8 @@ GOODNIGHT_OFF = {
     "light.upstairs",
     "light.downstairs",
     "light.staircase_hallway",
-    "light.hue_ambiance_candle_1",
-    "light.hue_ambiance_candle_2",
 }
-# The night ball and the night table, and the group that holds them.
+# The night ball, a wall-switch-only lamp and the group that holds them.
 GOODNIGHT_KEEPS = {"light.hue_ambiance_lamp_1_3", "light.hue_ambiance_lamp_1_2", "light.unmanaged_unmanaged"}
 
 
