@@ -23,7 +23,8 @@ def scopes(paths, texts=None):
 
 
 @pytest.mark.parametrize("paths,texts,expected", [
-    (["docs/testing.md", ".kiro" + "/specs/x/tasks.md", "README.md"], {}, {"techradar"}),
+    (["docs/testing.md", "README.md"], {}, {"techradar"}),
+    ([".kiro" + "/specs/x/tasks.md"], {}, {"techradar", "tests"}),
     (["docs/runbooks/x.md"], {}, {"techradar", "tests"}),
     (["dashboard/internal/collector/github.go"], {}, {"dashboard"}),
     (["dashboard/internal/web/render.go"], {}, {"dashboard", "site"}),
