@@ -58,7 +58,7 @@ spec:
               fieldPath: metadata.namespace
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.namespace=homelab-dashboard,deployment.environment.name=production,k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD_NAME),k8s.node.name=$(K8S_NODE_NAME)
-        image: ghcr.io/ned-si/homelab-dashboard:main@sha256:538dc5c15cdf34c84152f71afa599566757c92d728f303e2d57c5463e656a63a
+        image: ghcr.io/ned-si/homelab-dashboard:main@sha256:84d1a5cebcaa351b589eb2d91aa9a9fa5788ffb24779315feb0f9f661c43404d
         livenessProbe:
           httpGet:
             path: /healthz
