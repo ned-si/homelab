@@ -441,7 +441,10 @@ Automated image (Pillow, `calibredb`), as uid 1000. For each CBZ in
    new name.
 
 When `calibredb` fails, the original goes back to the file `metadata.db`
-names (the new name when calibre renamed it) and the run stops (`KubeJobFailed`, reviewed, never paged). A run cut short between the move and the
+names (the new name when calibre renamed it) and the run stops
+(`KubeJobFailed`, reviewed, never paged). When `calibredb` moved the book
+folder, which `add_format` is not expected to do, the run stops with the
+original left in `books/originals` for a person to place. A run cut short between the move and the
 write leaves the original in `books/originals` and the library file
 missing or broken; the next run puts the original back first. The log
 names book ids, never titles. Settings (environment of the CronJob):

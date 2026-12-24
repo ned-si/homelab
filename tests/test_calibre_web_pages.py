@@ -180,6 +180,8 @@ if dest != old:
         os.replace(old, dest)
     except FileNotFoundError:
         pass
+    if os.environ.get("FAKE_LEAVE"):
+        open(old, "wb").write(b"PK left")
 if os.environ.get("FAKE_TORN"):
     open(dest, "wb").write(b"PK torn")
     sys.exit(1)
@@ -242,7 +244,7 @@ def lib(tmp_path, monkeypatch):
                  "FAKE_LOG": b.log}.items():
         monkeypatch.setenv(k, str(v))
     for k in ("LIMIT", "TIME_BUDGET", "BOOK_IDS", "DRY_RUN", "FAKE_FAIL", "FAKE_TORN", "FAKE_MOVE", "FAKE_RENAME",
-              "FAKE_SHORT", "FAKE_EXIT"):
+              "FAKE_SHORT", "FAKE_EXIT", "FAKE_LEAVE"):
         monkeypatch.delenv(k, raising=False)
     return b
 
@@ -369,13 +371,23 @@ def test_failure_after_a_rename_puts_the_original_at_the_new_name(mod, lib, caps
     assert cbz_files(lib.original(1).parent) == []
 
 
-def test_a_folder_moved_by_calibredb_keeps_the_original_under_the_new_path(mod, lib, capsys, stub):
+def test_a_file_left_at_the_old_name_stops_with_the_original_at_the_new_name(mod, lib, capsys, stub):
+    first = accented(lib, 1).read_bytes()
+    code, out = lib.run(mod, capsys, BOOK_IDS="1", FAKE_RENAME="Book 1", FAKE_LEAVE="1")
+    assert code == 1
+    assert out[-1] == "ERROR book 1 swap failed, original kept in the library: a file is left at the old name"
+    assert lib.book(1).read_bytes() == first
+    assert cbz_files(lib.original(1).parent) == []
+
+
+def test_a_folder_moved_by_calibredb_stops_with_the_original_in_originals(mod, lib, capsys, stub):
     first = lib.book(1).read_bytes()
     code, out = lib.run(mod, capsys, BOOK_IDS="1", FAKE_MOVE="Author 1/Moved (1)")
-    assert code == 0 and out[1].endswith(", renamed by calibredb")
-    assert cbz_files(lib.book(1).parent) == [] and not lib.original(1).exists()
+    assert code == 1
+    assert out[-1] == "ERROR book 1 swap failed, original kept in books/originals: calibredb moved the book folder"
+    assert lib.original(1).read_bytes() == first
+    assert cbz_files(lib.book(1).parent) == [] and not (lib.originals / "Author 1/Moved (1)").exists()
     assert cbz_files(lib.root / "Author 1/Moved (1)") == ["Book 1.cbz"]
-    assert (lib.originals / "Author 1/Moved (1)/Book 1.cbz").read_bytes() == first
 
 
 @pytest.mark.parametrize("left", ["nothing", "torn"])
