@@ -199,7 +199,7 @@ spec:
       initContainers:
         - name: apply-config
           # renovate: datasource=docker depName=ghcr.io/linuxserver/lazylibrarian versioning=regex:^[0-9a-f]+-ls(?<major>\d+)$
-          image: ghcr.io/linuxserver/lazylibrarian:f9e7a3d0-ls428@sha256:4db857254730be66d961923dc38f2c4aaf5b2a045cbcd489648dcf3b04d8f102
+          image: ghcr.io/linuxserver/lazylibrarian:0079ba73-ls429@sha256:7140e88bcc1e84b9760d869bedc68a41fa4cf370078d77ecb92bb20f40cf5833
           imagePullPolicy: IfNotPresent
           command: ["python3", "/managed/apply.py"]
           envFrom:
@@ -229,7 +229,7 @@ spec:
         - name: lazylibrarian
           # Starts as root (s6-overlay), then drops to PUID/PGID.
           # renovate: datasource=docker depName=ghcr.io/linuxserver/lazylibrarian versioning=regex:^[0-9a-f]+-ls(?<major>\d+)$
-          image: ghcr.io/linuxserver/lazylibrarian:f9e7a3d0-ls428@sha256:4db857254730be66d961923dc38f2c4aaf5b2a045cbcd489648dcf3b04d8f102
+          image: ghcr.io/linuxserver/lazylibrarian:0079ba73-ls429@sha256:7140e88bcc1e84b9760d869bedc68a41fa4cf370078d77ecb92bb20f40cf5833
           imagePullPolicy: IfNotPresent
           env:
             - name: TZ
