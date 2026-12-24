@@ -93,6 +93,26 @@ flowchart LR
   `configuration.yaml`, which turns its attribute into a sensor with
   statistics.
 
+## Light buttons
+
+- Every Hue switch stays on the Hue bridge: it reacts at once, dims
+  smoothly and works while Home Assistant restarts.
+- `apps/home/config/light-scripts.yaml` adds one-tap scripts on top, for
+  the watch (favourites and Shortcuts tiles), the phone app and the Lights
+  dashboard: morning, dinner, evening, movie, bedtime, goodnight. The
+  watch's `script.watch_lights_all_off` is the all-off button.
+- A Hue scene where one exists (`scene.turn_on`, one call, the bridge sets
+  each lamp); lamps by ID with brightness and colour temperature
+  otherwise.
+- Every button script ends at once: the watch stops a still-running script
+  on the next tap. Bedtime leaves the staircase dim and starts
+  `script.lights_staircase_off_later` with `script.turn_on`, which does not
+  wait; that helper turns the staircase off 3 minutes later, and a second
+  Bedtime restarts the 3 minutes. Goodnight cancels it.
+- Goodnight leaves the night lamps alone: they are in no house zone.
+- The lamps and scenes each script may touch are listed in
+  `tests/test_home_lights.py`; a new target needs that list changed too.
+
 ## Login
 
 Keycloak, through the custom component
@@ -739,6 +759,9 @@ Older data does not exist locally.
   Card's bundle calls GitHub's API and a translation service from the
   browser, so it does not run fully local; Mushroom does, and its look is
   the one Home Assistant's tile card grew from.
+- Light buttons as Home Assistant scripts, not the Hue switches moved to
+  Home Assistant: a switch has one owner, the Hue app or Home Assistant,
+  and a switch owned by Home Assistant is dead while it restarts.
 - evcc carries no SLO and no portal tile: the car charges without it, and
   the operator is its only user.
 - Solar only by default, with no grid top-up and no minimum state of

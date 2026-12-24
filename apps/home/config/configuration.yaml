@@ -152,6 +152,8 @@ mqtt:
       options: ["off", "smart", "now"]
 # The watch's tiles, from git like this file.
 script watch: !include watch-scripts.yaml
+# The light buttons, from git like this file.
+script lights: !include light-scripts.yaml
 
 # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
 # restart disarms every action.
