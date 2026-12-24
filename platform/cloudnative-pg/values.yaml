@@ -8,3 +8,6 @@ monitoring:
     release: kube-prometheus-stack
   grafanaDashboard:
     create: true
+    # Grafana folder, read by the dashboards sidecar (docs/observability.md#dashboards).
+    annotations:
+      grafana_folder: Platform components

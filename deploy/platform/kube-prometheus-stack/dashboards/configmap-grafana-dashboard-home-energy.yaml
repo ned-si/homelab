@@ -1855,6 +1855,8 @@ data:
     }
 kind: ConfigMap
 metadata:
+  annotations:
+    grafana_folder: Home
   labels:
     grafana_dashboard: "1"
   name: grafana-dashboard-home-energy

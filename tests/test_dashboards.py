@@ -5,7 +5,8 @@ panel and target uses a datasource variable (`${datasource}` for Prometheus,
 `${statistics}` for Home Assistant's statistics), panel ids are unique and
 panels do not overlap. When promtool is on PATH (CI), every PromQL expression
 is also parsed by `promtool check rules`. SQL reads only the tables the
-reader role is granted (apps/home/statistics-reader.yaml).
+reader role is granted (apps/home/statistics-reader.yaml). Every dashboard
+ConfigMap carries its Grafana folder (annotation `grafana_folder`).
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 DASH_DIR = REPO / "platform" / "kube-prometheus-stack" / "dashboards"
@@ -148,3 +150,32 @@ def test_promql_parses(tmp_path):
     f.write_text(json.dumps({"groups": [{"name": "dashboards", "rules": rules}]}))
     r = subprocess.run(["promtool", "check", "rules", str(f)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+KPS_VALUES = REPO / "platform" / "kube-prometheus-stack" / "values.yaml"
+O11Y_KUST = REPO / "platform" / "o11y-compare" / "grafana" / "kustomization.yaml"
+
+
+def uid_of(filename: str) -> str:
+    return load(DASH_DIR / filename)["uid"]
+
+
+def test_every_dashboard_has_its_folder():
+    kust = yaml.safe_load((DASH_DIR / "kustomization.yaml").read_text())
+    for entry in kust["configMapGenerator"]:
+        (f,) = entry["files"]
+        uid = uid_of(f)
+        want = "Home" if uid == "home" or uid.startswith("home-") else "Platform"
+        got = entry.get("options", {}).get("annotations", {}).get("grafana_folder")
+        assert got == want, f"{f}: grafana_folder {got!r}, want {want!r}"
+
+
+def test_o11y_compare_dashboards_in_experiments():
+    kust = yaml.safe_load(O11Y_KUST.read_text())
+    assert kust["generatorOptions"]["annotations"]["grafana_folder"] == "Experiments"
+
+
+def test_sidecar_reads_the_folder_annotation():
+    dashboards = yaml.safe_load(KPS_VALUES.read_text())["grafana"]["sidecar"]["dashboards"]
+    assert dashboards["folderAnnotation"] == "grafana_folder"
+    assert dashboards["provider"]["foldersFromFilesStructure"] is True
+    assert dashboards["annotations"]["grafana_folder"] == "Platform components"

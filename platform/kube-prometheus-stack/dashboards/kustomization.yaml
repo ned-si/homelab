@@ -1,7 +1,9 @@
 # Grafana dashboards as code: each JSON file becomes a ConfigMap labelled
 # grafana_dashboard: "1", loaded by the Grafana sidecar without a restart.
 # Keep `"uid"` stable and use the `${datasource}` variable, never a datasource
-# uid. Checked by tests/test_dashboards.py.
+# uid. Each entry sets its Grafana folder in the `grafana_folder` annotation:
+# Home for `home` and `home-*`, Platform for `homelab-*`
+# (docs/observability.md#dashboards). Checked by tests/test_dashboards.py.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: monitoring
@@ -15,42 +17,84 @@ configMapGenerator:
   - name: grafana-dashboard-homelab-overview
     files:
       - homelab-overview.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-security
     files:
       - homelab-security.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-nodes
     files:
       - homelab-nodes.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-storage
     files:
       - homelab-storage.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-lan
     files:
       - homelab-lan.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-network
     files:
       - homelab-network.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-cicd
     files:
       - homelab-cicd.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-usage
     files:
       - homelab-usage.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-home
     files:
       - home.json
+    options:
+      annotations:
+        grafana_folder: Home
   - name: grafana-dashboard-homelab-aws
     files:
       - homelab-aws.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-data-protection
     files:
       - homelab-data-protection.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-automation
     files:
       - homelab-automation.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-homelab-alerts
     files:
       - homelab-alerts.json
+    options:
+      annotations:
+        grafana_folder: Platform
   - name: grafana-dashboard-home-energy
     files:
       - home-energy.json
+    options:
+      annotations:
+        grafana_folder: Home

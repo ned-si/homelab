@@ -58,6 +58,19 @@ dashboard here saves `Prometheus` as its datasource. The upstream dashboards
 save none, so Grafana takes the first Prometheus source by name; the
 experiment's source is named `Prometheus (o11y-compare)` to sort after it.
 
+Folders come from each ConfigMap's `grafana_folder` annotation, which the
+sidecar reads (`grafana.sidecar.dashboards` in the kps values):
+
+| Folder | Dashboards |
+| --- | --- |
+| Home | `home` and `home-*`, set per entry in the dashboards kustomization |
+| Platform | `homelab-*`, set per entry in the dashboards kustomization |
+| Platform components | the kps chart's dashboards (`sidecar.dashboards.annotations`) and CloudNativePG's (`monitoring.grafanaDashboard.annotations` in `platform/cloudnative-pg/values.yaml`) |
+| Experiments | the [stack comparison](#stack-comparison) dashboards, from `platform/o11y-compare/grafana/kustomization.yaml` |
+
+A new dashboard sets its folder in its kustomization entry
+(`options.annotations`); the test fails without it.
+
 | Dashboard (uid) | Shows |
 | --- | --- |
 | Homelab / Overview (`homelab-overview`) | the start page: links to every dashboard (a text row, plus the `homelab` tag dropdown); now: nodes Ready, alerts firing, Argo CD apps not Synced/Healthy, public probes down, stale backups, NAS pool used, applicable vulnerabilities (all findings, incl. not applicable, second), AWS month-end estimate; 30-day availability and error budget per app with the share of the 30 days that has SLI data, 1h burn rate, probe status; hours since the last Postgres base backup and backup CronJob success; one or two figures per area (node CPU and memory, Gateway 5xx share, drops, NAS full in, LAN devices down, CI on main, open PRs, new LAN MACs, soonest certificate expiry, Immich assets, Jellyfin streams); internal endpoints, pods not Ready, restarts, certificate expiry, running image tags. Small stat panels come first so the page reads top to bottom on a phone |
