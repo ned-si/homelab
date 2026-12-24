@@ -60,6 +60,7 @@ spec:
               cp /git/evcc-scripts.yaml /config/evcc-scripts.yaml
               cp /git/garage-scripts.yaml /config/garage-scripts.yaml
               cp /git/garage-automations.yaml /config/garage-automations.yaml
+              cp /git/car-scripts.yaml /config/car-scripts.yaml
               # HTTP settings (reverse proxy, IP ban) live only in this store.
               mkdir -p /config/.storage
               cp /git/http-store.json /config/.storage/http
@@ -71,7 +72,8 @@ spec:
               python3 /git/hide-car-controls.py /config/.storage/core.entity_registry ||
                 echo "warn: car controls not hidden (docs/home-automation.md#dashboards)"
               echo "ok: configuration.yaml, evcc-automations.yaml, watch-scripts.yaml, light-scripts.yaml," \
-                "evcc-scripts.yaml, garage-scripts.yaml, garage-automations.yaml, .storage/http and" \
+                "evcc-scripts.yaml, garage-scripts.yaml, garage-automations.yaml, car-scripts.yaml," \
+                ".storage/http and" \
                 ".storage/energy from git"
           resources:
             requests:

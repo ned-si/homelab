@@ -1,0 +1,37 @@
+# The car's defrost buttons (docs/home-automation.md#dashboards), from git:
+# the `config` init container copies it next to configuration.yaml on every
+# start. Defrost is the climate preset `Defrost` of the car key board, the
+# car's max defrost; `Normal` ends it. Checked by tests/test_home_car_scripts.py.
+
+# Climate first, so the car heats even if defrost alone does not start it.
+# One step failing does not skip the other.
+car_defrost_on:
+  alias: "Car: defrost on"
+  icon: mdi:snowflake-melt
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: climate.set_hvac_mode
+      continue_on_error: true
+      target:
+        entity_id: climate.voiture_climate
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_preset_mode
+      target:
+        entity_id: climate.voiture_climate
+      data:
+        preset_mode: Defrost
+
+# The climate stays as it is.
+car_defrost_off:
+  alias: "Car: defrost off"
+  icon: mdi:snowflake-off
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: climate.set_preset_mode
+      target:
+        entity_id: climate.voiture_climate
+      data:
+        preset_mode: Normal

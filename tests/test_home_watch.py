@@ -32,8 +32,10 @@ ONE_TAP_ACTIONS = {
     ("select.select_option", "select.mode_de_charge"),
     ("light.turn_off", "all"),
 }
-# The charging choices of evcc-scripts.yaml, called without a target.
-SCRIPT_ACTIONS = {"script.charge_solar", "script.charge_plan", "script.charge_fast"}
+# The charging choices of evcc-scripts.yaml and the defrost buttons of
+# car-scripts.yaml, called without a target.
+SCRIPT_ACTIONS = {"script.charge_solar", "script.charge_plan", "script.charge_fast",
+                  "script.car_defrost_on", "script.car_defrost_off"}
 
 
 def scripts() -> dict[str, dict]:

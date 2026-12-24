@@ -10,6 +10,44 @@
 ---
 apiVersion: v1
 data:
+  car-scripts.yaml: |
+    # The car's defrost buttons (docs/home-automation.md#dashboards), from git:
+    # the `config` init container copies it next to configuration.yaml on every
+    # start. Defrost is the climate preset `Defrost` of the car key board, the
+    # car's max defrost; `Normal` ends it. Checked by tests/test_home_car_scripts.py.
+
+    # Climate first, so the car heats even if defrost alone does not start it.
+    # One step failing does not skip the other.
+    car_defrost_on:
+      alias: "Car: defrost on"
+      icon: mdi:snowflake-melt
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: climate.set_hvac_mode
+          continue_on_error: true
+          target:
+            entity_id: climate.voiture_climate
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_preset_mode
+          target:
+            entity_id: climate.voiture_climate
+          data:
+            preset_mode: Defrost
+
+    # The climate stays as it is.
+    car_defrost_off:
+      alias: "Car: defrost off"
+      icon: mdi:snowflake-off
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: climate.set_preset_mode
+          target:
+            entity_id: climate.voiture_climate
+          data:
+            preset_mode: Normal
   cards.yaml: |
     # Dashboard cards (Lovelace resources), installed by install-cards.py in the
     # `custom-components` init container: downloaded from the GitHub release,
@@ -242,6 +280,8 @@ data:
     # The garage door's buttons and notifications, from git like this file.
     script garage: !include garage-scripts.yaml
     automation garage: !include garage-automations.yaml
+    # The car's defrost buttons, from git like this file.
+    script car: !include car-scripts.yaml
 
     # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
     # restart disarms every action.
@@ -1414,6 +1454,23 @@ data:
           target:
             entity_id: switch.voiture_heated_steering
 
+    # The defrost buttons of car-scripts.yaml, the same as the Car dashboard's.
+    watch_car_defrost_on:
+      alias: "Car: defrost on"
+      icon: mdi:snowflake-melt
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: script.car_defrost_on
+
+    watch_car_defrost_off:
+      alias: "Car: defrost off"
+      icon: mdi:snowflake-off
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: script.car_defrost_off
+
     # The charging choices of evcc-scripts.yaml, the same as the Car dashboard's
     # buttons; evcc goes back to solar when the car is unplugged.
     watch_charge_fast:
@@ -1464,5 +1521,5 @@ data:
             entity_id: all
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-6mf7hf5mf7
+  name: home-assistant-config-fdht2mm45c
   namespace: home
