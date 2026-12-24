@@ -740,6 +740,24 @@
     // auto-rollback-lift.yaml then removes the rule. Last, so no rule above
     // turns automerge back on. Not edited by hand
     // (docs/runbooks/auto-rollback-review.md).
+    {
+      // Reverted automatically: b59958650fdcfe43aeb261bf2c277898435d53f4.
+      description: 'auto-rollback gate: docker.io/signoz/signoz v0.157.2, review #2991',
+      matchDepNames: ['docker.io/signoz/signoz'],
+      matchNewValue: '/^v0\\.157\\.2$/',
+      automerge: false,
+      addLabels: ['no-automerge'],
+      prBodyNotes: ['Held for review after an automatic revert: #2991 (docs/runbooks/auto-rollback-review.md).'],
+    },
+    {
+      // Reverted automatically: b59958650fdcfe43aeb261bf2c277898435d53f4.
+      description: 'auto-rollback gate: docker.io/signoz/signoz-otel-collector v0.166.1, review #2991',
+      matchDepNames: ['docker.io/signoz/signoz-otel-collector'],
+      matchNewValue: '/^v0\\.166\\.1$/',
+      automerge: false,
+      addLabels: ['no-automerge'],
+      prBodyNotes: ['Held for review after an automatic revert: #2991 (docs/runbooks/auto-rollback-review.md).'],
+    },
     // auto-rollback: review gates go above this line
   ],
 
