@@ -161,8 +161,9 @@ surplus by default, so that the house buys as little electricity for it as
 possible.
 
 1. evcc SHALL read grid power from the grid reader and solar power from the
-   solar bridge, both through Home Assistant's state stream, updated at
-   least every 10 seconds for the grid.
+   solar bridge, both through Home Assistant's state stream, the grid
+   updated on every telegram of the utility meter (about every 15 seconds;
+   evcc's control loop runs every 30 seconds).
 2. THE default mode SHALL be solar only (owner, 2026-12-09): the car
    charges only from the surplus, whatever its state of charge, and not
    otherwise. No minimum state of charge is charged from the grid, grid

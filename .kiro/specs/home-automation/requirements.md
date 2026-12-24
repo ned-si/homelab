@@ -554,8 +554,10 @@ surplus by default, and to charge fast when I ask.
    behind Keycloak for `admins` and `household`
    ([household-access-groups](../household-access-groups/)).
 3. Grid power SHALL come from the inverter's meter or the grid meter's
-   customer interface, updated at least every 10 seconds; IF neither can,
-   THEN a three-phase grid meter is bought (phase 2).
+   customer interface, updated on every telegram the meter sends (about
+   every 15 seconds on the household's meter; evcc's control loop runs
+   every 30 seconds); IF neither can, THEN a three-phase grid meter is
+   bought (phase 2).
 4. THE charge controller's configuration SHALL be a SOPS-encrypted Secret
    (`apps/secrets/evcc-config.sops.yaml`); its state is on the PVC
    `evcc-data`, backed up (Requirement 13.1).

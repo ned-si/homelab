@@ -49,10 +49,11 @@ Assistant UI; the PR describes the rule, not the entity IDs
 - [ ] 5. Energy: inverter, meter, EV charger and heat pump integrations as
       available, the Energy dashboard, the polling interval within half of
       any cloud quota recorded in the feasibility table; whether grid power
-      is available every 10 seconds, recorded for task 17. [4.1, 4.2, 4.3,
-      4.4] The inverter and the meter are spec
-      [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/), with grid power every 10
-      seconds; the EV charger and the heat pump remain.
+      is available on every meter telegram, recorded for task 17. [4.1,
+      4.2, 4.3, 4.4] The inverter and the meter are spec
+      [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/), with grid power on every
+      meter telegram (about 15 seconds); the EV charger and the heat pump
+      remain.
 - [ ] 6. Plants: Plant Monitor pinned in the `custom-components` init
       container (as `auth_oidc`), one device per plant with OpenPlantbook
       thresholds, the overview, the watering reminder, the weekly battery
