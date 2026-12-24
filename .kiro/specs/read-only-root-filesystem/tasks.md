@@ -9,11 +9,12 @@ Zurich, after `scripts/maintenance-silence.sh <namespace> 30m
 only with the operator reachable. The 24-hour log read of a container
 task (Requirement 3.4, [design, Log reads](design.md#log-reads)) goes
 into the PR body of the next container task, which starts only after it
-finds no `Read-only file system` line; task 10's goes into task 12's. No task is one-way and none touches a
-claim, so no ad-hoc backup (24 h rule); no node work, so no etcd
-snapshot. No task writes to the cluster outside Argo CD; the inventory
-runs are read-only. "No new alerts" means `ALERTS{alertstate="firing"}`
-holds the same alerts 15 minutes after the sync as before the merge.
+finds no `Read-only file system` line; task 10's goes into task 12's.
+No task is one-way and none touches a claim, so no ad-hoc backup (24 h
+rule); no node work, so no etcd snapshot. No task writes to the cluster
+outside Argo CD; the inventory runs are read-only. "No new alerts" means
+`ALERTS{alertstate="firing"}` holds the same alerts 15 minutes after the
+sync as before the merge.
 Each container task re-runs `scripts/ro-rootfs-inventory.sh` and the
 local `docker run --read-only` first and puts both outputs in its PR body
 ([design, Inventory](design.md#inventory)), then removes the container's
@@ -186,3 +187,54 @@ none of these areas is CI-strong, so every task is on Opus.
       text matches the render. [5.1, 5.3; all]
 
 The last task closes the spec and #1116.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 3: three major,
+two minor findings, no blocker; the re-wrap minor is done). The majors
+change the log reads that gate every container task, so task 2 (runbook) settles them in the
+design's Log reads section before task 3, the first container switch,
+starts; tasks 3 to 10 and 12 then follow that section.
+
+- Case-insensitive match (major; tasks 2-10, 12). `Read-only file
+  system` is the libc text (C, Python, Java, .NET). Go prints `read-only
+  file system` in lowercase and Node.js prints `EROFS: read-only file
+  system, ...`, so `syncthing`, `audiobookshelf` and `immich-server`
+  would read 0 while failing. Every read uses one pattern, named once in
+  Log reads with that reason: `kubectl -n <ns> logs <pod> -c <container>
+  --since-time=<start> | grep -Eci 'read-only file system|EROFS'`. The
+  same pattern goes into the log-store read, the Decided defaults row
+  and the runbook.
+- The 24-hour read covers the container's start (major; Requirement
+  3.4, tasks 3-10). `--since=<w>` opens after the Pod's start, where a
+  missed path shows first. The window becomes the switched Pod's
+  lifetime: the Pod is the one the sync created (`.status.startTime`
+  after the merge); the restart `increase(...[24h])` is 0; the first line
+  of `kubectl logs --timestamps --since-time=<startTime>` is within 2
+  minutes of the container's `state.running.startedAt` (no rotation
+  cut); the read is `--since-time=<startTime>` with the pattern above,
+  otherwise the log store from `<startTime>`. The 15-minute checks add
+  the same `grep` printing 0. The 7-day rule stays, with the new
+  pattern.
+- A runnable log-store fallback (major; Requirements 3.4 and 4.2, tasks
+  3-10, 12). The SigNoz UI sits behind Keycloak with TOTP and `body`
+  misses errors carried in JSON fields. The fallback is the ClickHouse
+  read the repo already uses (`docs/runbooks/alerts/SigNozVolumeNearlyFull.md`),
+  admin kubeconfig, after `DESCRIBE signoz_logs.logs_v2` confirms the
+  column names: `kubectl -n signoz exec chi-signoz-clickhouse-cluster-0-0-0
+  -c clickhouse -- clickhouse-client --format=TSV -q "SELECT count() FROM
+  signoz_logs.logs_v2 WHERE timestamp >=
+  toUnixTimestamp64Nano(toDateTime64('<start UTC>', 9)) AND
+  resources_string['k8s.namespace.name'] = '<ns>' AND
+  resources_string['k8s.container.name'] = '<container>' AND
+  (match(body, '(?i)read-only file system|EROFS') OR arrayExists(v ->
+  match(v, '(?i)read-only file system|EROFS'),
+  mapValues(attributes_string)))"`, expected `0`. SigNoz keeps logs 15
+  days. If Vector no longer ships logs to SigNoz when the task runs
+  (#2956), the task names another log store before relying on a
+  fallback.
+- Init containers' `securityContext` (minor; task 6). `kc-seed` and
+  `kc-build` carry the `keycloak` container's block plus the root flag:
+  `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`,
+  `readOnlyRootFilesystem: true`; the pod-level `runAsUser: 1000`,
+  `runAsGroup: 0` and `seccompProfile` apply unchanged.

@@ -217,8 +217,9 @@ down, so that the policy means what it says.
    in `policies/kyverno/exceptions/`, one new file per Application with a
    `homelab/reason`, matching on namespace and a name prefix
    (`democratic-csi`, `tetragon`), or the whole namespace (`signoz`), or
-   the `app.kubernetes.io/name` label (root-profile images), so that the workload's ReplicaSets and Pods with hashed names
-   are covered and no neighbour that passes today is:
+   the `app.kubernetes.io/name` label (root-profile images), so that
+   the workload's ReplicaSets and Pods with hashed names are covered and
+   no neighbour that passes today is:
    the nine root-profile s6 images (naming the follow-up issue) and the
    chart workloads in `democratic-csi`, `signoz` and `tetragon`. The
    existing probes exceptions SHALL stay as they are. (a
