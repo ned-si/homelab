@@ -132,17 +132,20 @@ Hue room, kept for changing their colour or strength in the Hue app. With
 the wall switch off they are unreachable, which is expected, not a fault.
 
 - In Home Assistant they carry the label Wall switch only
-  (`wall_switch_only`) and are hidden, together with the Hue groups and
-  scenes that would drive them. The label lives in the entity registry
-  (`/config/.storage`), not in git: the lamps are named after rooms.
+  (`wall_switch_only`), and so do the Hue groups and scenes that would
+  drive them. They stay visible: the Lights dashboard's last section,
+  Wall switch only, switches them by hand. The label lives in the entity
+  registry (`/config/.storage`), not in git: the lamps are named after
+  rooms.
 - Everything resolves the label at runtime with
   `label_entities('wall_switch_only')`: `sensor.lights_on`, the watch's all
   off, and the dashboards' lights-on line, Needs attention, the Lights
   dashboard's Unavailable list and the System dashboard's Unavailable
-  entities. The dashboard builder leaves labelled lamps and every group
-  that holds one out of the tiles and the All lights off button.
+  entities. The dashboard builder keeps labelled lamps and every group
+  that holds one out of the rooms, the scenes and the All lights off
+  button.
 - No light button names them (`tests/test_home_lights.py`). To give a lamp
-  back to Home Assistant, remove the label and unhide it in Settings,
+  back to the scripts and the all off, remove the label in Settings,
   Entities.
 
 ## Login
