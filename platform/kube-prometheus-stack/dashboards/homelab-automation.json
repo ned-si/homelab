@@ -22,7 +22,11 @@
         "label": "Datasource",
         "type": "datasource",
         "query": "prometheus",
-        "current": {},
+        "current": {
+          "selected": true,
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
         "hide": 0
       }
     ]
@@ -255,7 +259,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(automation:event:timestamp_seconds{kind=\"auto-rollback\", result=\"merged\"} > time() - 7 * 86400)",
+          "expr": "count(automation:event:timestamp_seconds{kind=\"auto-rollback\", result=\"merged\"} > time() - 7 * 86400) or vector(0)",
           "refId": "A",
           "legendFormat": "",
           "instant": true,

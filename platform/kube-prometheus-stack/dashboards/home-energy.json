@@ -21,7 +21,11 @@
         "label": "Prometheus",
         "type": "datasource",
         "query": "prometheus",
-        "current": {},
+        "current": {
+          "selected": true,
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
         "hide": 0
       },
       {
@@ -29,7 +33,11 @@
         "label": "Statistics",
         "type": "datasource",
         "query": "grafana-postgresql-datasource",
-        "current": {},
+        "current": {
+          "selected": true,
+          "text": "HA statistics",
+          "value": "ha-statistics"
+        },
         "hide": 0
       }
     ]

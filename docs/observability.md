@@ -53,7 +53,10 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093:9
 JSON in `platform/kube-prometheus-stack/dashboards/`, one ConfigMap each
 (label `grafana_dashboard: "1"`, loaded by the Grafana sidecar). Checked by
 `tests/test_dashboards.py` (layout, a datasource variable everywhere, PromQL
-parses, SQL reads only the tables the statistics reader is granted).
+parses, SQL reads only the tables the statistics reader is granted). Every
+dashboard here saves `Prometheus` as its datasource. The upstream dashboards
+save none, so Grafana takes the first Prometheus source by name; the
+experiment's source is named `Prometheus (o11y-compare)` to sort after it.
 
 | Dashboard (uid) | Shows |
 | --- | --- |
@@ -463,7 +466,7 @@ from the `otel-fanout` policy, then runs `task render`. Tempo's pipeline
 does not change. The Secret goes with the rest of the experiment (below).
 
 In Grafana, the data sources `o11y-loki`, `o11y-tempo` (trace to logs by
-trace ID) and `o11y-prom` read the stores; Explore and the Logs, Traces and
+trace ID) and `o11y-prom` (named `Prometheus (o11y-compare)`) read the stores; Explore and the Logs, Traces and
 Metrics Drilldown apps work on them. The main Prometheus scrapes
 `otel-fanout` (`otelcol_exporter_sent_*`, `otelcol_exporter_send_failed_*`
 per `exporter`) and `prometheus-o11y-compare`.

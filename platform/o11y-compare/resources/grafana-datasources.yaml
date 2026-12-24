@@ -11,6 +11,10 @@ metadata:
 data:
   o11y-compare.yaml: |
     apiVersion: 1
+    # Provisioning matches by name: drop the old name so the rename keeps uid o11y-prom.
+    deleteDatasources:
+      - name: o11y-prom
+        orgId: 1
     datasources:
       - name: o11y-loki
         uid: o11y-loki
@@ -47,7 +51,8 @@ data:
             query: '{$${__tags}} | trace_id="$${__span.traceId}"'
           nodeGraph:
             enabled: false
-      - name: o11y-prom
+      # Sorts after "Prometheus", so a dashboard without a saved datasource opens on the main one.
+      - name: Prometheus (o11y-compare)
         uid: o11y-prom
         type: prometheus
         access: proxy

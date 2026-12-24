@@ -48,7 +48,11 @@ data:
             "label": "Datasource",
             "type": "datasource",
             "query": "prometheus",
-            "current": {},
+            "current": {
+              "selected": true,
+              "text": "Prometheus",
+              "value": "prometheus"
+            },
             "hide": 0
           }
         ]
@@ -1894,7 +1898,8 @@ data:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "noValue": "Not filling"
             },
             "overrides": []
           },

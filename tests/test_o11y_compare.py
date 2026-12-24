@@ -65,10 +65,21 @@ def test_no_grafana_alerting_provisioned():
                 continue
             for body in d["data"].values():
                 prov = yaml.safe_load(body)
-                assert set(prov) == {"apiVersion", "datasources"}
+                assert {"apiVersion", "datasources"} <= set(prov) <= {"apiVersion", "datasources", "deleteDatasources"}
                 for ds in prov["datasources"]:
                     if ds["type"] in ("loki", "prometheus"):
                         assert ds["jsonData"]["manageAlerts"] is False, ds["name"]
+
+
+def test_prometheus_datasources_sort_after_the_main_one():
+    # Grafana picks the first Prometheus source by name for a dashboard without a saved one.
+    names = []
+    for d in docs("resources/grafana-datasources.yaml"):
+        for body in (d.get("data") or {}).values():
+            names += [ds["name"] for ds in yaml.safe_load(body)["datasources"] if ds["type"] == "prometheus"]
+    assert names
+    for name in names:
+        assert name.casefold() > "prometheus", name
 
 
 def test_tempo_has_no_generator_and_no_remote_write():
