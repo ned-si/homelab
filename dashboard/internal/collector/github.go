@@ -194,6 +194,7 @@ func (g *GitHub) mergedCount(ctx context.Context, token, figure, span, extra str
 // left nil.
 func (g *GitHub) Project(ctx context.Context, start, end time.Time) (snapshot.Project, error) {
 	var p snapshot.Project
+	var ciErr error
 	token, err := g.token()
 	if err != nil {
 		return p, &figureError{"github", err}
@@ -210,18 +211,34 @@ func (g *GitHub) Project(ctx context.Context, start, end time.Time) (snapshot.Pr
 
 	if token != "" {
 		walls, err := g.ciWalls(ctx, token, start, end)
-		if err != nil {
+		switch {
+		case errors.Is(err, errRunsCap):
 			return p, err
+		case err != nil:
+			// The rest of the block stays valid: the caller decides whether
+			// a null median is acceptable.
+			ciErr = err
+		default:
+			m := snapshot.RoundSeconds(snapshot.Median(walls))
+			p.CIMedianSeconds30d = &m
 		}
-		m := snapshot.RoundSeconds(snapshot.Median(walls))
-		p.CIMedianSeconds30d = &m
 	}
 	p.Deploys30d = p.PRsMerged30d
 	if p.CIRuns, err = g.ciRuns(ctx, token); err != nil {
 		return p, err
 	}
 	p.AsOf = snapshot.FormatTime(end)
-	return p, nil
+	return p, ciErr
+}
+
+// errRunsCap marks a slice of runs at the API's cap, which no retry fixes.
+var errRunsCap = errors.New("runs cap reached")
+
+// ciMedianOnly reports whether err is a transient failure of the CI median
+// alone, the one figure that may stay null on a first refresh.
+func ciMedianOnly(err error) bool {
+	var fe *figureError
+	return errors.As(err, &fe) && fe.figure == "ci_median_seconds_30d" && !errors.Is(err, errRunsCap)
 }
 
 // ciWalls returns the wall time of every successful CI run created from
@@ -255,7 +272,7 @@ func (g *GitHub) ciWalls(ctx context.Context, token string, start, end time.Time
 			}
 			if r.TotalCount >= runsCap {
 				return nil, &figureError{"ci_median_seconds_30d",
-					fmt.Errorf("%d runs from %s, at the runs API's cap of %d", r.TotalCount, utc(s), runsCap)}
+					fmt.Errorf("%w: %d runs from %s, at the API's cap of %d", errRunsCap, r.TotalCount, utc(s), runsCap)}
 			}
 			for _, run := range r.WorkflowRuns {
 				if run.RunStartedAt == "" {

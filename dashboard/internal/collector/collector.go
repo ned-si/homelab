@@ -271,7 +271,9 @@ func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
 		// No anonymous fallback: it would hide an expired token.
 		c.Logger.ErrorContext(ctx, "github token rejected")
 		c.Metrics.TokenValid.Set(0)
-	case err == nil:
+	case err == nil, c.project == nil && ciMedianOnly(err):
+		// A first refresh that lost only the CI median keeps the block with
+		// that figure null, so the site is not empty until the next refresh.
 		c.project = &p
 		if hasToken {
 			c.Metrics.TokenValid.Set(1)
@@ -288,6 +290,10 @@ func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
 func (c *Collector) readProject(ctx context.Context, end time.Time) (snapshot.Project, string, error) {
 	start := end.In(snapshot.Zurich).AddDate(0, 0, -snapshot.Days)
 	p, err := c.GitHub.Project(ctx, start, end)
+	var ciErr error
+	if ciMedianOnly(err) {
+		ciErr, err = err, nil
+	}
 	if err != nil {
 		return p, "github", err
 	}
@@ -307,6 +313,9 @@ func (c *Collector) readProject(ctx context.Context, end time.Time) (snapshot.Pr
 	}
 	setDORA(&p, prs, firings, start, end)
 	c.doraAt = end
+	if ciErr != nil {
+		return p, "github", ciErr
+	}
 	return p, "", nil
 }
 

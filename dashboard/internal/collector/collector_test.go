@@ -66,6 +66,8 @@ type fake struct {
 	// Version 6: the successful runs the CI median lists; nil answers
 	// three runs to every listing.
 	ciRuns []fakeRun
+	// ciFail answers the CI median's listings with a server error.
+	ciFail bool
 
 	// Version 4: the counts of every security signal by window.
 	secDay, secWeek, secBucket float64
@@ -587,6 +589,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusOK, map[string]any{"total_count": n, "incomplete_results": false, "items": []any{}})
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yaml/runs") && r.URL.Query().Get("status") == "completed":
 		reply(http.StatusOK, map[string]any{"total_count": len(f.runs), "workflow_runs": f.runs})
+	case strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yaml/runs") && f.ciFail:
+		reply(http.StatusInternalServerError, map[string]string{"message": "boom"})
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yaml/runs") && f.ciRuns != nil:
 		reply(http.StatusOK, f.ciRunsReply(r.URL.Query()))
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yaml/runs"):
@@ -1030,5 +1034,26 @@ func TestValidationFailurePushesNothing(t *testing.T) {
 	}
 	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("validation")); got != 1 {
 		t.Errorf("collect_errors_total{validation} = %v, want 1", got)
+	}
+}
+
+// A first refresh that fails only on the CI median pushes the block with
+// that figure null; a later failure keeps the last value.
+func TestCIMedianFailsFirstRefresh(t *testing.T) {
+	e := doraEnv(t)
+	e.fake.ciFail = true
+	p := e.push(t).Project
+	if p.CIMedianSeconds30d != nil || p.PRsMerged30d == 0 {
+		t.Errorf("first refresh with a failed median: median = %v, prs_merged_30d = %d, want null and the rest kept", p.CIMedianSeconds30d, p.PRsMerged30d)
+	}
+	e.fake.ciFail = false
+	e.c.nextProject = time.Time{}
+	if got := e.push(t).Project.CIMedianSeconds30d; got == nil {
+		t.Error("ci_median_seconds_30d after the next refresh = null, want the median")
+	}
+	e.fake.ciFail = true
+	e.c.nextProject = time.Time{}
+	if got := e.push(t).Project.CIMedianSeconds30d; got == nil {
+		t.Error("ci_median_seconds_30d after a later failure = null, want the last value")
 	}
 }
