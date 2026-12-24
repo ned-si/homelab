@@ -250,15 +250,19 @@ def test_helm_template_error_prints_full_stderr(tmp_path, fake_helm, monkeypatch
     assert "- at '/server': additional properties 'foo' not allowed" in r.stdout
 
 
-def test_remote_schema_ref_held_by_the_archive_is_resolved_locally(tmp_path):
-    # Regression: Helm fetched immich's $ref to the bjw-s common schema on every render, and it failed twice.
+def test_remote_schema_ref_held_by_the_archive_is_embedded(tmp_path):
+    # Regression: Helm fetched immich's $ref to the bjw-s common schema on every render, and it failed twice
+    # (#2229); Helm 4 denies the file:// rewrite that fixed it (#2256).
     url = "https://raw.githubusercontent.com/bjw-s-labs/helm-charts/common-5.2.1/charts/library/common/values.schema.json"
+    nested = "https://raw.githubusercontent.com/bjw-s-labs/helm-charts/common-5.2.1/charts/library/common/pod.json"
     other = "https://example.org/other.schema.json"
     parent = {"$defs": {"common": {"$ref": url}}, "properties": {"x": {"$ref": other + "#/$defs/y"}, "z": {"$ref": url + "#/a"}}}
+    common = {"$id": url, "type": "object", "properties": {"pod": {"$ref": nested}}}
     src = tmp_path / "src"
     write(src, "immich/Chart.yaml", "name: immich\n")
     write(src, "immich/values.schema.json", json.dumps(parent))
-    write(src, "immich/charts/common/values.schema.json", json.dumps({"$id": url, "type": "object"}))
+    write(src, "immich/charts/common/values.schema.json", json.dumps(common))
+    write(src, "immich/charts/pod/values.schema.json", json.dumps({"$id": nested, "type": "object"}))
     archive = tmp_path / "immich-0.13.4.tgz"
     with tarfile.open(archive, "w:gz") as tf:
         tf.add(src / "immich", arcname="immich")
@@ -268,19 +272,27 @@ def test_remote_schema_ref_held_by_the_archive_is_resolved_locally(tmp_path):
     chart = render_apps.local_schema_refs(archive, scratch)
 
     assert chart.parent.parent == scratch and chart.name == "immich" and (chart / "Chart.yaml").is_file()
-    schema = json.loads((chart / "values.schema.json").read_text())
-    local = (chart / "charts/common/values.schema.json").as_uri()
-    assert schema["$defs"]["common"]["$ref"] == local
-    assert schema["properties"]["z"]["$ref"] == local + "#/a"
+    text = (chart / "values.schema.json").read_text()
+    assert "file://" not in text
+    schema = json.loads(text)
+    assert schema["$defs"]["common"]["$ref"] == url
+    assert schema["properties"]["z"]["$ref"] == url + "#/a"
     assert schema["properties"]["x"]["$ref"] == other + "#/$defs/y"
-    assert json.loads((chart / "charts/common/values.schema.json").read_text())["$id"] == url
+    assert schema["$defs"][url] == common
+    assert schema["$defs"][nested] == {"$id": nested, "type": "object"}
+    assert other not in schema["$defs"]
+    embedded = json.loads((chart / "charts/common/values.schema.json").read_text())
+    assert embedded["$id"] == url and embedded["$defs"][nested]["$id"] == nested
 
-    plain = tmp_path / "plain-1.0.0.tgz"
-    write(src, "plain/Chart.yaml", "name: plain\n")
-    write(src, "plain/values.schema.json", json.dumps({"$ref": other}))
-    with tarfile.open(plain, "w:gz") as tf:
-        tf.add(src / "plain", arcname="plain")
-    assert render_apps.local_schema_refs(plain, scratch) == plain
+    # A schema that already embeds the $id (immich 0.14.0 does) and one without bundled refs: the archive as is.
+    for name, schema in (("bundled", {"$ref": url, "$defs": {"b": {"$id": url}}}), ("plain", {"$ref": other})):
+        write(src, f"{name}/Chart.yaml", f"name: {name}\n")
+        write(src, f"{name}/values.schema.json", json.dumps(schema))
+        write(src, f"{name}/charts/common/values.schema.json", json.dumps({"$id": url}))
+        tgz = tmp_path / f"{name}-1.0.0.tgz"
+        with tarfile.open(tgz, "w:gz") as tf:
+            tf.add(src / name, arcname=name)
+        assert render_apps.local_schema_refs(tgz, scratch) == tgz
     assert len(list(scratch.iterdir())) == 1
 
 
