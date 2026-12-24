@@ -205,6 +205,8 @@ spec:
             echo "$deps" > /config/deps/.versions
           fi
           echo "ok: auth_oidc $OIDC_VERSION, dreame_vacuum $DREAME_VERSION, $deps"
+          python3 /git/install-cards.py /git/cards.yaml /config ||
+            echo "warn: cards not installed (docs/home-automation.md#dashboards)"
         command:
         - /bin/sh
         - -euc
@@ -229,6 +231,9 @@ spec:
         volumeMounts:
         - mountPath: /config
           name: config
+        - mountPath: /git
+          name: git-config
+          readOnly: true
         - mountPath: /tmp
           name: tmp
       securityContext:
@@ -248,7 +253,7 @@ spec:
         persistentVolumeClaim:
           claimName: home-assistant-config
       - configMap:
-          name: home-assistant-config-t48dt7t98f
+          name: home-assistant-config-chghd5d4mm
         name: git-config
       - emptyDir:
           sizeLimit: 1Gi

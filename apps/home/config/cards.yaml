@@ -1,0 +1,11 @@
+# Dashboard cards (Lovelace resources), installed by install-cards.py in the
+# `custom-components` init container: downloaded from the GitHub release,
+# checked against sha256 before anything is replaced
+# (docs/home-automation.md#dashboards). Renovate moves version and sha256
+# together.
+# renovate-asset: depName=piitaya/lovelace-mushroom
+- name: mushroom
+  repo: piitaya/lovelace-mushroom
+  version: v5.5.0
+  asset: mushroom.js
+  sha256: ba6a3ecd2a5bfa02b7143c83ff351c70c1a4d96e77e092fb35a8a37784f74a74

@@ -251,3 +251,25 @@ def test_auto_rollback_gate_is_lifted_cleanly_2788():
                              "auto-rollback gate: foo 2.0.0, review #42'"],
                             cwd=REPO, input=two, capture_output=True, text=True, check=True).stdout
     assert lifted == text
+CARDS = "apps/home/config/cards.yaml"
+def py_re(js):
+    """A Renovate (JavaScript) pattern in Python syntax: named groups are (?P<name>...)."""
+    return re.sub(r"\(\?<(?=[A-Za-z])", "(?P<", js)
+def managers_for(path):
+    return [m for m in CFG["customManagers"]
+            if any(re.search(re.fullmatch(r"/(.*)/", p).group(1), path) for p in m["managerFilePatterns"])]
+def test_card_pins_move_version_and_checksum_together():
+    # A version bump without its checksum would fail the install and keep the old card.
+    text = (REPO / CARDS).read_text()
+    (mgr,) = [m for m in managers_for(CARDS) if m["datasourceTemplate"] == "github-release-attachments"]
+    hits = [m.groupdict() for s in mgr["matchStrings"] for m in re.finditer(py_re(s), text)]
+    names = re.findall(r"^- name:", text, re.M)
+    assert len(hits) == len(names) > 0
+    for hit in hits:
+        assert "/" in hit["depName"] and hit["currentValue"].startswith("v")
+        assert re.fullmatch(r"[a-f0-9]{64}", hit["currentDigest"])
+    others = [m for m in managers_for(CARDS) if m is not mgr]
+    assert not [m["description"] for m in others for s in m["matchStrings"] if re.search(py_re(s), text)]
+    eff = effective(packageName="piitaya/lovelace-mushroom", datasource="github-release-attachments",
+                    updateType="minor", fileName=CARDS)
+    assert eff["minimumReleaseAge"] == "3 days" and eff["automerge"] is True

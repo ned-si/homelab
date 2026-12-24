@@ -27,6 +27,8 @@ configMapGenerator:
       - config/evcc-automations.yaml
       - config/watch-scripts.yaml
       - config/hide-car-controls.py
+      - config/cards.yaml
+      - config/install-cards.py
       - http-store.json=config/http-store.json
       - energy-store.json=config/energy-store.json
   - name: mosquitto-config
