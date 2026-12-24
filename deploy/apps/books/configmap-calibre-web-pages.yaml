@@ -224,31 +224,49 @@ data:
             con.close()
 
 
-    def swap(book, library, path, name, original, tmp, calibredb):
-        """Original to books/originals, then calibredb writes tmp as the book's CBZ.
-        On any failure the original goes back; returns an error or None."""
+    def swap(book, library, originals, path, name, tmp, calibredb):
+        """Original to books/originals, then calibredb writes tmp as the book's CBZ. Calibre
+        names the file itself (ASCII title and author), so the name can change; the original
+        is then kept under the new name. On a failure the original replaces the file
+        metadata.db names, except after a folder move, when it stays in books/originals.
+        Returns (error saying where the original is, or None; the CBZ's (path, name) now)."""
         current = os.path.join(library, path, name + ".cbz")
+        original = os.path.join(originals, path, name + ".cbz")
+        db = os.path.join(library, "metadata.db")
         os.makedirs(os.path.dirname(original), exist_ok=True)
         os.rename(current, original)
-        error = None
+        error = row = None
         try:
             # add_format replaces an existing format unless --dont-replace.
             r = subprocess.run([calibredb, "add_format", "--with-library", library, str(book), tmp],
                                capture_output=True, text=True, timeout=900)
-            row = cbz_of(os.path.join(library, "metadata.db"), book)
-            written = os.path.join(library, row[0], row[1] + ".cbz") if row else None
+            row = cbz_of(db, book)
             if r.returncode != 0:
                 lines = (r.stderr or r.stdout).strip().splitlines()
                 error = f"calibredb exit {r.returncode}: {lines[-1][:200] if lines else ''}"
-            elif written != current:
-                error = "calibredb wrote another path"
-            elif os.path.getsize(current) != os.path.getsize(tmp):
+            elif not row:
+                error = "no CBZ in metadata.db after calibredb"
+            elif row[0] != path:
+                error = "calibredb moved the book folder"
+            elif os.path.getsize(os.path.join(library, path, row[1] + ".cbz")) != os.path.getsize(tmp):
                 error = "size differs after calibredb"
+            elif row[1] != name and os.path.exists(current):
+                error = "a file is left at the old name"
         except (OSError, subprocess.SubprocessError, sqlite3.Error) as e:
             error = f"{type(e).__name__}: {e}"[:200]
-        if error:
-            os.replace(original, current)
-        return error
+            try:
+                row = cbz_of(db, book)
+            except sqlite3.Error:
+                pass
+        now = tuple(row) if row else (path, name)
+        if now[0] != path:
+            # Not expected from add_format: nothing else moves, a person looks at it.
+            return f"original kept in books/originals: {error}", now
+        # No calibredb command renames a format back, so the file follows the record.
+        dest = os.path.join(library if error else originals, path, now[1] + ".cbz")
+        if dest != original:
+            os.replace(original, dest)
+        return error and f"original kept in the library: {error}", now
 
 
     def main():
@@ -284,7 +302,7 @@ data:
 
         started, saved = time.monotonic(), None
         done = bytes_in = bytes_out = pending = 0
-        skipped = {}
+        skipped, moved = {}, {}  # moved: book -> (path, name) calibredb gave it
         for n, (book, path, name) in enumerate(rows):
             if (limit and done >= limit) or time.monotonic() - started > budget:
                 pending = len(rows) - n
@@ -337,19 +355,23 @@ data:
                 remove(tmp)
                 raise
             new_size = os.path.getsize(tmp)
-            error = swap(book, library, path, name, original, tmp, calibredb)
+            error, now = swap(book, library, originals, path, name, tmp, calibredb)
             remove(tmp)
             if error:
-                print(f"ERROR book {book} swap failed, original kept in the library: {error}")
+                print(f"ERROR book {book} swap failed, {error}")
                 return 1
             done += 1
             bytes_in += size
             bytes_out += new_size
+            note = ""
+            if now != (path, name):
+                moved[book] = now
+                note = ", renamed by calibredb"
             print(f"book {book} converted: {encoded} of {pages} pages, "
-                  f"{size / MB:.1f} MB -> {new_size / MB:.1f} MB")
+                  f"{size / MB:.1f} MB -> {new_size / MB:.1f} MB{note}")
 
-        kept = [os.path.getsize(p) for p in (os.path.join(originals, r[1], r[2] + ".cbz") for r in rows)
-                if os.path.exists(p)]
+        kept = [os.path.getsize(p) for p in (os.path.join(originals, *moved.get(r[0], r[1:])) + ".cbz"
+                                             for r in rows) if os.path.exists(p)]
         detail = ", ".join(f"{r} {c}" for r, c in sorted(skipped.items()))
         sizes = f"{bytes_in / MB:.1f} MB" if dry else f"{bytes_in / MB:.1f} MB -> {bytes_out / MB:.1f} MB"
         print(f"books {len(rows)}, {'would convert' if dry else 'converted'} {done} ({sizes}), "
