@@ -144,18 +144,15 @@ watch_car_climate_off:
       target:
         entity_id: switch.voiture_heated_steering
 
-# evcc's mode: it goes back to its default (solar) when the car is unplugged.
+# The charging choices of evcc-scripts.yaml, the same as the Car dashboard's
+# buttons; evcc goes back to solar when the car is unplugged.
 watch_charge_fast:
   alias: "Charge: fast"
   icon: mdi:lightning-bolt
   mode: single
   max_exceeded: silent
   sequence:
-    - action: select.select_option
-      target:
-        entity_id: select.mode_de_charge
-      data:
-        option: now
+    - action: script.charge_fast
 
 watch_charge_solar:
   alias: "Charge: solar"
@@ -163,12 +160,17 @@ watch_charge_solar:
   mode: single
   max_exceeded: silent
   sequence:
-    - action: select.select_option
-      target:
-        entity_id: select.mode_de_charge
-      data:
-        option: smart
+    - action: script.charge_solar
 
+watch_charge_plan:
+  alias: "Charge: plan"
+  icon: mdi:calendar-clock
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.charge_plan
+
+# evcc's mode off; a plan stays set, and off wins over it.
 watch_charge_stop:
   alias: "Charge: stop"
   icon: mdi:power-plug-off
