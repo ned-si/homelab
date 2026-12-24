@@ -171,8 +171,22 @@ kubectl -n books logs job/$(kubectl -n books get jobs -o name \
 ```
 
 Expected: `tagged <n>, untagged <m>`, with the count per tag when a
-number is not 0, as in `tagged 3 (FR 3), untagged 1 (EN 1)`. A failed run
-is a `KubeJobFailed`, reviewed, never paged.
+number is not 0, as in `tagged 3 (FR 3), untagged 1 (EN 1)`, then the
+genre line below. A failed run is a `KubeJobFailed`, reviewed, never paged.
+
+Genres: every book has one genre tag, `Fiction`, `Non-fiction`,
+`Guides & how-to`, `Manga` or `BD & comics`, and kids' books also `Kids`.
+Calibre-Web's public magic shelves filter on them, per genre and per
+language tag. The file does not tell the genre (a CBZ is a manga or a BD,
+and Calibre-Web Automated drops `ComicInfo.xml` on import), so the same
+job, in a second transaction, uses the series: a book with no genre tag
+whose series' other tagged books all carry the same genre tags, `Kids`
+included or all without it, gets those tags. That covers a new volume of
+a series already in the library. Any other book without a genre (no
+series, the first of its series, or a series whose books disagree) keeps
+its tags and its id goes to the log, for a tag by hand (Edit metadata,
+Tags). The line: `genre-tagged <n> (<tag> <count>, ...), no genre <m>
+(<ids>)`, as in `genre-tagged 2 (Manga 2, Kids 2), no genre 1 (812)`.
 
 By hand, as an admin in Calibre-Web: the book, Edit metadata, then
 Language, Series and its number; Save. The job moves the language tag

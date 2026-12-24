@@ -3,7 +3,8 @@
 # makes the EN, FR and ES tags follow the language, in one short transaction
 # on metadata.db: it adds the tag of each eng, fra or spa language and
 # removes a language tag that matches none of the book's languages. A book
-# with no language keeps its tags.
+# with no language keeps its tags. Then a book without a genre tag takes the
+# one its series agrees on.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -83,6 +84,71 @@ data:
 
     if __name__ == "__main__":
         sys.exit(main())
+  # Runs after language_tags.py: a book without a genre tag takes the genre
+  # tags (Kids included) that the other books of its series all share.
+  genre_tags.py: |
+    import os, sqlite3, sys
+
+    GENRES = ("Fiction", "Non-fiction", "Guides & how-to", "Manga", "BD & comics")
+    KIDS = "Kids"
+    DB = os.environ.get("CALIBRE_DB", "/calibre-library/metadata.db")
+    # Tag names compare without case, as in Calibre's schema.
+    CANON = {t.lower(): t for t in GENRES + (KIDS,)}
+    TAGGED = f"""
+        SELECT bt.book, t.name FROM books_tags_link bt JOIN tags t ON t.id = bt.tag
+        WHERE t.name IN ({", ".join("?" * len(CANON))})"""
+    def genre_tags(con):
+        """Tags books from their series.
+
+        Returns (books tagged, {tag: books}, [books left without a genre])."""
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            tags = {}
+            for book, name in con.execute(TAGGED, list(CANON.values())):
+                tags.setdefault(book, set()).add(CANON[name.lower()])
+            series = dict(con.execute("SELECT book, series FROM books_series_link"))
+            # Per series, the distinct tag sets of its books that have a genre.
+            sets = {}
+            for book, s in series.items():
+                if tags.get(book, set()) & set(GENRES):
+                    sets.setdefault(s, set()).add(frozenset(tags[book]))
+            added, left = {}, []
+            for (book,) in con.execute("SELECT id FROM books ORDER BY id").fetchall():
+                have = tags.get(book, set())
+                if have & set(GENRES):
+                    continue
+                agreed = sets.get(series.get(book), set())
+                if len(agreed) != 1:
+                    left.append(book)
+                    continue
+                for tag in next(iter(agreed)) - have:
+                    tag_id = con.execute("SELECT id FROM tags WHERE name = ?", (tag,)).fetchone()[0]
+                    con.execute("INSERT INTO books_tags_link (book, tag) VALUES (?, ?)", (book, tag_id))
+                    added.setdefault(tag, []).append(book)
+            changed = sorted({b for books in added.values() for b in books})
+            con.executemany("INSERT OR IGNORE INTO metadata_dirtied (book) VALUES (?)",
+                            [(b,) for b in changed])
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        return (len(changed), {t: len(added[t]) for t in GENRES + (KIDS,) if t in added},
+                left)
+    def main():
+        con = sqlite3.connect(f"file:{DB}?mode=rw", uri=True, timeout=60, isolation_level=None)
+        try:
+            tagged, added, left = genre_tags(con)
+        finally:
+            con.close()
+        detail = ", ".join(f"{t} {n}" for t, n in added.items())
+        # The ids left are for a tag by hand (docs/books.md).
+        print(f"genre-tagged {tagged}" + (f" ({detail})" if detail else "")
+              + f", no genre {len(left)}" + (f" ({', '.join(map(str, left))})" if left else ""))
+        return 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -120,7 +186,7 @@ spec:
               # renovate: datasource=docker depName=python
               image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
               imagePullPolicy: IfNotPresent
-              command: ["python3", "/scripts/language_tags.py"]
+              command: ["sh", "-c", "python3 /scripts/language_tags.py && python3 /scripts/genre_tags.py"]
               env:
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
