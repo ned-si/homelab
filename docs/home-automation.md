@@ -88,6 +88,13 @@ flowchart LR
   domains, not controls, so no control name reaches the public repo, and a
   control that a firmware update adds starts hidden. To show one, add it to
   `KEEP` in a PR; unhiding it in the UI lasts until the next restart.
+- Defrost: `apps/home/config/car-scripts.yaml` has `script.car_defrost_on`
+  (climate on, then the climate preset `Defrost`, the car's max defrost)
+  and `script.car_defrost_off` (preset `Normal`; the climate stays as it
+  is). The Car dashboard's Climate buttons call them, the watch through
+  `script.watch_car_defrost_on` and `script.watch_car_defrost_off`. The
+  board keeps the preset it last sent: after a climate off, Home Assistant
+  still shows `Defrost` until defrost off.
 - Hiding is not a permission: Settings still lists the controls to admins,
   and any account can still use them through the API.
 - Outdoor temperature: the core Open-Meteo integration (added in the UI,

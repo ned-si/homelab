@@ -217,6 +217,8 @@ script lights: !include light-scripts.yaml
 # The garage door's buttons and notifications, from git like this file.
 script garage: !include garage-scripts.yaml
 automation garage: !include garage-automations.yaml
+# The car's defrost buttons, from git like this file.
+script car: !include car-scripts.yaml
 
 # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
 # restart disarms every action.

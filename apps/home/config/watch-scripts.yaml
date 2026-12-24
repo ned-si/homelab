@@ -178,6 +178,23 @@ watch_car_climate_off:
       target:
         entity_id: switch.voiture_heated_steering
 
+# The defrost buttons of car-scripts.yaml, the same as the Car dashboard's.
+watch_car_defrost_on:
+  alias: "Car: defrost on"
+  icon: mdi:snowflake-melt
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.car_defrost_on
+
+watch_car_defrost_off:
+  alias: "Car: defrost off"
+  icon: mdi:snowflake-off
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.car_defrost_off
+
 # The charging choices of evcc-scripts.yaml, the same as the Car dashboard's
 # buttons; evcc goes back to solar when the car is unplugged.
 watch_charge_fast:

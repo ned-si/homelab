@@ -29,6 +29,7 @@ configMapGenerator:
       - config/light-scripts.yaml
       - config/evcc-scripts.yaml
       - config/garage-scripts.yaml
+      - config/car-scripts.yaml
       - config/garage-automations.yaml
       - config/hide-car-controls.py
       - config/cards.yaml
