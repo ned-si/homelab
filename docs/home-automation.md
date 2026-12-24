@@ -292,8 +292,8 @@ from local interfaces only:
   `tests/test_home_energy.py` holds the mapping.
 - Energy dashboard: `apps/home/config/energy-store.json` is written over
   `/config/.storage/energy` by the `config` init container on every start.
-  It has one solar source and two grid sources, `Tarif 1` (with the net
-  power) and `Tarif 2`, with no costs, and one individual device, the car
+  It has one solar source and two grid sources, `Tarif HT` (register 1,
+  with the net power) and `Tarif BT` (register 2), with no costs, and one individual device, the car
   (`sensor.voiture_energy_added`). A change made in the UI is lost at
   the next start; change the file in a PR instead.
 - The solar source is in the store before the bridge is online, so the
@@ -361,7 +361,6 @@ apart.
 | Réseau | Energy import tariff 1, tariff 2 | `sensor.reseau_energy_import_tariff_1`, `_2` | kWh, energy, total_increasing | 5 s |
 | Réseau | Energy export tariff 1, tariff 2 | `sensor.reseau_energy_export_tariff_1`, `_2` | kWh, energy, total_increasing | 5 s |
 | Réseau | Energy import, Energy export | `sensor.reseau_energy_import`, `sensor.reseau_energy_export` | kWh, totals, not recorded | 5 s |
-| Réseau | Tariff | `sensor.reseau_tariff` | enum, the active register | 5 s |
 | Réseau | Wi-Fi SSID | `sensor.reseau_wi_fi_ssid` | text, diagnostic: the reader is reachable | 5 s |
 | Utility meter | Solaire production journalière | `sensor.solaire_production_journaliere` | kWh, solar since Zurich midnight | with the solar total |
 | Utility meter | Solaire production mensuelle | `sensor.solaire_production_mensuelle` | kWh, solar since the start of the Zurich month | with the solar total |

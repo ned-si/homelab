@@ -45,7 +45,6 @@ READER = {
     ("Réseau", "Energy import tariff 2"): "sensor.reseau_energy_import_tariff_2",
     ("Réseau", "Energy export tariff 1"): "sensor.reseau_energy_export_tariff_1",
     ("Réseau", "Energy export tariff 2"): "sensor.reseau_energy_export_tariff_2",
-    ("Réseau", "Tariff"): "sensor.reseau_tariff",
     ("Réseau", "Wi-Fi SSID"): "sensor.reseau_wi_fi_ssid",
 }
 # Home Assistant utility meters on the solar total (configuration.yaml), for
@@ -115,12 +114,13 @@ def test_store_format():
               "number_energy_price", "stat_compensation", "entity_energy_price_export",
               "number_energy_price_export", "cost_adjustment_day"}
     # One source per tariff; the net power on the first only (Home Assistant
-    # rejects a power sensor in two grid sources).
+    # rejects a power sensor in two grid sources). Register 1 grows on weekdays
+    # 06:00-22:00 (HT), register 2 at night and at weekends (BT), #2634.
     assert set(grid[0]) == common | {"stat_rate"} and set(grid[1]) == common
     assert grid[0]["stat_rate"] == "sensor.reseau_power"
-    for n, g in enumerate(grid, 1):
+    for (n, name), g in zip(((1, "HT"), (2, "BT")), grid):
         assert (g["name"], g["stat_energy_from"], g["stat_energy_to"]) == (
-            f"Tarif {n}", f"sensor.reseau_energy_import_tariff_{n}", f"sensor.reseau_energy_export_tariff_{n}")
+            f"Tarif {name}", f"sensor.reseau_energy_import_tariff_{n}", f"sensor.reseau_energy_export_tariff_{n}")
         assert all(g[k] is None for k in ("stat_cost", "entity_energy_price", "number_energy_price",
                                           "stat_compensation", "entity_energy_price_export",
                                           "number_energy_price_export"))
