@@ -6,7 +6,10 @@
 #   check     decrypt evcc.yaml into a private temporary directory and run
 #             `evcc checkconfig` in the image pinned in apps/evcc/deployment.yaml
 #             (Docker on the Mac, no network). It only parses the file.
-#   edit      task secrets:edit on the sealed file, then check
+#   edit      task secrets:edit on the sealed file; when it changed, rename the
+#             Secret to evcc-config-<UTC time> and point the Deployment at it
+#             (evcc reads the file only at start: the new name rolls the pod
+#             once the new Secret exists), then check
 #   settings  set the loadpoint's minimum current to <minCurrent> A and the
 #             maximum to 15 A, through a port-forward to svc/evcc, and read
 #             both back. evcc 0.320 keeps them in evcc.db, not in evcc.yaml.
@@ -48,6 +51,18 @@ check() {
     fail "checkconfig failed"
   fi
 }
+rename() {
+  local name
+  name="evcc-config-$(date -u +%Y%m%d-%H%M%S)"
+  # shellcheck disable=SC1091
+  . ./scripts/lib/sops-age.sh && sops_age_env
+  sops set "$sealed" '["metadata"]["name"]' "\"$name\"" || fail "cannot rename the Secret in $sealed"
+  sed "s/^\( *secretName: \)evcc-config-[0-9-]*$/\1$name/" "$deployment" >"$deployment.tmp"
+  grep -q "secretName: $name\$" "$deployment.tmp" \
+    || { rm -f "$deployment.tmp"; fail "no secretName evcc-config-<time> in $deployment"; }
+  mv "$deployment.tmp" "$deployment"
+  echo "evcc-config: Secret $name; run task render before the PR"
+}
 settings() {
   local min=$1 port=17070 pf url state got_min got_max i
   [[ $min =~ ^[0-9]+$ ]] && [ "$min" -ge 1 ] && [ "$min" -le "$max_current" ] \
@@ -81,7 +96,10 @@ case $1 in
   edit)
     [ $# -eq 1 ] || usage
     need task
+    need sops
+    before=$(cksum <"$sealed")
     task secrets:edit -- "$sealed"
+    [ "$(cksum <"$sealed")" = "$before" ] || rename
     check
     ;;
   settings) [ $# -eq 2 ] || usage; settings "$2" ;;

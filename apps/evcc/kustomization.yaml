@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: evcc
 # evcc, the charge controller (docs/runbooks/car-charging.md, spec
-# solar-surplus-charging). Its config is the Secret evcc-config
+# solar-surplus-charging). Its config is the Secret evcc-config-<edit time>
 # (apps/secrets/evcc-config.sops.yaml); the Keycloak login in front of its UI
 # is sso.yaml.
 resources:

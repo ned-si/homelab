@@ -1075,3 +1075,23 @@ Why: a dead board loses no data. The volumes are on the NAS, the backups in
 S3, and each RK1 keeps its install on its own eMMC, so the modules move to
 the new board as they are. Rejected: a spare board, which shortens the
 outage to the swap but is bought to sit unused.
+
+## A sealed config change renames its Secret
+
+evcc reads its sealed `evcc.yaml` only at start. `scripts/evcc-config.sh
+edit` renames the Secret to `evcc-config-<UTC time of the edit>` and points
+the Deployment at the new name (2026-12-24, #2979). A config change then
+changes the Deployment, so the merge rolls the pod. If the `evcc` app syncs
+before `secrets-apps`, the new pod waits for its volume until the new Secret
+exists, and `secrets-apps` prunes the old one. `tests/test_evcc.py` fails
+when the name is older than the file's sops `lastmodified` by more than
+10 minutes, which catches a sealed edit without the rename.
+
+Why: a change to the sealed file alone updated the Secret but not the pod,
+and the change stayed unapplied until a manual restart (#2976).
+
+Rejected: a checksum annotation on the pod template (the two Applications
+sync independently, so the pod can roll before the Secret changes, the race
+[secrets.md](secrets.md#rotating-a-credential) notes for usage-exporter);
+Reloader (a new controller with write access to workloads, for one app); a
+manual `rollout restart` after the merge (the gap itself).

@@ -92,7 +92,7 @@ spec:
           items:
           - key: evcc.yaml
             path: evcc.yaml
-          secretName: evcc-config
+          secretName: evcc-config-20261224-235805
       - name: data
         persistentVolumeClaim:
           claimName: evcc-data

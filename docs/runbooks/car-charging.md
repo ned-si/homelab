@@ -47,8 +47,13 @@ the MQTT password and the wall charger's template.
    reach them. A config that evcc cannot load makes the pod crash-loop, so
    Argo CD reports the app degraded and the automatic rollback reverts the
    merge.
-4. When evcc is running, it reads the file only at start. After the
-   merge, run `kubectl -n evcc rollout restart deploy/evcc`.
+4. evcc reads the file only at start. When the sealed file changed,
+   `edit` renames the Secret to `evcc-config-<UTC time>` and points
+   `apps/evcc/deployment.yaml` at it: run `task render` and commit both.
+   The merge then rolls evcc, and the new pod waits until `secrets-apps`
+   has synced the new Secret. `tests/test_evcc.py` fails a sealed edit
+   without the rename. The rollout ends a fast session
+   ([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)).
 
 Never add devices, meters or vehicles in evcc's UI: they would live in
 `evcc.db`, outside git. List what evcc runs:
@@ -188,9 +193,9 @@ goes into a committed file. The `.example` shows the keys: `az` is the
 compass bearing minus 180 (0 south, -90 east, 90 west), `dec` the tilt
 from horizontal.
 
-Change it with `scripts/evcc-config.sh edit`. After the merge, restart
-evcc with `kubectl -n evcc rollout restart deploy/evcc`, not during a fast
-session ([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)).
+Change it as in [Change the config](#change-the-config); the merge
+restarts evcc, so not during a fast session
+([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)).
 Check it with the port-forward of [Charging defaults](#charging-defaults)
 and:
 
@@ -277,8 +282,8 @@ reduced one; `"currency": "CHF"`, `"smartCostLimit": null` and
 Fast mode (`now`) is set at runtime, in evcc's UI or with
 `script.charge_fast` or the select `Mode de charge` in Home Assistant. evcc applies the loadpoint's `mode`
 from `evcc.yaml` when it starts and when the car is unplugged, so an evcc
-restart (an image bump by Renovate, a pod moved to another node) ends a
-fast session. Pick fast again after the restart.
+restart (an image bump by Renovate, a config change, a pod moved to
+another node) ends a fast session. Pick fast again after the restart.
 
 ## evcc down for long
 
@@ -423,8 +428,7 @@ the car, which keeps its last current. To fix it:
 3. In `infrastructure/network-policies/59-evcc.yaml`, policy `evcc`, set
    the wall charger rule's `toCIDR` to `<address>/32`. Run `task render`.
    `tests/test_evcc.py` requires exactly one such rule.
-4. Put both changes in one PR. If evcc is running, restart it after the
-   merge: `kubectl -n evcc rollout restart deploy/evcc`.
+4. Put both changes in one PR; the merge restarts evcc.
 
 ## Rotate the MQTT password
 

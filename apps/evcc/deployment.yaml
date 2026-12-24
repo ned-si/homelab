@@ -79,9 +79,12 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        # evcc reads its config only at start. `scripts/evcc-config.sh edit`
+        # renames the Secret on every edit, so a config change rolls the pod,
+        # and the new pod waits until secrets-apps has synced the new Secret.
         - name: config
           secret:
-            secretName: evcc-config
+            secretName: evcc-config-20261224-235805
             items:
               - key: evcc.yaml
                 path: evcc.yaml
