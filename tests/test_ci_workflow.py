@@ -99,6 +99,18 @@ def test_image_provenance_workflow_is_read_only_and_triggered():
     assert uploads and uploads[0]["with"]["name"] == "image-provenance"
 
 
+def test_ci_nightly_workflow_dispatches_ci_only():
+    wf = yaml_json(REPO / ".github" / "workflows" / "ci-nightly.yaml")
+    on = wf["on"]
+    assert set(on) == {"schedule", "workflow_dispatch", "workflow_run"}
+    assert on["workflow_run"] == {"workflows": ["renovate-next"], "types": ["completed"], "branches": ["main"]}
+    assert wf["permissions"] == {}
+    (job,) = wf["jobs"].values()
+    assert job["permissions"] == {"contents": "read", "actions": "write"}
+    assert "github.event.workflow_run.event != 'workflow_run'" in job["if"]
+    assert any(s.get("run", "").strip() == "scripts/ci/ci-nightly.sh" for s in job["steps"])
+
+
 def test_each_cache_key_has_one_saving_job():
     """Every restored key is saved by one job, from its own restore step.
 

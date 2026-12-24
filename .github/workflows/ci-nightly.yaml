@@ -1,0 +1,43 @@
+---
+# ci-nightly: a full `ci` run on main at least every 24 hours
+# (docs/testing.md#2-static-ci), so drift (new advisories, upstream charts,
+# schema URLs) shows on days without a push. scripts/ci/ci-nightly.sh
+# dispatches `ci` only when no push or dispatched run started on main in that
+# time. A separate workflow, so the `ci` run list holds no runs that do
+# nothing: the dashboard's CI median counts every successful `ci` run.
+name: ci-nightly
+
+on:
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+  # GitHub drops many scheduled runs: renovate-next's runs started by a push
+  # or its own schedule check too (the fallback site-publish uses).
+  workflow_run:
+    workflows: [renovate-next]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-nightly
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    # The renovate-next runs a `ci` or renovate-render completion started
+    # are the bulk: skipped without a runner.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_run' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # dispatch ci.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/ci-nightly.sh

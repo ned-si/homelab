@@ -101,7 +101,7 @@ Change specs, active:
 | [api-keys-from-iac](api-keys-from-iac/) | 2026-12-23 | #715 | task 1: the seal script and the bootstrap prompt, then the Cloudflare tokens (tasks 2-3) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [chaos-experiments](chaos-experiments/) | 2026-12-23 | #733 | task 1: the runner in dry run, its rights and its admission policy, then the report, scheduled dry runs and docs, and live runs on a "yes" (tasks 2-4) |
-| [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | tasks 1-3: the scope classifier, the daily full run, the path-scoped jobs |
+| [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | tasks 2-3: the daily full run, the path-scoped jobs |
 | [cnpg-drain-on-upgrade](cnpg-drain-on-upgrade/) | 2026-12-23 | #741 | tasks 1-3: the maintenance script and its kind proof, then drained runs on homelab-w-1 and the control planes |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |

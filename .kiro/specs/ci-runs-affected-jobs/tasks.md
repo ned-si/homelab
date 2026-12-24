@@ -8,7 +8,7 @@ the PR of task n+1, task 3 by the closing PR. Task 3 needs task 1 on
 `main`: the `scope` job runs the base's `scripts/ci/ci_scope.py`. No task
 changes a GitHub setting or the cluster.
 
-- [ ] 1. The scope classifier and its tests, not wired. Areas:
+- [x] 1. The scope classifier and its tests, not wired (#2977). Areas:
       `scripts/ci/`, `tests/`. Model: claude-opus-5.5 high.
       Files: `scripts/ci/ci_scope.py` (new, mode 755, standard library
       only, its docstring links `docs/testing.md`; `SCOPES` in this
