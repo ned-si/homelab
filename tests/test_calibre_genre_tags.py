@@ -160,10 +160,11 @@ def test_failure_rolls_back(mod, tmp_path, monkeypatch):
     assert dirtied(db) == set()
 
 
-def test_job_runs_both_scripts(mod):
+def test_job_runs_every_script(mod):
     job = json.loads(subprocess.run(
         ["yq", "-o=json", "-I=0", 'select(.kind == "CronJob")', str(MANIFEST)],
         capture_output=True, text=True, check=True).stdout)
     c = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
-    assert c["command"] == ["sh", "-c", "python3 /scripts/language_tags.py && python3 /scripts/genre_tags.py"]
+    assert c["command"] == ["sh", "-c", "python3 /scripts/language_tags.py && python3 /scripts/genre_tags.py"
+                            " && python3 /scripts/series_entry_tags.py"]
     assert mod.DB == "/calibre-library/metadata.db"

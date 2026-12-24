@@ -6,7 +6,7 @@ namespace: books
 resources:
   - audiobookshelf.yaml
   - calibre-web.yaml
-  # Adds the EN, FR or ES tag to new imports (docs/books.md).
+  # Language, genre and series entry tags on new imports (docs/books.md).
   - language-tags.yaml
   # restic CronJobs for the config volumes and the ebook library, plus the
   # monthly prune.
