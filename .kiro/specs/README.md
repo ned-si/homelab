@@ -116,6 +116,7 @@ Change specs, active:
 | [public-pastebin](public-pastebin/) | 2026-12-23 | #2405 | tasks 1-7: the app, its public route, probe and SLO, usage alert, canary, portal tile, docs |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [read-only-root-filesystem](read-only-root-filesystem/) | 2026-12-23 | #1116 | tasks 1-2: the `ro-rootfs` check and the inventory script, then one namespace per task |
+| [selinux-enforcing](selinux-enforcing/) | 2026-12-23 | #737 | tasks 1-3: the denial report, the readiness rules and alerts, the CI rehearsal in enforcing mode |
 | [slo-unmeasured-time](slo-unmeasured-time/) | 2026-12-23 | #2260 | tasks 1-3: latency counts unmeasured time as slow, freshness counts a gap past 26 h, then the close |
 | [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 2 (tasks 9-12) once the grid reader and the solar bridge are in; stage 1's handoff: the first flash, the pairing and the supervised control test |
 | [talos-generator-replacement](talos-generator-replacement/) | 2026-12-23 | #2878 | tasks 1-3: talosctl beside talhelper with the proof, the node commands, the switch (before the Talos 1.15 window), then tasks 4-5 |
