@@ -184,18 +184,27 @@ boot() {
   # The Valkey Deployments have no readiness probe, so "rolled out" can come
   # before the server listens: up to 5 attempts, 3 s apart. Each attempt runs
   # a detached pod and reads its log once it has finished: `run --rm -i` loses
-  # the output when the pod exits before kubectl attaches.
+  # the output when the pod exits before kubectl attaches. The pod copies the
+  # Deployment's security contexts, so Pod Security restricted admits it.
   while read -r _ ns name; do
     img=$(kubectl -n "$ns" get "deployment/$name" -o jsonpath='{.spec.template.spec.containers[0].image}' < /dev/null)
     case "$img" in */valkey:*) ;; *) continue ;; esac
+    psc=$(kubectl -n "$ns" get "deployment/$name" -o jsonpath='{.spec.template.spec.securityContext}' < /dev/null)
+    csc=$(kubectl -n "$ns" get "deployment/$name" -o jsonpath='{.spec.template.spec.containers[0].securityContext}' < /dev/null)
+    [ -n "$psc" ] || psc='{}'
+    [ -n "$csc" ] || csc='{}'
     pong=0
     for try in 1 2 3 4 5; do
       pod="ping-$name-$try"
+      overrides=$(jq -cn --arg pod "$pod" --arg img "$img" --arg host "$name" \
+        --argjson psc "$psc" --argjson csc "$csc" \
+        '{spec: {securityContext: $psc, containers: [{name: $pod, image: $img,
+          command: ["valkey-cli", "-h", $host, "-p", "6379", "ping"], securityContext: $csc}]}}')
       kubectl -n "$ns" run "$pod" --image="$img" --restart=Never --quiet \
-        --command -- valkey-cli -h "$name" -p 6379 ping < /dev/null > /dev/null 2>&1 || true
+        --overrides="$overrides" < /dev/null > /dev/null 2>&1 || true
       phase=""
       for i in $(seq 1 30); do
-        phase=$(kubectl -n "$ns" get "pod/$pod" -o jsonpath='{.status.phase}' < /dev/null 2>/dev/null)
+        phase=$(kubectl -n "$ns" get "pod/$pod" -o jsonpath='{.status.phase}' < /dev/null 2>/dev/null || true)
         case "$phase" in Succeeded|Failed) break ;; esac
         sleep 2
       done
