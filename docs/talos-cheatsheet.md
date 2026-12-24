@@ -106,6 +106,30 @@ talosctl -n 192.168.1.240 apply-config -f talos/clusterconfig/homelab-homelab-w-
 | `staged` | Stores the config for the next boot; follow with `talosctl reboot` |
 | `try` | Applies live and reverts after `--timeout` (default 1m) unless re-applied |
 
+### Kubelet and control-plane changes
+
+Talos restarts the kubelet or the control-plane pod without a reboot. On
+the eMMC control planes that restart competes with etcd for the disk, so
+roll it out on a weekday during the day, one node at a time, never two
+control planes at once:
+
+1. From an up-to-date `main`: `task talos:genconfig`, then
+   `task talos:etcd-snapshot`.
+2. Before each node: all nodes Ready, `talosctl -n <cp-ip> etcd status`
+   shows one leader and no errors, and `talosctl -n <ip> mounts` shows
+   `/var` under 75% on that node.
+3. Dry run, `talosctl -n <ip> apply-config -f
+   talos/clusterconfig/homelab-<hostname>.yaml --dry-run`: every line of the
+   diff is a change merged to `main`, and it applies without a reboot.
+   Anything else: stop.
+4. `kubectl cordon <hostname>`, `task talos:apply -- <hostname>`.
+5. Check: the node runs the new values (`talosctl -n <ip> get
+   kubeletconfig -o yaml` for the kubelet), it is Ready, and `etcd status`
+   is healthy again. Then
+   `kubectl uncordon <hostname>`.
+6. The worker first (no etcd), then the control planes. Roll back with a
+   revert on `main` and the same steps.
+
 ### Talos and Kubernetes upgrades
 
 How it works, with no step for you:

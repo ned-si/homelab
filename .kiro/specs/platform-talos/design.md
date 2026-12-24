@@ -53,7 +53,7 @@ Recorded in the docs; not repeated here.
 | Drift detected in the cluster; no cluster credentials in GitHub; drift alerts, never auto-applies | [decisions.md](../../../docs/decisions.md#drift-detection-without-cluster-credentials-in-github) |
 | talhelper rather than the OpenTofu Talos provider | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | eMMC only, no NVMe until the wear trend says otherwise | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
-| Image GC from 70% to 60% | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
+| Image GC from 75% to 70%, 6 h minimum age, serial pulls | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | Workload isolation off (democratic-csi needs host `iscsid`) | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | Drift check holds an `os:admin` certificate, like tuppr | [talos.md](../../../docs/talos.md#why-it-is-like-this) |
 | SELinux labels on CSI volumes, `immich-data` excepted | [decisions.md](../../../docs/decisions.md#selinux-labels-on-csi-volumes) |
