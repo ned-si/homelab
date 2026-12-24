@@ -15,6 +15,8 @@ names do not become tags. Each file, one at a time:
   - otherwise uploaded with the tag through /api/documents/post_document/ and
     its consumption task followed to the result: created, duplicate, failed.
     A failed upload is not retried; the next run's checksum lookup decides.
+    A task that cannot be followed after an accepted upload fails as
+    `task lookup ...`, and later files with its content count as duplicates.
 
 The local report (CSV: path, status, document id, reason class, reason) goes
 to <import dir>/.reports/<source>-<UTC>.csv, or --report. Stdout has counts
@@ -151,8 +153,12 @@ def follow(api: Api, task_id: str, clock: Callable[[], float], sleep: Callable[[
             reason = result.get("error_message") or result.get("reason") or state
             return "failed", "", f"task {state}", str(reason)
         if clock() - start > timeout:
-            return "failed", "", "task timeout", f"no result after {int(timeout)} s"
+            return "failed", "", "task lookup timeout", f"no result after {int(timeout)} s"
         sleep(POLL_SECONDS)
+
+
+def error_kind(exc: ApiError) -> str:
+    return f"HTTP {exc.status}" if exc.status else "connection error"
 
 
 def import_source(api: Api, directory: Path, report: Path, limit: int | None = None,
@@ -184,12 +190,17 @@ def import_source(api: Api, directory: Path, report: Path, limit: int | None = N
                     row = ("duplicate", str(existing[0]["id"]), "", "already in Paperless")
                 else:
                     uploads += 1
-                    row = follow(api, api.upload(path, tag_id), clock, sleep)
-                if row[0] != "failed":
+                    task_id = api.upload(path, tag_id)
+                    try:
+                        row = follow(api, task_id, clock, sleep)
+                    except ApiError as exc:
+                        row = ("failed", "", f"task lookup {error_kind(exc)}", str(exc))
+                # Accepted but not followed: Paperless may still consume it,
+                # so a second upload of the same content could add a copy.
+                if row[0] != "failed" or row[2].startswith("task lookup"):
                     seen[digest] = rel
         except ApiError as exc:
-            kind = f"HTTP {exc.status}" if exc.status else "connection error"
-            row = ("failed", "", f"upload {kind}", str(exc))
+            row = ("failed", "", f"upload {error_kind(exc)}", str(exc))
         except OSError as exc:
             row = ("failed", "", "unreadable file", exc.strerror or str(exc))
         rows.append((rel, *row))

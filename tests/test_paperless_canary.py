@@ -17,7 +17,8 @@ NUMBER = "123456789012"
 class FakePaperless:
     """Consumes the upload after `index_after` searches; records every call."""
 
-    def __init__(self, upload_status=200, index_after=2, consumed=True, down_for=0):
+    def __init__(self, upload_status=200, index_after=2, consumed=True, down_for=0, listed=()):
+        self.listed = list(listed)
         self.upload_status = upload_status
         self.index_after = index_after
         self.consumed = consumed
@@ -45,10 +46,14 @@ class FakePaperless:
             return 200, json.dumps({"results": [{"id": 7}] if hit else []}).encode()
         if parts.path == "/api/documents/" and "title__iexact" in query:
             return 200, json.dumps({"results": [{"id": 7}] if self.consumed else []}).encode()
-        if method == "DELETE" and parts.path == "/api/documents/7/":
+        if parts.path == "/api/documents/" and "title__istartswith" in query:
+            assert query == {"title__istartswith": "canary ", "fields": "id,title,owner", "page_size": "100"}
+            return 200, json.dumps({"results": self.listed}).encode()
+        if method == "DELETE" and parts.path.startswith("/api/documents/"):
             return 204, b""
         if parts.path == "/api/trash/":
-            assert json.loads(data) == {"action": "empty", "documents": [7]}
+            body = json.loads(data)
+            assert body["action"] == "empty" and len(body["documents"]) == 1
             return 200, b'{"result": "OK"}'
         raise AssertionError(f"unexpected {method} {url}")
 
@@ -72,6 +77,36 @@ def run(fake, timeout=900):
 
 def removed(fake):
     return [(m, p) for m, p, _ in fake.calls if m == "DELETE" or p == "/api/trash/"]
+
+
+def test_leftover_of_an_earlier_run_is_removed_first(capsys):
+    fake = FakePaperless(index_after=0, listed=[
+        {"id": 5, "title": "canary 999999999999", "owner": 3},
+        {"id": 6, "title": "canary 111111111111", "owner": None},
+        {"id": 8, "title": "canary notes", "owner": 3},
+    ])
+    ok, _, reason = run(fake)
+    assert (ok, reason) == (True, "")
+    assert removed(fake) == [("DELETE", "/api/documents/5/"), ("POST", "/api/trash/"),
+                             ("DELETE", "/api/documents/7/"), ("POST", "/api/trash/")]
+    assert "leftovers: 1\n" in capsys.readouterr().out
+
+
+def test_failed_leftover_listing_fails_before_upload():
+    fake = FakePaperless()
+    real = fake.__call__
+
+    def transport(method, url, headers, data):
+        if "title__istartswith" in url:
+            return 500, b""
+        return real(method, url, headers, data)
+
+    clock = Clock()
+    api = canary.Api("http://paperless:8000", "t0k", transport=transport)
+    ok, _, reason = canary.run(api, NUMBER, b"%PDF-fake", 900, clock=clock, sleep=clock.sleep)
+    assert not ok
+    assert reason == "leftovers: GET /api/documents/: HTTP 500"
+    assert "/api/documents/post_document/" not in [p for _, p, _ in fake.calls]
 
 
 def test_found_measured_and_removed():
