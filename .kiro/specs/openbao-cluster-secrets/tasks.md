@@ -300,3 +300,46 @@ high; tasks 11 and 12 are docs and the close, Opus medium.
       opened or the reason not to roll out. [10.4; all]
 
 The last task closes the spec and #713.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 3: one major,
+three minor findings, no blocker).
+
+- A sealed OpenBao also pages `ArgoCDAppStillDegraded` (major; settled
+  in task 3, before task 8 creates the first `ExternalSecret`; then
+  tasks 4, 9 and 11). While OpenBao is sealed, the stores, the
+  `ExternalSecret`s and the `PushSecret` turn `Ready=False`, Argo CD
+  marks `mealie` and `keycloak` Degraded, and after 30 minutes
+  `ArgoCDAppStillDegraded` (`action: human`) pages for each, beside
+  `OpenBaoSealed`. The failure-mode row ("None") and the `cold-start.md`
+  paragraph are wrong as written. Pick one and record the other as the
+  rejected option:
+  - (a) Document the page: the failure-mode row, task 11's
+    `cold-start.md` paragraph and `docs/runbooks/alerts/OpenBaoSealed.md`
+    say the two app pages follow and the fix is the unseal; the
+    `ArgoCDAppStillDegraded` runbook points to OpenBaoSealed; task 9 and
+    Requirement 7.1 keep the seal under 25 minutes, and the preamble's
+    "the one expected alert" changes to match.
+  - (b) Remove the cause: custom Argo CD health checks in
+    `bootstrap/argocd-values.yaml` for `ExternalSecret`, `PushSecret`
+    and `SecretStore`, after the `batch_CronJob` precedent (never
+    synced: `Progressing`, then `Degraded`; `Ready=True`: `Healthy`;
+    `Ready=False` after a first sync: `Healthy` with the message, since
+    `ExternalSecretNotSynced` reports staleness), with an Argo CD health
+    test; task 9's 1 h wait becomes optional.
+  (a) is smaller; (b) matches Requirement 7 and "page only when a person
+  has to act".
+- Task 5's rerun of `openbao-config` has no trigger (minor; task 5). A
+  PostSync hook runs only on a sync, and a pod delete starts none. Task
+  5 starts a sync of Application `openbao` (Argo CD UI, by the operator
+  or by the agent when its brief allows Argo CD writes), and its PostSync
+  Job completes with only `ok` lines. The preamble's out-of-Argo writes
+  read "the checks of tasks 4, 5, 8 and 9".
+- The 1 h wait protects only the switch commit (minor; task 9,
+  Requirement 7.1). Auto-rollback reverts the newest commit of a Degraded
+  app under an hour old, which can be an unrelated merge. Precondition
+  at the start of the seal: `git log --since=1.hour origin/main --
+  apps/mealie platform/keycloak` is empty and no open PR touching those
+  paths has auto-merge on; otherwise wait until it merges and is 1 h
+  old.
