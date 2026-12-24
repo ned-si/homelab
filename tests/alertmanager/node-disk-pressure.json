@@ -1,0 +1,10 @@
+{
+  "description": "cp-3 has DiskPressure and the kubelet evicts a pod (2026-12-24): only the guard topic gets HomelabNodeDiskPressure, so auto-rollback reverts nothing; nothing reaches the phone.",
+  "alerts": [
+    {"alertname": "HomelabNodeDiskPressure", "severity": "warning", "node": "homelab-cp-3"},
+    {"alertname": "PodNotReady", "severity": "warning", "namespace": "home", "pod": "home-assistant-0", "node": "homelab-cp-3"},
+    {"alertname": "ArgoCDAppDegraded", "severity": "critical", "name": "home", "namespace": "home"}
+  ],
+  "notifications": ["ntfy-guard HomelabNodeDiskPressure"],
+  "uninhibited": ["ArgoCDAppDegraded", "HomelabNodeDiskPressure", "PodNotReady"]
+}

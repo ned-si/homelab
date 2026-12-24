@@ -1,8 +1,9 @@
 #!/bin/bash
 # scripts/pr-merge.sh against the fake gh of lib.sh and a local git origin:
 # the auto-merge flow, refusals, the freeze and its exemption, the revert
-# wait, the rebase and its push errors (#2775), gh's stderr hints (#1793),
-# and the rebase only on a conflict while main is not strict.
+# wait (not for a revert whose ci failed), the rebase and its push errors
+# (#2775), gh's stderr hints (#1793), and the rebase only on a conflict while
+# main is not strict.
 set -euo pipefail
 # shellcheck source=tests/bash/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -283,28 +284,69 @@ expect_eq "freeze unreadable while waiting -> auto-merge off" 1 "$(ncalls 'pr me
 
 echo "reverts"
 revert() { # <number> <created_at> [state]
-  echo "[{\"number\":$1,\"state\":\"${3:-open}\",\"created_at\":\"$2\",\"pull_request\":{\"url\":\"x\"}}]"
+  echo "{\"number\":$1,\"state\":\"${3:-open}\",\"created_at\":\"$2\",\"pull_request\":{\"url\":\"x\"}}"
 }
+reverts() { echo "[$(paste -sd , -)]"; } # revert lines on stdin -> the issues list
+revert_ci() { # <number> <head sha> <workflow run status> [conclusion]: the revert's head and ci
+  api_resp "$R/pulls/$1" 200 "$(prj head="$2")"
+  api_resp "$R/actions/workflows/ci.yaml/runs?head_sha=$2&event=pull_request&per_page=1" 200 "$(ci_runs "$3" "${4:-null}")"
+  [ -z "${4:-}" ] || api_resp "$R/commits/$2/check-runs?check_name=ci&per_page=100" 200 "$(ci_checks "${4//\"/}")"
+}
+RED_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+PENDING_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 setup revert-young
-api_seq "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z)" 200 '[]'
+api_seq "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z | reverts)" 200 '[]'
+revert_ci 990 "$PENDING_SHA" in_progress
 pulls "" "" "" "state=closed merged=true"
 run_merge 7
-expect_eq "young revert -> waited, then merged" 0 "$rc"
-expect_contains "young revert -> logged" "waiting for the revert #990" "$out"
+expect_eq "young revert, ci running -> waited, then merged" 0 "$rc"
+expect_contains "young revert, ci running -> logged" "waiting for the revert #990" "$out"
+setup revert-red
+api_resp "$REVERTS" 200 "$(revert 993 2026-11-27T11:50:00Z | reverts)"
+revert_ci 993 "$RED_SHA" completed '"failure"'
+pulls "" "" "state=closed merged=true"
+run_merge 7
+expect_eq "young revert, ci failed -> merged" 0 "$rc"
+expect_contains "young revert, ci failed -> logged" "ignoring revert #993: ci is failure on ${RED_SHA:0:7}" "$out"
+no "young revert, ci failed -> not waited for" "waiting for the revert" "$out"
+setup revert-red-and-pending
+api_seq "$REVERTS" 200 "$({ revert 993 2026-11-27T11:55:00Z; revert 990 2026-11-27T11:50:00Z; } | reverts)" 200 '[]'
+revert_ci 993 "$RED_SHA" completed '"failure"'
+revert_ci 990 "$PENDING_SHA" in_progress
+pulls "" "" "" "state=closed merged=true"
+run_merge 7
+expect_eq "a failed and a running revert -> waited, then merged" 0 "$rc"
+expect_contains "a failed and a running revert -> the failed one skipped" "ignoring revert #993: ci is failure" "$out"
+expect_contains "a failed and a running revert -> waits for the running one" "waiting for the revert #990" "$out"
+setup revert-rerun
+api_seq "$REVERTS" 200 "$(revert 993 2026-11-27T11:50:00Z | reverts)" 200 '[]'
+revert_ci 993 "$RED_SHA" in_progress '"failure"'
+pulls "" "" "" "state=closed merged=true"
+run_merge 7
+expect_eq "failed revert, ci rerun running -> waited, then merged" 0 "$rc"
+expect_contains "failed revert, ci rerun running -> waits" "waiting for the revert #993" "$out"
+setup revert-head-unreadable
+api_resp "$REVERTS" 200 "$(revert 993 2026-11-27T11:50:00Z | reverts)"
+api_resp "$R/pulls/993" 500 '{"message":"Server Error"}'
+rc=0; out=$(cd "$tmp/work" && PR_MERGE_NOW_EPOCH=$NOW_EPOCH PR_MERGE_READ_RETRIES=2 bash "$REPO_ROOT/scripts/pr-merge.sh" 7 2>&1) || rc=$?
+expect_eq "revert head unreadable -> exit 1" 1 "$rc"
+expect_contains "revert head unreadable -> said so" "cannot read the head of revert #993" "$out"
+expect_eq "revert head unreadable -> no pr merge" 0 "$(ncalls 'pr merge')"
 setup revert-stale
-api_resp "$REVERTS" 200 "$(revert 991 2026-11-27T10:40:00Z)"
+api_resp "$REVERTS" 200 "$(revert 991 2026-11-27T10:40:00Z | reverts)"
 pulls "" "" "state=closed merged=true"
 run_merge 7
 expect_eq "stale revert -> merged" 0 "$rc"
 expect_contains "stale revert -> logged" "ignoring stale revert #991 (opened 2026-11-27T10:40:00Z)" "$out"
 setup revert-closed
-api_resp "$REVERTS" 200 "$(revert 992 2026-11-27T11:50:00Z closed)"
+api_resp "$REVERTS" 200 "$(revert 992 2026-11-27T11:50:00Z closed | reverts)"
 pulls "" "" "state=closed merged=true"
 run_merge 7
 expect_eq "closed revert -> merged" 0 "$rc"
 no "closed revert -> not waited for" "waiting for the revert" "$out"
 setup revert-freeze
-api_resp "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z)"
+api_resp "$REVERTS" 200 "$(revert 990 2026-11-27T11:50:00Z | reverts)"
+revert_ci 990 "$PENDING_SHA" in_progress
 api_seq "$FREEZE" 404 '{}' 404 '{}' 200 '{"name":"MERGE_FREEZE","value":"stop"}'
 run_merge 7
 expect_eq "freeze set during the revert wait -> exit 2" 2 "$rc"

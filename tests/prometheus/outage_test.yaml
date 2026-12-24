@@ -110,6 +110,38 @@ tests:
                 `talosctl -n <node IP> dmesg`, then power-cycle it from the
                 BMC (docs/runbooks/node-power-cycle.md).
 
+  # cp-3 has DiskPressure from minute 10 to 15 (the kubelet's 5-minute
+  # transition period, 2026-12-24); cp-2 a one-sample blip at minute 5.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{node="homelab-cp-3", condition="DiskPressure", status="true"}'
+        values: '0x9 1x5 0x10'
+      - series: 'kube_node_status_condition{node="homelab-cp-2", condition="DiskPressure", status="true"}'
+        values: '0x4 1 0x19'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: HomelabNodeDiskPressure
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HomelabNodeDiskPressure
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HomelabNodeDiskPressure
+        exp_alerts:
+          - exp_labels:
+              node: homelab-cp-3
+              severity: warning
+              action: auto
+            exp_annotations:
+              summary: Node homelab-cp-3 has DiskPressure
+              description: >-
+                The kubelet on homelab-cp-3 reports DiskPressure and may
+                evict pods. auto-rollback reverts nothing while this fires.
+                Check `kubectl describe node homelab-cp-3`.
+      - eval_time: 17m
+        alertname: HomelabNodeDiskPressure
+        exp_alerts: []
+
   # The iSCSI port drops at minute 5; another internal target is not the NAS.
   - interval: 1m
     input_series:

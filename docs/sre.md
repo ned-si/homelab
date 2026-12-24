@@ -246,8 +246,9 @@ volume filling up becomes `PersistentVolumeNearlyFull`, a worn eMMC
 
 INFO (`action: auto`): `SLOErrorBudgetBurnFast` and `SLOErrorBudgetBurnSlow`
 (most burns end with a restart or a revert), `HomelabNodeNotReady` (a node
-rebooting for an upgrade) and `HomelabNASUnreachable` (a switch flap), which
-also feed the outage guard; `ArgoCDAppDegraded`, `ArgoCDSyncFailed` and
+rebooting for an upgrade), `HomelabNodeDiskPressure` (the kubelet evicting
+pods) and `HomelabNASUnreachable` (a switch flap), which also feed the outage
+guard; `ArgoCDAppDegraded`, `ArgoCDSyncFailed` and
 `ArgoCDAppOutOfSync` (auto-rollback and self-heal); `ServiceHasNoReadyBackend`,
 `StatefulSetHasNoReadyReplica`, `PodStuckNotRunning`, `PodPendingTooLong`,
 `PodNotReady`; `VulnScanTrackedByRenovate` (a vulnerability in our own
@@ -281,9 +282,9 @@ What quiet hours do not cover:
   night touch would never notify, and an intruder's hours matter.
 - healthchecks.io posts to ntfy directly when the heartbeat stops, so a dead
   cluster or a dead house internet still notifies at night.
-- `HomelabNodeNotReady` and `HomelabNASUnreachable` also go, unmuted, to a
-  second topic (`ntfy-guard-url`, the topic plus `-guard`) that nobody
-  subscribes to. The auto-rollback outage guard reads it, so it keeps
+- `HomelabNodeNotReady`, `HomelabNodeDiskPressure` and `HomelabNASUnreachable`
+  also go, unmuted, to a second topic (`ntfy-guard-url`, the topic plus
+  `-guard`) that nobody subscribes to. The auto-rollback outage guard reads it, so it keeps
   holding reverts back during a night-time outage.
 
 Inhibition hides the causes behind the alert that notified:

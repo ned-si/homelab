@@ -31,6 +31,18 @@ spec:
       labels:
         action: auto
         severity: critical
+    - alert: HomelabNodeDiskPressure
+      annotations:
+        description: The kubelet on {{ $labels.node }} reports DiskPressure and may
+          evict pods. auto-rollback reverts nothing while this fires. Check `kubectl
+          describe node {{ $labels.node }}`.
+        summary: Node {{ $labels.node }} has DiskPressure
+      expr: max by (node) (kube_node_status_condition{condition="DiskPressure", status="true"})
+        == 1
+      for: 2m
+      labels:
+        action: auto
+        severity: warning
     - alert: HomelabNodeDown
       annotations:
         description: '{{ $labels.node }} did not come back on its own. Check `talosctl

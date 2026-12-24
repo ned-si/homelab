@@ -619,8 +619,9 @@ it is long, random and only in SOPS. Hosted ntfy.sh, not a self-hosted ntfy,
 so a notification can still leave when the cluster or the NAS is in trouble.
 Nothing goes to this topic from 23:00 to 08:00 Europe/Zurich
 ([quiet hours](sre.md#quiet-hours)). Key `ntfy-guard-url` (the same topic
-plus `-guard`) gets `HomelabNodeNotReady` and `HomelabNASUnreachable` at any
-hour, for the auto-rollback outage guard; do not subscribe to it.
+plus `-guard`) gets `HomelabNodeNotReady`, `HomelabNodeDiskPressure` and
+`HomelabNASUnreachable` at any hour, for the auto-rollback outage guard; do
+not subscribe to it.
 
 ntfy formats the message itself: the receiver sends `X-Template: yes` and Go
 templates in `X-Title`, `X-Message` and `X-Priority`

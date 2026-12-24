@@ -413,7 +413,8 @@ and a lock on the Mac).
 The outage guard (`scripts/ci/auto-rollback-guard.sh`) waits 5 minutes, then
 holds the revert back when 3 or more apps failed within 10 minutes (counted
 from this workflow's runs, named `auto-rollback <app>`), a node is NotReady or
-the NAS is unreachable (`HomelabNodeNotReady`, `HomelabNASUnreachable` in
+has DiskPressure, or the NAS is unreachable (`HomelabNodeNotReady`,
+`HomelabNodeDiskPressure`, `HomelabNASUnreachable` in
 `platform/kube-prometheus-stack/routes/outage-alerts.yaml`, read from the
 ntfy.sh guard topic, the Actions secret `NTFY_TOPIC` plus `-guard`, which
 quiet hours do not mute). In an outage every app

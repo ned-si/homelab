@@ -404,6 +404,12 @@ expect_contains "no topic: warned" "NTFY_TOPIC is not set" "$(cat "$tmp/guard.er
 out=$(guard RUNS='auto-rollback immich' NTFY_TOPIC=t \
   NTFY_MSGS="$(msg 100 'CRITICAL: HomelabNodeNotReady'; msg 200 'Warning: SLOErrorBudgetBurnSlow')")
 expect_eq "node alert firing: outage" "HomelabNodeNotReady is firing" "$out"
+out=$(guard RUNS='auto-rollback home' NTFY_TOPIC=t \
+  NTFY_MSGS="$(msg 100 'Resolved: HomelabNodeNotReady'; msg 200 'Warning: HomelabNodeDiskPressure')")
+expect_eq "disk pressure firing: outage" "HomelabNodeDiskPressure is firing" "$out"
+out=$(guard RUNS='auto-rollback home' NTFY_TOPIC=t \
+  NTFY_MSGS="$(msg 100 'Warning: HomelabNodeDiskPressure'; msg 200 'Resolved: HomelabNodeDiskPressure')")
+expect_eq "disk pressure resolved: no outage" "" "$out"
 
 out=$(guard RUNS='auto-rollback immich' NTFY_TOPIC=t \
   NTFY_MSGS="$(msg 300 'Resolved: HomelabNASUnreachable'; msg 100 'CRITICAL: HomelabNASUnreachable')")
