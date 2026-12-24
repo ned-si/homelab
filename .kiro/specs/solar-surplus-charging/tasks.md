@@ -230,10 +230,10 @@ as AC.
       `watch_charge_solar` and `watch_charge_fast` call the scripts of
       11c, a new `watch_charge_plan`, `tests/test_home_watch.py`. Check:
       AC 20. [2.3] (#2987)
-- [ ] 11e. Who does what, branch `docs/charging-who-does-what`, title
+- [x] 11e. Who does what, branch `docs/charging-who-does-what`, title
       `docs(home): who does what between evcc, HA and Grafana`: the
       section in `docs/home-automation.md`, the runbook's summary and its
-      link, the ticks of 11b-11e. [2.3, 2.5]
+      link, the ticks of 11b-11e. [2.3, 2.5] (#2996)
 - [ ] 12. Close the spec, branch `docs/close-solar-surplus-charging`:
       fold the requirements that hold into the area spec `media-home`
       and the decisions into `docs/home-automation.md` ("Why it is like
