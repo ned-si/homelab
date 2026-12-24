@@ -234,12 +234,23 @@ watch_charge_stop:
       data:
         option: "off"
 
+# The lamps sensor.lights_on counts: no Hue group (it would drive every lamp
+# in it) and nothing labelled "Wall switch only"
+# (docs/home-automation.md#wall-switch-only-lamps).
 watch_lights_all_off:
   alias: "Lights: all off"
   icon: mdi:lightbulb-group-off
   mode: single
   max_exceeded: silent
+  variables:
+    lamps: >-
+      {{ states.light | selectattr('state', 'eq', 'on')
+         | rejectattr('attributes.is_hue_group', 'eq', true)
+         | rejectattr('entity_id', 'in', label_entities('wall_switch_only'))
+         | map(attribute='entity_id') | list }}
   sequence:
+    - condition: template
+      value_template: "{{ lamps | count > 0 }}"
     - action: light.turn_off
       target:
-        entity_id: all
+        entity_id: "{{ lamps }}"

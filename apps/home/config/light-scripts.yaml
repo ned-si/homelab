@@ -102,8 +102,9 @@ lights_staircase_off_later:
       target:
         entity_id: light.staircase_hallway
 
-# The night ball and the night table in the kids' room keep their state:
-# they are in no house zone.
+# The night ball in the kids' room keeps its state: it is in no house zone.
+# No script drives a lamp labelled "Wall switch only"
+# (docs/home-automation.md#wall-switch-only-lamps).
 lights_goodnight:
   alias: "Lights: goodnight"
   icon: mdi:weather-night
@@ -119,5 +120,3 @@ lights_goodnight:
           - light.upstairs
           - light.downstairs
           - light.staircase_hallway
-          - light.hue_ambiance_candle_1
-          - light.hue_ambiance_candle_2

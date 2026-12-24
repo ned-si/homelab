@@ -87,12 +87,15 @@ template:
         device_class: temperature
         state_class: measurement
       # For the dashboards and their statistics. Hue room and zone groups
-      # are left out: they repeat their lamps.
+      # are left out: they repeat their lamps. So are the wall-switch-only
+      # lamps, which no all-off turns off.
       - name: Lights on
         unique_id: lights_on
         state: >-
           {{ states.light | selectattr('state', 'eq', 'on')
-             | rejectattr('attributes.is_hue_group', 'eq', true) | list | count }}
+             | rejectattr('attributes.is_hue_group', 'eq', true)
+             | rejectattr('entity_id', 'in', label_entities('wall_switch_only'))
+             | list | count }}
         state_class: measurement
       # The charging choice from evcc's mode and plan (evcc-scripts.yaml).
       - name: Charge choice

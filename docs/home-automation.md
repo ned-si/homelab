@@ -78,7 +78,8 @@ flowchart LR
   lost at the next start: add the card to `cards.yaml` in a PR instead.
   Renovate updates the version and the SHA-256 together, after 3 days.
 - `sensor.lights_on` (template in `configuration.yaml`) counts the lamps
-  that are on, without the Hue room and zone groups; it has statistics.
+  that are on, without the Hue room and zone groups and the
+  [wall-switch-only lamps](#wall-switch-only-lamps); it has statistics.
 - The car dashboard leaves out the car's risky controls (locks, openings,
   horn, lights, software updates, alarm mode, key pairing). The
   auto-generated Overview skips hidden entities, so the `config` init
@@ -118,9 +119,34 @@ flowchart LR
   `script.lights_staircase_off_later` with `script.turn_on`, which does not
   wait; that helper turns the staircase off 3 minutes later, and a second
   Bedtime restarts the 3 minutes. Goodnight cancels it.
-- Goodnight leaves the night lamps alone: they are in no house zone.
+- Goodnight leaves the night ball alone: it is in no house zone.
+- All off turns off the lamps `sensor.lights_on` counts, one by one: no
+  Hue group, nothing labelled Wall switch only.
 - The lamps and scenes each script may touch are listed in
   `tests/test_home_lights.py`; a new target needs that list changed too.
+
+### Wall-switch-only lamps
+
+Some lamps are switched by their wall switch only; they sit in their own
+Hue room, kept for changing their colour or strength in the Hue app. With
+the wall switch off they are unreachable, which is expected, not a fault.
+
+- In Home Assistant they carry the label Wall switch only
+  (`wall_switch_only`), and so do the Hue groups and scenes that would
+  drive them. They stay visible: the Lights dashboard's last section,
+  Wall switch only, switches them by hand. The label lives in the entity
+  registry (`/config/.storage`), not in git: the lamps are named after
+  rooms.
+- Everything resolves the label at runtime with
+  `label_entities('wall_switch_only')`: `sensor.lights_on`, the watch's all
+  off, and the dashboards' lights-on line, Needs attention, the Lights
+  dashboard's Unavailable list and the System dashboard's Unavailable
+  entities. The dashboard builder keeps labelled lamps and every group
+  that holds one out of the rooms, the scenes and the All lights off
+  button.
+- No light button names them (`tests/test_home_lights.py`). To give a lamp
+  back to the scripts and the all off, remove the label in Settings,
+  Entities.
 
 ## Login
 
