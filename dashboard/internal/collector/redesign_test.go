@@ -326,17 +326,86 @@ func TestMergedPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(prs) != 250 || e.fake.graphql != 3 {
-		t.Errorf("mergedPRs() = %d pull requests in %d pages, want 250 in 3", len(prs), e.fake.graphql)
+	// Four empty slices, then the last one in three pages.
+	if len(prs) != 250 || e.fake.graphql != 7 {
+		t.Errorf("mergedPRs() = %d pull requests in %d pages, want 250 in 7", len(prs), e.fake.graphql)
 	}
-	for n := range 751 {
-		e.fake.prs = append(e.fake.prs, fakePR{Title: fmt.Sprint(n)})
+}
+
+// The window is searched in 7-day slices, so a month above the search cap
+// of 1,000 is counted in full, each pull request once.
+func TestMergedSlices(t *testing.T) {
+	e := doraEnv(t)
+	start := doraNow.In(snapshot.Zurich).AddDate(0, 0, -snapshot.Days)
+	// 1,019 merges, as on 2026-12-24, and one on the boundary of two slices.
+	for n := range 1019 {
+		m := doraNow.Add(-time.Duration(n+1) * 41 * time.Minute)
+		e.fake.prs = append(e.fake.prs, fakePR{Title: fmt.Sprint(n), CreatedAt: m.Add(-time.Hour), MergedAt: m})
 	}
-	if _, err := e.c.GitHub.mergedPRs(t.Context(), doraNow.AddDate(0, 0, -30), doraNow); err == nil {
-		t.Error("mergedPRs() above 1000 results = nil error, want an error, not an undercount")
+	e.fake.prs = append(e.fake.prs, fakePR{Title: "boundary", CreatedAt: start, MergedAt: start.Add(mergedSlice)})
+	prs, err := e.c.GitHub.mergedPRs(t.Context(), start, doraNow)
+	if err != nil {
+		t.Fatalf("mergedPRs() with 1,020 merges = %v, want them all", err)
 	}
-	if e.c.Cycle(t.Context()) {
-		t.Error("Cycle() with 1001 merged pull requests = true, want the project block failed and no push")
+	if len(prs) != 1020 {
+		t.Errorf("mergedPRs() = %d pull requests, want 1020", len(prs))
+	}
+	want := []string{
+		"2026-10-21T15:00:00Z..2026-10-28T14:59:59Z",
+		"2026-10-28T15:00:00Z..2026-11-04T14:59:59Z",
+		"2026-11-04T15:00:00Z..2026-11-11T14:59:59Z",
+		"2026-11-11T15:00:00Z..2026-11-18T14:59:59Z",
+		"2026-11-18T15:00:00Z..2026-11-20T15:59:59Z",
+	}
+	if diff := cmp.Diff(want, e.fake.searches); diff != "" {
+		t.Errorf("searched ranges mismatch (-want +got):\n%s", diff)
+	}
+	if got := *e.push(t).Project.LeadTimeCount; got != 1020 {
+		t.Errorf("lead_time_count = %d, want 1020", got)
+	}
+}
+
+// A slice above the search cap fails the DORA figures rather than
+// undercount; on a first refresh the block is pushed with them null.
+func TestMergedCap(t *testing.T) {
+	e := doraEnv(t)
+	for n := range searchCap + 1 {
+		e.fake.prs = append(e.fake.prs, fakePR{Title: fmt.Sprint(n), CreatedAt: doraNow.Add(-2 * time.Hour), MergedAt: doraNow.Add(-time.Hour)})
+	}
+	if _, err := e.c.GitHub.mergedPRs(t.Context(), doraNow.AddDate(0, 0, -30), doraNow); err == nil || !strings.Contains(err.Error(), "search cap") {
+		t.Errorf("mergedPRs() with a slice of 1,001 = %v, want the cap error, not an undercount", err)
+	}
+	p := e.push(t).Project
+	if p.LeadTimeSeconds != nil || p.LeadTimeCount != nil || p.PRsMerged30d == 0 || p.CIMedianSeconds30d == nil {
+		t.Errorf("first refresh above the cap: lead time %v count %v, prs_merged_30d %d, ci median %v; want null DORA figures and the rest kept",
+			p.LeadTimeSeconds, p.LeadTimeCount, p.PRsMerged30d, p.CIMedianSeconds30d)
+	}
+}
+
+// A first refresh whose DORA figures fail pushes the block with them null;
+// the next refresh fills them and a later failure keeps the last value.
+func TestDORAFailsFirstRefresh(t *testing.T) {
+	e := doraEnv(t)
+	m := doraNow.Add(-48 * time.Hour)
+	e.fake.prs = []fakePR{{Title: "a", CreatedAt: m.Add(-time.Hour), MergedAt: m, Files: []string{"docs/x.md"}}}
+	e.fake.graphqlFail = true
+	p := e.push(t).Project
+	if p.LeadTimeSeconds != nil || p.LeadTimeCount != nil || p.FailedChanges30d != nil || p.ChangeFailureRate != nil ||
+		p.Incidents30d != nil || p.RestoreSeconds != nil || p.Rework != nil {
+		t.Errorf("first refresh with GraphQL failing: DORA figures %+v, want null", p)
+	}
+	if p.PRsMerged30d == 0 || p.CIMedianSeconds30d == nil {
+		t.Errorf("first refresh with GraphQL failing: prs_merged_30d %d, ci median %v, want both kept", p.PRsMerged30d, p.CIMedianSeconds30d)
+	}
+	e.fake.graphqlFail = false
+	e.c.nextProject = time.Time{}
+	if got := e.push(t).Project.LeadTimeSeconds; got == nil || *got != 3600 {
+		t.Errorf("lead_time_seconds after the next refresh = %v, want 3600", got)
+	}
+	e.fake.graphqlFail = true
+	e.c.nextProject = time.Time{}
+	if got := e.push(t).Project.LeadTimeSeconds; got == nil {
+		t.Error("lead_time_seconds after a later failure = null, want the last value")
 	}
 }
 

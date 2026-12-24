@@ -100,16 +100,16 @@ func mustUTC(t *testing.T, s string) time.Time {
 	return v
 }
 
-// A slice at the runs API's cap of 1,000 results fails the project block,
-// rather than an undercount.
+// A slice at the runs API's cap of 1,000 results fails the CI median rather
+// than undercount; on a first refresh the block is pushed with it null.
 func TestCIMedianCap(t *testing.T) {
 	e := doraEnv(t)
 	day := doraNow.Add(-3 * 24 * time.Hour)
 	for k := range runsCap {
 		e.fake.ciRuns = append(e.fake.ciRuns, fakeRun{day.Add(time.Duration(k) * time.Minute), 300})
 	}
-	if e.c.Cycle(t.Context()) {
-		t.Error("Cycle() with a slice of 1,000 runs = true, want the project block failed and no push")
+	if p := e.push(t).Project; p.CIMedianSeconds30d != nil || p.LeadTimeCount == nil {
+		t.Errorf("first refresh at the runs cap: median = %v, lead_time_count = %v, want null and the rest kept", p.CIMedianSeconds30d, p.LeadTimeCount)
 	}
 	if _, _, err := e.c.readProject(t.Context(), doraNow); err == nil || !strings.Contains(err.Error(), "cap") {
 		t.Errorf("readProject() = %v, want the cap error", err)

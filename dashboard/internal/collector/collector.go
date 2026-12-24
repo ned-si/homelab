@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -264,16 +265,18 @@ func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
 	}
 	c.observe(ctx, "project", start, err, source, c.project != nil)
 	var rl *RateLimitError
-	switch {
-	case errors.As(err, &rl):
+	if errors.As(err, &rl) {
 		c.nextProject = rl.Reset.Add(rateLimitMargin)
+	}
+	switch {
 	case errors.Is(err, ErrTokenRejected):
 		// No anonymous fallback: it would hide an expired token.
 		c.Logger.ErrorContext(ctx, "github token rejected")
 		c.Metrics.TokenValid.Set(0)
-	case err == nil, c.project == nil && ciMedianOnly(err):
-		// A first refresh that lost only the CI median keeps the block with
-		// that figure null, so the site is not empty until the next refresh.
+	case err == nil, c.project == nil && nullable(err):
+		// A first refresh that lost only figures that may be null keeps the
+		// block with them null, so the snapshot is not withheld until a
+		// refresh succeeds.
 		c.project = &p
 		if hasToken {
 			c.Metrics.TokenValid.Set(1)
@@ -286,12 +289,13 @@ func (c *Collector) refreshProject(ctx context.Context, now time.Time) {
 // readProject reads the project block for the 30 days ending at end. With
 // the token it adds the DORA figures and the CI median; without, it keeps
 // the last ones for an hour, then leaves them null. On an error it names the
-// source that failed.
+// source that failed; when nullable(err), p is complete but for the failed
+// figures, which are null.
 func (c *Collector) readProject(ctx context.Context, end time.Time) (snapshot.Project, string, error) {
 	start := end.In(snapshot.Zurich).AddDate(0, 0, -snapshot.Days)
 	p, err := c.GitHub.Project(ctx, start, end)
 	var ciErr error
-	if ciMedianOnly(err) {
+	if nullable(err) {
 		ciErr, err = err, nil
 	}
 	if err != nil {
@@ -303,20 +307,43 @@ func (c *Collector) readProject(ctx context.Context, end time.Time) (snapshot.Pr
 		}
 		return p, "", nil
 	}
+	source := "github"
 	prs, err := c.GitHub.mergedPRs(ctx, start, end)
-	if err != nil {
-		return p, "github", err
+	var firings []interval
+	if err == nil {
+		if firings, err = alertFirings(ctx, c.Prometheus, start, end); err != nil {
+			source = "prometheus"
+		}
 	}
-	firings, err := alertFirings(ctx, c.Prometheus, start, end)
-	if err != nil {
-		return p, "prometheus", err
+	if err == nil {
+		setDORA(&p, prs, firings, start, end)
+		c.doraAt = end
+	} else if !nullable(err) {
+		return p, source, err
 	}
-	setDORA(&p, prs, firings, start, end)
-	c.doraAt = end
-	if ciErr != nil {
-		return p, "github", ciErr
+	if err = errors.Join(err, ciErr); err != nil {
+		return p, source, err
 	}
 	return p, "", nil
+}
+
+// nullableFigures are the figures a first refresh may leave null: the
+// CI median and the DORA figures, which need the token.
+var nullableFigures = []string{"ci_median_seconds_30d", "lead_time_seconds", "restore_seconds"}
+
+// nullable reports whether err is only failures of nullableFigures, not
+// of the counts the block needs nor a rejected token.
+func nullable(err error) bool {
+	if err == nil || errors.Is(err, ErrTokenRejected) {
+		return false
+	}
+	for _, e := range splitErrors(err) {
+		var fe *figureError
+		if !errors.As(e, &fe) || !slices.Contains(nullableFigures, fe.figure) {
+			return false
+		}
+	}
+	return true
 }
 
 // validate encodes s and runs snapshot.Validate on the exact bytes that

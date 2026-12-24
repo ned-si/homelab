@@ -23,6 +23,9 @@ const (
 	// searchCap is the most results GitHub's search returns; above it the
 	// figures would undercount, so the refresh fails instead.
 	searchCap = 1000
+	// mergedSlice is the span of one search of the merged pull requests,
+	// so each stays under searchCap (about 250 a week in 2026-12).
+	mergedSlice = 7 * 24 * time.Hour
 	// syncWithin is how long after its merge a deploying pull request may
 	// get its first argocd/* status; later ones are left out for good.
 	syncWithin = 24 * time.Hour
@@ -160,7 +163,9 @@ type graphQLPage struct {
 }
 
 // mergedPRs returns the pull requests merged into main from start, inclusive,
-// to end, exclusive, through the GraphQL API, which needs the token.
+// to end, exclusive, through the GraphQL API, which needs the token. It
+// searches in slices of mergedSlice, as one search of the window would
+// reach the search cap.
 func (g *GitHub) mergedPRs(ctx context.Context, start, end time.Time) ([]merged, error) {
 	token, err := g.token()
 	if err != nil {
@@ -169,6 +174,24 @@ func (g *GitHub) mergedPRs(ctx context.Context, start, end time.Time) ([]merged,
 	if token == "" {
 		return nil, &figureError{"lead_time_seconds", errNoToken}
 	}
+	var out []merged
+	for s := start; s.Before(end); s = s.Add(mergedSlice) {
+		e := s.Add(mergedSlice)
+		if e.After(end) {
+			e = end
+		}
+		prs, err := g.mergedIn(ctx, token, s, e)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, prs...)
+	}
+	return out, nil
+}
+
+// mergedIn pages through one search of the pull requests merged from
+// start, inclusive, to end, exclusive.
+func (g *GitHub) mergedIn(ctx context.Context, token string, start, end time.Time) ([]merged, error) {
 	search := fmt.Sprintf("repo:%s is:pr is:merged base:%s merged:%s..%s", g.Repo, mergedBase, utc(start), utc(end.Add(-time.Second)))
 	var out []merged
 	var after *string
@@ -190,7 +213,7 @@ func (g *GitHub) mergedPRs(ctx context.Context, start, end time.Time) ([]merged,
 		s := page.Data.Search
 		if s.IssueCount > searchCap {
 			return nil, &figureError{"lead_time_seconds",
-				fmt.Errorf("%d pull requests merged, above the search cap of %d", s.IssueCount, searchCap)}
+				fmt.Errorf("%d pull requests merged from %s, above the search cap of %d", s.IssueCount, utc(start), searchCap)}
 		}
 		for _, n := range s.Nodes {
 			m := merged{title: n.Title, createdAt: n.CreatedAt, mergedAt: n.MergedAt}

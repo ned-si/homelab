@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -62,6 +63,10 @@ type fake struct {
 	prs       []fakePR
 	runs      []map[string]any
 	graphql   int
+	// searches are the merged ranges of the GraphQL searches; graphqlFail
+	// answers them with a server error.
+	searches    []string
+	graphqlFail bool
 
 	// Version 6: the successful runs the CI median lists; nil answers
 	// three runs to every listing.
@@ -488,13 +493,35 @@ func (f *fake) graphQLReply(w http.ResponseWriter, r *http.Request, reply func(i
 		reply(http.StatusBadRequest, nil)
 		return
 	}
+	if f.graphqlFail {
+		reply(http.StatusInternalServerError, map[string]string{"message": "boom"})
+		return
+	}
+	// Only the pull requests merged in the searched range, as GitHub does.
+	_, span, _ := strings.Cut(req.Variables.Q, "merged:")
+	from, to, _ := strings.Cut(span, "..")
+	start, err1 := time.Parse(time.RFC3339, from)
+	end, err2 := time.Parse(time.RFC3339, to)
+	if err := errors.Join(err1, err2); err != nil {
+		reply(http.StatusBadRequest, nil)
+		return
+	}
+	if req.Variables.After == nil {
+		f.searches = append(f.searches, span)
+	}
+	var prs []fakePR
+	for _, p := range f.prs {
+		if !p.MergedAt.Before(start) && !p.MergedAt.After(end) {
+			prs = append(prs, p)
+		}
+	}
 	first := 0
 	if req.Variables.After != nil {
 		first, _ = strconv.Atoi(*req.Variables.After)
 	}
-	last := min(first+100, len(f.prs))
+	last := min(first+100, len(prs))
 	var nodes []any
-	for _, p := range f.prs[first:last] {
+	for _, p := range prs[first:last] {
 		var labels, files, contexts []any
 		for _, l := range p.Labels {
 			labels = append(labels, map[string]any{"name": l})
@@ -514,8 +541,8 @@ func (f *fake) graphQLReply(w http.ResponseWriter, r *http.Request, reply func(i
 		})
 	}
 	reply(http.StatusOK, map[string]any{"data": map[string]any{"search": map[string]any{
-		"issueCount": len(f.prs),
-		"pageInfo":   map[string]any{"hasNextPage": last < len(f.prs), "endCursor": strconv.Itoa(last)},
+		"issueCount": len(prs),
+		"pageInfo":   map[string]any{"hasNextPage": last < len(prs), "endCursor": strconv.Itoa(last)},
 		"nodes":      nodes,
 	}}})
 }

@@ -211,14 +211,11 @@ func (g *GitHub) Project(ctx context.Context, start, end time.Time) (snapshot.Pr
 
 	if token != "" {
 		walls, err := g.ciWalls(ctx, token, start, end)
-		switch {
-		case errors.Is(err, errRunsCap):
-			return p, err
-		case err != nil:
+		if err != nil {
 			// The rest of the block stays valid: the caller decides whether
 			// a null median is acceptable.
 			ciErr = err
-		default:
+		} else {
 			m := snapshot.RoundSeconds(snapshot.Median(walls))
 			p.CIMedianSeconds30d = &m
 		}
@@ -229,16 +226,6 @@ func (g *GitHub) Project(ctx context.Context, start, end time.Time) (snapshot.Pr
 	}
 	p.AsOf = snapshot.FormatTime(end)
 	return p, ciErr
-}
-
-// errRunsCap marks a slice of runs at the API's cap, which no retry fixes.
-var errRunsCap = errors.New("runs cap reached")
-
-// ciMedianOnly reports whether err is a transient failure of the CI median
-// alone, the one figure that may stay null on a first refresh.
-func ciMedianOnly(err error) bool {
-	var fe *figureError
-	return errors.As(err, &fe) && fe.figure == "ci_median_seconds_30d" && !errors.Is(err, errRunsCap)
 }
 
 // ciWalls returns the wall time of every successful CI run created from
@@ -272,7 +259,7 @@ func (g *GitHub) ciWalls(ctx context.Context, token string, start, end time.Time
 			}
 			if r.TotalCount >= runsCap {
 				return nil, &figureError{"ci_median_seconds_30d",
-					fmt.Errorf("%w: %d runs from %s, at the API's cap of %d", errRunsCap, r.TotalCount, utc(s), runsCap)}
+					fmt.Errorf("%d runs from %s, at the API's cap of %d", r.TotalCount, utc(s), runsCap)}
 			}
 			for _, run := range r.WorkflowRuns {
 				if run.RunStartedAt == "" {

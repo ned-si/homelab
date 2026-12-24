@@ -104,7 +104,10 @@ GraphQL pages and `ALERTS` range queries take longer than a cycle.
 A block that fails keeps its last value and is retried next cycle (the
 project at its next refresh, or after `X-RateLimit-Reset` plus 30 s on a
 rate limit). The collector pushes only once it holds every block. Nothing
-persists: a restart recomputes from Prometheus.
+persists: a restart recomputes from Prometheus. A first project refresh
+that fails only on the median `ci` run or the DORA figures holds the block
+with those figures `null` ("No data") until a refresh succeeds, so a
+restart does not withhold the snapshot.
 
 `homelab-dashboard collect --once --dry-run` runs one collection and prints
 the snapshot instead of pushing ([Build, release and verify](#build-release-and-verify)).
@@ -128,9 +131,10 @@ the snapshot instead of pushing ([Build, release and verify](#build-release-and-
   search API for the pull requests merged in the window and Renovate's; one
   GraphQL query for each merged pull request's labels, files under
   `deploy/` or `clusters/`, merge commit and `argocd/*` commit statuses;
-  the `ci.yaml` runs on `main`, in 24-hour slices for the median. The
-  search caps at 1,000 results: above that the block fails rather than
-  undercount. The token is a fine-grained read-only token for public
+  the `ci.yaml` runs on `main`, in 24-hour slices for the median. GitHub's
+  search returns at most 1,000 results, so the GraphQL query reads the
+  window in 7-day slices; a slice above the cap fails the DORA figures
+  rather than undercount. The token is a fine-grained read-only token for public
   repositories with no expiry, reviewed yearly (`credential` in
   `ci/secret-rotation.tsv`), mounted `optional` at
   `/var/run/secrets/github/token`. The anonymous quota is 60 calls an hour
@@ -827,7 +831,7 @@ reads "99.50%" and is `warn`. Every text and status colour reaches 4.5:1 on
 | Operation | Failure | Result | Seen as |
 | --- | --- | --- | --- |
 | Prometheus query | Connection, non-200, empty result | The block keeps its last value, retried next cycle | `collect_errors_total{source="prometheus"}`, a log line with the figure |
-| GitHub call | Network, rate limit, search over 1,000 results | Last project figures kept, next try at the next refresh or after the reset | `source="github"`, `github_ratelimit_remaining` |
+| GitHub call | Network, rate limit, a 7-day search slice over 1,000 results | Last project figures kept (on the first refresh, the failed median or DORA figures `null`), next try at the next refresh or after the reset | `source="github"`, `github_ratelimit_remaining` |
 | GitHub `401` | Token rejected | Last project figures kept, no anonymous fallback | `github_token_valid` 0 (INFO) |
 | Scorecard fetch | Any, or a check that breaks a rule | The last result kept; a bad check dropped | `source="scorecard"` |
 | Validation | Any rule | Nothing pushed | `source="validation"`, one log line per error |
