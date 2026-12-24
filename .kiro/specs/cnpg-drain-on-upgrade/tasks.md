@@ -139,3 +139,31 @@ alerts 15 minutes after the run as before it. Defaults:
       criteria hold against the tree and the last run. [all]
 
 The last task closes the spec and #741.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 3: two nits; its
+one medium, the index conflict with `main`, went with the rebase).
+
+- The post-hook is denied too after a defaulting-webhook denial (tasks 1
+  and 2; design Failure handling, Requirement 7.4, the
+  `TalosUpgradeFailed` runbook). The post-hook runs as the same
+  ServiceAccount, CNPG's mutating webhook adds the same defaults to its
+  `nodeMaintenanceWindow: null` patch, so `off` is denied and exits 1,
+  and `TalosUpgradeStuck` (`hook-failed`) pages too, for 10 hours. The
+  row reads: "Run `Failed` before any node; the post-hook is denied the
+  same way and exits 1, so `TalosUpgradeStuck` (`hook-failed`) pages
+  too; Clusters patched before the denied one keep the window until
+  `off`". After the admin no-op updates, the steps add: "run `sh
+  platform/tuppr/upgrades/cnpg-maintenance.sh off` from the Mac for the
+  read-back, silence `hook-failed`, then
+  `tuppr.home-operations.com/reset`".
+- A failed patch (task 1; design `on` and `off`, Requirement 2.3).
+  Under `set -eu` a plain `kubectl patch` stops at the first failure and
+  leaves later Clusters unpatched. Both modes: "A failed patch prints
+  `patch failed <ns>/<name>` and the script goes on with the next
+  Cluster (`kubectl patch ... || failed=...`); `on` exits 1 after the
+  loop when any patch failed, without the PDB wait; `off` runs its wait
+  for the Clusters it patched and exits 1 naming every failed patch."
+  Bash case: three Clusters, the stub fails the second patch, the third
+  is still patched, exit 1 naming the second.
