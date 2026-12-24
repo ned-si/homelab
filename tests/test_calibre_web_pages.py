@@ -159,7 +159,9 @@ def test_web_copy_refuses_a_page_name_taken(mod, tmp_path, stub):
 
 
 FAKE_CALIBREDB = """#!{python}
-# calibredb add_format --with-library LIB ID FILE: copies FILE over the book's CBZ.
+# calibredb add_format --with-library LIB ID FILE: copies FILE over the book's CBZ. Like
+# calibre, it may write under another name (FAKE_RENAME) or folder (FAKE_MOVE), moving the
+# old file there first when it exists.
 import os, shutil, sqlite3, sys
 open(os.environ["FAKE_LOG"], "a").write(" ".join(sys.argv[1:]) + "\\n")
 if os.environ.get("FAKE_FAIL"):
@@ -169,13 +171,26 @@ _, _, _, lib, book, src = sys.argv
 con = sqlite3.connect(os.path.join(lib, "metadata.db"))
 path, name = con.execute("SELECT b.path, d.name FROM books b JOIN data d ON d.book = b.id "
                          "WHERE b.id = ? AND d.format = 'CBZ'", (int(book),)).fetchone()
+old = os.path.join(lib, path, name + ".cbz")
+path, name = os.environ.get("FAKE_MOVE") or path, os.environ.get("FAKE_RENAME") or name
 dest = os.path.join(lib, path, name + ".cbz")
+os.makedirs(os.path.dirname(dest), exist_ok=True)
+if dest != old:
+    try:
+        os.replace(old, dest)
+    except FileNotFoundError:
+        pass
 if os.environ.get("FAKE_TORN"):
     open(dest, "wb").write(b"PK torn")
     sys.exit(1)
 shutil.copyfile(src, dest)
-con.execute("UPDATE data SET uncompressed_size = ? WHERE book = ?", (os.path.getsize(dest), int(book)))
+if os.environ.get("FAKE_SHORT"):
+    open(dest, "r+b").truncate(10)
+con.execute("UPDATE books SET path = ? WHERE id = ?", (path, int(book)))
+con.execute("UPDATE data SET name = ?, uncompressed_size = ? WHERE book = ?",
+            (name, os.path.getsize(dest), int(book)))
 con.commit()
+sys.exit(int(os.environ.get("FAKE_EXIT") or 0))
 """
 
 
@@ -226,7 +241,8 @@ def lib(tmp_path, monkeypatch):
     for k, v in {"LIBRARY": b.root, "ORIGINALS": b.originals, "WORK_DIR": b.work, "CALIBREDB": calibredb,
                  "FAKE_LOG": b.log}.items():
         monkeypatch.setenv(k, str(v))
-    for k in ("LIMIT", "TIME_BUDGET", "BOOK_IDS", "DRY_RUN", "FAKE_FAIL", "FAKE_TORN"):
+    for k in ("LIMIT", "TIME_BUDGET", "BOOK_IDS", "DRY_RUN", "FAKE_FAIL", "FAKE_TORN", "FAKE_MOVE", "FAKE_RENAME",
+              "FAKE_SHORT", "FAKE_EXIT"):
         monkeypatch.delenv(k, raising=False)
     return b
 
@@ -307,6 +323,59 @@ def test_torn_write_puts_the_original_back(mod, lib, capsys, stub):
     code, out = lib.run(mod, capsys, FAKE_TORN="1")
     assert code == 1 and out[-1].startswith("ERROR book 1 swap failed")
     assert sha(lib.book(1)) == first and not lib.original(1).exists()
+
+
+def accented(lib, book):
+    """Gives the book a file name with an accent, which calibre would write as ASCII."""
+    path = lib.book(book).with_name(f"Bóok {book}.cbz")
+    lib.book(book).rename(path)
+    con = sqlite3.connect(lib.root / "metadata.db")
+    con.execute("UPDATE data SET name = ? WHERE book = ?", (f"Bóok {book}", book))
+    con.commit()
+    con.close()
+    return path
+
+
+def cbz_files(folder):
+    return sorted(p.name for p in folder.glob("*.cbz"))
+
+
+@pytest.mark.parametrize("rename", ["", "Book 1"])
+def test_accented_name_converts_and_keeps_the_original_under_calibres_name(mod, lib, capsys, stub, rename):
+    first = accented(lib, 1).read_bytes()
+    code, out = lib.run(mod, capsys, BOOK_IDS="1", FAKE_RENAME=rename)
+    assert code == 0
+    name = rename or "Bóok 1"
+    note = ", renamed by calibredb" if rename else ""
+    assert out[1] == f"book 1 converted: 2 of 2 pages, 0.0 MB -> 0.0 MB{note}"
+    assert out[-1].endswith("originals 1 (0.00 GiB)")
+    assert cbz_files(lib.book(1).parent) == [f"{name}.cbz"]
+    with zipfile.ZipFile(lib.book(1).with_name(f"{name}.cbz")) as z:
+        assert z.read("001.jpg") == WEB
+    assert cbz_files(lib.original(1).parent) == [f"{name}.cbz"]
+    assert lib.original(1).with_name(f"{name}.cbz").read_bytes() == first
+
+    code, out = lib.run(mod, capsys, BOOK_IDS="1")
+    assert code == 0 and out[0] == "book 1 skipped: converted" and len(lib.calls()) == 1
+
+
+@pytest.mark.parametrize("fault", ["FAKE_EXIT", "FAKE_SHORT"])
+def test_failure_after_a_rename_puts_the_original_at_the_new_name(mod, lib, capsys, stub, fault):
+    first = accented(lib, 1).read_bytes()
+    code, out = lib.run(mod, capsys, BOOK_IDS="1", FAKE_RENAME="Book 1", **{fault: "1"})
+    assert code == 1 and out[-1].startswith("ERROR book 1 swap failed, original kept in the library: ")
+    assert cbz_files(lib.book(1).parent) == ["Book 1.cbz"]
+    assert lib.book(1).read_bytes() == first
+    assert cbz_files(lib.original(1).parent) == []
+
+
+def test_a_folder_moved_by_calibredb_keeps_the_original_under_the_new_path(mod, lib, capsys, stub):
+    first = lib.book(1).read_bytes()
+    code, out = lib.run(mod, capsys, BOOK_IDS="1", FAKE_MOVE="Author 1/Moved (1)")
+    assert code == 0 and out[1].endswith(", renamed by calibredb")
+    assert cbz_files(lib.book(1).parent) == [] and not lib.original(1).exists()
+    assert cbz_files(lib.root / "Author 1/Moved (1)") == ["Book 1.cbz"]
+    assert (lib.originals / "Author 1/Moved (1)/Book 1.cbz").read_bytes() == first
 
 
 @pytest.mark.parametrize("left", ["nothing", "torn"])
