@@ -11,6 +11,7 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
 | Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
 | Grafana dashboard "Home / Energy" | uid `home-energy` | Solar, house, grid, car, heating and import costs, now and over days, months and seasons ([observability.md](observability.md#dashboards)) |
+| Grafana dashboards "Home / Heating", "Home / Car", "Home / Lights" | uids `home-heating`, `home-car`, `home-lights` | Heating zones against their targets, the car per month and against the weather, lamp-hours by month, hour and night ([observability.md](observability.md#dashboards)) |
 | Energy readers | Solar bridge: ESPHome, `192.168.1.21`, firmware in `esphome/`; grid reader: a ready-made P1 reader, its reserved address | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
 | Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, driver role, for evcc ([Charging](#charging)) |
 
@@ -566,7 +567,7 @@ Three tools share the car and the house's electricity. Each has one job:
 | --- | --- | --- |
 | evcc, https://charge.lilalala.com | Decides when and how fast the car charges: Solar, Plan or Fast | The tariff, the solar forecast, the charging sessions and their cost (`evcc.db`) |
 | Home Assistant, https://home.lilalala.com | Reads the house's sensors: solar through the solar bridge, grid through the grid reader, the car through the car key board, heating. Feeds evcc the grid, solar and car values over MQTT and carries out evcc's commands to the car. Its charging buttons (Car dashboard, watch) only tell evcc the choice | The sensors' history and long-term statistics (the recorder, `home-assistant-postgresql`) |
-| Grafana, https://grafana.lilalala.com | History and analysis: the dashboards "Home" and "Home / Energy" (solar, consumption, grid, car, heating and the import cost per grid register, over days, months and seasons) | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
+| Grafana, https://grafana.lilalala.com | History and analysis: the dashboards "Home", "Home / Energy" (solar, consumption, grid, car, heating and the import cost per grid register, over days, months and seasons), "Home / Heating" (zones against their targets), "Home / Car" (per month and against the weather) and "Home / Lights" (lamp-hours) | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
 
 Where to go:
 

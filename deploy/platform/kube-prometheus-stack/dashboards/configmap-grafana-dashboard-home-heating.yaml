@@ -1,0 +1,874 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/kube-prometheus-stack/dashboards
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/kube-prometheus-stack/dashboards and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  home-heating.json: |
+    {
+      "uid": "home-heating",
+      "title": "Home / Heating",
+      "description": "Heating zones against their targets and outdoor: now and 30 days from Prometheus (Home Assistant's /api/prometheus), daily and monthly means from Home Assistant's long-term statistics (datasource ha-statistics, docs/home-automation.md). Home Assistant's Heating view shows the last 48 hours.",
+      "tags": [
+        "homelab",
+        "home"
+      ],
+      "timezone": "browser",
+      "refresh": "5m",
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-30d",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "label": "Prometheus",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {
+              "selected": true,
+              "text": "Prometheus",
+              "value": "prometheus"
+            },
+            "hide": 0
+          },
+          {
+            "name": "statistics",
+            "label": "Statistics",
+            "type": "datasource",
+            "query": "grafana-postgresql-datasource",
+            "current": {
+              "selected": true,
+              "text": "HA statistics",
+              "value": "ha-statistics"
+            },
+            "hide": 0
+          }
+        ]
+      },
+      "annotations": {
+        "list": []
+      },
+      "editable": false,
+      "graphTooltip": 1,
+      "links": [
+        {
+          "title": "Home",
+          "type": "dashboards",
+          "tags": [
+            "home"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": false,
+          "icon": "external link"
+        }
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "Now",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 0
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Zones below target",
+          "description": "Heating zones more than 0.5 °C below their target now.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "count(max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"}) < on (entity, friendly_name) max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"}) - 0.5) or vector(0)",
+              "legendFormat": "Zones below target",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 8,
+            "x": 0,
+            "y": 1
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Outdoor",
+          "description": "Outdoor temperature (sensor.temperature_exterieure, the weather service).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})",
+              "legendFormat": "Outdoor",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 8,
+            "x": 8,
+            "y": 1
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Indoor",
+          "description": "The heating's house reading (sensor.temperature_interieure).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_interieure\"})",
+              "legendFormat": "Indoor",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 8,
+            "x": 16,
+            "y": 1
+          }
+        },
+        {
+          "id": 5,
+          "type": "row",
+          "title": "Zones, 30 days",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 5
+          },
+          "panels": []
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Zone temperatures",
+          "description": "Current temperature per heating zone and outdoor, from Prometheus (30 days).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"})",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})",
+              "legendFormat": "Outdoor",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Outdoor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 2
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        10,
+                        10
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 6
+          }
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Zone targets",
+          "description": "Target temperature per heating zone, from Prometheus (30 days).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"})",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "lineInterpolation": "stepAfter"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 6
+          }
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Deviation from target",
+          "description": "Current minus target per heating zone. Below the dashed line at -0.5 °C the zone counts as below target.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"}) - on (entity, friendly_name) max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"})",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "spanNulls": false,
+                "thresholdsStyle": {
+                  "mode": "dashed"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "transparent",
+                    "value": -0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 15
+          }
+        },
+        {
+          "id": 9,
+          "type": "bargauge",
+          "title": "Below target, 7 days",
+          "description": "Share of the last 7d each heating zone spent more than 0.5 °C below its target (5-minute samples, only while both readings exist).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time((max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"}) < bool on (entity, friendly_name) max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"}) - 0.5)[7d:5m])",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1,
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.05
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.2
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "valueMode": "color",
+            "namePlacement": "left",
+            "sizing": "auto"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 6,
+            "x": 12,
+            "y": 15
+          }
+        },
+        {
+          "id": 10,
+          "type": "bargauge",
+          "title": "Below target, 30 days",
+          "description": "Share of the last 30d each heating zone spent more than 0.5 °C below its target (5-minute samples, only while both readings exist).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time((max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"}) < bool on (entity, friendly_name) max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"}) - 0.5)[30d:5m])",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1,
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.05
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.2
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "valueMode": "color",
+            "namePlacement": "left",
+            "sizing": "auto"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 6,
+            "x": 18,
+            "y": 15
+          }
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Zone daily mean against outdoor",
+          "description": "Mean of each heating zone and of outdoor over the 24 hours before each point, one point per day, from Prometheus (30 days).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"})[1d:5m])",
+              "legendFormat": "{{friendly_name}}",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})[1d:5m])",
+              "legendFormat": "Outdoor",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "always",
+                "spanNulls": false
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Outdoor"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 2
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        10,
+                        10
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 24,
+            "x": 0,
+            "y": 24
+          },
+          "interval": "1d"
+        },
+        {
+          "id": 12,
+          "type": "row",
+          "title": "Days and months",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 33
+          },
+          "panels": []
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Daily mean temperature",
+          "description": "Daily mean indoor (the heating's house reading, from the day sensor.temperature_interieure was added) and outdoor, from Home Assistant's statistics.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time,\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_interieure') AS \"Indoor\",\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_exterieure') AS \"Outdoor\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id IN ('sensor.temperature_interieure', 'sensor.temperature_exterieure')\n  AND s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "auto",
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 34
+          },
+          "timeFrom": "1y",
+          "hideTimeOverride": false
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "Monthly mean temperature",
+          "description": "Mean indoor and outdoor per Zurich month, from Home Assistant's statistics.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT date_trunc('month', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time,\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_interieure') AS \"Indoor\",\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_exterieure') AS \"Outdoor\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id IN ('sensor.temperature_interieure', 'sensor.temperature_exterieure')\n  AND s.start_ts >= date_part('epoch', date_trunc('month', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "bars",
+                "lineWidth": 1,
+                "fillOpacity": 80,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 34
+          },
+          "timeFrom": "1y",
+          "hideTimeOverride": false
+        },
+        {
+          "id": 15,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "h": 2,
+            "w": 24,
+            "x": 0,
+            "y": 43
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Heating against the house's consumption: [House consumption against outdoor temperature](/d/home-energy?viewPanel=panel-34) on Home / Energy."
+          }
+        }
+      ]
+    }
+kind: ConfigMap
+metadata:
+  annotations:
+    grafana_folder: Home
+  labels:
+    grafana_dashboard: "1"
+  name: grafana-dashboard-home-heating
+  namespace: monitoring
