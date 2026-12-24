@@ -248,7 +248,7 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
   `life_time` trend gives a reason (Homelab / Nodes dashboard, alerts
   `NodeEmmcWearHigh` and `NodeEmmcEndOfLife`).
 - Kubelet image GC from 75% used down to 70%, never on an image the kubelet
-  first saw less than 6 h ago, and one image pull at a time per node
+  first saw less than 15 min ago, and one image pull at a time per node
   (`patches/kubelet-image-gc.yaml`). Images share EPHEMERAL with etcd's WAL,
   logs and emptyDirs, so the default GC start at 85% coincides with the
   imagefs eviction threshold: GC only ran once the node was already under
@@ -257,10 +257,15 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
   so CronJob images (500 MB-1 GB) were pulled again on every run. Each such
   pull saturated the eMMC and stalled etcd's fsync for seconds, and the
   apiservers failed their probes (2026-12-24). Serial pulls cap that write
-  burst; a large pull can delay a small one on the same node. The kubelet
-  keeps the 6 h age in memory, so for 6 h after a kubelet restart (a config
-  apply, a reboot) it removes no image at all; the 85% eviction still guards
-  the disk.
+  burst; a large pull can delay a small one on the same node. The minimum
+  age counts from the kubelet's first sighting, which it keeps in memory
+  only: after every kubelet restart (a config apply, a reboot, an upgrade),
+  neither GC nor the eviction manager can remove any image on the node for
+  that long. With 6 h, the eviction manager evicted pods instead
+  ([postmortem](postmortems/2026-12-24-node-disk-pressure.md)). 15 min rather
+  than the 2 min default: one 678 MB pull took almost 6 min on a busy eMMC,
+  and a pod with two large images must not lose the first before it starts.
+  The 75/70 thresholds, not the age, bound the churn.
 - Kubelet graceful node shutdown 240 s, the last 30 s for critical pods
   (`patches/kubelet-graceful-shutdown.yaml`). The Talos default leaves regular
   pods 20 s; the single-instance CloudNativePG clusters need up to 180 s for

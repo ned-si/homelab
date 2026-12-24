@@ -5,5 +5,5 @@ machine:
     extraConfig:
       imageGCHighThresholdPercent: 75
       imageGCLowThresholdPercent: 70
-      imageMinimumGCAge: 6h
+      imageMinimumGCAge: 15m
       serializeImagePulls: true
