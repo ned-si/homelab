@@ -263,8 +263,8 @@ grafana:
       # client_secret: from GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET (see above)
       scopes: openid email profile roles
       email_attribute_path: email
-      login_attribute_path: username
-      name_attribute_path: full_name
+      login_attribute_path: preferred_username
+      name_attribute_path: name
       auth_url: https://auth.lilalala.com/realms/homelab/protocol/openid-connect/auth
       token_url: https://auth.lilalala.com/realms/homelab/protocol/openid-connect/token
       api_url: https://auth.lilalala.com/realms/homelab/protocol/openid-connect/userinfo
