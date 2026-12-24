@@ -100,6 +100,22 @@ for all four counters. Then:
 
 - Each import counter matches the meter's display for its register to
   0.01 kWh.
+- `sensor.reseau_power` changes on every telegram the meter sends (about
+  every 15 s on this meter). Home Assistant polls every 5 s, so the meter
+  sets the pace. The reader's own interval, one read a second for a
+  minute:
+
+  ```sh
+  for i in $(seq 60); do
+    curl -s -m 2 http://192.168.1.<reader>/api/v1/data |
+      python3 -c 'import json,sys; print(json.load(sys.stdin)["active_power_w"])'
+    sleep 1
+  done | uniq -c
+  ```
+
+  Expected: each value repeats for about as many seconds as the meter's
+  telegram interval. In Home Assistant's History view, `sensor.reseau_power`
+  changes at the same interval, give or take one 5-second poll.
 - Settings, Dashboards, Energy: the sources `Tarif 1` and `Tarif 2` show
   no warning once statistics exist (an hour or so).
 - `sensor.reseau_tariff` on a weekday at noon is the HT register: rename

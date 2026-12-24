@@ -49,7 +49,7 @@ per-device findings, the table below only the options.
 | Room climate | Combined sensors with an NDIR CO2 cell, temperature and humidity, mains (USB) powered, through Zigbee2MQTT or ESPHome; battery Zigbee temperature and humidity sensors for spaces without CO2 and the server corner | Local | NDIR cells draw too much for batteries; mains Zigbee devices also route, which extends the mesh outdoors. Models are picked against the [Zigbee2MQTT device list](https://www.zigbee2mqtt.io/supported-devices/) or ESPHome. The server-corner sensor feeds a homelab alert ([Server corner](#server-corner)) |
 | Garage door | The opener kit's local integration: its own local API, ESPHome or MQTT, wired in parallel with the wall button | Local | Model from the label photo; a cloud-only kit is read at most, never used for control ([Garage door](#garage-door)) |
 | Solar inverter | The inverter vendor's local integration (Modbus TCP or HTTP) when it has one; its cloud otherwise | Local for most current inverters | Brand and model from the label photo; [Energy](https://www.home-assistant.io/docs/energy/) takes production, grid and battery sensors |
-| Grid meter | The inverter's own meter; the utility meter's customer interface, if the grid operator enables it, read by an ESPHome or P1-style reader; otherwise a three-phase meter with current clamps and a local API | Local | evcc needs grid power at least every 10 seconds (Requirement 20.3); clamps in the distribution board are electrician's work |
+| Grid meter | The inverter's own meter; the utility meter's customer interface, if the grid operator enables it, read by an ESPHome or P1-style reader; otherwise a three-phase meter with current clamps and a local API | Local | evcc needs grid power on every meter telegram, about every 15 seconds (Requirement 20.3); clamps in the distribution board are electrician's work |
 | Heat pump | The vendor's cloud integration, or a local interface (the vendor's Modbus gateway, or ESPHome on the unit's service port) | Cloud by default | Some vendor clouds cap requests (one major heat-pump vendor at 200 per day per application, source in the inventory file); Requirement 4.3 keeps polling under half |
 | EV charger and car | The charger's local integration, read-only (power, energy, vehicle connected); [evcc](https://docs.evcc.io/) for control | Local: the car over a Bluetooth proxy on the LAN | Where the charger cannot set the current, evcc sets it through the car, and reads its charge state, over Bluetooth; the car vendor's API is paid per use and is not used (sources in the inventory file), see [Solar-surplus charging](#solar-surplus-charging) |
 | TV and streamer (optional) | The TV vendor's local integration; for the streamer, if the household uses it, [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/) and [Cast](https://www.home-assistant.io/integrations/cast/) with its known-hosts option | Local | Added by IP, no discovery needed. Without broadcast from the pod, Wake-on-LAN does not reach the TV; the TV's own integration switches it on where it can, and other sources on its HDMI switch may wake it through CEC. Skipped with the reason if it does not work (Requirement 17) |
@@ -221,9 +221,9 @@ it, on fixed addresses where Home Assistant adds them by IP.
   `apps/secrets/evcc-config.sops.yaml`, state on the PVC `evcc-data`
   (`iscsi-retain`, restic).
 - Inputs: solar production from the inverter, grid power from the
-  inverter's meter or the utility meter's customer interface, at least
-  every 10 seconds; if neither gives it, a three-phase meter with current
-  clamps and a local API (purchase, electrician). The charger's own
+  inverter's meter or the utility meter's customer interface, on every
+  meter telegram (about every 15 seconds); if neither gives it, a
+  three-phase meter with current clamps and a local API (purchase, electrician). The charger's own
   integration gives power and "vehicle connected".
 - Control: where the charger cannot set the current, evcc sets it through
   the car over a local Bluetooth proxy: a small board (an ESP32 or a
@@ -563,7 +563,7 @@ is bought without the operator's approval in chat.
 | Outdoor fixture on the bridge, each | 2 | 50-150 | Each existing outdoor point and each new one; electrician extra |
 | Zigbee relay for a fixture that stays, each | 2 | 20-40 | Only where the household keeps a fixture |
 | Meter reader for the grid meter's customer interface | 2 | 20-40 | If the grid operator enables the interface |
-| Three-phase grid meter with clamps and a local API | 2 | 150-250, plus 150-300 electrician | Only if neither the inverter nor the utility meter gives grid power every 10 seconds |
+| Three-phase grid meter with clamps and a local API | 2 | 150-250, plus 150-300 electrician | Only if neither the inverter nor the utility meter gives grid power on every meter telegram |
 | Bluetooth proxy board for the car (ESP32 or small Linux board) | 2 | 10-80 | Always, for charge control and the charge state |
 | Heating RF dongle | 2 | 30-60 | On the Zigbee Pi, over TCP; only if the heating system has a supported local radio and local control is wanted; dropped if its integration cannot use a network port |
 | Heat pump local interface | 2 | 30-200 | Only if the cloud quota or outages bite |
