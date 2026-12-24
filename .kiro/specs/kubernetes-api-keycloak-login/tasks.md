@@ -120,3 +120,25 @@ areas and the model that writes it.
 
 The last task closes the spec and #711. #712 (Headlamp with per-user
 tokens) starts after it.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, two minor findings). They
+sharpen checks of task 2; they change no requirement.
+
+- Alert baseline, one form (task 2). design.md Rollout requires the
+  alerts after the last node to equal the set noted before the first
+  node; this file's preamble requires no alert outside the set noted
+  "before its first change". Use the subset form in both: "no firing
+  alert that was not in the set noted before its first live change (for
+  task 2, before the first node, design Rollout)". Equality fails
+  whenever an unrelated alert of the set resolves during the window.
+- Merged but a post-merge dry run fails (task 2, design Rollout and
+  Rollback). "Task 2 stops" leaves the patch on `main` unapplied: the
+  next `talos-drift` run (05:40 UTC) pages `TalosConfigDrift`, and the
+  apply that resolves #2851 would ship the authenticator without this
+  rollout's dry run, try mode and per-node checks. Replace "stop" with
+  "stop and revert the patch PR before any apply", and add the Rollback
+  row: "Task 2, merged but a post-merge dry run fails | Revert the patch
+  PR before any apply; the nodes never had it; task 2 restarts after
+  #2851".
