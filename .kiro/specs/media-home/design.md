@@ -53,7 +53,7 @@ inline; app state is on iSCSI volumes; the *arr apps use CNPG databases.
 | `scripts/check-indexers.sh` | Read-only indexer policy check against Prowlarr |
 | `platform/kube-prometheus-stack/routes/arr-alerts.yaml` | `ArrIndexersFailing`, `QBittorrentQueueStuck`, `QBittorrentCleanupStale`, `QBittorrentImportReview`, `QBittorrentStallUnrecovered`, `QBittorrentWatchdogStale` |
 | `platform/kube-prometheus-stack/routes/paperless-alerts.yaml` | `PaperlessIngestFailing`, `PaperlessIngestSlow` |
-| `platform/kube-prometheus-stack/routes/home-energy.yaml` | `EnergyReaderDown`, `EnergyReadingsMissing`, the two solar recording rules |
+| `platform/kube-prometheus-stack/routes/home-energy.yaml` | `EnergyReaderDown`, `EnergyReadingsMissing`, `SolarBridgeNotConnected`, the solar recording rules |
 | `platform/kube-prometheus-stack/routes/jamulus-alerts.yaml` | `JamulusDown` |
 
 Runbooks: [arr-qbittorrent](../../../docs/runbooks/arr-qbittorrent.md),
@@ -142,5 +142,5 @@ PostSync Job `bazarr-settings` (`MODE=sync`) and the CronJob `bazarr-nightly`
 | `paperless-apply` refuses a configuration (`400`) | the `paperless` sync fails; auto-rollback reverts the merge |
 | The Paperless backup or export fails | the Job fails before restic starts; `KubeJobFailed` pages |
 | Uploads stop being findable | `PaperlessIngestFailing` or `PaperlessIngestSlow` pages |
-| An energy reader goes offline or its readings stop | `EnergyReaderDown` or `EnergyReadingsMissing` (review); runbooks [esphome-devices](../../../docs/runbooks/esphome-devices.md), [grid-reader](../../../docs/runbooks/grid-reader.md) |
+| An energy reader goes offline or its readings stop | `EnergyReaderDown` or `EnergyReadingsMissing` (review); the solar bridge cannot reach the inverter in daylight: `SolarBridgeNotConnected` (review); runbooks [esphome-devices](../../../docs/runbooks/esphome-devices.md), [grid-reader](../../../docs/runbooks/grid-reader.md) |
 | Jamulus stops answering its ping | `JamulusDown` (review) after 15 minutes; [jamulus.md](../../../docs/jamulus.md#error-handling) |

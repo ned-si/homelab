@@ -71,6 +71,28 @@ spec:
         action: review
         reader: solar
         severity: warning
+    - alert: SolarBridgeNotConnected
+      annotations:
+        description: 'The solar bridge answers Home Assistant, but its Bluetooth connection
+          to the inverter changed state more than 20 times an hour for an hour of
+          daylight: it retries without reaching Connected. Solar production is not
+          recorded meanwhile; nothing else is affected.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SolarBridgeNotConnected.md
+        summary: The solar bridge has not stayed connected to the inverter for 1 hour
+          of daylight
+      expr: |
+        sum(increase(hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}[1h])) > 20
+        and on ()
+          max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"})
+          < max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"})
+        and on ()
+          max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"} offset 1h)
+          < max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"} offset 1h)
+      for: 1h
+      labels:
+        action: review
+        reader: solar
+        severity: warning
     - alert: EnergyReadingsMissing
       annotations:
         description: 'The grid reader answers Home Assistant, but no meter reading

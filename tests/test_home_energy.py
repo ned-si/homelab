@@ -227,6 +227,9 @@ def test_only_home_assistant_reaches_the_car_key():
     assert naming == {("infrastructure/network-policies/70-home.yaml", "home-assistant")}
 
 
+# Home Assistant's sun, the daylight of SolarBridgeNotConnected; core
+# entities, not a reader's.
+SUN = {"sensor.sun_next_rising", "sensor.sun_next_setting"}
 RULE = REPO / "deploy" / "platform" / "kube-prometheus-stack" / "routes" / "prometheusrule-homelab-home-energy.yaml"
 SELECTOR = re.compile(r'entity="([^"]+)"')
 
@@ -239,7 +242,7 @@ def rule_groups() -> list[dict]:
 def test_rule_selectors_come_from_the_mapping():
     exprs = [r["expr"] for g in rule_groups() for r in g["rules"]]
     found = {e for x in exprs for e in SELECTOR.findall(x)}
-    assert found and found <= IDS
+    assert found and found <= IDS | SUN
 
 
 def test_no_recording_rule_reads_the_grid():

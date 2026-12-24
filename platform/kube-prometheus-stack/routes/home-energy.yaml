@@ -79,6 +79,33 @@ spec:
               The solar bridge answers Home Assistant, but no inverter power above 0 W
               came through for 2 days: a broken Bluetooth link, or an inverter that
               produces nothing.
+        # A bridge that cannot reach the inverter cycles its Bluetooth state
+        # (Retrying, Searching, Connecting, Initializing) about 45 times an
+        # hour; connected, it changes a few times a day. The sun is up when
+        # it sets before it next rises. Up now and 1 hour ago, so the night's
+        # retries before the inverter wakes stay out of the window.
+        - alert: SolarBridgeNotConnected
+          expr: |
+            sum(increase(hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}[1h])) > 20
+            and on ()
+              max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"})
+              < max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"})
+            and on ()
+              max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"} offset 1h)
+              < max(hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"} offset 1h)
+          for: 1h
+          labels:
+            severity: warning
+            action: review
+            reader: solar
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SolarBridgeNotConnected.md
+            summary: "The solar bridge has not stayed connected to the inverter for 1 hour of daylight"
+            description: >-
+              The solar bridge answers Home Assistant, but its Bluetooth connection to
+              the inverter changed state more than 20 times an hour for an hour of
+              daylight: it retries without reaching Connected. Solar production is not
+              recorded meanwhile; nothing else is affected.
         # The meter sends every second: an hour without grid power while the
         # reader answers means the interface is off, the reader is loose or the
         # telegrams changed.
