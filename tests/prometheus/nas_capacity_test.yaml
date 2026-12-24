@@ -10,12 +10,13 @@ evaluation_interval: 1h
 # recorded value, not one an hour old (beyond the 5m lookback).
 group_eval_order:
   - homelab.nas.recording
+  - homelab.nas.forecast
   - homelab.nas
 
 tests:
   # 10 TB pool, 7 TB used, growing 10 GB an hour (240 GB a day). After 8
-  # days 1.08 TB is left: 4.5 days to full, 89% used. The child dataset is
-  # not a pool and is ignored.
+  # days 1.08 TB is left: 4.5 days to full, 89% used, so 0 days to 85%. The
+  # child dataset is not a pool and is ignored.
   - interval: 1h
     input_series:
       - series: 'truenas_dataset_used_bytes{pool="homelab", dataset="homelab"}'
@@ -32,6 +33,11 @@ tests:
         exp_samples:
           - labels: '{pool="homelab", dataset="homelab"}'
             value: 4.5
+      - expr: nas:pool_days_until_85pct:30d
+        eval_time: 8d
+        exp_samples:
+          - labels: 'nas:pool_days_until_85pct:30d{pool="homelab", dataset="homelab"}'
+            value: 0
     alert_rule_test:
       - eval_time: 8d
         alertname: NASPoolFillingUp
@@ -70,3 +76,50 @@ tests:
       - expr: nas:pool_days_until_full
         eval_time: 3d
         exp_samples: []
+      - expr: nas:pool_days_until_85pct:30d
+        eval_time: 3d
+        exp_samples: []
+  # Two 10 TB pools growing 1 GB an hour (24 GB a day) for 2 days: homelab
+  # reaches 85% in 89 days and warns, tank in 91 days and does not. The fit
+  # reads what the 30 days hold; the 90-day fit needs 89 days of data
+  # (nas_forecast_test.yaml).
+  - interval: 1h
+    input_series:
+      - series: 'truenas_dataset_used_bytes{pool="homelab", dataset="homelab"}'
+        values: '6.316e12+1e9x48'
+      - series: 'truenas_dataset_available_bytes{pool="homelab", dataset="homelab"}'
+        values: '3.684e12-1e9x48'
+      - series: 'truenas_dataset_used_bytes{pool="tank", dataset="tank"}'
+        values: '6.268e12+1e9x48'
+      - series: 'truenas_dataset_available_bytes{pool="tank", dataset="tank"}'
+        values: '3.732e12-1e9x48'
+    promql_expr_test:
+      - expr: round(nas:pool_growth_bytes_per_day:30d / 1e9, 0.1)
+        eval_time: 2d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 24
+          - labels: '{pool="tank", dataset="tank"}'
+            value: 24
+      - expr: round(nas:pool_days_until_85pct:30d, 0.1)
+        eval_time: 2d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 89
+          - labels: '{pool="tank", dataset="tank"}'
+            value: 91
+      - expr: nas:pool_growth_bytes_per_day:90d
+        eval_time: 2d
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 2d
+        alertname: NASPoolForecast85
+        exp_alerts:
+          - exp_labels:
+              pool: homelab
+              dataset: homelab
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolForecast85.md
+              summary: NAS pool homelab reaches 85% in 89 days at the 30-day trend

@@ -359,6 +359,10 @@ func nasRow(l *locale, n snapshot.NAS) useRow {
 		pool.Status, pool.Word = statusBad, levelWord(l, statusBad)
 		pool.Details = []string{l.t("use.unhealthy")}
 	}
+	if d := n.PoolDaysTo85; d != nil {
+		days := l.thousands(*d) + l.spaced + l.t(l.plural(*d, "unit.day", "unit.days"))
+		pool.Details = append(pool.Details, l.f("use.pool-85", l.percent(85), days))
+	}
 	load := statTile(l, "use.load", n.LoadPerCore, nil, loadLimits)
 	if n.LoadPerCore != nil {
 		load.Value = l.one(l.fixed(*n.LoadPerCore, 2), "")

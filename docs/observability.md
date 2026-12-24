@@ -64,7 +64,7 @@ parses, SQL reads only the tables the statistics reader is granted).
 | Homelab / Alerts (`homelab-alerts`) | every firing and pending alert in three tables by class (page, review, info; [sre.md](sre.md#paging)) with severity, state, namespace, since when and a link to its runbook; counts per class, firing alerts per class over time with each class as annotations; the recent INFO events: what automation did in the last 24 hours and the INFO alerts of the last 7 days (recording rule `alerts:active_since:timestamp_seconds`, `routes/alert-classes.yaml`) |
 | Homelab / Automation (`homelab-automation`) | what ran on its own in the last 7 days, newest first, one row per event with when, kind, app, what and result, and a link to the pull request, run, commit or dashboard: merged pull requests (Renovate, auto-rollback reverts, the rest), auto-rollback and tofu runs, Argo CD syncs with their revision, backup and restore-test Jobs, CNPG base backups, tuppr upgrades, the last stale-download cleanup with removals, the last nightly missing search, maintenance silences (recording rule `automation:event:timestamp_seconds`, `routes/automation.yaml`); counts of merges, automerges, reverts and failures; syncs and alerts per hour with the INFO and PAGE alerts as annotations; INFO alerts firing now |
 | Homelab / Nodes (`homelab-nodes`) | per node: Talos, kernel, Kubernetes and containerd versions, Ready, uptime; saturation (CPU, memory, PSI, eMMC busy), latency (eMMC and iSCSI per operation), traffic (NIC, eMMC, iSCSI, eMMC bytes written per day), errors (NIC errors and drops, link flaps, OOM kills); SoC temperature, eMMC wear; etcd leader, database size, WAL fsync and commit p99, failed proposals, peer round trip |
-| Homelab / Storage (`homelab-storage`) | NAS pools healthy, exporter up, days since the last scrub and its errors; pool used, "full in N days" at the 7-day trend, free space, used with a 30-day projection, used per dataset; disk temperatures, pool devices ONLINE, device errors, disk models and sizes, the NAS's own alerts; iSCSI PVC usage ([NAS metrics](#nas-metrics)) |
+| Homelab / Storage (`homelab-storage`) | NAS pools healthy, exporter up, days since the last scrub and its errors; pool used, "full in N days" at the 7-day trend, free space, used with a 30-day projection, used per dataset, "85% used in N days" at the 30- and 90-day fit with its date and the growth per month; disk temperatures, pool devices ONLINE, device errors, disk models and sizes, the NAS's own alerts; iSCSI PVC usage ([NAS metrics](#nas-metrics)) |
 | Homelab / LAN (`homelab-lan`) | ping status and round trip of the static devices; devices on the LAN now, randomised MACs, MACs first seen in the last 7 days, age of the last ARP scan, every MAC and IP that answered, device count over time ([LAN inventory](#lan-inventory)) |
 | Homelab / Network (`homelab-network`) | Gateway requests/s, 5xx share, p50/p95/p99 duration and active connections (Envoy), HTTP status and p95 per backend namespace (Hubble); flows by verdict, destination, node and from `world`; drops by reason (Hubble and datapath) and destination, unanswered SYNs and RSTs; CoreDNS responses by code, SERVFAIL/NXDOMAIN share, duration and upstream duration; BPF map pressure, endpoints not ready, unreachable nodes |
 | Homelab / Data protection (`homelab-data-protection`) | restore tests failing, stale and passing, rows compared; the last result per check and target (result, days since a pass, age of the tested backup, duration, rows, files); hours since each backup CronJob's last success, each Postgres base backup and each archived WAL; restore results over time ([backups.md](backups.md#reading-the-results)) |
@@ -166,8 +166,11 @@ TrueNAS SCALE 25.10 no longer schedules SMART self-tests, so the exporter
 reads no SMART results; a failing disk shows in the NAS's own alerts
 (`truenas_alerts`, class `SMART`) on the Storage dashboard.
 
-Recording rules `nas:pool_used:ratio` and `nas:pool_days_until_full` (7-day
-linear trend) and the alerts are in PrometheusRule `homelab-nas`
+Recording rules `nas:pool_used:ratio`, `nas:pool_days_until_full` (7-day
+linear trend), `nas:pool_growth_bytes_per_day:30d` and `:90d` (linear fit of
+the used bytes) and `nas:pool_days_until_85pct:30d` and `:90d` (days to 85%
+used at that growth; the 90-day ones exist once Prometheus holds 89 days)
+and the alerts are in PrometheusRule `homelab-nas`
 (`platform/kube-prometheus-stack/routes/nas-alerts.yaml`):
 
 | Alert | Fires when | Severity |
@@ -178,6 +181,7 @@ linear trend) and the alerts are in PrometheusRule `homelab-nas`
 | `NASDiskHot` | a disk above 65 °C for 30m | `warning` |
 | `NASPoolNearlyFull`, `NASPoolCriticallyFull` | a pool over 80% / 90% used | `warning` / `critical` |
 | `NASPoolFillingUp` | full within 30 days at the 7-day trend, for 6h | `warning` |
+| `NASPoolForecast85` | 85% used within 90 days at the 30-day trend, for 6h | `warning` |
 | `NASScrubOverdue` | no finished scrub for 40 days | `warning` |
 | `NASRebooted` | the NAS uptime went back to zero in the last 24h | `warning` |
 | `NASExporterFailing` | API calls failing for 15m while the NAS ports answer | `warning` |

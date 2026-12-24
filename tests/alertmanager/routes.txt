@@ -97,6 +97,7 @@ null alertname=PersistentVolumeFillingUp severity=warning namespace=immich persi
 null alertname=NASPoolNearlyFull severity=warning pool=homelab
 null alertname=NASSnapshotsPastExpiry severity=warning class=unmanaged
 null alertname=NASSnapshotJanitorStale severity=warning
+null alertname=NASPoolForecast85 severity=warning pool=homelab
 null alertname=NASScrubOverdue severity=warning pool=homelab
 null alertname=PaperlessIngestSlow severity=warning
 null alertname=JamulusDown severity=warning target=192.168.1.202:41124

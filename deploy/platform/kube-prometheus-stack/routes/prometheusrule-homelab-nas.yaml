@@ -28,6 +28,37 @@ spec:
         / -(deriv(truenas_dataset_available_bytes{dataset=~"[^/]+"}[7d]) < 0)
         / 86400
       record: nas:pool_days_until_full
+  - interval: 2m
+    name: homelab.nas.forecast
+    rules:
+    - expr: |
+        deriv((max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"}))[30d:1h]) * 86400
+      record: nas:pool_growth_bytes_per_day:30d
+    - expr: |
+        deriv((max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"}))[90d:1h]) * 86400
+        and on (pool, dataset)
+        max by (pool, dataset) (last_over_time(truenas_dataset_used_bytes{dataset=~"[^/]+"}[1d] offset 89d))
+      record: nas:pool_growth_bytes_per_day:90d
+    - expr: |
+        clamp_min(
+          (
+            0.85 * max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+            - max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"})
+          )
+          / (nas:pool_growth_bytes_per_day:30d > 0),
+          0
+        )
+      record: nas:pool_days_until_85pct:30d
+    - expr: |
+        clamp_min(
+          (
+            0.85 * max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+            - max by (pool, dataset) (truenas_dataset_used_bytes{dataset=~"[^/]+"})
+          )
+          / (nas:pool_growth_bytes_per_day:90d > 0),
+          0
+        )
+      record: nas:pool_days_until_85pct:90d
   - name: homelab.nas
     rules:
     - alert: NASPoolUnhealthy
@@ -107,6 +138,16 @@ spec:
         summary: NAS pool {{ $labels.pool }} is full in {{ $value | humanize }} days
           at the current trend
       expr: nas:pool_days_until_full < 30
+      for: 6h
+      labels:
+        action: review
+        severity: warning
+    - alert: NASPoolForecast85
+      annotations:
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolForecast85.md
+        summary: NAS pool {{ $labels.pool }} reaches 85% in {{ $value | humanize }}
+          days at the 30-day trend
+      expr: nas:pool_days_until_85pct:30d < 90
       for: 6h
       labels:
         action: review

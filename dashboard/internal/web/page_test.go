@@ -97,6 +97,7 @@ func alarms(t *testing.T) map[string]any {
 	n["ready"], n["cpu"], n["disk"], n["cpu_pressure"], n["net_errors_per_second"] = false, 96.0, 90.0, 30.0, 1.5
 	nas := sub(c, "nas")
 	nas["up"], nas["pool_healthy"], nas["load_per_core"], nas["device_errors"], nas["cpu"] = false, false, 1.5, 2, nil
+	nas["pool_days_to_85"] = nil
 	c["gateway"] = map[string]any{"requests_per_second": nil, "errors_5xx": nil, "latency_p95_ms": nil}
 	sub(c, "volumes")["fullest"] = 96.0
 	p := sub(doc, "project")

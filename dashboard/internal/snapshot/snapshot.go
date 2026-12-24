@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 16
+const Version = 17
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
@@ -177,11 +177,13 @@ type NodeUse struct {
 }
 
 // NAS is the NAS's utilisation, saturation and errors. A nil figure has no
-// series.
+// series. PoolDaysTo85 is the whole days until the pool is 85% used at the
+// 30-day trend, nil while usage is flat or shrinking.
 type NAS struct {
 	Up           bool     `json:"up"`
 	PoolHealthy  *bool    `json:"pool_healthy"`
 	Pool         *float64 `json:"pool"`
+	PoolDaysTo85 *int     `json:"pool_days_to_85"`
 	CPU          *float64 `json:"cpu"`
 	Memory       *float64 `json:"memory"`
 	LoadPerCore  *float64 `json:"load_per_core"`

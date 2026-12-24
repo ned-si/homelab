@@ -371,6 +371,8 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 			return one(1), true
 		case strings.Contains(query, "load1"):
 			return one(0.25), true
+		case strings.Contains(query, "days_until_85pct"):
+			return one(412.6), true
 		}
 		return one(0.4787), true
 	case strings.Contains(query, "envoy_"):

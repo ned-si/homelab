@@ -204,7 +204,8 @@ func TestPageStates(t *testing.T) {
 				from: `<p class="tile-value ok">0.00<span class="unit">/s</span> <span class="status ok">OK</span></p>`,
 				to:   `<p class="tile-value bad">1.50<span class="unit">/s</span> <span class="status bad">Critical</span></p>`,
 			},
-			// NAS: down, pool unhealthy, CPU unread, load and device errors.
+			// NAS: down, pool unhealthy without a forecast, CPU unread, load and
+			// device errors.
 			{
 				from: `<h4>NAS <span class="state ok">Up</span></h4>`,
 				to:   `<h4>NAS <span class="state bad">Down</span></h4>`,
@@ -214,7 +215,8 @@ func TestPageStates(t *testing.T) {
 				to:   `<p class="tile-value bad">47.90<span class="unit">%</span> <span class="status bad">Critical</span></p>`,
 			},
 			{
-				from: `<div class="meter"><svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" focusable="false" aria-label="Pool: 47.90%"><rect class="track" x="0.0" y="0.0" width="100.0" height="6.0"/><rect class="ok" x="0.0" y="0.0" width="47.9" height="6.0"/></svg></div>`,
+				from: `<div class="meter"><svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" focusable="false" aria-label="Pool: 47.90%"><rect class="track" x="0.0" y="0.0" width="100.0" height="6.0"/><rect class="ok" x="0.0" y="0.0" width="47.9" height="6.0"/></svg></div>
+<p class="tile-detail">85.00% used in 412 days at the 30-day trend</p>`,
 				to: `<div class="meter"><svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" focusable="false" aria-label="Pool: 47.90%"><rect class="track" x="0.0" y="0.0" width="100.0" height="6.0"/><rect class="ok" x="0.0" y="0.0" width="47.9" height="6.0"/></svg></div>
 <p class="tile-detail">Unhealthy</p>`,
 			},
