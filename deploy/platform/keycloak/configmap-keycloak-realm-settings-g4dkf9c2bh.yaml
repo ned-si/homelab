@@ -849,6 +849,17 @@ data:
       fi
       if [ -z "$(client_id "$c")" ]; then got=absent; else got=present; fi
       check "client $c" absent "$got"
+      # Its access.conf flows: unbound once the client is gone, so deletable.
+      [ "$got" = absent ] || continue
+      for f in "access-$c" "access-$c-direct"; do
+        fid=$(flow_id "$f")
+        if [ -n "$fid" ]; then
+          echo "deleting flow $f"
+          kc delete "authentication/flows/$fid" -r "$REALM"
+        fi
+        if [ -z "$(flow_id "$f")" ]; then got=absent; else got=present; fi
+        check "flow $f" absent "$got"
+      done
     done
 
     # --- platform.conf: confidential clients for oauth2-proxy ----------------------
@@ -1539,7 +1550,8 @@ data:
     # Client IDs, space-separated.
     platform_clients=argocd grafana-oauth security-admin-console headlamp hubble signoz syncthing
 
-    # Clients deleted if present, space-separated. `myclient` is the Keycloak
+    # Clients deleted if present, with their access-<c> and access-<c>-direct
+    # flows, space-separated. `myclient` is the Keycloak
     # getting-started client: public, direct access grants on, redirects to
     # keycloak.org. `grimmory` and `komga`: the trials dropped
     # on 2026-12-22 (docs/decisions.md). Listed here so they stay deleted.
@@ -1642,5 +1654,5 @@ data:
     minimumQuickLoginWaitSeconds=60
 kind: ConfigMap
 metadata:
-  name: keycloak-realm-settings-b8567bh8hg
+  name: keycloak-realm-settings-g4dkf9c2bh
   namespace: keycloak
