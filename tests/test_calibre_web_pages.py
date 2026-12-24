@@ -390,6 +390,50 @@ def test_a_folder_moved_by_calibredb_stops_with_the_original_in_originals(mod, l
     assert cbz_files(lib.root / "Author 1/Moved (1)") == ["Book 1.cbz"]
 
 
+@pytest.fixture
+def unreadable(mod, monkeypatch):
+    """cbz_of fails its first `fails[0]` calls as on a journal a read-only reader cannot roll back."""
+    fails, waits, real = [0], [], mod.cbz_of
+
+    def cbz_of(db, book):
+        if fails[0]:
+            fails[0] -= 1
+            raise sqlite3.OperationalError("attempt to write a readonly database")
+        return real(db, book)
+    monkeypatch.setattr(mod, "cbz_of", cbz_of)
+    monkeypatch.setattr(mod, "READ_WAITS", (0, 0, 0))
+    monkeypatch.setattr(mod.time, "sleep", waits.append)
+    return fails, waits
+
+
+def test_a_read_error_after_calibredb_is_retried(mod, lib, capsys, stub, unreadable):
+    first = lib.book(1).read_bytes()
+    unreadable[0][0] = 1
+    code, out = lib.run(mod, capsys, BOOK_IDS="1")
+    assert code == 0 and out[1] == "book 1 converted: 2 of 2 pages, 0.0 MB -> 0.0 MB"
+    assert unreadable[1] == [0]
+    assert lib.original(1).read_bytes() == first
+    with zipfile.ZipFile(lib.book(1)) as z:
+        assert z.read("001.jpg") == WEB
+
+
+def test_metadata_unreadable_after_calibredb_keeps_its_file_and_the_original(mod, lib, capsys, stub, unreadable):
+    first = lib.book(1).read_bytes()
+    unreadable[0][0] = 4
+    code, out = lib.run(mod, capsys, BOOK_IDS="1")
+    assert code == 1
+    assert out[-1] == ("ERROR book 1 swap failed, original kept in books/originals: metadata.db unreadable after "
+                       "calibredb: OperationalError: attempt to write a readonly database")
+    assert unreadable[1] == [0, 0, 0]
+    assert lib.original(1).read_bytes() == first
+    assert cbz_files(lib.book(1).parent) == ["Book 1.cbz"]
+    with zipfile.ZipFile(lib.book(1)) as z:
+        assert z.read("001.jpg") == WEB
+
+    code, out = lib.run(mod, capsys, BOOK_IDS="1")
+    assert code == 0 and out[0] == "book 1 skipped: converted" and len(lib.calls()) == 1
+
+
 @pytest.mark.parametrize("left", ["nothing", "torn"])
 def test_interrupted_swap_is_restored_then_converted(mod, lib, capsys, stub, left):
     first = lib.book(1).read_bytes()
