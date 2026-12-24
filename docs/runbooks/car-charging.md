@@ -102,12 +102,14 @@ and fast only when the operator asks for it.
 | Always charge | off: no charging at the minimum power from the grid when the surplus is low | `evcc.db`, set in evcc's UI; it replaced the old `minpv` mode and stays set across unplugs |
 | Grid top-up | none: start after 1 minute of export above the minimum charging power, stop after 3 minutes of import | loadpoint `enable` and `disable` thresholds 0 in `evcc.yaml`, evcc's default delays |
 | Charge limit | 90% | the car, `number.voiture_charging_limit`; evcc reads it and sets none of its own |
-| Minimum state of charge, charge plans | none | nothing set in evcc |
+| Minimum state of charge | none | nothing set in evcc |
+| Charge plans | none by default; Plan sets a one-off plan ([Charging choices](#charging-choices)) | the car's plan in `evcc.db`, deleted by evcc when reached or expired |
 | Minimum and maximum current | 1 A and 15 A | `evcc.db` ([Settings in evcc.db](#settings-in-evccdb)) |
 
 Do not set a minimum state of charge, a limit, a plan, always charge, the
 solar share or the thresholds in evcc's UI without the operator: evcc keeps them in `evcc.db`, where they
-override `evcc.yaml`.
+override `evcc.yaml`. The one exception is the one-off plan of the Plan
+choice.
 
 Set the charge limit once in Home Assistant: `number.voiture_charging_limit`
 to 90. The car keeps it without evcc. Check evcc's side:
@@ -129,7 +131,45 @@ exporting); the loadpoint's `"mode": "smart"`, `"alwaysCharge": "off"`,
 `"solarShare": 1`, `"minSoc": 0`,
 `"limitSoc": 0` and `"vehicleLimitSoc": 90`; the car's `"minSoc": 0`,
 `"plan": null` and no `repeatingPlans`. With no surplus, a car plugged in
-stops within 4 minutes and stays stopped.
+stops within 4 minutes and stays stopped. With a plan picked, the car's
+`plan` shows its target and time instead of `null`.
+
+## Charging choices
+
+The operator picks one of three choices, in evcc's UI or with the
+scripts of `apps/home/config/evcc-scripts.yaml` (buttons on the Car
+dashboard and the watch). The scripts only publish evcc's MQTT setters;
+evcc decides the charging.
+
+| Choice | Script | evcc state | What the script publishes | Ends |
+| --- | --- | --- | --- | --- |
+| Solar | `script.charge_solar` | mode `smart`, no plan | `smart` to `evcc/loadpoints/1/mode/set`, then the plan delete to `evcc/vehicles/car/planSoc/set` | never: the default |
+| Plan | `script.charge_plan` | mode `smart`, a plan of 90% by the next 06:00 | `smart`, then `{"time": "<next 06:00 with offset>", "value": 90}` | evcc deletes the plan when it is reached, or at 06:00 when the car is not charging |
+| Fast | `script.charge_fast` | mode `now`, no plan | the plan delete, then `now` | on unplug or an evcc restart, back to Solar |
+
+The plan delete is `{"time": "0001-01-01T00:00:00Z", "value": 0}`. With a
+plan, evcc charges from the surplus as in Solar and buys only what is
+still missing from the grid, at full power, in the cheapest hours before
+06:00. A plan does not read the solar forecast (an evcc limitation): sun
+counts once it shines. The plan survives an unplug.
+
+Home Assistant shows the result, from evcc's own topics:
+`sensor.charge_choice` (`Solar`, `Plan`, `Fast` or `Off`, from
+`select.mode_de_charge` and the plan), `sensor.charge_plan_target` (%, 0
+without a plan, from `evcc/loadpoints/1/effectivePlanSoc`) and
+`sensor.charge_plan_time` (from `evcc/loadpoints/1/effectivePlanTime`).
+A plan set in evcc's UI shows as `Plan` too.
+
+Check evcc's side through the port-forward of
+[Charging defaults](#charging-defaults):
+
+```sh
+curl -s -m 10 http://127.0.0.1:7070/api/state | jq '(.result // .) | {mode: .loadpoints[0].mode, plan: .vehicles.car.plan}'
+```
+
+Expected: Solar `{"mode": "smart", "plan": null}`, Plan `"mode": "smart"`
+with `"plan": {"soc": 90, "time": "<next 06:00>"}`, Fast
+`{"mode": "now", "plan": null}`.
 
 ## Solar forecast
 
@@ -222,8 +262,8 @@ reduced one; `"currency": "CHF"`, `"smartCostLimit": null` and
 
 ## Fast mode and evcc restarts
 
-Fast mode (`now`) is set at runtime, in evcc's UI or with the select
-`Mode de charge` in Home Assistant. evcc applies the loadpoint's `mode`
+Fast mode (`now`) is set at runtime, in evcc's UI or with
+`script.charge_fast` or the select `Mode de charge` in Home Assistant. evcc applies the loadpoint's `mode`
 from `evcc.yaml` when it starts and when the car is unplugged, so an evcc
 restart (an image bump by Renovate, a pod moved to another node) ends a
 fast session. Pick fast again after the restart.

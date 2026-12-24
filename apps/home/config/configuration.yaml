@@ -94,6 +94,18 @@ template:
           {{ states.light | selectattr('state', 'eq', 'on')
              | rejectattr('attributes.is_hue_group', 'eq', true) | list | count }}
         state_class: measurement
+      # The charging choice from evcc's mode and plan (evcc-scripts.yaml).
+      - name: Charge choice
+        unique_id: charge_choice
+        icon: mdi:ev-station
+        state: >-
+          {%- set mode = states('select.mode_de_charge') -%}
+          {%- if mode == 'now' -%}Fast
+          {%- elif mode == 'off' -%}Off
+          {%- elif states('sensor.charge_plan_target') | int(0) > 0 -%}Plan
+          {%- else -%}Solar
+          {%- endif -%}
+        availability: "{{ states('select.mode_de_charge') in ['off', 'smart', 'now'] }}"
 
 # Metrics at /api/prometheus for Prometheus. Only domains that describe the
 # house; the rest (automations, zones, sun, weather, ...) is noise.
@@ -133,6 +145,8 @@ mqtt_statestream:
 
 # The command bridge, from git like this file.
 automation evcc: !include evcc-automations.yaml
+# The charging choices Solar, Plan and Fast: they only tell evcc.
+script evcc: !include evcc-scripts.yaml
 
 mqtt:
   sensor:
@@ -144,6 +158,18 @@ mqtt:
       state_topic: evcc/loadpoints/1/sessionEnergy
       unit_of_measurement: Wh
       device_class: energy
+    # The car's charge plan as evcc applies it: 0 and empty without one.
+    - name: Charge plan target
+      unique_id: evcc_plan_target
+      state_topic: evcc/loadpoints/1/effectivePlanSoc
+      unit_of_measurement: "%"
+      value_template: "{{ value | int(0) }}"
+    - name: Charge plan time
+      unique_id: evcc_plan_time
+      state_topic: evcc/loadpoints/1/effectivePlanTime
+      device_class: timestamp
+      # Unix seconds; "None" is MQTT's empty state.
+      value_template: "{{ (value | int(0)) | as_datetime if value | int(0) > 0 else 'None' }}"
   select:
     - name: Mode de charge
       state_topic: evcc/loadpoints/1/mode
