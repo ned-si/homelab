@@ -106,6 +106,15 @@ cleanupController:
 
 reportsController:
   replicas: 1
+  # Background-scan violations are in the PolicyReports already; as Events
+  # they were most of the cluster's Warning events (#1051). The admission
+  # controller keeps emitting them for admission-time denials.
+  featuresOverride:
+    omitEvents:
+      eventTypes:
+        - PolicyApplied
+        - PolicySkipped
+        - PolicyViolation
   image:
     registry: ghcr.io
     repository: kyverno/reports-controller
