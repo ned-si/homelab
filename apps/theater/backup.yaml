@@ -9,8 +9,8 @@
 # (theater-configs-prune): Glacier IR bills 90 days.
 #
 # Consistent: the dumps, the *arr configs (data in Postgres; logs.db and
-# MediaCover/ excluded), plex (live SQLite excluded) and jellyfin-config.
-# jellyfin-db-besteffort may be torn (#746). Apps are not scaled down:
+# MediaCover/ excluded), plex (live SQLite excluded), jellyfin-config and
+# jellyfin-db (SQLite backup API copies, #746). Apps are not scaled down:
 # selfHeal reverts it. Not backed up: the NFS media (Retain, ZFS snapshots,
 # re-acquirable), qbittorrent-config (reconstructible) and the caches.
 ---
@@ -812,9 +812,9 @@ spec:
                 sizeLimit: 1Gi
 ---
 # =========================================================================
-# Jellyfin, last of the night: jellyfin-config (XML, consistent) and
-# jellyfin-db-besteffort (live SQLite: accounts, watch state, positions).
-# No consistent export and no sqlite3 in the image (#746).
+# Jellyfin, last of the night: jellyfin-config (XML) and jellyfin-db
+# (accounts, watch state, positions), both consistent. The db-copy init
+# container copies each live database with SQLite's backup API (#746).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -852,13 +852,58 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           automountServiceAccountToken: false
+          initContainers:
+            # A consistent copy of every live database into /db. The files are
+            # root's and the volume is read-only, so SQLite reads the live -shm
+            # read-only: a snapshot under a read lock, or an error, never a
+            # torn copy. journal_mode=DELETE leaves one standalone file each.
+            - name: db-copy
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-c"]
+              args:
+                - |
+                  import glob, os, sqlite3, sys
+                  dbs = sorted(glob.glob("/config/data/*.db"))
+                  if not dbs:
+                      sys.exit("db-copy: no *.db in /config/data")
+                  for path in dbs:
+                      name = os.path.basename(path)
+                      src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+                      dst = sqlite3.connect(f"/db/{name}")
+                      src.backup(dst)
+                      src.close()
+                      dst.execute("PRAGMA journal_mode=DELETE")
+                      result = dst.execute("PRAGMA integrity_check").fetchone()[0]
+                      dst.close()
+                      print("db-copy:", name, os.path.getsize(f"/db/{name}"), "bytes, integrity_check", result, flush=True)
+                      if result != "ok":
+                          sys.exit(1)
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: db
+                  mountPath: /db
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
           containers:
             - name: restic
               # renovate: datasource=docker depName=restic/restic
               image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
               imagePullPolicy: IfNotPresent
               # Inline rather than via backup-config.sh, because this is the
-              # only job that takes two snapshots with different guarantees.
+              # only job that takes two snapshots of one volume.
               command: ["/bin/sh", "-euo", "pipefail", "-c"]
               args:
                 - |
@@ -881,23 +926,12 @@ spec:
                     --exclude '/config/cache' \
                     --verbose
 
-                  # 2. BEST EFFORT: the live databases, in their own snapshot
-                  #    with a tag that says so. The -wal/-shm files are included
-                  #    because SQLite needs them to recover the database on
-                  #    open; taking the .db alone would silently discard
-                  #    committed transactions. It still is not atomic across the
-                  #    three files, which is precisely what the tag admits.
-                  #
-                  #    `|| true`: a missing -wal is normal in rollback-journal
-                  #    mode, and a glob that matches nothing must not fail the
-                  #    whole job and skip the check below.
-                  restic backup --retry-lock 30m /config/data \
+                  # 2. The databases: db-copy's copies, one file each.
+                  restic backup --retry-lock 30m /db \
                     --tag theater-configs \
-                    --tag jellyfin-db-besteffort \
+                    --tag jellyfin-db \
                     --host theater \
-                    --exclude '/config/data/subtitles' \
-                    --exclude '/config/data/transcodes' \
-                    --verbose || true
+                    --verbose
 
                   # 3. Structural check of the WHOLE repository, once per
                   #    night, from the last job. Retention is monthly, in
@@ -920,6 +954,9 @@ spec:
                   mountPath: /scripts
                 - name: config
                   mountPath: /config
+                  readOnly: true
+                - name: db
+                  mountPath: /db
                   readOnly: true
                 - name: cache
                   mountPath: /cache
@@ -945,6 +982,10 @@ spec:
               persistentVolumeClaim:
                 claimName: jellyfin-config
                 readOnly: true
+            # The database copies: about 160 MiB on 2026-12-23.
+            - name: db
+              emptyDir:
+                sizeLimit: 1Gi
             - name: cache
               emptyDir:
                 # Larger than the others: the check needs the repository index

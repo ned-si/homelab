@@ -1,15 +1,12 @@
-# Grafana's state to S3 with restic: a BEST-EFFORT copy of a live SQLite
-# database, tagged as such. The restic image has no sqlite3, so the copy can
-# be torn.
-#
-# Little is lost if it is: dashboards and datasources are provisioned from
-# git, users come from Keycloak. grafana.db holds only hand-made dashboards,
-# stars, preferences and annotations.
+# Grafana's state to S3 with restic. The db-copy init container copies the
+# live grafana.db with SQLite's backup API (#746), so the database snapshot
+# is consistent. Dashboards and datasources are provisioned from git, users
+# come from Keycloak; grafana.db holds the service accounts, hand-made
+# dashboards, stars, preferences and annotations.
 #
 # Rejected: scaling Grafana to 0 (selfHeal reverts it mid-backup), a
 # VolumeSnapshot pipeline (no snapshot controller; VolSync was rejected, see
-# apps/immich/resources/backup-files.yaml), an extra image just for sqlite3.
-# docs/backups.md.
+# apps/immich/resources/backup-files.yaml). docs/backups.md.
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -58,6 +55,45 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           automountServiceAccountToken: false
+          initContainers:
+            # The volume is read-only, so SQLite reads the live -shm read-only:
+            # a snapshot under a read lock, or an error, never a torn copy.
+            # journal_mode=DELETE leaves one standalone file.
+            - name: db-copy
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-c"]
+              args:
+                - |
+                  import os, sqlite3, sys
+                  # mode=ro: a missing database is an error, not a new empty file.
+                  src = sqlite3.connect("file:/data/grafana.db?mode=ro", uri=True)
+                  dst = sqlite3.connect("/db/grafana.db")
+                  src.backup(dst)
+                  src.close()
+                  dst.execute("PRAGMA journal_mode=DELETE")
+                  result = dst.execute("PRAGMA integrity_check").fetchone()[0]
+                  dst.close()
+                  print("db-copy: grafana.db", os.path.getsize("/db/grafana.db"), "bytes, integrity_check", result)
+                  sys.exit(0 if result == "ok" else 1)
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                - name: db
+                  mountPath: /db
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
           containers:
             - name: restic
               # renovate: datasource=docker depName=restic/restic
@@ -79,13 +115,7 @@ spec:
                   #    Plain files, not written while Grafana serves requests,
                   #    so this copy is CONSISTENT.
                   #
-                  # 2. `grafana-db-besteffort` -- the live SQLite. Possibly
-                  #    torn. The tag says so, and it says so in the snapshot
-                  #    listing, which is where someone will be reading it at
-                  #    3am during a restore.
-                  #
-                  # Splitting them matters: a single snapshot containing both
-                  # would inherit the weaker guarantee for all of it.
+                  # 2. `grafana-db` -- db-copy's copy of the database.
                   restic backup --retry-lock 30m /data \
                     --tag grafana-config \
                     --host grafana \
@@ -97,39 +127,8 @@ spec:
                     --exclude '/data/pdf' \
                     --verbose
 
-                  # The `-wal` and `-shm` files are included here deliberately.
-                  # If they exist, SQLite needs them to recover the database to
-                  # a consistent state on open -- taking the .db alone would
-                  # discard committed transactions. It still does not make the
-                  # set atomic (three files copied in sequence), which is
-                  # exactly why the tag says best-effort.
-                  # Build the file list from what EXISTS rather than passing all
-                  # three and swallowing the error.
-                  #
-                  # The previous version ended with
-                  #   || echo "NOTE: -wal/-shm absent (normal ...)"
-                  # which made the job report success for ANY failure of this
-                  # command -- a full cache volume, an expired credential, a
-                  # corrupt repository -- while printing a reassuring message
-                  # about journal modes. An absent -wal is normal; a failed
-                  # upload is not, and the two must not share an exit path.
-                  DB_FILES=""
-                  for f in /data/grafana.db /data/grafana.db-wal /data/grafana.db-shm; do
-                    [ -f "$f" ] && DB_FILES="$DB_FILES $f"
-                  done
-
-                  if [ -z "$DB_FILES" ]; then
-                    echo "FAIL: /data/grafana.db does not exist. Grafana has never"
-                    echo "      started, or the volume is not mounted where expected."
-                    exit 1
-                  fi
-
-                  echo "database snapshot covers:$DB_FILES"
-                  # Unquoted on purpose: word-splitting is how the list becomes
-                  # separate arguments. The paths are literals above, so there is
-                  # nothing to split badly.
-                  restic backup --retry-lock 30m $DB_FILES \
-                    --tag grafana-db-besteffort \
+                  restic backup --retry-lock 30m /db/grafana.db \
+                    --tag grafana-db \
                     --host grafana \
                     --verbose
 
@@ -160,6 +159,9 @@ spec:
                 - name: data
                   mountPath: /data
                   readOnly: true
+                - name: db
+                  mountPath: /db
+                  readOnly: true
                 - name: cache
                   mountPath: /cache
               resources:
@@ -178,6 +180,9 @@ spec:
               persistentVolumeClaim:
                 claimName: kube-prometheus-stack-grafana
                 readOnly: true
+            - name: db
+              emptyDir:
+                sizeLimit: 512Mi
             # emptyDir, not a PVC: the repository is a few tens of MB, so a
             # cold cache costs seconds. sizeLimit protects the node's eMMC.
             - name: cache
