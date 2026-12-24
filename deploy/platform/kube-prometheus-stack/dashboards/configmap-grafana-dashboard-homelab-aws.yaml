@@ -956,6 +956,8 @@ data:
     }
 kind: ConfigMap
 metadata:
+  annotations:
+    grafana_folder: Platform
   labels:
     grafana_dashboard: "1"
   name: grafana-dashboard-homelab-aws

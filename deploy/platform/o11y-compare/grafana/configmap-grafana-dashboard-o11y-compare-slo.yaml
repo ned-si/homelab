@@ -296,6 +296,8 @@ data:
     }
 kind: ConfigMap
 metadata:
+  annotations:
+    grafana_folder: Experiments
   labels:
     grafana_dashboard: "1"
   name: grafana-dashboard-o11y-compare-slo

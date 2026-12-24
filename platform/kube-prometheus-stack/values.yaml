@@ -299,6 +299,16 @@ grafana:
   # chown init container would run as root.
   initChownData:
     enabled: false
+  # Folders come from each ConfigMap's `grafana_folder` annotation. The chart's
+  # own dashboards take `annotations`; the homelab ones set theirs in
+  # dashboards/kustomization.yaml (docs/observability.md#dashboards).
+  sidecar:
+    dashboards:
+      folderAnnotation: grafana_folder
+      annotations:
+        grafana_folder: Platform components
+      provider:
+        foldersFromFilesStructure: true
 
 # Alertmanager routes: the paging policy of docs/sre.md "Paging". Every homelab
 # rule carries `action: human` (page), `action: review` (alert, Grafana only)

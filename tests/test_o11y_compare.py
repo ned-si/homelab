@@ -589,7 +589,8 @@ def test_signoz_panels_are_the_queries_in_order():
 def test_grafana_dashboard_ships_in_monitoring():
     kust = load("grafana/kustomization.yaml")
     assert kust["namespace"] == "monitoring"
-    assert kust["generatorOptions"] == {"disableNameSuffixHash": True, "labels": {"grafana_dashboard": "1"}}
+    assert kust["generatorOptions"] == {"disableNameSuffixHash": True, "labels": {"grafana_dashboard": "1"},
+                                        "annotations": {"grafana_folder": "Experiments"}}
     assert kust["configMapGenerator"] == [{"name": "grafana-dashboard-o11y-compare-a", "files": ["o11y-compare-a.json"]},
                                           {"name": "grafana-dashboard-o11y-compare-slo", "files": ["o11y-compare-slo.json"]}]
     app = yaml.safe_load((REPO / "clusters/homelab/platform/o11y-compare.yaml").read_text())
