@@ -31,7 +31,7 @@ En relisant aujourd'hui les deux articles de 2023, je crois que c'est le
 cas pour eux, et je ferai de mon mieux pour que ce soit aussi le cas pour
 les suivants.
 
-L'ergonomie vient ensuite. Après, sans se presser : la sécurité à l'ère de
+[L'ergonomie]({{< relref "/posts/frictionless-ergonomics" >}}) vient ensuite. Après, sans se presser : la sécurité à l'ère de
 l'IA, l'apprentissage, l'IA, les plateformes et la prise de notes, sans
 friction, bien sûr. Mais d'abord, voici là où tout a commencé : l'article
 tel qu'il a été publié en 2023.

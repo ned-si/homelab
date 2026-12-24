@@ -9,6 +9,9 @@ disableDefaultLanguageRedirect = true
 buildDrafts = false
 buildFuture = false
 buildExpired = false
+# Front-matter dates are Zurich days, so a post dated today builds after
+# midnight Zurich.
+timeZone = "Europe/Zurich"
 enableRobotsTXT = true
 refLinksErrorLevel = "ERROR"
 disableKinds = ["section"]
