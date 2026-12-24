@@ -21,8 +21,10 @@ spec:
     rules:
     - expr: max(hass_sensor_power_w{entity="sensor.solaire_puissance"})
       record: home:solar_power_watts:max
-    - expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_du_jour"})
+    - expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_journaliere"})
       record: home:solar_energy_today_kwh:max
+    - expr: max(hass_sensor_energy_kwh{entity="sensor.solaire_production_mensuelle"})
+      record: home:solar_energy_month_kwh:max
   - name: homelab.home-energy
     rules:
     - alert: EnergyReaderDown

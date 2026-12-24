@@ -242,5 +242,10 @@ def test_rule_selectors_come_from_the_mapping():
 
 def test_no_recording_rule_reads_the_grid():
     recorded = [r for g in rule_groups() for r in g["rules"] if "record" in r]
-    assert {r["record"] for r in recorded} == {"home:solar_power_watts:max", "home:solar_energy_today_kwh:max"}
+    assert {r["record"] for r in recorded} == {"home:solar_power_watts:max", "home:solar_energy_today_kwh:max",
+                                               "home:solar_energy_month_kwh:max"}
     assert all("reseau_" not in r["expr"] for r in recorded)
+    for r in recorded:
+        found = SELECTOR.findall(r["expr"])
+        assert found and all(e.startswith("sensor.solaire_") for e in found), r["record"]
+        assert "entity=~" not in r["expr"] and "entity!" not in r["expr"], r["record"]

@@ -329,9 +329,13 @@ from local interfaces only:
     been offline for 1 hour.
   - [EnergyReadingsMissing](runbooks/alerts/EnergyReadingsMissing.md): no
     grid power for 1 hour, or no solar power above 0 W for 2 days.
-- Recording rules: `home:solar_power_watts:max` and
-  `home:solar_energy_today_kwh:max` are the only house values the public
-  dashboard may read. No rule reads a grid entity.
+- Recording rules, the only house values the public dashboard may read:
+  `home:solar_power_watts:max` (W, `sensor.solaire_puissance`),
+  `home:solar_energy_today_kwh:max` (kWh,
+  `sensor.solaire_production_journaliere`, reset at Zurich midnight) and
+  `home:solar_energy_month_kwh:max` (kWh,
+  `sensor.solaire_production_mensuelle`, reset at the start of the Zurich
+  month). No rule reads a grid entity.
 - The solar bridge's build, flash, logs and key rotation are in
   [runbooks/esphome-devices.md](runbooks/esphome-devices.md); the grid
   reader's setup in [runbooks/grid-reader.md](runbooks/grid-reader.md).
@@ -433,7 +437,7 @@ both alerts route to `null` (`tests/alertmanager/routes.txt`).
 | `EnergyReaderDown` | grid | `hass_entity_available` of `sensor.reseau_wi_fi_ssid` at 0 for 1 hour |
 | `EnergyReadingsMissing` | solar | no solar power above 0 W for 2 days while the bridge is online, and the bridge was already reporting 2 days ago |
 | `EnergyReadingsMissing` | grid | no grid power series for 1 hour while the reader's SSID entity is available |
-| `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max` | solar | the only house values the public dashboard may read |
+| `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max`, `home:solar_energy_month_kwh:max` | solar | power, today and this month (the two utility meters); the only house values the public dashboard may read |
 
 - ESPHome's status sensor stays available while the board is offline; its
   state is the connection, so `hass_binary_sensor_state`, not

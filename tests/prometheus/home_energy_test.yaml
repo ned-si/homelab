@@ -221,21 +221,38 @@ tests:
         alertname: EnergyReadingsMissing
         exp_alerts: []
 
-  # The recording rules read the solar entities.
+  # The solar recording rules: one entity under two pods (a Home Assistant
+  # restart) gives one unlabelled series at the max.
   - interval: 1m
     input_series:
-      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance",instance="a"}'
-        values: '1500x10'
-      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_du_jour",instance="a"}'
-        values: '3.5x10'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance", pod="home-assistant-a"}'
+        values: '1200x5'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance", pod="home-assistant-b"}'
+        values: '1250x5'
+      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_journaliere", pod="home-assistant-a"}'
+        values: '3.5x5'
+      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_journaliere", pod="home-assistant-b"}'
+        values: '3.6x5'
+      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_mensuelle", pod="home-assistant-a"}'
+        values: '41x5'
+      - series: 'hass_sensor_energy_kwh{entity="sensor.solaire_production_mensuelle", pod="home-assistant-b"}'
+        values: '42x5'
+      # Not solar: never in a rule.
+      - series: 'hass_sensor_energy_kwh{entity="sensor.reseau_energy_import_tariff_1", pod="home-assistant-b"}'
+        values: '900x5'
     promql_expr_test:
       - expr: home:solar_power_watts:max
         eval_time: 5m
         exp_samples:
           - labels: 'home:solar_power_watts:max'
-            value: 1500
+            value: 1250
       - expr: home:solar_energy_today_kwh:max
         eval_time: 5m
         exp_samples:
           - labels: 'home:solar_energy_today_kwh:max'
-            value: 3.5
+            value: 3.6
+      - expr: home:solar_energy_month_kwh:max
+        eval_time: 5m
+        exp_samples:
+          - labels: 'home:solar_energy_month_kwh:max'
+            value: 42
