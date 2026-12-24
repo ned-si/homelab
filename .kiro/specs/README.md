@@ -109,6 +109,7 @@ Change specs, active:
 | [lean-audit-policy](lean-audit-policy/) | 2026-12-23 | #736 | task 1: the lean policy on each control plane, then retention from a day's measurement and the volume alert (task 2) |
 | [netpol-default-deny](netpol-default-deny/) | 2026-11-04 | #709 | task 1: the readiness rules every 2 minutes with the presence term, then the break-glass runbook and the flips |
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | experiment B (tasks 12-18): the Grafana stack against Honeycomb |
+| [openbao-cluster-secrets](openbao-cluster-secrets/) | 2026-12-23 | #713 | tasks 1-2: the `tofu` roles' rights, then the KMS key and unseal role, after #714's IAM OIDC provider; then ESO, the server and the Mealie proof of concept (tasks 3-10) |
 | [public-pastebin](public-pastebin/) | 2026-12-23 | #2405 | tasks 1-7: the app, its public route, probe and SLO, usage alert, canary, portal tile, docs |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [read-only-root-filesystem](read-only-root-filesystem/) | 2026-12-23 | #1116 | tasks 1-2: the `ro-rootfs` check and the inventory script, then one namespace per task |
