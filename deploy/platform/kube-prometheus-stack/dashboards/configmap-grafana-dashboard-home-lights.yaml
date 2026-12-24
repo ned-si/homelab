@@ -1,0 +1,269 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     platform/kube-prometheus-stack/dashboards
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in platform/kube-prometheus-stack/dashboards and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: v1
+data:
+  home-lights.json: |
+    {
+      "uid": "home-lights",
+      "title": "Home / Lights",
+      "description": "When the lamps are on, from Home Assistant's long-term statistics of sensor.lights_on (the hourly mean of lamps on, without the Hue groups; datasource ha-statistics). Home Assistant's Lights view shows the last 7 and 30 days.",
+      "tags": [
+        "homelab",
+        "home"
+      ],
+      "timezone": "browser",
+      "refresh": "1h",
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-30d",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "label": "Prometheus",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {
+              "selected": true,
+              "text": "Prometheus",
+              "value": "prometheus"
+            },
+            "hide": 0
+          },
+          {
+            "name": "statistics",
+            "label": "Statistics",
+            "type": "datasource",
+            "query": "grafana-postgresql-datasource",
+            "current": {
+              "selected": true,
+              "text": "HA statistics",
+              "value": "ha-statistics"
+            },
+            "hide": 0
+          }
+        ]
+      },
+      "annotations": {
+        "list": []
+      },
+      "editable": false,
+      "graphTooltip": 1,
+      "links": [
+        {
+          "title": "Home",
+          "type": "dashboards",
+          "tags": [
+            "home"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": false,
+          "icon": "external link"
+        }
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Lamp-hours per month",
+          "description": "Per Zurich month, last 12 months: the sum of the hourly mean of lamps on (sensor.lights_on, lamps only, the Hue room and zone groups left out). One lamp on for one hour is one lamp-hour.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT date_trunc('month', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time, sum(s.mean) AS \"Lamp-hours\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id = 'sensor.lights_on'\n  AND s.start_ts >= date_part('epoch', date_trunc('month', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "lineWidth": 1,
+                "fillOpacity": 80,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "noValue": "No light statistics in this range yet"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
+          "timeFrom": "1y",
+          "hideTimeOverride": false
+        },
+        {
+          "id": 2,
+          "type": "barchart",
+          "title": "Lights by hour of day",
+          "description": "Average number of lamps on in each Zurich hour of the day over the range (sensor.lights_on, hourly means).",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT lpad(date_part('hour', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich')::text, 2, '0') || ':00' AS \"Hour\", avg(s.mean) AS \"Lamps on\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id = 'sensor.lights_on'\n  AND s.start_ts >= $__unixEpochFrom() AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 1,
+              "min": 0,
+              "noValue": "No light statistics in this range yet",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "yellow"
+              },
+              "custom": {
+                "fillOpacity": 80,
+                "lineWidth": 1
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "xField": "Hour",
+            "orientation": "vertical",
+            "showValue": "never",
+            "barWidth": 0.9,
+            "groupWidth": 0.7,
+            "stacking": "none",
+            "xTickLabelSpacing": 0,
+            "legend": {
+              "showLegend": false,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 0
+          }
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Lamp-hours at night",
+          "description": "Per Zurich day: lamp-hours between 00:00 and 06:00 (the sum of the hourly means of sensor.lights_on in those six hours).",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time, sum(s.mean) AS \"Lamp-hours\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id = 'sensor.lights_on'\n  AND date_part('hour', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') < 6\n  AND s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 1,
+              "custom": {
+                "drawStyle": "bars",
+                "lineWidth": 1,
+                "fillOpacity": 80,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "noValue": "No light statistics for 00:00-06:00 in this range yet"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 9
+          }
+        }
+      ]
+    }
+kind: ConfigMap
+metadata:
+  annotations:
+    grafana_folder: Home
+  labels:
+    grafana_dashboard: "1"
+  name: grafana-dashboard-home-lights
+  namespace: monitoring

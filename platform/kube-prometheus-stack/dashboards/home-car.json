@@ -1,0 +1,467 @@
+{
+  "uid": "home-car",
+  "title": "Home / Car",
+  "description": "The car per month and against the weather, from Home Assistant's long-term statistics (datasource ha-statistics, docs/home-automation.md#car-data). Trips and km per day are in Home Assistant's Drives view, charging sessions and their cost in evcc (links at the top).",
+  "tags": [
+    "homelab",
+    "home"
+  ],
+  "timezone": "browser",
+  "refresh": "1h",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {
+          "selected": true,
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
+        "hide": 0
+      },
+      {
+        "name": "statistics",
+        "label": "Statistics",
+        "type": "datasource",
+        "query": "grafana-postgresql-datasource",
+        "current": {
+          "selected": true,
+          "text": "HA statistics",
+          "value": "ha-statistics"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "title": "Home",
+      "type": "dashboards",
+      "tags": [
+        "home"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Drives (Home Assistant)",
+      "type": "link",
+      "url": "https://home.lilalala.com/dashboard-voiture/drives",
+      "icon": "external link",
+      "targetBlank": true
+    },
+    {
+      "title": "Charging sessions (evcc)",
+      "type": "link",
+      "url": "https://charge.lilalala.com/#/sessions",
+      "icon": "external link",
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Months",
+      "description": "Per Zurich month over the range, newest first, from Home Assistant's statistics (the car statistics start on 2026-12-24). The car key board reads the car only near the house (docs/home-automation.md#car-data). Hover a column header for what it counts.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.car_odometer', 'sensor.car_driving_distance', 'sensor.car_driving_energy', 'sensor.car_charged_energy')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS delta\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('month', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < $__unixEpochTo()\n), c AS (\n  SELECT date_trunc('month', to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich') AS month,\n         coalesce(sum(delta) FILTER (WHERE statistic_id = 'sensor.car_odometer'), 0) AS odometer_km,\n         coalesce(sum(delta) FILTER (WHERE statistic_id = 'sensor.car_driving_distance'), 0) AS driving_km,\n         coalesce(sum(delta) FILTER (WHERE statistic_id = 'sensor.car_driving_energy'), 0) AS driving_kwh,\n         coalesce(sum(delta) FILTER (WHERE statistic_id = 'sensor.car_charged_energy'), 0) AS charged_kwh\n  FROM d\n  WHERE delta IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('month', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')\n  GROUP BY 1\n), o AS (\n  SELECT date_trunc('month', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AS month, avg(s.mean) AS outdoor\n  FROM statistics s\n  JOIN statistics_meta m ON m.id = s.metadata_id\n  WHERE m.statistic_id = 'sensor.temperature_exterieure' AND s.start_ts >= date_part('epoch', date_trunc('month', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\n  GROUP BY 1\n)\nSELECT to_char(c.month, 'YYYY-MM') AS \"Month\",\n       c.odometer_km AS \"Odometer km\",\n       c.driving_km AS \"Driving km\",\n       c.driving_kwh AS \"Driving kWh\",\n       c.charged_kwh AS \"Charged kWh\",\n       c.driving_kwh / NULLIF(c.driving_km, 0) * 100 AS \"Driving kWh/100 km\",\n       c.charged_kwh / NULLIF(c.odometer_km, 0) * 100 AS \"Charged kWh/100 km\",\n       c.charged_kwh - c.driving_kwh AS \"Charged - driving kWh\",\n       o.outdoor AS \"Outdoor °C\"\nFROM c\nLEFT JOIN o ON o.month = c.month\nORDER BY c.month DESC",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "noValue": "No car statistics in this range (they start on 2026-12-24)",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Odometer km"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthkm"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "description",
+                "value": "Distance on the odometer (sensor.car_odometer)."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Driving km"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthkm"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "description",
+                "value": "Distance of the trips that have a consumption (sensor.car_driving_distance): trips that charged on the way are left out."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Driving kWh"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatth"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "Battery energy of those trips (sensor.car_driving_energy): battery points used times the kWh per percent."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Charged kWh"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatth"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "Energy added by every session the car reported (sensor.car_charged_energy); a session away from home counts when the car is back."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Driving kWh/100 km"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: kWh/100 km"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "Driving kWh over driving km."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Charged kWh/100 km"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: kWh/100 km"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "Charged kWh over odometer km: also counts idle drain and heating while parked; wall-side losses are not in it."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Charged - driving kWh"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatth"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "What charging added beyond driving: drain while parked, trips without a consumption, the battery level's change over the month."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outdoor °C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "description",
+                "value": "Mean outdoor temperature of the month (sensor.temperature_exterieure)."
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 2,
+      "type": "xychart",
+      "title": "Trip consumption against outdoor temperature",
+      "description": "One point per Zurich day with trips: that day's driving kWh over driving km (sensor.car_driving_energy, sensor.car_driving_distance, the trips that have a consumption) against the day's mean outdoor temperature (sensor.temperature_exterieure).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.car_driving_distance', 'sensor.car_driving_energy')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS delta\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < $__unixEpochTo()\n), t AS (\n  SELECT date_trunc('day', to_timestamp(start_ts) AT TIME ZONE 'Europe/Zurich') AS day,\n         sum(delta) FILTER (WHERE statistic_id = 'sensor.car_driving_distance') AS km,\n         sum(delta) FILTER (WHERE statistic_id = 'sensor.car_driving_energy') AS kwh\n  FROM d\n  WHERE delta IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')\n  GROUP BY 1\n), o AS (\n  SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AS day, avg(s.mean) AS outdoor\n  FROM statistics s\n  JOIN statistics_meta m ON m.id = s.metadata_id\n  WHERE m.statistic_id = 'sensor.temperature_exterieure' AND s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\n  GROUP BY 1\n)\nSELECT o.outdoor AS \"Outdoor °C\", t.kwh / t.km * 100 AS \"kWh/100 km\"\nFROM t\nJOIN o ON o.day = t.day\nWHERE t.km > 0\nORDER BY 1",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: kWh/100 km",
+          "decimals": 1,
+          "noValue": "No trip with a consumption in this range yet",
+          "custom": {
+            "show": "points",
+            "pointSize": {
+              "fixed": 6
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Outdoor °C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "manual",
+        "series": [
+          {
+            "frame": {
+              "matcher": {
+                "id": "byIndex",
+                "options": 0
+              }
+            },
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Outdoor °C"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byName",
+                "options": "kWh/100 km"
+              }
+            }
+          }
+        ],
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Battery energy per percent",
+      "description": "Daily mean of sensor.car_battery_energy_per_percent: kWh added over battery percent added, set at the end of every home session that added at least 10 points. Both numbers are the car's, so a slow decline is the battery's ageing.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${statistics}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "rawSql": "SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time, avg(s.mean) AS \"kWh per %\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id = 'sensor.car_battery_energy_per_percent'\n  AND s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 3,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "noValue": "No home session of 10 points or more in this range yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      }
+    }
+  ]
+}

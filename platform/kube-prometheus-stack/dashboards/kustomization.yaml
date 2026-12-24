@@ -98,3 +98,21 @@ configMapGenerator:
     options:
       annotations:
         grafana_folder: Home
+  - name: grafana-dashboard-home-heating
+    files:
+      - home-heating.json
+    options:
+      annotations:
+        grafana_folder: Home
+  - name: grafana-dashboard-home-car
+    files:
+      - home-car.json
+    options:
+      annotations:
+        grafana_folder: Home
+  - name: grafana-dashboard-home-lights
+    files:
+      - home-lights.json
+    options:
+      annotations:
+        grafana_folder: Home
