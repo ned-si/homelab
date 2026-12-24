@@ -303,3 +303,42 @@ pipeline drops them.
 5. WHEN Vector discards events for an hour, `LogPipelineDiscarding` SHALL
    fire (`action: review`). (`routes/vector.yaml`,
    `tests/prometheus/vector_test.yaml`)
+### Requirement 11: The house's energy in Grafana
+**User story:** As the operator, I want the house's solar, consumption,
+grid, car, heating and import costs over days, months and seasons, with
+the numbers Home Assistant shows.
+([home-automation.md](../../../docs/home-automation.md#energy))
+#### Acceptance criteria
+1. THE dashboard `Home / Energy` (uid `home-energy`) SHALL have the rows
+   Now, Today, Power, Days, Months and seasons, Costs, Car and Heating, and
+   the Overview SHALL link it. (`tests/test_dashboards.py`
+   `EXPECTED_UIDS`; review of `homelab-overview.json`)
+2. Panels for now and up to 30 days SHALL query Prometheus through the
+   variable `datasource`; panels for today, days, months, seasons and costs
+   SHALL query Home Assistant's long-term statistics through the variable
+   `statistics`, never a datasource uid or Mixed.
+   (`tests/test_dashboards.py::test_datasource_is_the_variable`)
+3. Every SQL target SHALL read only the tables the reader is granted:
+   `statistics`, `statistics_short_term`, `statistics_meta` and
+   `homelab.tariffs`. (`tests/test_dashboards.py::test_sql_reads_only_granted_tables`)
+4. Every PromQL target SHALL aggregate over the `pod` and `instance`
+   labels (`max by (...)` or `max(...)`), so a Home Assistant restart does
+   not split a line. (review of `home-energy.json`)
+5. House consumption SHALL be import plus solar minus export, and
+   self-consumed solar solar minus export, never below 0. (review of the
+   SQL)
+6. THE cost of an hour SHALL be register 1's import times the normal price
+   plus register 2's import times the reduced price, from the tariff
+   period whose `valid_from` is the latest on or before that Zurich day;
+   hours before the first period SHALL have no cost, and export SHALL show
+   in kWh with no revenue. (review of the SQL)
+7. THE datasource `ha-statistics` SHALL be the Secret
+   `monitoring/grafana-datasource-ha-statistics`, labelled
+   `grafana_datasource: "1"`, logging in as `ha_statistics_reader`
+   (media-home Requirement 5.14); Grafana's egress on 5432 SHALL reach
+   `home-assistant-postgresql` only.
+   (`platform/secrets/grafana-datasource-ha-statistics.sops.yaml.example`,
+   `infrastructure/network-policies/88-monitoring.yaml`, `task render:check`)
+8. No dashboard SHALL hold a tariff price, the utility's name or a room
+   name; legends SHALL come from labels at run time. (review;
+   `tests/test_dashboards.py` reads no price)

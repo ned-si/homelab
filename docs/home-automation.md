@@ -566,7 +566,7 @@ Three tools share the car and the house's electricity. Each has one job:
 | --- | --- | --- |
 | evcc, https://charge.lilalala.com | Decides when and how fast the car charges: Solar, Plan or Fast | The tariff, the solar forecast, the charging sessions and their cost (`evcc.db`) |
 | Home Assistant, https://home.lilalala.com | Reads the house's sensors: solar through the solar bridge, grid through the grid reader, the car through the car key board, heating. Feeds evcc the grid, solar and car values over MQTT and carries out evcc's commands to the car. Its charging buttons (Car dashboard, watch) only tell evcc the choice | The sensors' history and long-term statistics (the recorder, `home-assistant-postgresql`) |
-| Grafana, https://grafana.lilalala.com | History and analysis: the dashboard "Home"; the energy dashboard with the cost per grid register is spec `grafana-energy-dashboard` | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
+| Grafana, https://grafana.lilalala.com | History and analysis: the dashboards "Home" and "Home / Energy" (solar, consumption, grid, car, heating and the import cost per grid register, over days, months and seasons) | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
 
 Where to go:
 
@@ -770,10 +770,47 @@ Older data does not exist locally.
   brands itself.
 - The Energy dashboard in git, overwritten on every start: one source of
   truth, and a PR adds or fixes a source. Two grid sources, one per
-  tariff, because the per-tariff counters carry the energy and the
-  utility did not say which register is high tariff.
+  tariff, because the per-tariff counters carry the energy and each
+  register has its own price.
 - The energy alerts are review only: the house has power whatever the
   readers do, and days of delay cost nothing a person can act on now.
+- Grafana's energy dashboard on two sources: Prometheus for now and up to
+  30 days, Home Assistant's long-term statistics in
+  `home-assistant-postgresql` for days, months, seasons and costs. The
+  statistics are Home Assistant's own hourly sums (the numbers of its
+  Energy dashboard, meter resets handled), kept since each entity's first
+  reading and already backed up, and SQL groups them by Zurich day, month
+  and season. Rejected: Prometheus only (30 days, the volume is full, no
+  calendar months); a second Prometheus with long retention (duplicates
+  what Home Assistant keeps, starts empty, a volume with no backup); Home
+  Assistant's statistics API, InfluxDB, Thanos, Mimir or VictoriaMetrics
+  (new components, or no Grafana datasource). The price: the SQL follows
+  Home Assistant's statistics schema, so a release that changes it shows
+  in the dashboard first.
+- The reader has per-table grants, not `pg_read_all_data`: one line, but
+  any Grafana user could then query `states`, which holds presence and
+  location attributes, and Grafana is public behind Keycloak.
+  CloudNativePG generates no password for a managed role and has no field
+  for grants, so the password is sealed twice with one value (the role in
+  `home`, the datasource in `monitoring`, nothing copies a Secret across
+  namespaces) and a PostSync Job grants. A tariff file that does not load
+  keeps the old periods without failing the sync, so a bad reseal does not
+  roll back unrelated Home Assistant changes.
+- Tariff prices sealed, not in git: they name the utility, and the
+  utility the region. A new year's prices are one line in
+  `energy-tariffs`, sealable ahead of time; history keeps its own prices.
+  The prices are the energy component only; all-in prices would be a
+  reseal, not a code change. No feed-in price was given, so export shows
+  in kWh only.
+- Cost per register, never from the clock: register 1 counts the normal
+  tariff and register 2 the reduced one on a weekly schedule, but the
+  utility may switch to the reduced tariff during the day when local
+  solar is high, and only the register shows it.
+- No grid recording rules: the dashboard reads the raw `hass_*` series,
+  and only solar production may reach the public dashboard. Today's and
+  the month's solar come from Home Assistant utility meters, because the
+  inverter's daily counter cannot reset at midnight (the inverter sleeps
+  at night and the bridge has no clock).
 - The car's Bluetooth key on an ESPHome board with a community component,
   not a stand-alone firmware or a Linux proxy: it shares the solar
   bridge's build path (pinned SHA in the build secrets, fixed address
