@@ -202,3 +202,47 @@ CI-strong areas. Requirement numbers in brackets.
       places; delete the directory and give it a closed line in the
       index, per README "Closing a change spec" (never `status: done`).
       The pull request closes #737. [7.2]
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 3: two major,
+two minor findings, no blocker). Both majors are CI rehearsal rules:
+task 3 settles them, and task 7 (the first flip) does not start before.
+
+- A flip must change the CI cluster's mode (major; task 3, Requirements
+  3.1 and 3.4). A flip PR changes only `talos/talconfig.yaml`, and
+  `upgrade` reinstalls Talos only when the versions differ or
+  `FORCE_TALOS=true`, so today the CI cluster would stay permissive.
+  Design `plan`: "When the base and head modes differ, or the kernel
+  arguments of a node change, `plan` sets `rehearse=true` and
+  `force_talos=true`, so `upgrade` reinstalls at the same version with
+  the head's schematic." Task 3 adds
+  `tests/bash/test_talos_rehearsal_plan.sh`: a function `selinux_mode
+  <talconfig>` and the decision on fixture pairs (permissive ->
+  permissive, permissive -> enforcing through a node override with
+  `enforcing=1`, enforcing -> enforcing), asserting `rehearse=true
+  force_talos=true selinux permissive -> enforcing`, and that `plan`
+  fails a flip while `avc-known.txt` has a line. It becomes a check of
+  3.1 and 3.4.
+- `avc-known.txt` stays empty once a node enforces (major; task 3,
+  Requirement 3.2, design CI rehearsal, Decided defaults). "WHILE the
+  base branch has a node in enforcing mode, `avc-known.txt` SHALL stay
+  empty: `plan` fails any pull request that leaves a line in it. A
+  Talos-own cause that CI shows then blocks that Talos change, with its
+  upstream report and `blocked` issue." Rejected: lines allowed after
+  the first flip, because tuppr would roll a known refusal onto
+  enforcing nodes.
+- The labelled NFS mount in enforcing mode (minor; tasks 3 and 4).
+  Today `kubelet_t -> network_fs_t` `filesystem` mount denials show on
+  cp-1 and cp-3. The design states why the labelled mount should pass:
+  with `context=`, the kernel checks `relabelfrom`, `relabelto` and
+  `mount` against the given context, the checks the iSCSI mounts with
+  the same option pass today. If CI shows otherwise: "WHILE the base is
+  permissive and the labelled mount is refused by a cause listed in
+  `avc-known.txt`, `verify` prints `known: <line>` for the read-back
+  instead of failing. The flips stay blocked by the non-empty file."
+- The GRUB rollback key (minor; task 7, Requirement 5.1). `tpi uart set
+  --cmd` sends a string, and GRUB entries take arrow keys and Enter.
+  Task 7's after-boot record says whether the menu shows and which
+  `--cmd` input moves to and boots the previous entry, or that none
+  exists; 5.1 then names that input or goes straight to the reflash.
