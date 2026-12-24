@@ -2,7 +2,7 @@
 
 `https://homelab.nedsi.io/` is the homelab's public dashboard: live
 availability per app against the 99.5% target, certificates, cluster,
-security and project figures. It is
+security and project figures, and the solar production. It is
 first-party Go code in [`dashboard/`](../dashboard/), deployed by the
 Application `homelab-dashboard` from
 [`apps/homelab-dashboard/`](../apps/homelab-dashboard/). Its requirements
@@ -61,7 +61,7 @@ nothing else leaves the web pod.
 ### The snapshot
 
 `snapshot.json` is the only thing that crosses from the collector to the
-web role: `schema_version` 17, `generated_at`, and one block per card, each
+web role: `schema_version` 18, `generated_at`, and one block per card, each
 with its own `as_of`.
 
 | Block | Holds |
@@ -72,6 +72,7 @@ with its own `as_of`.
 | `project` | The DORA keys, `rework`, Renovate's share, the median `ci` run, the last five `ci_runs` |
 | `security` | One entry per compiled signal: `count_24h`, `count_7d`, the shares and their totals, 28 `buckets` |
 | `supply_chain` | One entry per first-party image (`level`, `verified`, `builder`), `vulnerabilities_applicable`, and `scorecard` (`score`, `date`, every check) |
+| `solar` | `power_watts` (never null: 0 while the inverter sleeps), `today_kwh` and `month_kwh` (the Zurich day and month so far, `null` without a series); nothing else from the house |
 
 The schema, `dashboard/internal/snapshot/snapshot.schema.json` (JSON Schema
 2020-12, `additionalProperties: false` at every level, body at most
@@ -97,7 +98,7 @@ GraphQL pages and `ALERTS` range queries take longer than a cycle.
 
 | Block | Refreshed |
 | --- | --- |
-| `availability`, `certificates`, `cluster`, `security`, `supply_chain` | Every cycle; the 29 finished days of the daily bars once, at the first cycle after each Zurich midnight and at start-up, held in memory |
+| `availability`, `certificates`, `cluster`, `security`, `supply_chain`, `solar` | Every cycle; the 29 finished days of the daily bars once, at the first cycle after each Zurich midnight and at start-up, held in memory |
 | `project` | Every 15 min with the GitHub token, hourly without (no DORA figures without it: the last ones are kept for an hour, then `null`) |
 | `supply_chain.scorecard` | Hourly, one attempt an hour whatever the result |
 
@@ -120,10 +121,12 @@ the snapshot instead of pushing ([Build, release and verify](#build-release-and-
   availability, the public probes' `probe_ssl_earliest_cert_expiry`,
   node-exporter, kube-state-metrics, `truenas_*`, Envoy's Gateway counters,
   `argocd_app_info`, kubelet volume stats, the security sources, the
-  Kyverno results and the `cluster:*` database aggregates. Every query
+  Kyverno results, the `cluster:*` database aggregates and the three
+  `home:solar_*` rules of PrometheusRule `homelab-home-energy`. Every query
   aggregates in PromQL, so no namespace, pod or volume name reaches the
   collector. The queries are in `dashboard/internal/collector/` (`live.go`,
-  `use.go`, `security.go`, `databases.go`, `supply.go`, `platform.go`),
+  `use.go`, `security.go`, `databases.go`, `supply.go`, `platform.go`,
+  `solar.go`),
   each pinned by a test against a fake Prometheus. The cluster figures
   come from Prometheus, not the Kubernetes API, so the collector needs no
   ClusterRole.
@@ -252,7 +255,7 @@ Prefix `homelab_dashboard_`, both roles on 9464, one PodMonitor.
 | Metric | Role | Labels |
 | --- | --- | --- |
 | `build_info` | both | `version`, `goversion`, `role` |
-| `collect_runs_total`, `collect_duration_seconds` | collector | `block` (one per block refresh: `availability`, `certificates`, `cluster`, `project`, `security`, `supply_chain`, `scorecard`), `result` |
+| `collect_runs_total`, `collect_duration_seconds` | collector | `block` (one per block refresh: `availability`, `certificates`, `cluster`, `project`, `security`, `supply_chain`, `solar`, `scorecard`), `result` |
 | `collect_errors_total` | collector | `source` (`prometheus`, `github`, `scorecard`, `validation`) |
 | `push_total` | collector | `result` (`accepted`, `rejected`, `error`) |
 | `github_ratelimit_remaining`, `github_token_valid` | collector | none |
@@ -510,7 +513,9 @@ Every time window is rolling and ends now: at the cycle, at the last
 evaluation of the recording rule it reads, or at the project block's last
 GitHub refresh. None is a calendar month, week or day, except the daily
 bars, which are Zurich days from midnight to midnight (23 and 25 hours on
-the days summer time starts and ends), the last one from midnight to now
+the days summer time starts and ends), the last one from midnight to now,
+and the solar card's today and this month, from Zurich midnight and the
+first of the month to now
 ([first-party-sites 3.5](../.kiro/specs/first-party-sites/requirements.md#requirement-3-the-public-dashboards-figures)).
 
 | Card | Shows | Source |
@@ -525,6 +530,7 @@ the days summer time starts and ends), the last one from midnight to now
 | Supply chain, Scorecard | The repository's OpenSSF Scorecard score out of 10 and the date of its run, every check in alphabetical order with its score in its status colour (or "Not applicable" when Scorecard gives `-1`), Scorecard's reason and, under Branch-Protection, Code-Review, Contributors and Signed-Releases, a note saying why the score is on purpose; Vulnerabilities shows the applicable findings of our own code instead of its score ("OK" at 0, "Warning" above), with Scorecard's score and count as all findings, incl. not applicable; a link to the [full report](https://scorecard.dev/viewer/?uri=github.com/ned-si/homelab) | `https://api.securityscorecards.dev/projects/github.com/ned-si/homelab`, hourly, no token ([Scorecard](#scorecard)); `vuln:applicable:count{scan="own-code"}` ([observability.md](observability.md#applicable-findings)) |
 | Security | Per signal: the count of the rolling 24 h and 7 days, its share of the requests or sign-ins, and the 7 days in 28 six-hour bars. Signals: unknown host or path (no route, and `404` from the static sites), refused by an app (`401` and `403`, the `403` part in the detail), method not allowed (`405`), failed sign-ins, deployments blocked by policy (Kyverno and Pod Security in enforce mode), ingress packets dropped from the internet, runtime detections, runtime attempts blocked. Under the 4xx tiles, the `4xx` the Gateway answered itself, which no tile can attribute | Envoy's counters on the shared Gateway, `keycloak_user_events_total`, `apiserver_admission_webhook_rejection_count`, `pod_security_evaluations_total`, `hubble_drop_total` from `reserved:world`, the firings of the `Runtime*` alerts (`RuntimeBlocked` apart, counted on its own tile); each one sum over the cluster, the queries in `shownSignals` of `dashboard/internal/snapshot/shown.go` |
 | Certificates | Days left per shown certificate | `probe_ssl_earliest_cert_expiry` of the public probes |
+| Solar production | The current output (W, kW with one decimal from 1000 W), today's and this month's production in kWh (Zurich day and month), neutral tiles; no consumption, grid, car or heating | The three `home:solar_*` recording rules of PrometheusRule `homelab-home-energy` ([home-automation.md](home-automation.md#entities)); no power series (the inverter asleep) reads 0 W, no energy series "No data" |
 
 The page shows the cards in this order, then "Coming later". From the
 Cluster card down, every figure is a stat tile: a label above its value,
@@ -693,7 +699,8 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
 - Shown apps and certificates are compiled allow-lists; a test fails when a
   download tool (`sonarr` and the rest) is added.
 - Never household energy consumption; solar production is the only Home
-  Assistant value the page may show.
+  Assistant value the page may show. `TestSolarIsTheOnlyHouseValue`
+  fails when the collector sends any other `home:` or `hass_` query.
 - Cluster figures are aggregated in PromQL: the collector never receives a
   namespace, pod or volume name. The incident count reads the paging
   alerts' labels to tell firings apart; none reaches the snapshot.
@@ -703,7 +710,7 @@ curl -s https://homelab.nedsi.io/snapshot.json | jq -c '.supply_chain.scorecard 
   hidden apps' databases count like the others and are never singled out,
   so there is no per-database row. The same holds for the SQLite and
   Valkey/Redis counts: the page names engines, never apps.
-- The platform entry of `snapshot.json` (schema version 17) carries
+- The platform entry of `snapshot.json` (schema version 18) carries
   numbers, its state and the fixed id `platform` and name `Platform`
   only; the outside probe never names a hidden app.
 - The security card shows only cluster-wide counts by category: no
@@ -983,4 +990,4 @@ reads "99.50%" and is `warn`. Every text and status colour reaches 4.5:1 on
 - **Home Assistant stays in its own UI.** Rebuilding control or home
   dashboards here would add a write path into the house to a project whose
   public part writes nothing. Solar production is the one value the page
-  may read later.
+  reads.

@@ -16,7 +16,7 @@ const namespace = "homelab_dashboard"
 
 // Label values the collector uses.
 var (
-	Blocks      = []string{"availability", "certificates", "cluster", "project", "security", "scorecard"}
+	Blocks      = []string{"availability", "certificates", "cluster", "project", "security", "solar", "scorecard"}
 	Sources     = []string{"prometheus", "github", "scorecard", "validation"}
 	PushResults = []string{"accepted", "rejected", "error"}
 )

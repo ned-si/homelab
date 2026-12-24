@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the schema version this package writes and accepts.
-const Version = 17
+const Version = 18
 
 // MaxSize is the largest snapshot body accepted, in bytes.
 const MaxSize = 64 << 10
@@ -76,6 +76,7 @@ type Snapshot struct {
 	Project       Project      `json:"project"`
 	Security      Security     `json:"security"`
 	SupplyChain   SupplyChain  `json:"supply_chain"`
+	Solar         Solar        `json:"solar"`
 }
 
 // Availability is the live availability block: each shown app's state, its
@@ -319,6 +320,17 @@ type ScorecardCheck struct {
 	Reason string `json:"reason"`
 }
 
+// Solar is the live block of the solar production, the only house value
+// the page shows (docs/homelab-dashboard.md#privacy-rules): the power now,
+// 0 while the inverter sleeps, and the energy of the Zurich day and month
+// so far, nil without a series.
+type Solar struct {
+	AsOf       string   `json:"as_of"`
+	PowerWatts float64  `json:"power_watts"`
+	TodayKWh   *float64 `json:"today_kwh"`
+	MonthKWh   *float64 `json:"month_kwh"`
+}
+
 // FormatTime formats t as the snapshot's timestamps: RFC 3339, second
 // precision, Zurich offset.
 func FormatTime(t time.Time) string {
@@ -459,6 +471,7 @@ func (s *Snapshot) check() error {
 		{"project.as_of", s.Project.AsOf},
 		{"security.as_of", s.Security.AsOf},
 		{"supply_chain.as_of", s.SupplyChain.AsOf},
+		{"solar.as_of", s.Solar.AsOf},
 	}
 	if a := s.SupplyChain.Scorecard.AsOf; a != nil {
 		times = append(times, struct{ name, value string }{"supply_chain.scorecard.as_of", *a})

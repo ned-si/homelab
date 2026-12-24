@@ -1,5 +1,5 @@
 {
-  "schema_version": 17,
+  "schema_version": 18,
   "generated_at": "2026-11-20T17:00:00+01:00",
   "availability": {
     "as_of": "2026-11-20T17:00:00+01:00",
@@ -112,5 +112,6 @@
         {"name": "Vulnerabilities", "score": 0, "reason": "29 existing vulnerabilities detected"}
       ]
     }
-  }
+  },
+  "solar": {"as_of": "2026-11-20T17:00:00+01:00", "power_watts": 2140, "today_kwh": 9.4, "month_kwh": 63.2}
 }

@@ -164,15 +164,19 @@
 </div>
 {{- template "asof" $.At .Certificates}}
 </section>
+<section class="panel stats" aria-labelledby="solar">
+<h2 id="solar">{{index $.T "solar"}}</h2>
+<p class="meta">{{index $.T "solar.intro"}}</p>
+<div class="tiles">
+{{- range .SolarTiles}}{{template "tile" .}}{{end}}
+</div>
+{{- template "asof" $.At .Solar}}
+</section>
 </div>
 {{- end}}
 {{- end}}
 <h2>{{index .T "later"}}</h2>
 <div class="cards">
-<section class="panel later" aria-labelledby="solar">
-<h3 id="solar">{{index .T "later.solar"}}</h3>
-<p>{{index .T "later.solar.text"}}</p>
-</section>
 <section class="panel later" aria-labelledby="home">
 <h3 id="home">{{index .T "later.home"}}</h3>
 <p>{{index .T "later.home.text"}}</p>
