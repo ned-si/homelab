@@ -543,6 +543,29 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | The Overview shows none of the car's risky controls | `hide-car-controls.py` in the `config` init container on every start (`tests/test_home_car_controls.py`) |
 | Consumption is never public | No grid recording rule (`tests/test_home_energy.py`); the homelab-dashboard collector's allow-list |
 
+## Who does what
+
+Three tools share the car and the house's electricity. Each has one job:
+
+| Tool | Does | Holds |
+| --- | --- | --- |
+| evcc, https://charge.lilalala.com | Decides when and how fast the car charges: Solar, Plan or Fast | The tariff, the solar forecast, the charging sessions and their cost (`evcc.db`) |
+| Home Assistant, https://home.lilalala.com | Reads the house's sensors: solar through the solar bridge, grid through the grid reader, the car through the car key board, heating. Feeds evcc the grid, solar and car values over MQTT and carries out evcc's commands to the car. Its charging buttons (Car dashboard, watch) only tell evcc the choice | The sensors' history and long-term statistics (the recorder, `home-assistant-postgresql`) |
+| Grafana, https://grafana.lilalala.com | History and analysis: the dashboard "Home"; the energy dashboard with the cost per grid register is spec `grafana-energy-dashboard` | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
+
+Where to go:
+
+- Pick Solar, Plan or Fast: Home Assistant's Car dashboard, the watch or
+  evcc's UI. All three set the same thing in evcc.
+- Today's charge, the plan and past sessions with their cost: evcc.
+- The house now (solar, grid, heating, the car's battery): Home Assistant.
+- Weeks and months back: Grafana.
+
+A plan does not read the solar forecast (an evcc limitation): sun counts
+once it shines, and the plan buys the rest from the grid in the cheapest
+hours before 06:00
+([runbooks/car-charging.md](runbooks/car-charging.md#charging-choices)).
+
 ## Charging
 
 evcc (namespace `evcc`, `apps/evcc/`, UI at https://charge.lilalala.com
