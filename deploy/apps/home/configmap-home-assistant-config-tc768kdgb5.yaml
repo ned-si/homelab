@@ -177,6 +177,8 @@ data:
           options: ["off", "smart", "now"]
     # The watch's tiles, from git like this file.
     script watch: !include watch-scripts.yaml
+    # The light buttons, from git like this file.
+    script lights: !include light-scripts.yaml
 
     # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
     # restart disarms every action.
@@ -886,6 +888,130 @@ data:
 
     if __name__ == "__main__":
         sys.exit(main(sys.argv[1], sys.argv[2]))
+  light-scripts.yaml: |
+    # Light buttons for the phone, the watch and the Lights dashboard
+    # (docs/home-automation.md#light-buttons), from git: the `config` init
+    # container copies it next to configuration.yaml on every start. The Hue
+    # bridge keeps every switch; these add one-tap moods on top. A Hue scene
+    # where one exists (one call, the bridge sets each lamp), lamps by ID
+    # otherwise. Each script ends at once: the watch stops a running script on
+    # the next tap. Entities are checked by tests/test_home_lights.py.
+
+    lights_morning:
+      alias: "Lights: morning"
+      icon: mdi:weather-sunset-up
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.upstairs_read
+
+    lights_dinner:
+      alias: "Lights: dinner"
+      icon: mdi:silverware-fork-knife
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: scene.turn_on
+          target:
+            entity_id:
+              - scene.kitchen_kitchen_read
+              - scene.dining_dining_dimmed
+              - scene.living_room_living_room_dimmed
+
+    lights_evening:
+      alias: "Lights: evening"
+      icon: mdi:sofa
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.upstairs_dimmed
+
+    # No Hue scene mixes off and dim lamps across rooms, so lamps by ID.
+    lights_movie:
+      alias: "Lights: movie"
+      icon: mdi:movie-open
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: light.turn_off
+          target:
+            entity_id:
+              - light.kitchen_kitchen
+              - light.dining_dining
+              - light.living_room_living_room_main
+        - action: light.turn_on
+          target:
+            entity_id: light.living_room_living_room_corner
+          data:
+            brightness_pct: 20
+            color_temp_kelvin: 2200
+        # The lamp behind the TV.
+        - action: light.turn_on
+          target:
+            entity_id: light.extended_color_light_1_2
+          data:
+            brightness_pct: 25
+            color_temp_kelvin: 2200
+
+    lights_bedtime:
+      alias: "Lights: bedtime"
+      icon: mdi:stairs-down
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: light.turn_off
+          target:
+            entity_id:
+              - light.upstairs
+              - light.office_office
+        - action: scene.turn_on
+          target:
+            entity_id: scene.bedroom_bedroom_dimmed
+        - action: light.turn_on
+          target:
+            entity_id: light.staircase_hallway
+          data:
+            brightness_pct: 10
+            color_temp_kelvin: 2200
+        # script.turn_on does not wait, so this script ends at once.
+        - action: script.turn_on
+          target:
+            entity_id: script.lights_staircase_off_later
+
+    # Bedtime's path down the stairs; a second Bedtime restarts the 3 minutes.
+    lights_staircase_off_later:
+      alias: "Lights: staircase off in 3 minutes"
+      icon: mdi:timer-outline
+      mode: restart
+      sequence:
+        - delay: "00:03:00"
+        - action: light.turn_off
+          target:
+            entity_id: light.staircase_hallway
+
+    # The night ball and the night table in the kids' room keep their state:
+    # they are in no house zone.
+    lights_goodnight:
+      alias: "Lights: goodnight"
+      icon: mdi:weather-night
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - action: script.turn_off
+          target:
+            entity_id: script.lights_staircase_off_later
+        - action: light.turn_off
+          target:
+            entity_id:
+              - light.upstairs
+              - light.downstairs
+              - light.staircase_hallway
+              - light.hue_ambiance_candle_1
+              - light.hue_ambiance_candle_2
   watch-scripts.yaml: |
     # Scripts for the watch's tiles (docs/home-automation.md#watch), from git:
     # the `config` init container copies it next to configuration.yaml on every
@@ -1081,5 +1207,5 @@ data:
             entity_id: all
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-c9hh5h895c
+  name: home-assistant-config-tc768kdgb5
   namespace: home
