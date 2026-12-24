@@ -163,3 +163,44 @@ claude-opus-5.5.
       the PR body. [7.3, 7.4; all]
 
 The last task closes the spec and #733.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 3: one major,
+two minor findings, no blocker; the third, a red `promtool` from a
+`main` change, went with the rebase). Task 1 settles both.
+
+- `kyverno test` cannot evaluate `chaos-runner-scope` (major; task 1,
+  Requirements 1.4, 1.5, 2.5, design Overview and tests paragraph).
+  Reproduced with the Kyverno CLI 1.20.0: on a CiliumNetworkPolicy it
+  exits 1 (`failed to map gvk to gvr`), which would turn `render` red for
+  every PR, and on the pod rules `oldObject` is null, so both cases
+  report `error`. `kyverno apply --crd-paths --userinfo` works.
+  - No `kyverno test` directory for this policy. Fixtures under
+    `policies/kyverno/tests/chaos-runner-scope/`: `cnp-crd.yaml` (a
+    minimal CRD, group `cilium.io`, kind `CiliumNetworkPolicy`, `v2`,
+    namespaced, `openAPIV3Schema: {type: object,
+    x-kubernetes-preserve-unknown-fields: true}`), `user-info.yaml`,
+    `cnp-denied.yaml` (the five denied cases of 1.5) and
+    `cnp-admitted.yaml` (the two deny-only policies).
+  - A step in `scripts/ci/kyverno.sh`: `kyverno apply
+    platform/chaos/admission.yaml --crd-paths <dir>/cnp-crd.yaml
+    --userinfo <dir>/user-info.yaml --resource <file>`;
+    `cnp-admitted.yaml` prints `pass: 2, fail: 0`, `cnp-denied.yaml`
+    `pass: 0, fail: 5`, the denied file without `--userinfo` `pass: 0,
+    fail: 0`; any other summary fails the step. Task 1's areas add
+    `scripts/ci/` (still Opus).
+  - Live check (task 1, 1.5): `kubectl -n mealie create
+    --dry-run=server --as=system:serviceaccount:chaos:chaos-runner -f
+    <dir>/cnp-denied.yaml` is denied by `chaos-runner-scope` for each
+    case, and `cnp-admitted.yaml` is admitted. `create`, not `apply`:
+    `apply` sends a GET first.
+  - Pod rules: the impersonated server-side dry runs are their check;
+    "`kyverno test` cases" leave 1.4 and the "task 1 also confirms"
+    sentence, with the reason (the CLI has no `oldObject` for a
+    `DELETE`). 2.5 reads "the policy as rendered by the test is admitted
+    by the `kyverno apply` step".
+- The CLI version (minor; task 1, design Overview). CI runs the CLI at
+  the `KYVERNO_VERSION` pin, v1.19.1 (`.github/workflows/ci.yaml`); the
+  cluster runs 1.20.0. The Overview says so, and task 1 confirms the
+  `kyverno apply` summaries on v1.19.1.
