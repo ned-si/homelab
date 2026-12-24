@@ -29,7 +29,7 @@ morning. The idea is a series that still makes sense in a few years.
 Rereading the two 2023 articles today, I think they passed that test, and
 I will do my best for the next ones to pass it too.*
 
-*Ergonomics comes next. After that, in no particular hurry: security in the
+*[Ergonomics]({{< relref "/posts/frictionless-ergonomics" >}}) comes next. After that, in no particular hurry: security in the
 AI era, learning, AI, platforms and note-taking, all without friction, of
 course. But first, here is where it all started: the article as it was
 published in 2023.*
