@@ -358,12 +358,12 @@ func TestPageStates(t *testing.T) {
 		// snapshot.
 		{name: "stale-blocks", doc: staleBlocks, now: fixtureNow, base: sinceCards, edits: []edit{
 			{
-				from: `<p class="tile-detail">Logs and traces expire, not backed up</p>
+				from: `<p class="tile-detail">In memory, not backed up</p>
 </div>
 </div>
 </div>
 <p class="meta">As of <time datetime="2026-11-20T17:00:00&#43;01:00">20 November 2026, 17:00</time>.</p>`,
-				to: `<p class="tile-detail">Logs and traces expire, not backed up</p>
+				to: `<p class="tile-detail">In memory, not backed up</p>
 </div>
 </div>
 </div>

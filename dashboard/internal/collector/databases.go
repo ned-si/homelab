@@ -32,8 +32,6 @@ var (
 		{"databases.sqlite_restore_failed", `cluster:sqlite_restore_failed:count`, func(d *snapshot.Databases, n int) { d.SQLiteRestoreFailed = n }},
 		{"databases.valkey_redis_count", `cluster:valkey_redis_instances:count`, func(d *snapshot.Databases, n int) { d.ValkeyRedisCount = n }},
 		{"databases.valkey_redis_up", `cluster:valkey_redis_instances_up:count`, func(d *snapshot.Databases, n int) { d.ValkeyRedisUp = n }},
-		{"databases.clickhouse_count", `cluster:clickhouse_instances:count`, func(d *snapshot.Databases, n int) { d.ClickHouseCount = n }},
-		{"databases.clickhouse_up", `cluster:clickhouse_instances_up:count`, func(d *snapshot.Databases, n int) { d.ClickHouseUp = n }},
 	}
 	databaseFigures = []struct {
 		figure, expr string
@@ -103,5 +101,4 @@ func clampDatabases(d *snapshot.Databases) {
 	d.SQLiteRestorePassed = min(d.SQLiteRestorePassed, d.SQLiteCount)
 	d.SQLiteRestoreFailed = min(d.SQLiteRestoreFailed, d.SQLiteCount-d.SQLiteRestorePassed)
 	d.ValkeyRedisUp = min(d.ValkeyRedisUp, d.ValkeyRedisCount)
-	d.ClickHouseUp = min(d.ClickHouseUp, d.ClickHouseCount)
 }

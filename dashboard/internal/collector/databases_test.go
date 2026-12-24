@@ -21,7 +21,7 @@ func wantDatabases() snapshot.Databases {
 		RestorePassed: 8, RestoreFailed: 0, RestoreRows: i(1031332), RestoreMedianSeconds: i(414),
 		Freshness30d: f64(99.966),
 		SQLiteCount:  9, SQLiteUp: 9, SQLiteBackupFresh: 9, SQLiteRestorePassed: 4, SQLiteRestoreFailed: 0,
-		ValkeyRedisCount: 3, ValkeyRedisUp: 3, ClickHouseCount: 1, ClickHouseUp: 1,
+		ValkeyRedisCount: 3, ValkeyRedisUp: 3,
 	}
 }
 
@@ -56,8 +56,6 @@ func TestDatabaseQueries(t *testing.T) {
 		`cluster:sqlite_restore_failed:count`,
 		`cluster:valkey_redis_instances:count`,
 		`cluster:valkey_redis_instances_up:count`,
-		`cluster:clickhouse_instances:count`,
-		`cluster:clickhouse_instances_up:count`,
 	}
 	e.fake.mu.Lock()
 	defer e.fake.mu.Unlock()
@@ -94,7 +92,6 @@ func TestDatabaseClamp(t *testing.T) {
 		"cluster:sqlite_restore_passed:count":     8,
 		"cluster:sqlite_restore_failed:count":     2,
 		"cluster:valkey_redis_instances_up:count": 4,
-		"cluster:clickhouse_instances_up:count":   2,
 	} {
 		e.fake.dbs[q] = v
 	}
@@ -103,9 +100,9 @@ func TestDatabaseClamp(t *testing.T) {
 	if want := [7]int{8, 8, 7, 1, 8, 0, 0}; got != want {
 		t.Errorf("up, base_fresh, wal_archiving, wal_behind, restore_passed, restore_failed, restore_pending = %v, want %v", got, want)
 	}
-	engines := [6]int{d.SQLiteUp, d.SQLiteBackupFresh, d.SQLiteRestorePassed, d.SQLiteRestoreFailed, d.ValkeyRedisUp, d.ClickHouseUp}
-	if want := [6]int{9, 9, 8, 1, 3, 1}; engines != want {
-		t.Errorf("sqlite_up, sqlite_backup_fresh, sqlite_restore_passed, sqlite_restore_failed, valkey_redis_up, clickhouse_up = %v, want %v", engines, want)
+	engines := [5]int{d.SQLiteUp, d.SQLiteBackupFresh, d.SQLiteRestorePassed, d.SQLiteRestoreFailed, d.ValkeyRedisUp}
+	if want := [5]int{9, 9, 8, 1, 3}; engines != want {
+		t.Errorf("sqlite_up, sqlite_backup_fresh, sqlite_restore_passed, sqlite_restore_failed, valkey_redis_up = %v, want %v", engines, want)
 	}
 }
 
@@ -139,8 +136,8 @@ func TestDatabasesNumbersOnly(t *testing.T) {
 	if err := json.Unmarshal(dry, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Cluster.Databases) != 24 {
-		t.Errorf("databases has %d keys, want 24", len(doc.Cluster.Databases))
+	if len(doc.Cluster.Databases) != 22 {
+		t.Errorf("databases has %d keys, want 22", len(doc.Cluster.Databases))
 	}
 	for k, v := range doc.Cluster.Databases {
 		if _, ok := v.(float64); !ok {

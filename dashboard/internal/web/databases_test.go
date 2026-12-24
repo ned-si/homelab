@@ -120,15 +120,15 @@ func TestDatabaseTiles(t *testing.T) {
 	}
 }
 
-// first-party-sites Requirement 3.13: four tiles, no data for an
+// first-party-sites Requirement 3.13: three tiles, no data for an
 // engine with no count, singular units.
 func TestEngineTiles(t *testing.T) {
-	none := []tile{noDataTile(english, "db.sqlite"), noDataTile(english, "db.sqlite-backups"), noDataTile(english, "db.valkey"), noDataTile(english, "db.clickhouse")}
+	none := []tile{noDataTile(english, "db.sqlite"), noDataTile(english, "db.sqlite-backups"), noDataTile(english, "db.valkey")}
 	if diff := cmp.Diff(none, engineTiles(english, snapshot.Databases{})); diff != "" {
 		t.Errorf("engineTiles(count 0) mismatch (-want +got):\n%s", diff)
 	}
 	got := engineTiles(english, snapshot.Databases{SQLiteCount: 9, SQLiteUp: 8, SQLiteBackupFresh: 9, SQLiteRestorePassed: 4,
-		ValkeyRedisCount: 3, ValkeyRedisUp: 3, ClickHouseCount: 1, ClickHouseUp: 1})
+		ValkeyRedisCount: 3, ValkeyRedisUp: 3})
 	want := []tile{
 		{Label: "SQLite", Value: english.one("9", "unit.apps"), Status: statusBad, Word: "Down",
 			Details: []string{"Seen in the rolling 24 h", "8 up"}},
@@ -136,8 +136,6 @@ func TestEngineTiles(t *testing.T) {
 			Details: []string{"Nightly to S3, each in the rolling 26 h", "4 passed the weekly restore test, rolling 8 days"}},
 		{Label: "Valkey and Redis", Value: english.one("3", "unit.instances"), Status: statusOK, Word: "Up",
 			Details: []string{"Seen in the rolling 24 h", "3 up", "In memory, not backed up"}},
-		{Label: "ClickHouse", Value: english.one("1", "unit.instance"), Status: statusOK, Word: "Up",
-			Details: []string{"Seen in the rolling 24 h", "1 up", "Logs and traces expire, not backed up"}},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("engineTiles mismatch (-want +got):\n%s", diff)
