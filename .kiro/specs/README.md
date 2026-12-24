@@ -118,6 +118,7 @@ Change specs, active:
 | [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 2 (tasks 9-12) once the grid reader and the solar bridge are in; stage 1's handoff: the first flash, the pairing and the supervised control test |
 | [talos-generator-replacement](talos-generator-replacement/) | 2026-12-23 | #2878 | tasks 1-3: talosctl beside talhelper with the proof, the node commands, the switch (before the Talos 1.15 window), then tasks 4-5 |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
+| [weekly-agent-pass](weekly-agent-pass/) | 2026-12-23 | #727 | tasks 1-4: the docs-facts rule, the wrapper and its agents, a measured trial run, the `WeeklyPassStale` alert |
 
 Change specs, closed: folded and deleted; the link opens the spec at the
 last commit that had it.
