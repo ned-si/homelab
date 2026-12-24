@@ -98,7 +98,7 @@ spec:
         summary: '{{ $labels.name }} has been Progressing for an hour'
       expr: |
         max by (name, namespace) (
-          label_replace(argocd_app_info{project="apps", health_status="Progressing"}, "namespace", "$1", "dest_namespace", "(.*)")
+          label_replace(argocd_app_info{health_status="Progressing", name!="signoz"}, "namespace", "$1", "dest_namespace", "(.*)")
         ) == 1
       for: 1h
       labels:

@@ -64,7 +64,7 @@ that application's failing conditions and resources.
 ## Automation gave up
 
 - [ArgoCDAppStillDegraded](ArgoCDAppStillDegraded.md): an app Degraded for 30 minutes, not reverted
-- [ArgoCDAppStillProgressing](ArgoCDAppStillProgressing.md): a user-facing app Progressing for an hour
+- [ArgoCDAppStillProgressing](ArgoCDAppStillProgressing.md): an app Progressing for an hour
 - [ArgoCDSyncStuck](ArgoCDSyncStuck.md): a failed sync, still OutOfSync after 30 minutes
 - [PodStuckNotRunningLongTerm](PodStuckNotRunningLongTerm.md): a container unable to start for 6 hours
 - [PodSecurityEnforceDenied](PodSecurityEnforceDenied.md): Pod Security admission rejected more than 5 Pods in 30 minutes

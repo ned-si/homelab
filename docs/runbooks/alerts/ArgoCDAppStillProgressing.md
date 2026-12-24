@@ -5,8 +5,11 @@ Shell: [Before you start](README.md#before-you-start).
 
 ## What it means
 
-Argo CD has reported the user-facing Application `name` (project `apps`) as
-Progressing for an hour: a workload never became Ready. The usual causes are
+Argo CD has reported the Application `name` as Progressing for an hour: a
+workload never became Ready. Every project counts (#1989): a platform or
+infrastructure app stuck after a sync that auto-rollback skipped (a later
+commit, the outage guard) pages too. `signoz` is left out while it is on
+trial (#801); its trial scores its failures. The usual causes are
 an image that cannot be pulled (`ImagePullBackOff`, a registry outage), a
 pod stuck Pending, or a readiness probe that never passes. Auto-rollback acts
 on Degraded only, so nothing automatic fixes it, and while it lasts tuppr's
