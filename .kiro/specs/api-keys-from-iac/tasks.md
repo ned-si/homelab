@@ -250,3 +250,40 @@ each task names its areas and the model that writes it. Defaults:
       sealed files' templates hold no credential that can mint; repo-policy
       passes with spec-lifecycle active.
       [4.5, 5.3, 6.1, 6.3]
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 2: approved with
+minor findings). Each names the task that settles it.
+
+- The pentest workflow already has an issue (task 5). #2373 lists the
+  stolen-session runner workflow for the `tag:pentest` node. Where the
+  spec says "a new issue" for it (task 5, design Overview and the
+  pentest section, requirements Out of scope), it names #2373, and task
+  5 comments on #2373 (the federated identity of
+  `bootstrap/tailscale-keys`) instead of opening one.
+- The `tag:pentest` comment in the tailnet policy (task 5). Task 5's
+  files add `bootstrap/tailscale/policy.hujson`'s comment above
+  `"tag:pentest": []`: the key will come from a federated identity of
+  the pentest workflow (#2373), and no client exists today.
+- The sidecar's image (task 9). The subcommand exists only in an image
+  built after task 6. Task 9 starts after the Renovate digest bump that
+  contains task 6 has merged, both sidecars use the digest
+  `apps/homelab-dashboard/collector.yaml` has then, and the check adds
+  `kubectl get pod` showing the sidecar `started: true`.
+- One stale line for the closing `rg` (task 7). `docs/decisions.md`
+  "Squash merge" names "a GitHub App or a wider `AUTO_ROLLBACK_TOKEN`".
+  Task 7 rewrites it as "a GitHub App with Contents write to rebuild
+  agent branches server-side", so the check of 6.3 and task 11 passes.
+- The startup probe and the automatic rollback (task 9, design). A pod
+  whose sidecar gets no token stays in Init, goes `Degraded`, and
+  `auto-rollback` reverts the app's last revision. One sentence in the
+  design says so: a key rotation is therefore its own PR, so the revert
+  undoes it.
+- Requirement 3.9's task (tasks 10 and 11). 3.9 is checked in
+  `docs/secrets.md`, which task 11 writes: task 11 lists `[3.9, 4.5,
+  5.3, 6.1, 6.3]` and task 10 `[3.7, 3.8]`.
+- `tofu.yaml` in the Docs sentence (task 2). No task changes
+  `tofu.yaml`. Drop it from design.md's Docs sentence, or add its
+  comment (the minting modules are applied by hand, see
+  `docs/secrets.md`) to task 2's files.
