@@ -35,6 +35,10 @@ policies:
     file: ../enforce/block-module-load.yaml
     mitre: T1547.006 # Boot or Logon Autostart Execution: Kernel Modules and Extensions
     csf: ["DE.CM-09"]
+  homelab-observe-module-load-data:
+    file: ../observe/module-load-data.yaml
+    mitre: T1547.006 # Boot or Logon Autostart Execution: Kernel Modules and Extensions
+    csf: ["DE.CM-09"]
   homelab-canary-files:
     file: ../canary/canary-files.yaml
     mitre: T1552.001 # Unsecured Credentials: Credentials In Files (the decoy token)

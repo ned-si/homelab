@@ -114,6 +114,26 @@ spec:
               {{ with $labels.namespace }}{{ . }}/{{ $labels.workload }}{{ else }}the host{{ end }}
               on {{ $labels.node }}.
 
+        # A load from memory (init_module), observed before any block
+        # (#2024): review, not a page, until its observe period has shown
+        # which actors are normal. Each one also fails the block's gate.
+        - alert: RuntimeKernelModuleLoadFromMemory
+          expr: |
+            tetragon:policy_events:increase5m{policy="homelab-observe-module-load-data"}
+            unless on (node) tetragon:node_booted_recently
+          labels:
+            severity: warning
+            category: security
+            action: review
+            mitre_technique: T1547.006
+          annotations:
+            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeKernelModuleLoadFromMemory.md
+            summary: A kernel module was loaded from memory (init_module)
+            description: >-
+              {{ $labels.hook }} by {{ $labels.binary }} in
+              {{ with $labels.namespace }}{{ . }}/{{ $labels.workload }}{{ else }}the host{{ end }}
+              on {{ $labels.node }}.
+
         # Pages on a load (bpf_check, a map, a perf event). A pod touching
         # /sys/fs/bpf is a file event: a `find /` or `grep -r /` walks the
         # empty directory of its read-only /sys (2026-12-02, it paged four

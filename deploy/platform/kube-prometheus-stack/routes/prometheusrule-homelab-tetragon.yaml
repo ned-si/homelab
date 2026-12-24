@@ -92,6 +92,21 @@ spec:
         category: security
         mitre_technique: T1547.006
         severity: critical
+    - alert: RuntimeKernelModuleLoadFromMemory
+      annotations:
+        description: '{{ $labels.hook }} by {{ $labels.binary }} in {{ with $labels.namespace
+          }}{{ . }}/{{ $labels.workload }}{{ else }}the host{{ end }} on {{ $labels.node
+          }}.'
+        runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/RuntimeKernelModuleLoadFromMemory.md
+        summary: A kernel module was loaded from memory (init_module)
+      expr: |
+        tetragon:policy_events:increase5m{policy="homelab-observe-module-load-data"}
+        unless on (node) tetragon:node_booted_recently
+      labels:
+        action: review
+        category: security
+        mitre_technique: T1547.006
+        severity: warning
     - alert: RuntimeUnexpectedBPF
       annotations:
         description: '{{ $labels.hook }} by {{ $labels.binary }} in {{ with $labels.namespace

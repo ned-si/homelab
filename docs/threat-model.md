@@ -286,7 +286,7 @@ exceptions of `platform/tetragon/enforce/exceptions.yaml`, Tetragon refuses a
 kernel module load from a file (`finit_module`) and kills a process that
 creates a user namespace without `CAP_SYS_ADMIN`; each block pages
 `RuntimeBlocked` ([observability.md](observability.md#runtime-tetragon)).
-`init_module` is not blocked yet (#2024).
+`init_module` is observed, not blocked yet (#2024).
 An intruder who looks for the pod's token first finds a decoy: the Immich
 server, Mealie, Paperless, Calibre-Web, Audiobookshelf, Home Assistant,
 Jellyfin, Plex and Seerr mount one at
@@ -425,7 +425,9 @@ workloads. The baseline policies report one workload,
   check. Rejected: a repo-policy rule, away from the other TracingPolicy
   checks.
 - Known limits: `init_module` loads from a buffer through
-  `security_kernel_load_data`, which no policy hooks (#2024); a container
+  `security_kernel_load_data`, which only the observe-only
+  `homelab-observe-module-load-data` hooks (a review alert, no block, #2024);
+  its block follows the observe period and the zero-hit gate; a container
   the agent cannot match to its cgroup ("failed to find cgroup id",
   mostly containers already exited) is not covered; a missed event
   (`tetragon_bpf_missed_events_total`) is a missing `RuntimeBlocked`, not a

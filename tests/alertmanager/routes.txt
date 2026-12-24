@@ -89,6 +89,7 @@ null alertname=KyvernoReportsStale severity=warning
 null alertname=ArgoCDAppStillOutOfSync severity=warning name=tailscale-operator namespace=tailscale
 null alertname=LANNewDeviceSeen severity=warning mac=00:11:22:33:44:55
 null alertname=TetragonAgentMissing severity=warning node=homelab-w-1
+null alertname=RuntimeKernelModuleLoadFromMemory severity=warning category=security mitre_technique=T1547.006 namespace=home workload=home-assistant
 null alertname=CanaryDetectionBlind severity=warning reason=drill-stale canary=kube-token
 null alertname=BackupVerifyStale severity=warning check=postgres
 null alertname=CNPGBackupMetricsMissing severity=warning
