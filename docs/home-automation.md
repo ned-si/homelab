@@ -593,6 +593,61 @@ charges only in fast mode.
 `evcc-backup` and pruned monthly by `evcc-prune`
 ([backups.md](backups.md)).
 
+## Car data
+
+The car key board sees the car only within Bluetooth range of the house.
+While the car is awake it reads, among others, the battery level, the
+range, the energy added in the current charging session, the outside
+temperature and the odometer; it never wakes the car to read, and keeps
+the last values while the car is away. Speed, position, the car's own
+trip meters and its charging history are not available over this
+protocol. Everything below is derived in `configuration.yaml` from those
+values, with no vendor cloud.
+
+| Entity | What it is |
+| --- | --- |
+| `sensor.car_odometer` | The odometer in km, never lower than its last value, so a glitch cannot count as a meter reset; distance per day, week and month in statistics graphs |
+| `sensor.car_battery_energy_per_percent` | kWh per battery percent: energy added divided by percent added, at the end of every home session that added at least 10 points. Both numbers are the car's, so it follows the battery's ageing |
+| `sensor.car_trip` | The last trip's km; attributes: battery points used, energy (points times the calibration), kWh/100 km, % per 100 km, minutes away, outside temperature at the end, whether it charged on the way |
+| `sensor.car_trip_consumption` | The last trip's kWh/100 km, with statistics |
+| `sensor.car_driving_distance`, `sensor.car_driving_energy` | Totals over the trips that have a consumption |
+| `sensor.car_charged_energy` | Every session's energy added, summed: the session energy goes back to 0 at each session, or straight to a lower value when the car comes back from a session away. It also drifts down by small steps for hours after a session, so only a drop of more than 10 % counts as a new session (Home Assistant's own reset rule) |
+| `sensor.car_consumption_30_days` | Driving energy over driving distance, last 30 days |
+| `sensor.car_charged_consumption_30_days` | Charged energy over odometer distance, last 30 days: also counts idle drain and heating while parked; wall-side losses are not in it (the car counts at the battery) |
+
+Battery level, range and outside temperature have a state class through
+`customize`, so their hourly means are kept for good; with the 30-day
+consumptions, that shows a change over the months and winter against
+summer. Every trip sets `sensor.car_trip_summary` to one line of text
+(for example `12.4 km, 2.1 kWh, 16.9 kWh/100 km, 2 °C, 48 min away`), so
+the logbook lists the trips; the logbook card leaves out sensors with a
+unit, such as `sensor.car_trip`.
+
+A trip opens when the odometer moves and closes when it has not moved for
+20 minutes (`idle_minutes`). The board sees a car leave and come back,
+not the stops in between, so a trip is a home-to-home loop. Limits:
+
+- A trip longer than 20 minutes closes once while the car is away: a
+  close under 1 km is not reported and carries its start into the next
+  trip (within 12 hours).
+- Battery and session energy at the start are the last values that held
+  for 2 minutes at home: the car often comes back with its new odometer
+  and battery in the same reading.
+- A trip that charged on the way (session energy up by more than 0.1 kWh
+  or down by more than 10 %, or the battery rose) has no consumption. A session charged away from home shows up
+  when the car is back, as if at home, and only the last such session
+  counts.
+- Trip energy is unknown until the first home session of at least 10
+  points sets the calibration; % per 100 km is there from the first trip.
+- A restart of Home Assistant within 20 minutes of a trip's last move
+  keeps the trip open until the next move.
+- Consumption per hour of driving is not possible: minutes away include
+  the stops.
+
+The board's odometer entity is disabled by its integration; it was
+enabled once in the entity registry, and the history starts on that day.
+Older data does not exist locally.
+
 ## Backups
 
 - Recorder: WAL archiving and a daily base backup to S3 (Barman Cloud plugin,
