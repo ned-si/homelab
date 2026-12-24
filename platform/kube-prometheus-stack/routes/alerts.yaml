@@ -147,9 +147,7 @@ spec:
           # absent() companion: unmounted is not a fault. The Prometheus volume
           # sits near 15% free while retentionSize holds it, so it is left to
           # PrometheusTsdbVolumeNearlyFull and PrometheusRetentionCutBySize.
-          # SigNoz's volumes hold disposable telemetry and no user-facing
-          # app: SigNozVolumeNearlyFull (review) in signoz-trial.yaml.
-          # o11y-compare's volumes are disposable too (spec observability-stack-choice).
+          # o11y-compare's volumes hold disposable telemetry (spec observability-stack-choice).
           expr: |
             (
               kubelet_volume_stats_available_bytes
@@ -158,7 +156,7 @@ spec:
             unless on (namespace, persistentvolumeclaim)
               kubelet_volume_stats_capacity_bytes{namespace="monitoring", persistentvolumeclaim=~"prometheus-.*"}
             unless on (namespace, persistentvolumeclaim)
-              kubelet_volume_stats_capacity_bytes{namespace=~"signoz|o11y-compare"}
+              kubelet_volume_stats_capacity_bytes{namespace="o11y-compare"}
           for: 30m
           labels:
             severity: warning
@@ -180,7 +178,7 @@ spec:
               / kubelet_volume_stats_capacity_bytes
             ) < 0.05
             unless on (namespace, persistentvolumeclaim)
-              kubelet_volume_stats_capacity_bytes{namespace=~"signoz|o11y-compare"}
+              kubelet_volume_stats_capacity_bytes{namespace="o11y-compare"}
           for: 10m
           labels:
             severity: critical

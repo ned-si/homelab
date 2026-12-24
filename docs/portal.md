@@ -150,8 +150,8 @@ fails when:
 2. an entry without a client is not `plex` or `seerr` with the fixed groups
    above;
 3. an `access.conf` client is neither an entry nor in `notTiles` (`argocd`,
-   `grafana-oauth`, `theater-sso`, `headlamp`, `hubble`, `signoz`,
-   `syncthing`, `portal`, `evcc`), so a new client fails CI
+   `grafana-oauth`, `theater-sso`, `headlamp`, `hubble`, `syncthing`,
+   `portal`, `evcc`), so a new client fails CI
    until it is a tile or listed on purpose;
 4. an entry links `theater.lilalala.com` or any name or description matches
    `sonarr|radarr|lidarr|prowlarr|bazarr|lazylibrarian|qbittorrent`.
@@ -429,7 +429,7 @@ seccomp `RuntimeDefault` and no ServiceAccount token. `portal` has
 9464, which the gate cannot reach; `apps/portal/podmonitor.yaml` scrapes
 it. There is no public probe and no paging alert: a failure shows as the
 app degrading in Argo CD, which the automatic rollback handles. Pod logs
-reach SigNoz through Vector like every namespace.
+are read with `kubectl -n portal logs`.
 
 After every sync, the PostSync smoke Job fetches `http://portal:8080/`
 (with no identity headers, so the no-tile page) with and without an 8 KB
@@ -503,7 +503,7 @@ Expected: the same address twice; `mail.protonmail.ch` and
   i18n approach, the theme endpoint, the header set, the HTTP metrics), as
   between `site/` and `dashboard/`, not by a shared library.
 - **Behind oauth2-proxy, trusting forwarded headers.** The same pattern as
-  the Syncthing, Headlamp, Hubble and SigNoz UIs: the login and the OIDC
+  the Syncthing, Headlamp and Hubble UIs: the login and the OIDC
   code exchange stay in Keycloak and the proxy, and the portal never
   handles a password or a token. The trust rests on the network policy,
   which ships with the app.

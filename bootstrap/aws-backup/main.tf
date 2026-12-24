@@ -30,7 +30,7 @@ locals {
     "theater/configs", # apps/theater/backup.yaml (all six config jobs share it)
     "books/configs",   # apps/books/backup.yaml
     "home/configs",    # apps/home/backup.yaml
-    "signoz/metadata", # platform/signoz/resources/backup.yaml
+    "signoz/metadata", # retained, no new snapshots: SigNoz removed 2026-12-23 (#2887)
     "evcc/data",       # apps/evcc/backup.yaml
   ]
 }

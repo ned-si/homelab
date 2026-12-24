@@ -55,7 +55,6 @@ spec:
         - https://wishlist.lilalala.com/api/v1/status?checkUpdateAvailable=false
         # oauth2-proxy's own health endpoint: needs no session.
         - https://hubble.lilalala.com/ping
-        - https://signoz.lilalala.com/ping
       relabelingConfigs:
         - action: replace
           sourceLabels: [__param_target]
@@ -145,8 +144,8 @@ spec:
         - http://keycloak.keycloak.svc.cluster.local:9000/health/ready
         - http://argocd-server.argo.svc.cluster.local/healthz
 ---
-# Prometheus and Alertmanager have no public name. With Grafana and SigNoz
-# they make the dashboard's Observability figure (routes/slo.yaml,
+# Prometheus and Alertmanager have no public name. With Grafana they make
+# the dashboard's Observability figure (routes/slo.yaml,
 # homelab.slo.observability).
 apiVersion: monitoring.coreos.com/v1
 kind: Probe

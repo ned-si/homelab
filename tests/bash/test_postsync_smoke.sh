@@ -16,8 +16,8 @@ trap 'rm -rf "$tmp"' EXIT
 # Services that come from a Helm chart, not from deploy/.
 CHART_SERVICES="immich/immich-server"
 # Routed but without a hook: the operator tools (Argo CD, Grafana, Headlamp,
-# Hubble, SigNoz), not user-facing apps (docs/sre.md).
-EXEMPT="deploy/infrastructure/gateway deploy/platform/headlamp/resources deploy/platform/hubble-access deploy/platform/kube-prometheus-stack/routes deploy/platform/signoz/resources"
+# Hubble), not user-facing apps (docs/sre.md).
+EXEMPT="deploy/infrastructure/gateway deploy/platform/headlamp/resources deploy/platform/hubble-access deploy/platform/kube-prometheus-stack/routes"
 
 # The cilium smoke requests public hostnames through the shared Gateway's
 # Service (curl --connect-to), not an app Service: checked on its own below.

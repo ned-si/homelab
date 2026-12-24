@@ -29,7 +29,7 @@ one Keycloak single sign-on, and it is public as an implementation example.
 | Music | Jamulus (playing together live) |
 | Identity | Keycloak, realm `homelab`, per-app access by group |
 | Portal | The household portal at `lilalala.com`: each person's apps and a FAQ, in their language |
-| Operator tools | Argo CD, Grafana, Headlamp, Hubble, SigNoz (public behind Keycloak, group `admins`, TOTP) |
+| Operator tools | Argo CD, Grafana, Headlamp, Hubble (public behind Keycloak, group `admins`, TOTP) |
 
 The current list with namespaces and hostnames is the Services table in
 [README.md](../../README.md#services). Plex and Jellyfin stay off SSO so the

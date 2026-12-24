@@ -32,7 +32,7 @@ case "$1" in
     case "$*" in
       "get deployments,statefulsets -A -o json")
         if [ -f "$FK/restarted" ]; then cat "$FK/wl-restarted.json"; else cat "$FK/wl.json"; fi ;;
-      "get clusters.postgresql.cnpg.io,"*) cat "$FK/crs.json" ;;
+      "get clusters.postgresql.cnpg.io -A -o json") cat "$FK/crs.json" ;;
       "get "*" -A -o json") fx "$2" ;;
       "get volumeattachments -o json") fx va ;;
       "get applications.argoproj.io -o json")
@@ -103,7 +103,6 @@ JSON
  {"metadata":{"namespace":"app","name":"other"},"spec":{"volumeName":"pv-other"}},
  {"metadata":{"namespace":"theater","name":"media"},"spec":{"volumeName":"pv-media"}},
  {"metadata":{"namespace":"mon","name":"prom-db"},"spec":{"volumeName":"pv-p"}},
- {"metadata":{"namespace":"ch","name":"data-ch"},"spec":{"volumeName":"pv-c"}},
  {"metadata":{"namespace":"db","name":"pg-1"},"spec":{"volumeName":"pv-g"}}]}
 JSON
   cat > "$FK/replicasets.json" <<JSON
@@ -114,8 +113,7 @@ JSON
   cat > "$FK/statefulsets.json" <<JSON
 {"items":[
  {"metadata":{"namespace":"theater","name":"sync"}},
- {"metadata":{"namespace":"mon","name":"prometheus-p","ownerReferences":$(owner Prometheus p monitoring.coreos.com/v1)}},
- {"metadata":{"namespace":"ch","name":"chi-x","ownerReferences":$(owner ClickHouseInstallation ch-inst clickhouse.altinity.com/v1)}}]}
+ {"metadata":{"namespace":"mon","name":"prometheus-p","ownerReferences":$(owner Prometheus p monitoring.coreos.com/v1)}}]}
 JSON
   cat > "$FK/jobs.json" <<JSON
 {"items":[
@@ -137,8 +135,7 @@ JSON
  $(pod app cache-abc Running "$(owner ReplicaSet cache-rs apps/v1)" "$(pvcvol other)"),
  $(pod theater sync-0 Running "$(owner StatefulSet sync apps/v1)" "$(pvcvol media)"),
  $(pod mon prometheus-p-0 Running "$(owner StatefulSet prometheus-p apps/v1)" "$(pvcvol prom-db)"),
- $(pod ch chi-x-0 Pending "$(owner StatefulSet chi-x apps/v1)" "$(pvcvol data-ch)"),
- $(pod db pg-1 Running "$(owner Cluster pg postgresql.cnpg.io/v1)" "$(pvcvol pg-1)"),
+ $(pod db pg-1 Pending "$(owner Cluster pg postgresql.cnpg.io/v1)" "$(pvcvol pg-1)"),
  $succeeded]}
 JSON
   printf '{"items":[%s]}\n' "$succeeded" > "$FK/pods-after.json"
@@ -160,8 +157,7 @@ JSON
   jq '.items[0].status.readyReplicas = 2 | .items[1].status.readyReplicas = 1' "$FK/wl.json" > "$FK/wl-restarted.json"
   cat > "$FK/crs.json" <<'JSON'
 {"items":[
- {"kind":"Cluster","metadata":{"namespace":"db","name":"pg"},"status":{"phase":"Cluster in healthy state"}},
- {"kind":"ClickHouseInstallation","metadata":{"namespace":"ch","name":"ch-inst"},"status":{"status":"Completed"}}]}
+ {"kind":"Cluster","metadata":{"namespace":"db","name":"pg"},"status":{"phase":"Cluster in healthy state"}}]}
 JSON
 }
 
@@ -182,12 +178,11 @@ expect_contains "plan: exit 0" "rc=0" "$out"
 expect_contains "plan: Deployment via its ReplicaSet" "Deployment               app/web" "$out"
 expect_contains "plan: StatefulSet on an NFS PV" "StatefulSet              theater/sync" "$out"
 expect_contains "plan: Prometheus CR" "Prometheus               mon/p" "$out"
-expect_contains "plan: ClickHouseInstallation (Pending pod counts)" "ClickHouseInstallation   ch/ch-inst" "$out"
-expect_contains "plan: CNPG cluster" "Cluster                  db/pg" "$out"
+expect_contains "plan: CNPG cluster (Pending pod counts)" "Cluster                  db/pg" "$out"
 expect_contains "plan: CronJob with a NAS volume" "CronJob                  app/app-backup" "$out"
 expect_contains "plan: the guard by name" "CronJob                  democratic-csi/nas-iscsi-guard" "$out"
 expect_contains "plan: Succeeded backup pod ignored" "finished, ignored: app/app-backup-111-aaa (Succeeded)" "$out"
-expect_contains "plan: counts" "plan: 7 workloads to stop; 5 pods on NAS volumes" "$out"
+expect_contains "plan: counts" "plan: 6 workloads to stop; 4 pods on NAS volumes" "$out"
 case "$out" in *cache*|*report*) bad "plan: workloads off the NAS left out" ;; *) ok "plan: workloads off the NAS left out" ;; esac
 expect_contains "plan: backup today" "today app/app-backup" "$out"
 expect_contains "plan: backup missing" "OLD   home/home-backup" "$out"
@@ -233,14 +228,13 @@ expect_contains "down: guard suspended" '-n democratic-csi patch cronjob nas-isc
 expect_contains "down: deployment scaled" '-n app scale deployment/web --replicas=0' "$(calls)"
 expect_contains "down: statefulset scaled" '-n theater scale statefulset/sync --replicas=0' "$(calls)"
 expect_contains "down: prometheus replicas" '-n mon patch prometheuses.monitoring.coreos.com p --type merge -p {"spec":{"replicas":0}}' "$(calls)"
-expect_contains "down: clickhouse stopped" '-n ch patch clickhouseinstallations.clickhouse.altinity.com ch-inst --type merge -p {"spec":{"stop":"yes"}}' "$(calls)"
 expect_contains "down: cnpg hibernated" '-n db annotate --overwrite clusters.postgresql.cnpg.io pg cnpg.io/hibernation=on' "$(calls)"
 first_action=$(grep -nE '^-n [^ ]+ (patch|scale|annotate)' "$FK/calls.log" | grep -v '^[0-9]*:-n argo ' | head -n 1 | cut -d: -f1)
 last_argo=$(grep -n '^-n argo patch' "$FK/calls.log" | tail -n 1 | cut -d: -f1)
 if [ "$last_argo" -lt "$first_action" ]; then ok "down: Argo CD off before any action"; else bad "down: Argo CD off before any action"; fi
 state=$(ls "$tmp/state"/*.json)
 expect_eq "down: state file argo blocks" "root layer-infrastructure layer-platform layer-apps argocd immich" "$(jq -r '[.argo[].name] | join(" ")' "$state")"
-expect_eq "down: state file actions" 7 "$(jq '.actions | length' "$state")"
+expect_eq "down: state file actions" 6 "$(jq '.actions | length' "$state")"
 expect_eq "down: previous replicas recorded" 2 "$(jq '[.actions[] | select(.kind == "Deployment")][0].previous' "$state")"
 expect_eq "down: previous annotation recorded" null "$(jq -c '[.actions[] | select(.kind == "Cluster")][0].previous' "$state")"
 expect_contains "down: prints the state file" "$state" "$out"
@@ -258,7 +252,6 @@ out=$(run up "$state")
 expect_contains "up: exit 0" "rc=0" "$out"
 expect_contains "up: cnpg awake" '-n db annotate clusters.postgresql.cnpg.io pg cnpg.io/hibernation-' "$(calls)"
 expect_contains "up: deployment back" '-n app scale deployment/web --replicas=2' "$(calls)"
-expect_contains "up: clickhouse field removed" '{"spec":{"stop":null}}' "$(calls)"
 expect_contains "up: cronjob back" '-n app patch cronjob app-backup --type merge -p {"spec":{"suspend":false}}' "$(calls)"
 first=$(grep -nE '(annotate|scale|patch cronjob)' "$FK/calls.log" | head -n 1)
 expect_contains "up: reverse order, databases first" "clusters.postgresql.cnpg.io" "$first"

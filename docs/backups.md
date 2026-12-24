@@ -32,7 +32,7 @@ One restic repository per prefix. The restic URL is
 | `theater/configs` | `theater` | `/config` → `sonarr`, `radarr`, `lidarr`, `prowlarr`, `plex`, `jellyfin-config`, `lazylibrarian`; `/config/data` → `jellyfin-db-besteffort`; `/dumps` → `theater-postgres` | the six `*-config` PVCs; `pg_dump` of `sonarr`/`radarr`/`lidarr`/`prowlarr-postgresql` | 295 MiB |
 | `books/configs` | `books` | `/data` → `audiobookshelf`; `/library` → `calibre-library`; `/config` → `calibre-web` | PVC `audiobookshelf-config`, minus `metadata/cache`, `metadata/logs`; NFS `books/ebooks`, minus `*.cbz`; PVC `calibre-web-config`, minus `log`, `.cache`, `processed_books` | not yet measured |
 | `home/configs` | `home` | `/dumps` → `home-assistant-postgres`; `/config` → `home-assistant-config` (both also `home-assistant`) | `pg_dump` of `home-assistant-postgresql`; PVC `home-assistant-config`, minus logs, `deps`, `tts`, `.cache` | not yet measured |
-| `signoz/metadata` | `signoz` | `/data/signoz.db*` → `signoz-db-besteffort` | PVC `signoz-db-signoz-0`: SigNoz users, dashboards, saved views, alert rules | 4 MiB |
+| `signoz/metadata` | none: retained, no new snapshots since SigNoz was removed on 2026-12-23; its writer and the repository go with #2887 | `/data/signoz.db*` → `signoz-db-besteffort` | the last copies of SigNoz's users, dashboards, saved views, alert rules | 4 MiB |
 | `evcc/data` | `evcc` | `/data` → `evcc-data` | PVC `evcc-data`: `evcc.db` (sessions, the UI's admin password, the minimum and maximum current) | not yet measured |
 | `grafana/data` | `grafana` | `/data` → `grafana-config` (minus `grafana.db*`); `/data/grafana.db*` → `grafana-db-besteffort` | PVC `kube-prometheus-stack-grafana`: the service accounts and their tokens, preferences, annotations | not yet measured |
 
@@ -71,7 +71,7 @@ upgrades, not against losing the NAS.
 | `theater/{sonarr,radarr,lidarr,prowlarr}-postgresql` | Barman Cloud plugin: WAL + `<cluster>-daily`; `pg_dump` in `theater-postgres-backup` | `cnpg/<cluster>-t1/`; `theater/configs` | point-in-time, 30 days; dump consistent, one transaction |
 | `home/home-assistant-postgresql` | Barman Cloud plugin: WAL + `home-assistant-postgresql-daily`; `pg_dump` in `home-assistant-backup` | `cnpg/home-assistant-postgresql/`; `home/configs` | point-in-time, 30 days; dump consistent, one transaction |
 | Paperless SQLite | SQLite backup API in the `db-copy` init container of `paperless-backup`, then `PRAGMA integrity_check`; `document_exporter` on that copy into PVC `paperless-export` (passphrase: Secret `paperless-export`), with `export-meta.json` holding the document count | `paperless/media`, tags `paperless-db` and `paperless-export` | consistent: the copy, the export and the count are one point in time; a failed copy or export fails the Job before restic starts |
-| SigNoz SQLite | file copy of `signoz.db` (and `-wal`/`-shm`) in `signoz-backup` | `signoz/metadata` | may be torn, tagged `signoz-db-besteffort` |
+| SigNoz SQLite (retained, SigNoz removed) | file copy of `signoz.db` (and `-wal`/`-shm`) in the former `signoz-backup` | `signoz/metadata` | may be torn, tagged `signoz-db-besteffort` |
 | evcc SQLite | file copy of the volume in `evcc-backup` (the image has no `sqlite3`) | `evcc/data` | may be torn; a torn copy loses session history, not charging |
 | Grafana SQLite | file copy of `grafana.db` (and `-wal`/`-shm`) in `grafana-backup` | `grafana/data` | may be torn, tagged `grafana-db-besteffort`; dashboards and datasources are in git |
 
@@ -166,7 +166,7 @@ staleness a month).
 
 | Kind | Targets | Last success from |
 | --- | --- | --- |
-| `restic` | the 20 backup CronJobs of `ci/active-cronjobs.txt` (`backup-slo-targets.yaml`, kept equal by repo-policy rule `backup-slo-targets`) | `kube_cronjob_status_last_successful_time`; no series counts as stale |
+| `restic` | the 19 backup CronJobs of `ci/active-cronjobs.txt` (`backup-slo-targets.yaml`, kept equal by repo-policy rule `backup-slo-targets`) | `kube_cronjob_status_last_successful_time`; no series counts as stale |
 | `cnpg` | every CloudNativePG cluster | `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp` |
 
 `slo:backup_fresh{kind, namespace, target}` is 1 or 0;
@@ -213,7 +213,6 @@ the NAS:
 | 05:30 | `theater/theater-config-backup-lazylibrarian` |
 | 05:40 | `home/home-assistant-backup` |
 | 05:50 | `monitoring/grafana-backup` (keeps its own 7 daily / 4 weekly / 6 monthly; no prune job) |
-| 06:00 | `signoz/signoz-backup` (keeps its own 7 daily / 4 weekly / 6 monthly; no prune job) |
 | 1st of the month, 12:00–13:45 | `*-prune`: syncthing 12:00, mealie 12:15, paperless 12:30, evcc 12:45, theater 13:00, books 13:15, immich 13:30, home 13:45 |
 
 The theater jobs share one repository. Each nightly job ends with
@@ -269,7 +268,7 @@ human`), as does a failed `*-backup-*` Job (`KubeJobFailed`), except
 ([sre.md](sre.md#paging)).
 
 ```sh
-kubectl get cronjobs -A | grep -E 'backup|prune'   # 32 lines, SUSPEND False
+kubectl get cronjobs -A | grep -E 'backup|prune'   # 31 lines, SUSPEND False
 kubectl get jobs -A | grep -E 'backup|prune'       # after 05:30 UTC: every job Complete
 ```
 
@@ -870,6 +869,42 @@ Every PVC, CNPG Cluster, StatefulSet and Namespace also carries
 `argocd.argoproj.io/sync-options: Delete=false,Prune=false`, so Argo CD never
 deletes one when its manifest leaves git.
 
+### Kept volumes
+
+Released PVs kept on purpose, with no claim and no app, for the write-up of
+the observability experiment (#801; operator decision, 2026-12-23). Each has
+reclaim policy `Retain` and the label
+`homelab.lilalala.com/kept-for=o11y-article`. Nothing in the cluster deletes
+a Released PV or its zvol: Argo CD does not track PVs, the snapshot janitor
+destroys only `pre-*` snapshots, and `nas-iscsi-guard` only limits targets.
+Delete one only on the operator's word.
+
+| PV (zvol `homelab/k8s/v/<pv>`) | Was | Size |
+| --- | --- | --- |
+| `pvc-2cf1f664-0f17-48c1-98e2-3283e74e50c9` | SigNoz's ClickHouse (claim `signoz/data-volumeclaim-template-chi-signoz-clickhouse-cluster-0-0-0`): the logs and traces of the trial and experiment A | 50 GiB |
+| `pvc-67bb6e48-f607-4475-ba3b-d96cfc19185e` | SigNoz's SQLite (claim `signoz/signoz-db-signoz-0`): users, dashboards, saved views | 1 GiB |
+| `pvc-918249a2-089a-4f33-bce2-a12b1a374c75` | ZooKeeper (claim `signoz/data-signoz-zookeeper-0`), ClickHouse's coordination | 2 GiB |
+
+```sh
+kubectl get pv -l homelab.lilalala.com/kept-for=o11y-article \
+  -o custom-columns=PV:.metadata.name,STATUS:.status.phase,POLICY:.spec.persistentVolumeReclaimPolicy,SIZE:.spec.capacity.storage
+```
+
+Expected: the three PVs, `Released`, `Retain`.
+
+To read one back, free the PV and bind a new claim to it in a scratch
+namespace, then mount it read-only in a pod of the image the app ran (the
+last SigNoz values: `git log -1 -- platform/signoz/values.yaml`, then
+`git show <commit>^:platform/signoz/values.yaml`):
+
+```sh
+kubectl patch pv <pv> --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+```
+
+The PVC names the PV in `volumeName`, with `storageClassName: iscsi` and the
+size above. When the PVC is deleted again, the PV goes back to `Released`
+and keeps its zvol.
+
 ## What is not backed up
 
 - **The media library** (NFS `192.168.1.228:/mnt/homelab/k8s/nfs/media`, about
@@ -904,10 +939,6 @@ deletes one when its manifest leaves git.
   `config.xml`; with only the variable set it refuses to run.
 - **Grafana.** No persistent volume: dashboards and data sources are provisioned
   from git, users come from Keycloak.
-- **SigNoz telemetry** (ClickHouse, PVC `data-volumeclaim-template-chi-signoz-clickhouse-cluster-0-0-0`,
-  50 GiB). Logs and traces are disposable by decision: they expire after 15 and 7
-  days anyway, and a rebuild starts empty. Only SigNoz's metadata is backed up
-  (`signoz/metadata`).
 - **Valkey and Redis** (the Immich and Paperless queues, the Argo CD cache).
   In memory, with no volume: a restart empties them and their apps rebuild
   the queues and caches.
@@ -1143,8 +1174,8 @@ lookup. They raise no alert: the alerts above already do.
 
 The same PrometheusRule counts the other engines, seen in the rolling 24 h
 and up in the last 10 minutes: `cluster:sqlite_databases:count` and
-`_up:count`, `cluster:valkey_redis_instances:count` and `_up:count`,
-`cluster:clickhouse_instances:count` and `_up:count`. For the SQLite apps,
+`_up:count`, and `cluster:valkey_redis_instances:count` and `_up:count`.
+An SQLite app taken off the list leaves the counts at once. For the SQLite apps,
 listed in `db_sqlite:app:info` with their restic CronJob and restore
 target, it also counts `cluster:sqlite_backup_fresh:count` (from
 `slo:backup_fresh`), `cluster:sqlite_restore_passed:count` and

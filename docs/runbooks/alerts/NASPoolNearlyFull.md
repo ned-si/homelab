@@ -34,7 +34,9 @@ space held by snapshots (`USEDSNAP`).
 2. Released volumes: PVs with reclaim policy `Retain` keep their zvol after
    their claim is gone:
    `kubectl get pv | grep -E 'Released|Available'`. Delete one only after
-   checking its data is not needed ([backups.md: Reclaim policy](../../backups.md#reclaim-policy)).
+   checking its data is not needed ([backups.md: Reclaim policy](../../backups.md#reclaim-policy)),
+   and never one labelled `homelab.lilalala.com/kept-for` without the
+   operator ([backups.md: Kept volumes](../../backups.md#kept-volumes)).
 3. The media library (`homelab/k8s/nfs/media`): remove watched or unwanted
    titles through Sonarr and Radarr, so they do not come back.
 4. Nothing to remove: plan more capacity (larger disks, replaced one at a

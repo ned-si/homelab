@@ -222,11 +222,10 @@ router 80/443 -> 192.168.1.254 = Service gateway/cilium-gateway-shared
 | `cook` | `mealie/mealie` | Mealie |
 | `syncthing` | `syncthing/syncthing` | `syncthing-sso` (oauth2-proxy, Keycloak group `admins`) → Syncthing UI |
 | `hubble` | `hubble/hubble` | `hubble-sso` (oauth2-proxy, Keycloak group `admins`) → Hubble UI |
-| `signoz` | `signoz/signoz` | `signoz-sso` (oauth2-proxy, Keycloak group `admins`) → SigNoz |
 
 Household services get everyday-word hostnames (`media`, `theater`, `cook`,
 `archive`); platform and operator tools keep their technical names (`argo`,
-`grafana`, `headlamp`, `hubble`, `signoz`, `auth`).
+`grafana`, `headlamp`, `hubble`, `auth`).
 
 - Every route sets `parentRefs` with `sectionName: https`. Without it the route
   also answers on plain HTTP and skips the redirect.

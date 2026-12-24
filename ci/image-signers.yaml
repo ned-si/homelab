@@ -5,12 +5,6 @@
   unsigned: no signature published (inventory 2026-11-18)
 - repository: alpine/socat
   unsigned: no signature published (inventory 2026-11-18)
-- repository: altinity/clickhouse-operator
-  issuer: https://token.actions.githubusercontent.com
-  subject: https://github.com/Altinity/clickhouse-operator/.github/workflows/cosign_sign.yaml@refs/heads/master
-- repository: altinity/metrics-exporter
-  issuer: https://token.actions.githubusercontent.com
-  subject: https://github.com/Altinity/clickhouse-operator/.github/workflows/cosign_sign.yaml@refs/heads/master
 - repository: amazon/aws-cli
   unsigned: no signature published (inventory 2026-11-18)
 - repository: bash
@@ -18,8 +12,6 @@
 - repository: bats/bats
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
 - repository: busybox
-  unsigned: no signature published (inventory 2026-11-18)
-- repository: clickhouse/clickhouse-server
   unsigned: no signature published (inventory 2026-11-18)
 - repository: crocodilestick/calibre-web-automated
   unsigned: no signature published (inventory 2026-11-18)
@@ -204,12 +196,6 @@
 - repository: registry.k8s.io/sig-storage/csi-resizer
   unsigned: "not checked: no digest or no tag in the manifest (inventory 2026-11-18)"
 - repository: restic/restic
-  unsigned: no signature published (inventory 2026-11-18)
-- repository: signoz/signoz
-  unsigned: no signature published (inventory 2026-11-18)
-- repository: signoz/signoz-otel-collector
-  unsigned: no signature published (inventory 2026-11-18)
-- repository: signoz/zookeeper
   unsigned: no signature published (inventory 2026-11-18)
 - repository: syncthing/syncthing
   unsigned: no signature published (inventory 2026-11-18)

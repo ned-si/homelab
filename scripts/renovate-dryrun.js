@@ -144,8 +144,6 @@ if (rc === 0) {
 const DATA_STORE_IMAGES = [
   'ghcr.io/cloudnative-pg/postgresql',
   'ghcr.io/tensorchord/cloudnative-vectorchord',
-  'docker.io/clickhouse/clickhouse-server',
-  'docker.io/signoz/zookeeper',
   'valkey/valkey',
 ];
 const storeRule = (cfg.packageRules || []).find(

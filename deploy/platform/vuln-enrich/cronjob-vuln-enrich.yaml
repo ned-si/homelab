@@ -40,11 +40,10 @@ spec:
             - name: PROXY_UPSTREAMS
               value: evcc/evcc-sso=evcc/evcc headlamp/headlamp-sso=headlamp/headlamp
                 hubble/hubble-sso=kube-system/hubble-ui portal/portal-sso=portal/portal
-                signoz/signoz-sso=signoz/signoz syncthing/syncthing-sso=syncthing/syncthing-dashboard
-                theater/theater-sso=theater/bazarr theater/theater-sso=theater/lazylibrarian
-                theater/theater-sso=theater/lidarr theater/theater-sso=theater/prowlarr
-                theater/theater-sso=theater/qbittorrent theater/theater-sso=theater/radarr
-                theater/theater-sso=theater/sonarr
+                syncthing/syncthing-sso=syncthing/syncthing-dashboard theater/theater-sso=theater/bazarr
+                theater/theater-sso=theater/lazylibrarian theater/theater-sso=theater/lidarr
+                theater/theater-sso=theater/prowlarr theater/theater-sso=theater/qbittorrent
+                theater/theater-sso=theater/radarr theater/theater-sso=theater/sonarr
             image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
             name: enrich
             resources:

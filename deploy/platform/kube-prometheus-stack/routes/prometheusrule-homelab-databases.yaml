@@ -124,12 +124,6 @@ spec:
       record: db_sqlite:app:info
     - expr: vector(1)
       labels:
-        container: signoz
-        cronjob: signoz-backup
-        namespace: signoz
-      record: db_sqlite:app:info
-    - expr: vector(1)
-      labels:
         container: jellyfin
         cronjob: theater-config-backup-jellyfin
         namespace: theater
@@ -160,11 +154,13 @@ spec:
         or label_replace(
           group by (namespace, container) (kube_pod_container_info{image_spec=~"(.+/)?(valkey|redis)[:@].+"}),
           "engine", "valkey_redis", "", "")
-        or label_replace(
-          group by (namespace, container) (kube_pod_container_info{image_spec=~"(.+/)?clickhouse-server[:@].+"}),
-          "engine", "clickhouse", "", "")
       record: db_engine:present
-    - expr: group by (engine, namespace, container) (max_over_time(db_engine:present[24h]))
+    - expr: |
+        group by (engine, namespace, container) (max_over_time(db_engine:present{engine!="sqlite"}[24h]))
+        or (
+          group by (engine, namespace, container) (max_over_time(db_engine:present{engine="sqlite"}[24h]))
+          and on (namespace, container) db_sqlite:app:info
+        )
       record: db_engine:seen_24h
     - expr: |
         db_engine:seen_24h * on (namespace, container) group_left ()
@@ -187,10 +183,6 @@ spec:
       record: cluster:valkey_redis_instances:count
     - expr: sum(db_engine:up{engine="valkey_redis"}) or vector(0)
       record: cluster:valkey_redis_instances_up:count
-    - expr: count(db_engine:seen_24h{engine="clickhouse"}) or vector(0)
-      record: cluster:clickhouse_instances:count
-    - expr: sum(db_engine:up{engine="clickhouse"}) or vector(0)
-      record: cluster:clickhouse_instances_up:count
   - interval: 2m
     name: homelab.databases.restore
     rules:

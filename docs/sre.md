@@ -33,7 +33,7 @@ Argo CD and Grafana are tools for the operator and carry no SLO. The
 household portal (`lilalala.com`) carries none either: it is a page of
 links, and every app stays reachable at its own name without it. The
 Observability figure of the homelab dashboard (`app="observability"`, the
-mean of the Grafana, SigNoz, Prometheus and Alertmanager probes) is
+mean of the Grafana, Prometheus and Alertmanager probes) is
 display-only: it has the same recording rules but no target and no alert.
 
 Jamulus carries no SLO: availability is measured by `blackbox-public`,
@@ -232,7 +232,7 @@ dashboard lists them with their runbook:
 | A check or a metric went stale (the thing it checks still works) | `BackupVerifyStale` (8 d), `BackupVerifyDataStale` (36 d), `PaperlessRestoreStale` (35 d), `BackupVerifyMissing`, `CNPGRestoreTestMissing` (8 d), `BackupLockCheckStale`, `CNPGBackupMetricsMissing`, `TalosDriftCheckStale`, `VulnEnrichmentStale`, `KyvernoReportsStale`, `LANInventoryFailing`, `LANInventoryAbsent`, `HubbleCertRenewalStale` (130 d), `HomelabDashboardSnapshotStale` (48 h), `NASSnapshotJanitorStale` (2 d), `QBittorrentCleanupStale` (1 h 30), `QBittorrentWatchdogStale` (1 h), `NodeAutorecoverStale` (1 h, or its off switch on), `NodeAutorecoverBMCDown` (1 h: no node is power-cycled until it can use the BMC), `NodeAutorecoverBlind` (30 min: a Ready node its runs cannot reach, or a control plane whose etcd they cannot read, blocks every cycle), `VulnScanNotRun` (no vulnerability scan on `main` in 36 h), `VulnScanFailed` (the latest scan failed before it classified; the class alerts keep the last classified run) |
 | Drift self-heal does not clear (the apps run as before) | `ArgoCDAppStillOutOfSync` (OutOfSync for 3 h: usually objects a `prune: false` Application keeps after a chart upgrade) |
 | Slow capacity or wear | `PersistentVolumeFillingUp`, `NodeFilesystemInodesNearlyFull`, `PrometheusRetentionCutBySize`, `NodeEmmcWearHigh`, `NASPoolNearlyFull`, `NASPoolFillingUp`, `NASScrubOverdue`, `NASSnapshotsPastExpiry` |
-| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `SigNozCollectorAbsent`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days), `OutsideProbeBlind` (no fresh outside round or no read of it for an hour) |
+| Observability only, no user impact | `HubbleRelayPeersNotReady`, `HubbleRelayAbsent`, `LogPipelineDiscarding`, `TetragonAgentMissing`, `CanaryDetectionBlind` (a canary not drilled in 100 days), `OutsideProbeBlind` (no fresh outside round or no read of it for an hour) |
 | Quality, not an outage | `PaperlessIngestSlow`, `ArrIndexersFailing`, `QBittorrentQueueStuck` (nothing downloaded for 12 h with downloads queued: the stale-download cleanup did not clear it), `QBittorrentImportReview` (a complete download left for a person for 24 h: the import pass would neither import nor reject it), `VulnScanFindings` (a vulnerability in our own dependencies, fixable without a Renovate update or known exploited where not exposed: fixed within 60 days) |
 | A workflow on `main` failed (the previous image, policy or infrastructure stays) | `GitHubWorkflowFailed` |
 | A NAS reboot the cluster rode out (the fix is hands-on) | `NASRebooted` |

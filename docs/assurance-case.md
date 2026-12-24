@@ -85,7 +85,7 @@ OWASP Top 10 (2021):
 | A06 Vulnerable and outdated components | Renovate, GitHub vulnerability alerts, `govulncheck`, trivy-operator on the running images | [dependencies.md](dependencies.md) |
 | A07 Identification and authentication failures | Keycloak brute-force detection, no password grant, TOTP for admins | `platform/keycloak/realm/` |
 | A08 Software and data integrity failures | Signed commits; actions pinned by SHA; images the repository names pinned by digest, charts by version (chart-default images by tag only); own images signed, with their signature and provenance checked by Kyverno `verify-own-images` (Audit); signed dashboard pushes | `infrastructure/kyverno-policies/verify-own-images.yaml` |
-| A09 Security logging and monitoring failures | apiserver audit log; pod and Talos logs in SigNoz; Tetragon runtime detection; alerts that page through ntfy | [observability.md](observability.md) |
+| A09 Security logging and monitoring failures | apiserver audit log; pod and Talos logs on the nodes, counted by Vector (no log store until #801); Tetragon runtime detection; alerts that page through ntfy | [observability.md](observability.md) |
 | A10 Server-side request forgery | Own code calls only configured URLs; the dashboard's web pod has no egress | [homelab-dashboard.md](homelab-dashboard.md) |
 
 CI/CD risks (OWASP Top 10 CI/CD):
@@ -115,7 +115,7 @@ CI/CD risks (OWASP Top 10 CI/CD):
   the controllers (Argo CD, cert-manager, external-dns, Kyverno, tuppr,
   Trivy, metrics-server, the kubelet certificate approver), the own images
   (website, dashboard, Jamulus), Headlamp, Hubble, `pentest` and `home`;
-  `baseline` on Keycloak, SigNoz, `ingress`, `backup-verify` and most
+  `baseline` on Keycloak, `ingress`, `backup-verify` and most
   household apps (Immich, books, Mealie, Paperless, Syncthing, theater);
   `privileged` where node-level agents or proxies run (democratic-csi,
   monitoring, logging, Tetragon, Tailscale).

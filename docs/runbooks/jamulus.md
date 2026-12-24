@@ -65,8 +65,8 @@ kubectl -n jamulus logs deploy/jamulus --tail=20
 
 Expected: the pod `Running`, `1/1`; the Service on `192.168.1.202` with
 `41124/UDP` and no node port; after the start-up banner, one line per
-audio connection, `<time>, <address>, connected (<n>)`. Older lines are in
-SigNoz, Logs, filter `k8s.namespace.name = jamulus`.
+audio connection, `<time>, <address>, connected (<n>)`. Lines from before
+the last restart: `kubectl -n jamulus logs deploy/jamulus --previous`.
 
 ## 4. Restart
 
@@ -113,7 +113,7 @@ ntfy). The running image stays until a build passes.
 ## 6. Abuse
 
 Unknown names in the mixer, `jamulus_clients` above the expected players,
-or connection lines in SigNoz from unknown addresses:
+or connection lines from unknown addresses in `kubectl -n jamulus logs`:
 
 1. Close the router rule ([2. Close it](#2-close-it)). Nobody outside the
    house reaches the server any more.

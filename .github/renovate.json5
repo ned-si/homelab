@@ -310,21 +310,6 @@
     // `no-automerge` rule below on a pull request of their own. These rules
     // sit above `image digests`, so digest refreshes still land there.
     {
-      // SigNoz v0.149.0 came as two pull requests (#1027, #1028), and so
-      // did v0.148.0 (#828/#829, #833/#834). The chart (platform/signoz.yaml)
-      // and the SigNoz images (platform/signoz/values.yaml) are one release.
-      description: 'SigNoz chart and images move together',
-      groupName: 'signoz',
-      matchPackageNames: ['signoz', 'docker.io/signoz/signoz', 'docker.io/signoz/signoz-otel-collector'],
-    },
-    {
-      // The Altinity operator and its metrics exporter share a version
-      // (platform/signoz/values.yaml); separate digest PRs #912 and #913.
-      description: 'ClickHouse operator and metrics exporter move together',
-      groupName: 'clickhouse-operator',
-      matchPackageNames: ['docker.io/altinity/clickhouse-operator', 'docker.io/altinity/metrics-exporter'],
-    },
-    {
       // Vector v0.61.0 came as the chart (#870) and the image (#872).
       description: 'Vector chart and image move together',
       groupName: 'vector',

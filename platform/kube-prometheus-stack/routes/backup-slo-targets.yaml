@@ -69,7 +69,4 @@ spec:
           labels: {kind: restic, namespace: monitoring, cronjob: grafana-backup}
         - record: slo:backup_target:info
           expr: vector(1)
-          labels: {kind: restic, namespace: signoz, cronjob: signoz-backup}
-        - record: slo:backup_target:info
-          expr: vector(1)
           labels: {kind: restic, namespace: evcc, cronjob: evcc-backup}

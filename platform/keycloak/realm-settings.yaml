@@ -94,13 +94,6 @@ spec:
                   name: keycloak-pentest
                   key: PENTEST_SETUP_CLIENT_SECRET
                   optional: true
-            # platform/secrets/signoz-sso.sops.yaml.
-            - name: SIGNOZ_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: keycloak-signoz-client
-                  key: SIGNOZ_CLIENT_SECRET
-                  optional: true
             # The realm's SMTP login (platform.conf `smtp`),
             # platform/secrets/keycloak-smtp.sops.yaml.
             - name: SMTP_USER

@@ -27,7 +27,6 @@ resources:
   - headlamp.yaml
   - vector.yaml
   - hubble-access.yaml
-  - signoz.yaml
   - o11y-compare.yaml
   - tetragon.yaml
   - pentest.yaml

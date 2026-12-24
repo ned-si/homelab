@@ -22,8 +22,8 @@ spec:
     - alert: AuditAVCRateHigh
       annotations:
         description: 'Usually a volume without the SELinux label: find the process
-          and device in the AVC records (SigNoz, service auditd) and label the volume
-          (docs/runbooks/pv-selinux-label.md).'
+          and device in the AVC records (`talosctl -n <node> logs auditd`) and label
+          the volume (docs/runbooks/pv-selinux-label.md).'
         summary: '{{ $labels.node }} logs over 10 SELinux AVC records a second'
       expr: sum by (node) (rate(vector_audit_records_total{type="AVC"}[5m])) > 10
       for: 30m

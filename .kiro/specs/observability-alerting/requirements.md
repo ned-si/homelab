@@ -14,10 +14,10 @@ records that behaviour. Policy: [docs/sre.md](../../../docs/sre.md); how it
 is measured: [docs/observability.md](../../../docs/observability.md).
 
 Non-goals:
-- Choosing the log and trace store for good: SigNoz runs today, and the
-  active change spec observability-stack-choice (#801) decides whether it
-  stays.
-- Paging from logs or from SigNoz's own alert rules: paging stays in
+- Choosing the log and trace store: no store keeps logs today (SigNoz was
+  removed on 2026-12-23), and the active change spec
+  observability-stack-choice (#801) chooses one.
+- Paging from logs or from a log store's own alert rules: paging stays in
   Prometheus and Alertmanager.
 - Deciding anything with AI: thresholds and triggers are fixed rules.
 
@@ -270,11 +270,11 @@ during a restore or by a user.
    (`slo:backup_fresh*`). (`homelab-overview.json`,
    `homelab-data-protection.json`; `tests/test_dashboards.py`)
 
-### Requirement 10: Logs in one store, and a blind pipeline shows
+### Requirement 10: Logs counted until a store is chosen, and a blind pipeline shows
 
-**User story:** As the operator, I want pod and node logs as structured,
-queryable events behind the same login as the other admin UIs, and to know
-when they stop arriving.
+**User story:** As the operator, I want pod and node logs parsed and
+counted until #801 chooses where they are kept, and to know when the
+pipeline drops them.
 
 #### Acceptance criteria
 
@@ -289,19 +289,17 @@ when they stop arriving.
    only, with no log sink until #801 chooses the store.
    (`platform/vector/values.yaml`, compiled by `scripts/ci/vector-validate.sh`;
    [decisions.md](../../../docs/decisions.md#no-log-store-until-the-stack-is-chosen))
-3. THE SigNoz UI SHALL be reachable only at `https://signoz.lilalala.com`,
-   behind the oauth2-proxy `signoz-sso` (Keycloak client `signoz`, group
-   `admins`), then SigNoz's own login; CiliumNetworkPolicies with
-   default-deny ingress SHALL admit only the nodes to the collector's OTLP
-   port and nothing outside the namespace to ClickHouse.
-   (`platform/signoz/resources/network-policy.yaml`;
-   `platform/keycloak/realm/access.conf`)
-4. THE SigNoz metadata SHALL be backed up nightly by the restic CronJob
-   `signoz/signoz-backup`, a backup-freshness target; ClickHouse data SHALL
-   NOT be backed up. (`ci/active-cronjobs.txt`,
-   `routes/backup-slo-targets.yaml`; [backups.md](../../../docs/backups.md))
+3. Nothing in git SHALL deploy SigNoz, ClickHouse or ZooKeeper, and the
+   Keycloak client `signoz` SHALL stay deleted.
+   (`platform/keycloak/realm/platform.conf` `removed_clients`;
+   [decisions.md](../../../docs/decisions.md#signoz-removed))
+4. THE restic repository `signoz/metadata` SHALL be kept, marked
+   `# retained` and with no writer job, until the operator removes it
+   (#2887), and SigNoz's three volumes SHALL stay as Released PVs with
+   reclaim policy `Retain` and the label
+   `homelab.lilalala.com/kept-for=o11y-article`. (`bootstrap/aws-backup/main.tf`,
+   `scripts/check-restic-repos.sh`;
+   [backups.md](../../../docs/backups.md#kept-volumes))
 5. WHEN Vector discards events for an hour, `LogPipelineDiscarding` SHALL
    fire (`action: review`). (`routes/vector.yaml`,
-   `tests/prometheus/vector_test.yaml`) WHEN no SigNoz collector is up for
-   an hour, `SigNozCollectorAbsent` SHALL fire (`action: review`).
-   (`routes/signoz-trial.yaml`, `tests/prometheus/signoz_test.yaml`)
+   `tests/prometheus/vector_test.yaml`)

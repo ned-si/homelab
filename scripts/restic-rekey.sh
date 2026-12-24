@@ -13,8 +13,8 @@
 #      export only serves the nodes);
 #   2. the new password and the namespace's own IAM key (tofu output
 #      restic_access_keys) must open the repository: `restic cat config`;
-#   3. the namespace's s3-backup Secret gets them (s3-backup.sops.yaml,
-#      signoz-backup-s3.sops.yaml), re-sealed with sops.
+#   3. the namespace's s3-backup Secret gets them (s3-backup.sops.yaml),
+#      re-sealed with sops.
 # The shared password stays a key of every repository: backup-verify reads all
 # of them with it, and keeps the shared Secret. The keycloak copy of s3-backup
 # (read by nothing) is removed.
@@ -31,7 +31,6 @@ MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 export TOFU_SECRETS_FILE=${TOFU_SECRETS_FILE:-$MAIN/secrets.local.env}
 S3=s3:https://s3.eu-central-1.amazonaws.com/ned-si-homelab-backups
 SHARED=platform/secrets/s3-backup.sops.yaml
-SIGNOZ=platform/secrets/signoz-backup-s3.sops.yaml
 IMAGE=restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 repo_of() { # namespace -> repository path under the bucket (main.tf restic_writers)
   case $1 in
@@ -40,7 +39,6 @@ repo_of() { # namespace -> repository path under the bucket (main.tf restic_writ
     mealie | syncthing) echo "$1/data" ;;
     monitoring) echo grafana/data ;;
     paperless) echo paperless/media ;;
-    signoz) echo signoz/metadata ;;
     theater) echo theater/configs ;;
   esac
 }
@@ -59,7 +57,6 @@ scripts/tofu.sh bootstrap/aws-backup init -input=false >"$TMP/tofu.err" 2>&1 ||
 scripts/tofu.sh bootstrap/aws-backup output -json restic_access_keys >"$TMP/keys.json" 2>"$TMP/tofu.err" ||
   { sed -n '/Error/,$p' "$TMP/tofu.err" >&2; exit 1; }
 sops -d "$SHARED" >"$TMP/shared.yaml"
-sops -d "$SIGNOZ" >"$TMP/signoz.yaml"
 
 # The shared password, from the backup-verify copy (whose S3 key only reads:
 # the key is added with the namespace's own, which can write its prefix).
@@ -71,7 +68,6 @@ for ns in $(jq -r 'keys[]' "$TMP/keys.json"); do
   repo=$(repo_of "$ns")
   [ -n "$repo" ] || { echo "FAIL $ns: no repository known"; rc=1; continue; }
   file=$TMP/shared.yaml
-  [ "$ns" = signoz ] && file=$TMP/signoz.yaml
   NEW_ID=$(jq -r --arg n "$ns" '.[$n].id' "$TMP/keys.json")
   if [ "$(field "$file" "$ns" AWS_ACCESS_KEY_ID)" = "$NEW_ID" ]; then
     echo "skip $ns: already has its own key"
@@ -127,10 +123,8 @@ EOF
 done
 
 yq -i 'select(.metadata.namespace != "keycloak")' "$TMP/shared.yaml"
-for pair in "shared.yaml:$SHARED" "signoz.yaml:$SIGNOZ"; do
-  cp "$TMP/${pair%%:*}" "${pair#*:}"
-  sops --encrypt --in-place "${pair#*:}"
-  sops -d "${pair#*:}" >/dev/null
-done
-echo "sealed $SHARED $SIGNOZ"
+cp "$TMP/shared.yaml" "$SHARED"
+sops --encrypt --in-place "$SHARED"
+sops -d "$SHARED" >/dev/null
+echo "sealed $SHARED"
 exit "$rc"
