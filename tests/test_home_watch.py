@@ -30,6 +30,8 @@ ONE_TAP_ACTIONS = {
     ("select.select_option", "select.mode_de_charge"),
     ("light.turn_off", "all"),
 }
+# The charging choices of evcc-scripts.yaml, called without a target.
+SCRIPT_ACTIONS = {"script.charge_solar", "script.charge_plan", "script.charge_fast"}
 
 
 def scripts() -> dict[str, dict]:
@@ -55,16 +57,21 @@ def test_every_script_is_named_and_has_a_mode():
 
 
 def test_actions_are_exactly_the_expected_ones():
-    direct = set()
+    direct, called = set(), set()
     for key, script in scripts().items():
         if key == TWO_TAPS:
             continue
         for step in script["sequence"]:
-            if step["action"] != f"script.{TWO_TAPS}":
+            if step["action"] == f"script.{TWO_TAPS}":
+                continue
+            if "target" in step:
                 direct.add((step["action"], step["target"]["entity_id"]))
+            else:
+                called.add(step["action"])
     via = {(w["sequence"][0]["data"]["service"], w["sequence"][0]["data"]["entity"]) for w in wrappers().values()}
     assert via == TWO_TAP_ACTIONS
     assert direct == ONE_TAP_ACTIONS
+    assert called == SCRIPT_ACTIONS
     assert "lock." not in SCRIPTS.read_text()
 
 
