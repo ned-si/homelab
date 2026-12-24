@@ -1,13 +1,16 @@
 """Checks for the Grafana dashboards in platform/kube-prometheus-stack/dashboards.
 
 Structure only: every file is valid JSON, uids are unique and stable, every
-panel and target uses the `${datasource}` variable, panel ids are unique and
+panel and target uses a datasource variable (`${datasource}` for Prometheus,
+`${statistics}` for Home Assistant's statistics), panel ids are unique and
 panels do not overlap. When promtool is on PATH (CI), every PromQL expression
-is also parsed by `promtool check rules`.
+is also parsed by `promtool check rules`. SQL reads only the tables the
+reader role is granted (apps/home/statistics-reader.yaml).
 """
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,7 +20,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 DASH_DIR = REPO / "platform" / "kube-prometheus-stack" / "dashboards"
 DASHBOARDS = sorted(DASH_DIR.glob("*.json"))
-EXPECTED_UIDS = {"homelab-overview", "homelab-security", "homelab-cicd", "homelab-lan", "homelab-network", "homelab-nodes", "homelab-storage", "homelab-usage", "home", "homelab-aws", "homelab-data-protection", "homelab-automation", "homelab-alerts"}
+EXPECTED_UIDS = {"home-energy", "homelab-overview", "homelab-security", "homelab-cicd", "homelab-lan", "homelab-network", "homelab-nodes", "homelab-storage", "homelab-usage", "home", "homelab-aws", "homelab-data-protection", "homelab-automation", "homelab-alerts"}
 
 
 def load(path: Path) -> dict:
@@ -58,17 +61,26 @@ def test_kustomization_lists_every_file():
         assert f"- {p.name}" in kust, f"{p.name} is not in the configMapGenerator"
 
 
+SQL_TYPE = "grafana-postgresql-datasource"
+VARIABLES = {"${datasource}", "${statistics}"}
+
+
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.name)
 def test_datasource_is_the_variable(path):
     board = load(path)
-    names = [v["name"] for v in board["templating"]["list"] if v.get("type") == "datasource"]
-    assert names == ["datasource"]
+    variables = [v for v in board["templating"]["list"] if v.get("type") == "datasource"]
+    assert [v["name"] for v in variables] in (["datasource"], ["datasource", "statistics"])
+    assert variables[0]["query"] == "prometheus"
+    if len(variables) == 2:
+        assert variables[1]["query"] == SQL_TYPE
+    allowed = {f"${{{v['name']}}}" for v in variables}
     for p in all_panels(board):
         if p["type"] in ("row", "text"):
             continue
-        assert p.get("datasource", {}).get("uid") == "${datasource}", p["title"]
+        uid = p.get("datasource", {}).get("uid")
+        assert uid in allowed, p["title"]
         for t in p["targets"]:
-            assert t.get("datasource", {}).get("uid") == "${datasource}", p["title"]
+            assert t.get("datasource", {}).get("uid") == uid, p["title"]
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.name)
@@ -92,7 +104,33 @@ def test_every_query_panel_has_an_expression(path):
         if p["type"] in ("row", "text"):
             continue
         assert p["targets"], p["title"]
-        assert all(t.get("expr", "").strip() for t in p["targets"]), p["title"]
+        key = "rawSql" if p["datasource"]["uid"] == "${statistics}" else "expr"
+        assert all(t.get(key, "").strip() for t in p["targets"]), p["title"]
+
+
+GRANTS = REPO / "apps" / "home" / "statistics-reader.yaml"
+
+
+def granted_tables() -> set[str]:
+    text = GRANTS.read_text()
+    found = set()
+    for target in re.findall(r"GRANT SELECT ON TABLE (.+?) TO ha_statistics_reader", text):
+        found |= {t.strip().removeprefix("public.") for t in target.split(",")}
+    return found
+
+
+def test_sql_reads_only_granted_tables():
+    """Grafana's reader sees the statistics and tariffs only, never `states`."""
+    granted = granted_tables()
+    assert {"statistics", "statistics_meta"} <= granted
+    queries = [t["rawSql"] for path in DASHBOARDS for p in all_panels(load(path)) for t in p.get("targets", [])
+               if "rawSql" in t]
+    assert queries
+    for q in queries:
+        ctes = set(re.findall(r"\b(\w+)\s+AS\s*\(", q, re.I))
+        tables = set(re.findall(r"\b(?:FROM|JOIN)\s+(?!LATERAL\b)([A-Za-z_][\w.]*)", q, re.I))
+        read = {t.removeprefix("public.") for t in tables} - ctes
+        assert read and read <= granted, read - granted
 
 
 def test_promql_parses(tmp_path):

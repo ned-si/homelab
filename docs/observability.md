@@ -52,7 +52,8 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093:9
 
 JSON in `platform/kube-prometheus-stack/dashboards/`, one ConfigMap each
 (label `grafana_dashboard: "1"`, loaded by the Grafana sidecar). Checked by
-`tests/test_dashboards.py` (layout, `${datasource}` everywhere, PromQL parses).
+`tests/test_dashboards.py` (layout, a datasource variable everywhere, PromQL
+parses, SQL reads only the tables the statistics reader is granted).
 
 | Dashboard (uid) | Shows |
 | --- | --- |
@@ -67,6 +68,7 @@ JSON in `platform/kube-prometheus-stack/dashboards/`, one ConfigMap each
 | Homelab / LAN (`homelab-lan`) | ping status and round trip of the static devices; devices on the LAN now, randomised MACs, MACs first seen in the last 7 days, age of the last ARP scan, every MAC and IP that answered, device count over time ([LAN inventory](#lan-inventory)) |
 | Homelab / Network (`homelab-network`) | Gateway requests/s, 5xx share, p50/p95/p99 duration and active connections (Envoy), HTTP status and p95 per backend namespace (Hubble); flows by verdict, destination, node and from `world`; drops by reason (Hubble and datapath) and destination, unanswered SYNs and RSTs; CoreDNS responses by code, SERVFAIL/NXDOMAIN share, duration and upstream duration; BPF map pressure, endpoints not ready, unreachable nodes |
 | Homelab / Data protection (`homelab-data-protection`) | restore tests failing, stale and passing, rows compared; the last result per check and target (result, days since a pass, age of the tested backup, duration, rows, files); hours since each backup CronJob's last success, each Postgres base backup and each archived WAL; restore results over time ([backups.md](backups.md#reading-the-results)) |
+| Home / Energy (`home-energy`) | solar, house, grid, self-consumption, car and outdoor now; today's energy, self-sufficiency and import cost; power over the picker range (Prometheus, 30 days); energy and rates per day, per month and per season over all history; import cost per day and month by tariff register and the loaded tariff periods; car energy and charging power; heating zones against outdoor, daily mean indoor and outdoor, house kWh against outdoor °C. Two sources: Prometheus (variable `datasource`) for now and 30 days, and Home Assistant's long-term statistics through the PostgreSQL datasource `ha-statistics` (variable `statistics`). The SQL follows Home Assistant's statistics schema (`statistics`, `statistics_short_term`, `statistics_meta`: `metadata_id`, `start_ts`, `sum`, `mean`), so a Home Assistant release that changes it shows here first ([home-automation.md](home-automation.md#energy)) |
 | Homelab / AWS (`homelab-aws`) | cost month to date, month-end estimate, last month, yesterday, cost per day and per service; S3 bucket size per storage class and objects (CloudWatch), the backup bucket per prefix and storage class; exporter health ([AWS metrics](#aws-metrics)) |
 
 eMMC wear comes from a sidecar (`emmc-wear`) in the node-exporter DaemonSet:
