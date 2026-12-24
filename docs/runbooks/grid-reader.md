@@ -116,11 +116,20 @@ for all four counters. Then:
   Expected: each value repeats for about as many seconds as the meter's
   telegram interval. In Home Assistant's History view, `sensor.reseau_power`
   changes at the same interval, give or take one 5-second poll.
-- Settings, Dashboards, Energy: the sources `Tarif 1` and `Tarif 2` show
+- Settings, Dashboards, Energy: the sources `Tarif HT` and `Tarif BT` show
   no warning once statistics exist (an hour or so).
-- `sensor.reseau_tariff` on a weekday at noon is the HT register: rename
-  the two sources `Tarif HT` and `Tarif BT` (`name` in
-  `apps/home/config/energy-store.json`, a PR).
+- The import counter that grows on a weekday at noon is the HT register,
+  the other the BT one. The integration has no tariff sensor, so compare
+  the counters' growth from 11:00 to 13:00 (Zurich) on a weekday:
+
+  ```sh
+  q 'delta(hass_sensor_energy_kwh{entity=~"sensor.reseau_energy_import_tariff_[12]"}[2h])'
+  ```
+
+  Run at 13:00 on a weekday. Read on 2026-12-21 and 12-22 (#2634):
+  register 1 grew (HT, weekdays 06:00-22:00), register 2 stayed at 0 (BT,
+  nights and weekends). If a new meter swaps them, swap the two `name`
+  values in `apps/home/config/energy-store.json` (a PR).
 - No per-tariff counters at all (a meter with one register): one grid
   source on `sensor.reseau_energy_import` and `sensor.reseau_energy_export`
   instead, and both out of the recorder exclusion in

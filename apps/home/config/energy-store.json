@@ -12,7 +12,7 @@
       },
       {
         "type": "grid",
-        "name": "Tarif 1",
+        "name": "Tarif HT",
         "stat_energy_from": "sensor.reseau_energy_import_tariff_1",
         "stat_energy_to": "sensor.reseau_energy_export_tariff_1",
         "stat_rate": "sensor.reseau_power",
@@ -26,7 +26,7 @@
       },
       {
         "type": "grid",
-        "name": "Tarif 2",
+        "name": "Tarif BT",
         "stat_energy_from": "sensor.reseau_energy_import_tariff_2",
         "stat_energy_to": "sensor.reseau_energy_export_tariff_2",
         "stat_cost": null,
