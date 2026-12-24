@@ -210,6 +210,23 @@
     },
     {
       customType: 'regex',
+      // Home Assistant custom components without a release asset
+      // (apps/home/home-assistant.yaml): the init container downloads the
+      // tag's commit, so tag and commit move in one update, like Tetragon's.
+      // Its own annotation keeps the generic manager from bumping the tag alone.
+      description: 'Custom component pins: tag and commit together',
+      managerFilePatterns: [
+        '/^apps/home/home-assistant\\.yaml$/',
+        '/^deploy/apps/home/deployment-home-assistant\\.yaml$/',
+      ],
+      matchStrings: [
+        '#\\s*renovate-tag:\\s*depName=(?<depName>[^\\s]+)[^\\n]*\\n\\s*[A-Z][A-Z0-9_]*_VERSION=(?<currentValue>[^\\s]+)\\s*\\n\\s*[A-Z][A-Z0-9_]*_COMMIT=(?<currentDigest>[a-f0-9]{40})',
+      ],
+      datasourceTemplate: 'github-tags',
+      versioningTemplate: 'semver-coerced',
+    },
+    {
+      customType: 'regex',
       description: 'Annotated raw.githubusercontent.com URL, for manifests vendored from a TAGGED PATH in a repo rather than published as a release asset -- e.g. the external-snapshotter CRDs. The tag sits mid-path, and it is not a /releases/download/ URL, so neither manager above can reach it. Several URLs usually follow one annotation, and only the first needs to match: Renovate rewrites every occurrence of the old version in the file.',
       managerFilePatterns: ['/\\.ya?ml$/'],
       matchStrings: [

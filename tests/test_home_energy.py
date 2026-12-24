@@ -167,6 +167,7 @@ def test_recorder_keeps_what_the_dashboard_reads():
 
 HTTPS = [{"ports": [{"port": "443", "protocol": "TCP"}]}]
 HUE = {"toCIDR": ["192.168.1.185/32"], "toPorts": HTTPS}
+GARAGE = {"toCIDR": ["192.168.1.65/32"], "toPorts": [{"ports": [{"port": "80", "protocol": "TCP"}]}]}
 PRIVATE = ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "169.254.0.0/16", "127.0.0.0/8"]
 
 
@@ -182,8 +183,9 @@ def test_policy_allows_exactly_the_readers():
     addresses = [f"{load(ESPHOME / f'{b}.yaml')['substitutions']['address']}/32" for b in BOARDS]
     assert esphome[0]["toCIDR"] == addresses
     assert [r for r in rules if r == HUE] == [HUE]
+    assert [r for r in rules if r == GARAGE] == [GARAGE]
     # The grid reader's local API, once its reserved address is known (#2006).
-    reader = [r for r in rules if r not in esphome and r != HUE]
+    reader = [r for r in rules if r not in esphome and r not in (HUE, GARAGE)]
     assert len(reader) <= 1
     for r in reader:
         assert len(r["toCIDR"]) == 1 and r["toCIDR"][0].endswith("/32")

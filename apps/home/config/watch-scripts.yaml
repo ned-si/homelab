@@ -1,7 +1,8 @@
 # Scripts for the watch's tiles (docs/home-automation.md#watch), from git:
 # the `config` init container copies it next to configuration.yaml on every
-# start. Opening a part of the car takes two taps through watch_two_taps;
-# comfort, charging, lights and closing the windows take one. Actions and
+# start. Opening a part of the car and moving the garage door take two taps
+# through watch_two_taps; comfort, charging, lights and closing the windows
+# take one. Actions and
 # entity IDs are checked by tests/test_home_watch.py.
 
 # Tap once to arm the action's timer, again 2 to 10 s later to act. Each
@@ -82,7 +83,40 @@ watch_car_vent_windows:
         service: cover.open_cover
         entity: cover.voiture_windows
 
-# Closing is the safe direction: one tap.
+# The garage door (docs/home-automation.md#garage-door): both directions take
+# two taps, since it has no photocell. Each tap checks the settled state, as
+# garage-scripts.yaml does, so a tap never stops or reverses a moving door.
+watch_garage_open:
+  alias: "Garage: open (2 taps)"
+  icon: mdi:garage-open
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - condition: state
+      entity_id: cover.garage_door
+      state: closed
+    - action: script.watch_two_taps
+      data:
+        confirm_timer: timer.watch_garage_open
+        service: cover.open_cover
+        entity: cover.garage_door
+
+watch_garage_close:
+  alias: "Garage: close (2 taps)"
+  icon: mdi:garage
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - condition: state
+      entity_id: cover.garage_door
+      state: open
+    - action: script.watch_two_taps
+      data:
+        confirm_timer: timer.watch_garage_close
+        service: cover.close_cover
+        entity: cover.garage_door
+
+# Closing the car's windows is the safe direction: one tap.
 watch_car_close_windows:
   alias: "Car: close windows"
   icon: mdi:car-door-lock

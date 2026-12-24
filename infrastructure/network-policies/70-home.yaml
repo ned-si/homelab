@@ -28,8 +28,8 @@ metadata:
 spec:
   description: >-
     Home Assistant: HTTP from the Gateway, Prometheus and the smoke Job;
-    egress to its Postgres, Mosquitto, the energy readers, the Hue bridge
-    and HTTPS outside the LAN.
+    egress to its Postgres, Mosquitto, the energy readers, the Hue bridge,
+    the garage door opener and HTTPS outside the LAN.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: home-assistant
@@ -119,6 +119,14 @@ spec:
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+    # The garage door opener's local HTTP API (docs/home-automation.md#garage-door),
+    # at the address the router reserves for it.
+    - toCIDR:
+        - 192.168.1.65/32
+      toPorts:
+        - ports:
+            - port: "80"
               protocol: TCP
     # OIDC at https://auth.lilalala.com (the WAN address; auth_oidc in
     # config/configuration.yaml), the `custom-components` init container's

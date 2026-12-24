@@ -58,6 +58,8 @@ spec:
               cp /git/watch-scripts.yaml /config/watch-scripts.yaml
               cp /git/light-scripts.yaml /config/light-scripts.yaml
               cp /git/evcc-scripts.yaml /config/evcc-scripts.yaml
+              cp /git/garage-scripts.yaml /config/garage-scripts.yaml
+              cp /git/garage-automations.yaml /config/garage-automations.yaml
               # HTTP settings (reverse proxy, IP ban) live only in this store.
               mkdir -p /config/.storage
               cp /git/http-store.json /config/.storage/http
@@ -69,7 +71,8 @@ spec:
               python3 /git/hide-car-controls.py /config/.storage/core.entity_registry ||
                 echo "warn: car controls not hidden (docs/home-automation.md#dashboards)"
               echo "ok: configuration.yaml, evcc-automations.yaml, watch-scripts.yaml, light-scripts.yaml," \
-                "evcc-scripts.yaml, .storage/http and .storage/energy from git"
+                "evcc-scripts.yaml, garage-scripts.yaml, garage-automations.yaml, .storage/http and" \
+                ".storage/energy from git"
           resources:
             requests:
               cpu: 10m
@@ -103,6 +106,11 @@ spec:
               JOSERFC_VERSION=1.8.0
               # renovate: datasource=github-releases depName=Tasshack/dreame-vacuum
               DREAME_VERSION=v2.0.5
+              # No release asset: the tag's commit archive. Renovate moves tag and
+              # commit together (renovate.json5, `renovate-tag`).
+              # renovate-tag: depName=krahabb/meross_lan
+              MEROSS_LAN_VERSION=v6.0.4
+              MEROSS_LAN_COMMIT=bb3221f5bd5854e5dbde4e91a5d30406e932ce23
               # 0.12.4 is the last release whose musllinux aarch64 wheel is
               # really musl; from 0.13.0 it is glibc-linked and V8 does not
               # load (Renovate holds it, renovate.json5).
@@ -135,6 +143,22 @@ spec:
                 rm -rf "$cc/dreame_vacuum" /tmp/dreame_vacuum.zip
                 cp -r /tmp/dreame_vacuum "$cc/dreame_vacuum"
               fi
+              # The garage door opener (docs/home-automation.md#garage-door).
+              # Downloaded by commit, so the content is the pinned one; the
+              # manifest check catches a tag and commit that disagree. Its
+              # requirements (bleak, paho-mqtt) are in the image.
+              meross_lan="$MEROSS_LAN_VERSION $MEROSS_LAN_COMMIT"
+              if [ "$(cat "$cc/meross_lan/.version" 2>/dev/null)" != "$meross_lan" ]; then
+                rm -rf /tmp/meross_lan /tmp/meross_lan.zip
+                curl -fsSL --retry 3 -m 120 -o /tmp/meross_lan.zip \
+                  "https://github.com/krahabb/meross_lan/archive/$MEROSS_LAN_COMMIT.zip"
+                python3 -m zipfile -e /tmp/meross_lan.zip /tmp/meross_lan
+                src="/tmp/meross_lan/meross_lan-$MEROSS_LAN_COMMIT/custom_components/meross_lan"
+                grep -q "\"version\": \"${MEROSS_LAN_VERSION#v}\"" "$src/manifest.json"
+                echo "$meross_lan" > "$src/.version"
+                rm -rf "$cc/meross_lan" /tmp/meross_lan.zip
+                cp -r "$src" "$cc/meross_lan"
+              fi
               deps="joserfc==$JOSERFC_VERSION mini-racer==$MINI_RACER_VERSION $LIBATOMIC_APK"
               if [ "$(cat /config/deps/.versions 2>/dev/null)" != "$deps" ]; then
                 rm -rf /config/deps
@@ -150,7 +174,8 @@ spec:
                 cp /tmp/libatomic/usr/lib/libatomic.so.1.2.0 /config/deps/lib/libatomic.so.1
                 echo "$deps" > /config/deps/.versions
               fi
-              echo "ok: auth_oidc $OIDC_VERSION, dreame_vacuum $DREAME_VERSION, $deps"
+              echo "ok: auth_oidc $OIDC_VERSION, dreame_vacuum $DREAME_VERSION," \
+                "meross_lan $MEROSS_LAN_VERSION, $deps"
               python3 /git/install-cards.py /git/cards.yaml /config ||
                 echo "warn: cards not installed (docs/home-automation.md#dashboards)"
           env:

@@ -140,6 +140,14 @@ data:
             unit_of_measurement: °C
             device_class: temperature
             state_class: measurement
+      # The garage door's state for the dashboards and the notifications, on
+      # while not closed; no control (docs/home-automation.md#garage-door).
+      - binary_sensor:
+          - name: Garage door
+            unique_id: garage_door
+            device_class: garage_door
+            state: "{{ not is_state('cover.garage_door', 'closed') }}"
+            availability: "{{ states('cover.garage_door') not in ['unknown', 'unavailable'] }}"
 
     # Solar production per calendar day and month in Zurich time, for the
     # Grafana energy dashboard and the public dashboard. The inverter sleeps at
@@ -231,6 +239,9 @@ data:
     script watch: !include watch-scripts.yaml
     # The light buttons, from git like this file.
     script lights: !include light-scripts.yaml
+    # The garage door's buttons and notifications, from git like this file.
+    script garage: !include garage-scripts.yaml
+    automation garage: !include garage-automations.yaml
 
     # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
     # restart disarms every action.
@@ -245,6 +256,14 @@ data:
         icon: mdi:timer-lock
       watch_car_vent_windows:
         name: Arm vent windows
+        duration: "00:00:10"
+        icon: mdi:timer-lock
+      watch_garage_open:
+        name: Arm garage open
+        duration: "00:00:10"
+        icon: mdi:timer-lock
+      watch_garage_close:
+        name: Arm garage close
         duration: "00:00:10"
         icon: mdi:timer-lock
 
@@ -785,6 +804,100 @@ data:
           data:
             topic: evcc/loadpoints/1/mode/set
             payload: now
+  garage-automations.yaml: |
+    # The garage door's notifications (docs/home-automation.md#garage-door), from
+    # git: the `config` init container copies it next to configuration.yaml on
+    # every start. They only tell: no automation here moves the door, and the
+    # left-open message has no Close button, since closing needs someone who
+    # can see the door. Both go through script.notify_house, set up in the UI.
+    # Checked by tests/test_home_garage.py.
+
+    # Every opening. The scripts' service call carries the user's context to the
+    # cover, so the person linked to that user is named; the wall button and the
+    # remotes have no user.
+    - id: garage_opened
+      alias: "Garage: opened"
+      mode: queued
+      triggers:
+        - trigger: state
+          entity_id: cover.garage_door
+          from: closed
+          to: [opening, open]
+      actions:
+        - variables:
+            who: >-
+              {% set user = trigger.to_state.context.user_id %}
+              {% if user %}
+                {{ states.person | selectattr('attributes.user_id', 'defined')
+                   | selectattr('attributes.user_id', 'eq', user) | map(attribute='name')
+                   | list | first | default('Home Assistant') }}
+              {% else %}the wall button or a remote{% endif %}
+        - action: script.notify_house
+          data:
+            title: Garage door
+            message: "Opened by {{ who }}"
+
+    # Open for 30 minutes, or still open at 22:00: once per opening, so the
+    # 22:00 message and the 30-minute one never both come for the same opening.
+    - id: garage_left_open
+      alias: "Garage: left open"
+      mode: single
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.garage_door
+          to: "on"
+          for:
+            minutes: 30
+        - trigger: time
+          at: "22:00:00"
+      conditions:
+        - condition: state
+          entity_id: binary_sensor.garage_door
+          state: "on"
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or this.attributes.last_triggered < states.binary_sensor.garage_door.last_changed }}
+      actions:
+        - action: script.notify_house
+          data:
+            title: Garage door
+            message: >-
+              Open for {{ ((now() - states.binary_sensor.garage_door.last_changed).total_seconds() // 60) | int }} min
+  garage-scripts.yaml: |
+    # The garage door's buttons (docs/home-automation.md#garage-door), from git:
+    # the `config` init container copies it next to configuration.yaml on every
+    # start. The dashboards ask for a confirmation before calling them. One
+    # impulse on the motor is open, stop, close or stop, so each script acts
+    # only from a settled state: a stray call never stops or reverses a moving
+    # door. Checked by tests/test_home_garage.py.
+
+    garage_door_open:
+      alias: "Garage: open"
+      icon: mdi:garage-open
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - condition: state
+          entity_id: cover.garage_door
+          state: closed
+        - action: cover.open_cover
+          target:
+            entity_id: cover.garage_door
+
+    # No photocell: close only when you can see the door.
+    garage_door_close:
+      alias: "Garage: close"
+      icon: mdi:garage
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - condition: state
+          entity_id: cover.garage_door
+          state: open
+        - action: cover.close_cover
+          target:
+            entity_id: cover.garage_door
   hide-car-controls.py: |
     """Hide the car's controls from the auto-generated Overview (#2720).
 
@@ -1123,8 +1236,9 @@ data:
   watch-scripts.yaml: |
     # Scripts for the watch's tiles (docs/home-automation.md#watch), from git:
     # the `config` init container copies it next to configuration.yaml on every
-    # start. Opening a part of the car takes two taps through watch_two_taps;
-    # comfort, charging, lights and closing the windows take one. Actions and
+    # start. Opening a part of the car and moving the garage door take two taps
+    # through watch_two_taps; comfort, charging, lights and closing the windows
+    # take one. Actions and
     # entity IDs are checked by tests/test_home_watch.py.
 
     # Tap once to arm the action's timer, again 2 to 10 s later to act. Each
@@ -1205,7 +1319,40 @@ data:
             service: cover.open_cover
             entity: cover.voiture_windows
 
-    # Closing is the safe direction: one tap.
+    # The garage door (docs/home-automation.md#garage-door): both directions take
+    # two taps, since it has no photocell. Each tap checks the settled state, as
+    # garage-scripts.yaml does, so a tap never stops or reverses a moving door.
+    watch_garage_open:
+      alias: "Garage: open (2 taps)"
+      icon: mdi:garage-open
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - condition: state
+          entity_id: cover.garage_door
+          state: closed
+        - action: script.watch_two_taps
+          data:
+            confirm_timer: timer.watch_garage_open
+            service: cover.open_cover
+            entity: cover.garage_door
+
+    watch_garage_close:
+      alias: "Garage: close (2 taps)"
+      icon: mdi:garage
+      mode: single
+      max_exceeded: silent
+      sequence:
+        - condition: state
+          entity_id: cover.garage_door
+          state: open
+        - action: script.watch_two_taps
+          data:
+            confirm_timer: timer.watch_garage_close
+            service: cover.close_cover
+            entity: cover.garage_door
+
+    # Closing the car's windows is the safe direction: one tap.
     watch_car_close_windows:
       alias: "Car: close windows"
       icon: mdi:car-door-lock
@@ -1317,5 +1464,5 @@ data:
             entity_id: all
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-g844c5cmbc
+  name: home-assistant-config-6mf7hf5mf7
   namespace: home

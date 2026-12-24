@@ -1,0 +1,33 @@
+# The garage door's buttons (docs/home-automation.md#garage-door), from git:
+# the `config` init container copies it next to configuration.yaml on every
+# start. The dashboards ask for a confirmation before calling them. One
+# impulse on the motor is open, stop, close or stop, so each script acts
+# only from a settled state: a stray call never stops or reverses a moving
+# door. Checked by tests/test_home_garage.py.
+
+garage_door_open:
+  alias: "Garage: open"
+  icon: mdi:garage-open
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - condition: state
+      entity_id: cover.garage_door
+      state: closed
+    - action: cover.open_cover
+      target:
+        entity_id: cover.garage_door
+
+# No photocell: close only when you can see the door.
+garage_door_close:
+  alias: "Garage: close"
+  icon: mdi:garage
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - condition: state
+      entity_id: cover.garage_door
+      state: open
+    - action: cover.close_cover
+      target:
+        entity_id: cover.garage_door

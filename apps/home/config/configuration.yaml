@@ -115,6 +115,14 @@ template:
         unit_of_measurement: °C
         device_class: temperature
         state_class: measurement
+  # The garage door's state for the dashboards and the notifications, on
+  # while not closed; no control (docs/home-automation.md#garage-door).
+  - binary_sensor:
+      - name: Garage door
+        unique_id: garage_door
+        device_class: garage_door
+        state: "{{ not is_state('cover.garage_door', 'closed') }}"
+        availability: "{{ states('cover.garage_door') not in ['unknown', 'unavailable'] }}"
 
 # Solar production per calendar day and month in Zurich time, for the
 # Grafana energy dashboard and the public dashboard. The inverter sleeps at
@@ -206,6 +214,9 @@ mqtt:
 script watch: !include watch-scripts.yaml
 # The light buttons, from git like this file.
 script lights: !include light-scripts.yaml
+# The garage door's buttons and notifications, from git like this file.
+script garage: !include garage-scripts.yaml
+automation garage: !include garage-automations.yaml
 
 # The arms of the two-tap scripts (watch-scripts.yaml). Not restored, so a
 # restart disarms every action.
@@ -220,6 +231,14 @@ timer:
     icon: mdi:timer-lock
   watch_car_vent_windows:
     name: Arm vent windows
+    duration: "00:00:10"
+    icon: mdi:timer-lock
+  watch_garage_open:
+    name: Arm garage open
+    duration: "00:00:10"
+    icon: mdi:timer-lock
+  watch_garage_close:
+    name: Arm garage close
     duration: "00:00:10"
     icon: mdi:timer-lock
 
