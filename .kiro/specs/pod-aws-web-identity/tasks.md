@@ -306,3 +306,37 @@ AWS credentials. The operator's hand steps are marked **operator**.
       the JWKS. [7.1, 7.2, 7.3, 9.1, 9.2]
 
 The last task closes the spec and #714.
+
+## To settle at implementation
+
+Open point from the spec review (2026-12-23, iteration 3: one major, no
+blocker). It is a disaster-recovery path: task 5 settles the trust list
+before any role is used, and task 15 does not start until the Postgres
+rehearsal below has passed.
+
+- The Postgres restore by hand needs a trusted ServiceAccount (major;
+  tasks 5, 6, 15, 16, Requirement 7.1). The recovery in
+  `docs/backups.md` ("Restore a Postgres cluster from S3") creates
+  Cluster `immich-db-restored` in `restore-test`, and CloudNativePG runs
+  its instance under a ServiceAccount named after the Cluster. The
+  verify role trusts only `restore-test:s3-restore` there, so the plugin
+  sidecar gets `AccessDenied`, and once task 15 deletes the verifier key
+  no point-in-time recovery by hand is left.
+  - Role table: the verify role's `StringLike` list is
+    `backup-verify:s3-verify`, `backup-verify:bv-*`,
+    `restore-test:s3-restore` (file restores), `restore-test:restore-*`
+    (Postgres restores by hand, Cluster `restore-<source>`) and
+    `cnpg-restore-test:restore-*`. None matches `default`, so
+    Requirement 4.3 holds.
+  - Restores and recovery: the runbook's Postgres recovery names its
+    Cluster `restore-<source>` (`restore-immich-db`), sets
+    `projectedVolumeTemplate` at `sts.amazonaws.com/token`, and uses
+    ObjectStore `cnpg-restore` with `inheritFromIAMRole: true` and
+    `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN` and
+    `AWS_DEFAULT_REGION` in `instanceSidecarConfiguration.env`, the
+    wiring of `verify-barman-restore.sh`.
+  - Rehearsal: the Postgres recovery runs once with the smallest
+    cluster (`restore-prowlarr-postgresql` from `prowlarr-postgresql`):
+    the Cluster is `Ready` with no key typed, and the namespace is
+    deleted afterwards. Task 15's gate names it; 7.1's check reads "both
+    rewritten runbook steps, each rehearsed once".
