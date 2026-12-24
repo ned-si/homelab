@@ -13,11 +13,13 @@ from test_evcc import Loader, config
 
 SCRIPTS = REPO / "apps" / "home" / "config" / "watch-scripts.yaml"
 TWO_TAPS = "watch_two_taps"
-# Every (action, entity) a watch script can reach; the first three through two taps.
+# Every (action, entity) a watch script can reach; these through two taps.
 TWO_TAP_ACTIONS = {
     ("cover.open_cover", "cover.voiture_frunk"),
     ("cover.open_cover", "cover.voiture_trunk"),
     ("cover.open_cover", "cover.voiture_windows"),
+    ("cover.open_cover", "cover.garage_door"),
+    ("cover.close_cover", "cover.garage_door"),
 }
 ONE_TAP_ACTIONS = {
     ("cover.close_cover", "cover.voiture_windows"),
@@ -44,6 +46,12 @@ def wrappers() -> dict[str, dict]:
             if any(step.get("action") == f"script.{TWO_TAPS}" for step in s["sequence"])}
 
 
+def handed(wrapper: dict) -> dict:
+    """The data a wrapper hands to the two-tap script."""
+    (step,) = [s for s in wrapper["sequence"] if s.get("action") == f"script.{TWO_TAPS}"]
+    return step["data"]
+
+
 def test_scripts_are_included():
     conf = config()
     assert conf["script watch"] == "!include watch-scripts.yaml"
@@ -62,13 +70,13 @@ def test_actions_are_exactly_the_expected_ones():
         if key == TWO_TAPS:
             continue
         for step in script["sequence"]:
-            if step["action"] == f"script.{TWO_TAPS}":
+            if step.get("action", f"script.{TWO_TAPS}") == f"script.{TWO_TAPS}":
                 continue
             if "target" in step:
                 direct.add((step["action"], step["target"]["entity_id"]))
             else:
                 called.add(step["action"])
-    via = {(w["sequence"][0]["data"]["service"], w["sequence"][0]["data"]["entity"]) for w in wrappers().values()}
+    via = {(handed(w)["service"], handed(w)["entity"]) for w in wrappers().values()}
     assert via == TWO_TAP_ACTIONS
     assert direct == ONE_TAP_ACTIONS
     assert called == SCRIPT_ACTIONS
@@ -80,7 +88,8 @@ def test_opening_a_cover_takes_two_taps():
         if key == TWO_TAPS:
             continue
         for step in script["sequence"]:
-            assert step["action"] != "cover.open_cover", key
+            assert step.get("action") != "cover.open_cover", key
+            assert "garage" not in str(step.get("target")), key
 
 
 def test_two_taps_keeps_its_allow_list_and_gap():
@@ -95,7 +104,7 @@ def test_two_taps_keeps_its_allow_list_and_gap():
 
 def test_each_wrapper_has_its_own_timer():
     timers = {f"timer.{k}" for k in config()["timer"]}
-    used = [w["sequence"][0]["data"]["confirm_timer"] for w in wrappers().values()]
+    used = [handed(w)["confirm_timer"] for w in wrappers().values()]
     assert len(used) == len(set(used))
     assert set(used) == timers
 

@@ -1,0 +1,59 @@
+# The garage door's notifications (docs/home-automation.md#garage-door), from
+# git: the `config` init container copies it next to configuration.yaml on
+# every start. They only tell: no automation here moves the door, and the
+# left-open message has no Close button, since closing needs someone who
+# can see the door. Both go through script.notify_house, set up in the UI.
+# Checked by tests/test_home_garage.py.
+
+# Every opening. The scripts' service call carries the user's context to the
+# cover, so the person linked to that user is named; the wall button and the
+# remotes have no user.
+- id: garage_opened
+  alias: "Garage: opened"
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: cover.garage_door
+      from: closed
+      to: [opening, open]
+  actions:
+    - variables:
+        who: >-
+          {% set user = trigger.to_state.context.user_id %}
+          {% if user %}
+            {{ states.person | selectattr('attributes.user_id', 'defined')
+               | selectattr('attributes.user_id', 'eq', user) | map(attribute='name')
+               | list | first | default('Home Assistant') }}
+          {% else %}the wall button or a remote{% endif %}
+    - action: script.notify_house
+      data:
+        title: Garage door
+        message: "Opened by {{ who }}"
+
+# Open for 30 minutes, or still open at 22:00: once per opening, so the
+# 22:00 message and the 30-minute one never both come for the same opening.
+- id: garage_left_open
+  alias: "Garage: left open"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.garage_door
+      to: "on"
+      for:
+        minutes: 30
+    - trigger: time
+      at: "22:00:00"
+  conditions:
+    - condition: state
+      entity_id: binary_sensor.garage_door
+      state: "on"
+    - condition: template
+      value_template: >-
+        {{ this.attributes.last_triggered is none
+           or this.attributes.last_triggered < states.binary_sensor.garage_door.last_changed }}
+  actions:
+    - action: script.notify_house
+      data:
+        title: Garage door
+        message: >-
+          Open for {{ ((now() - states.binary_sensor.garage_door.last_changed).total_seconds() // 60) | int }} min
