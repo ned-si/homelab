@@ -373,11 +373,11 @@ alertmanager:
           group_wait: 0s
           group_interval: 1m
           repeat_interval: 5m
-        # The outage guard's copy, never muted. Both are `action: auto`, so
+        # The outage guard's copy, never muted. All are `action: auto`, so
         # nothing below matches them.
         - receiver: ntfy-guard
           matchers:
-            - alertname =~ "HomelabNodeNotReady|HomelabNASUnreachable"
+            - alertname =~ "HomelabNodeNotReady|HomelabNodeDiskPressure|HomelabNASUnreachable"
           group_by: [alertname]
           repeat_interval: 4h
         # Every public hostname down at once: pages through quiet hours.

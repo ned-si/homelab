@@ -112,6 +112,7 @@ null alertname=OutsideProbeBlind severity=warning
 # INFO: automation handles it (`action: auto`), Grafana only. The node and
 # NAS alerts also reach the outage guard's topic.
 ntfy-guard alertname=HomelabNodeNotReady severity=critical node=homelab-w-1
+ntfy-guard alertname=HomelabNodeDiskPressure severity=warning node=homelab-cp-3
 ntfy-guard alertname=HomelabNASUnreachable severity=critical instance=192.168.1.228:3260
 null alertname=SLOErrorBudgetBurnFast severity=critical app=auth namespace=keycloak
 null alertname=SLOErrorBudgetBurnSlow severity=warning app=cook namespace=mealie

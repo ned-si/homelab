@@ -9,12 +9,13 @@
 #   1. MIN_APPS (3) or more different apps reported a failure in the last
 #      WINDOW seconds (600). Each report is an auto-rollback.yaml run named
 #      `auto-rollback <app>` (`run-name`), so the run list is the history.
-#   2. A node is NotReady, or 3. the NAS is unreachable: an alert in
-#      OUTAGE_ALERTS (PrometheusRule homelab-outage) is firing. The runner
-#      cannot reach the cluster, so it reads the guard topic Alertmanager
-#      posts these alerts to at any hour, quiet hours included
-#      (`<NTFY_TOPIC>-guard`): the newest message about an alert is titled
-#      `CRITICAL: <alert>` while it fires and `Resolved: <alert>` after.
+#   2. A node is NotReady or has DiskPressure, or 3. the NAS is
+#      unreachable: an alert in OUTAGE_ALERTS (PrometheusRule
+#      homelab-outage) is firing. The runner cannot reach the cluster, so it
+#      reads the guard topic Alertmanager posts these alerts to at any hour,
+#      quiet hours included (`<NTFY_TOPIC>-guard`): the newest message about
+#      an alert is titled `CRITICAL: <alert>` or `Warning: <alert>` while it
+#      fires and `Resolved: <alert>` after.
 #
 # Prints one line, the reason, when there is an outage; nothing otherwise.
 # A check that cannot run (no NTFY_TOPIC, an API error) is a warning on stderr
@@ -33,7 +34,7 @@ MIN_APPS=${MIN_APPS:-3}
 NTFY_TOPIC=${NTFY_TOPIC:-}
 NTFY_URL=${NTFY_URL:-https://ntfy.sh}
 NTFY_SINCE=${NTFY_SINCE:-12h}
-OUTAGE_ALERTS=${OUTAGE_ALERTS:-HomelabNodeNotReady HomelabNASUnreachable}
+OUTAGE_ALERTS=${OUTAGE_ALERTS:-HomelabNodeNotReady HomelabNodeDiskPressure HomelabNASUnreachable}
 WORKFLOW=${WORKFLOW:-auto-rollback.yaml}
 
 warn() { echo "auto-rollback-guard: $*" >&2; }

@@ -1,4 +1,5 @@
-# Cluster-wide outages: a node NotReady, the NAS unreachable, the Gateway down.
+# Cluster-wide outages: a node NotReady or in DiskPressure, the NAS
+# unreachable, the Gateway down.
 #
 # Two alerts per outage. The short one (`action: auto`) feeds the outage guard
 # of auto-rollback, which matches it by name (OUTAGE_ALERTS in
@@ -35,6 +36,21 @@ spec:
               fires. Check `kubectl get nodes` and
               `talosctl -n <node IP> dmesg`.
 
+        # Guard only: the kubelet evicts pods and image pulls stall, so apps
+        # degrade with no bad merge (postmortem 2026-12-24). It keeps the
+        # condition 5 minutes after the pressure ends.
+        - alert: HomelabNodeDiskPressure
+          expr: max by (node) (kube_node_status_condition{condition="DiskPressure", status="true"}) == 1
+          for: 2m
+          labels:
+            severity: warning
+            action: auto
+          annotations:
+            summary: "Node {{ $labels.node }} has DiskPressure"
+            description: >-
+              The kubelet on {{ $labels.node }} reports DiskPressure and may
+              evict pods. auto-rollback reverts nothing while this fires.
+              Check `kubectl describe node {{ $labels.node }}`.
         # Holds while a fresh node-autorecover run handles the node (it pages
         # NodeAutorecoverGaveUp itself when it gives up), so a power-cycle
         # that works pages nobody (platform/node-autorecover/rules.yaml).

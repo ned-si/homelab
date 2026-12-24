@@ -98,8 +98,8 @@ to deploy", so that merging needs no person.
 8. WHEN the repository variable `MERGE_FREEZE` is set or unreadable, THE
    wrapper SHALL refuse and turn off its own auto-merge, unless the value
    ends with `(allow #<n>)` for this pull request; WHILE an `auto-rollback`
-   pull request under 70 minutes old is open, IT SHALL neither rebase nor
-   enable auto-merge. (`tests/bash/test_pr_merge.sh`)
+   pull request under 70 minutes old is open and its `ci` has not failed, IT
+   SHALL neither rebase nor enable auto-merge. (`tests/bash/test_pr_merge.sh`)
 9. THE repository SHALL allow only squash merges, with auto-merge on,
    update-branch off, branches deleted on merge, squash title
    `COMMIT_OR_PR_TITLE`, squash message `COMMIT_MESSAGES`, and no
@@ -163,8 +163,9 @@ without me, but never during an outage it did not cause.
    app or the `enforce-default-deny` switch of its namespace, is not `cilium` (except a chart patch update, Requirement 5.6),
    `democratic-csi` or `tuppr`, and is not a second automatic revert
    (except once, criterion 6). (`scripts/ci/auto-rollback-decide.sh`, `tests/bash/test_auto_rollback.sh`)
-3. IF 3 or more apps failed within 10 minutes, a node is NotReady or the NAS
-   is unreachable, THEN THE workflow SHALL hold the revert back.
+3. IF 3 or more apps failed within 10 minutes, a node is NotReady or has
+   DiskPressure, or the NAS is unreachable, THEN THE workflow SHALL hold the
+   revert back.
    (`scripts/ci/auto-rollback-guard.sh`)
 4. IF an app stays Degraded for 30 minutes or OutOfSync 30 minutes after a
    failed sync, THEN THE system SHALL page with `ArgoCDAppStillDegraded` or

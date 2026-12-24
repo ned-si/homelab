@@ -118,8 +118,8 @@ still hear when the house is down.
    Alertmanager")
 3. THE `Watchdog` SHALL ping healthchecks.io every 5 minutes; WHEN it stops,
    healthchecks.io SHALL notify ntfy directly, quiet hours included.
-4. THE node and NAS outage alerts SHALL also reach the unmuted guard topic
-   the auto-rollback outage guard reads. (`ntfy-guard-url`; scenario tests)
+4. THE node (NotReady, DiskPressure) and NAS outage alerts SHALL also reach
+   the unmuted guard topic the auto-rollback outage guard reads. (`ntfy-guard-url`; scenario tests)
 
 ### Requirement 4: Planned work does not page
 

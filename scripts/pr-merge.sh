@@ -6,10 +6,11 @@
 # (unless its value ends with "(allow #<n>)" for this pull request) and a `ci`
 # that completed without success. Then, inside the merge lock
 # (scripts/lib/merge_lock.sh), it waits while an auto-rollback revert younger
-# than PR_MERGE_REVERT_STALE_MIN is open, rebases the branch locally when it
-# needs it (signed with the operator's key; never update-branch), turns on
-# `gh pr merge --auto --squash --match-head-commit` and polls until GitHub has
-# merged it. GitHub is read only through `gh api --jq`, every value validated.
+# than PR_MERGE_REVERT_STALE_MIN is open and its `ci` has not failed, rebases
+# the branch locally when it needs it (signed with the operator's key; never
+# update-branch), turns on `gh pr merge --auto --squash --match-head-commit`
+# and polls until GitHub has merged it. GitHub is read only through
+# `gh api --jq`, every value validated.
 # Why it works this way: docs/decisions.md#squash-merge.
 #
 # When a branch behind main needs the rebase (PR_MERGE_REBASE): `always`, or
@@ -291,6 +292,13 @@ open_reverts() {
   done <<<"$out"
 }
 
+revert_head=""
+read_revert_head() { # <number>
+  api "repos/$REPO/pulls/$1" '.head.sha'
+  got && [[ "$out" =~ $RE_SHA ]] || { unreadable "the head of revert #$1"; return 1; }
+  revert_head=$out
+}
+
 me=""
 read_me() {
   api user '.login'
@@ -502,12 +510,13 @@ poll() {
 
 # --- the revert wait (flow step 6.2): 0 = waited one poll ----------------------
 stale_seen=" "
+red_seen=" "
 revert_since=""
 revert_logged=0
 revert_wait() {
-  local n t age young=""
+  local n t age young="" own_ci=$ci
   reader open_reverts
-  while read -r n t; do
+  while read -r n t <&3; do
     [ -n "$n" ] || continue
     age=$(( $(epoch_now) - $(jq -rn --arg t "$t" '$t | fromdateiso8601') ))
     if [ "$age" -ge $((REVERT_STALE_MIN * 60)) ]; then
@@ -515,10 +524,20 @@ revert_wait() {
         *" $n "*) ;;
         *) log "ignoring stale revert #$n (opened $t)"; stale_seen="$stale_seen$n " ;;
       esac
-    elif [ -z "$young" ]; then
-      young=$n
+      continue
     fi
-  done <<<"$reverts"
+    # A revert whose ci failed cannot merge; a rerun makes it pending again.
+    reader read_revert_head "$n"
+    reader ci_state "$revert_head"
+    case "$ci" in
+      success | pending | missing) young=$n; break ;;
+    esac
+    case "$red_seen" in
+      *" $n:$revert_head "*) ;;
+      *) log "ignoring revert #$n: ci is $ci on ${revert_head:0:7}"; red_seen="$red_seen$n:$revert_head " ;;
+    esac
+  done 3<<<"$reverts"
+  ci=$own_ci
   if [ -z "$young" ]; then
     revert_since=""
     return 1

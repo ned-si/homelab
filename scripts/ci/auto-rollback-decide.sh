@@ -42,8 +42,8 @@
 #   6. the outage guard: after GUARD_WAIT seconds (so the outage alerts have
 #      time to fire), OUTAGE_CHECK (scripts/ci/auto-rollback-guard.sh in the
 #      workflow) prints nothing. It prints a reason when several apps fail at
-#      once, a node is NotReady or the NAS is unreachable: then the failure is
-#      the cluster, not the merge.
+#      once, a node is NotReady or has DiskPressure, or the NAS is
+#      unreachable: then the failure is the cluster, not the merge.
 # Anything else is a skip, with the reason. Apps in STATEFUL_APPS get a note
 # in the revert pull request that a revert does not undo a schema migration.
 # A revert of a Renovate update lists the versions it gates in Renovate
