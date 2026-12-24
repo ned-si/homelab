@@ -204,3 +204,47 @@ areas and the model that writes it.
       [all]
 
 The last task closes the spec and #727.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, iteration 4: one major,
+two minor findings, no blocker). The major is a security gap: task 2
+closes it, with its tests, before task 3's trial or any other live run.
+
+- Keep the pass away from the canary decoys (major, security; task 2,
+  Requirement 3.3 or 4.5). The `security` area brings
+  `docs/runbooks/canary-tokens.md` into scope, the `kubernetes` MCP
+  server can read ServiceAccounts, and the replay form `kubectl
+  get|describe <kind> [<name>]` accepts any kind, so a finding could make
+  the wrapper itself read `ops-admin` or `ops-admin-token`. The local
+  guards do not act under V3.
+  - Replay `<kind>` is limited to the docs-facts kinds table plus
+    `nodes`, `namespaces`, `applications.argoproj.io` and
+    `clusters.postgresql.cnpg.io`; `secret`, `serviceaccount` and any
+    other kind take the argv off the list.
+  - `findings.py` drops, before any replay, a finding whose
+    `reading.command` or `reading.value` names a ServiceAccount, Secret,
+    plant label or IAM user listed in `platform/canary-tokens/decoys.yaml`
+    (read from the check tree), and lists it in the report as "canary
+    decoy".
+  - `hook-probe.sh` exits 2 (blocks the call) when the tool input names
+    one of those objects or the label `homelab.lilalala.com/canary`,
+    after logging it; this check is on the tracked hook.
+  - `check.md` carries the "Never touch" list and tells the agent to
+    judge those claims only from the tree.
+  - Probes and tests: a `kubernetes` MCP read of ServiceAccount
+    `ops-admin` in `mealie` is refused; a replay argv of kind `secret`
+    and one naming `ops-admin` are off the list; a finding naming a decoy
+    is dropped.
+- The cluster API down (minor; task 2, Requirements 3.7 and 3.8). "A
+  `kubectl auth whoami` that does not answer within 10 s marks `cluster:
+  unreachable`; an answer with another identity fails the pass." With
+  `cluster: unreachable`, either start the check session unchanged and
+  accept exit 3 only when the failed MCP server is `kubernetes`, or skip
+  the check session and record "cluster unreachable, no check". Pick one
+  and test it with an unreachable server.
+- The `git grep` text and the token rule (minor; task 2). "The argument
+  of `-e` in the `git grep` form is exempt from the token rule: any
+  string without a newline or NUL, passed as one argv element after
+  `-e`; every other token follows the rule." Tests: a `<text>` that
+  starts with `-` and one with spaces.
