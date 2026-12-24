@@ -62,9 +62,10 @@ _MANIFESTS = frozenset({"manifests", "tests"})
 
 # Additive: a path gets the union of every rule it matches.
 RULES: tuple[tuple[str, frozenset[str]], ...] = tuple((p, frozenset(s)) for p, s in (
-    # The radar links into docs and specs (techradar-check.sh).
+    # The radar links into docs and specs (techradar-check.sh). Specs are
+    # also read by test_evcc.py (no plaintext solar forecast).
     ("docs/**", {"techradar"}),
-    (".kiro/specs/**", {"techradar"}),
+    (".kiro/specs/**", {"techradar", "tests"}),
     # Read by test_pentest_scope.py, test_vuln_enrich.py and triage.sh under test_triage.sh.
     ("docs/pentest/**", {"tests"}),
     ("docs/runbooks/**", {"tests"}),
