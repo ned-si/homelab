@@ -154,7 +154,7 @@ spec:
       containers:
         - name: radarr
           # renovate: datasource=docker depName=ghcr.io/hotio/radarr
-          image: ghcr.io/hotio/radarr:release-7.0.3.10918@sha256:eb614ca40300df7f84831ba5a278d8ac3779e4dceee824282861cd8fc74d0ba6
+          image: ghcr.io/hotio/radarr:release-7.1.2.11103@sha256:2f234e96904424c22c373ce819915fae40d3eb6d93a1f396b47cd42b77749699
           imagePullPolicy: Always
           # Root profile: UMASK=002 and a read-write NFS mount. s6 runs as
           # root and drops to hotio (1000) with s6-setuidgid, which needs
