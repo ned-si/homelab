@@ -216,10 +216,10 @@ next image deploy; both follow the PR.
 A `techradar` job in `ci.yaml`, modelled on the `dashboard` job:
 `actions/setup-go` with `go-version-file: techradar/go.mod`, the same
 golangci-lint and govulncheck pins through `install-tool.sh`, and
-`scripts/ci/techradar-check.sh`, which exits early unless the diff
-against `HEAD^1` matches
-`^(techradar/|apps/website/techradar/|docs/|\.kiro/specs/|scripts/ci/techradar)`
-(a renamed doc or spec breaks a link). It runs
+`scripts/ci/techradar-check.sh --all`. The `scope` job runs it for
+`techradar/`, `apps/website/techradar/`, `docs/`, `.kiro/specs/` and the
+shared inputs (a renamed doc or spec breaks a link;
+[path scoping](../../../docs/testing.md#path-scoping)). It runs
 `golangci-lint run --config ../dashboard/.golangci.yaml` (one
 configuration, no copy to drift), `go vet ./...`, `govulncheck ./...`,
 `go mod verify`, `go test -race ./...`, `go run ./cmd/techradar check

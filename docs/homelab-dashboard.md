@@ -378,9 +378,10 @@ with `cmp.Diff(want, got)` (`github.com/google/go-cmp`, test only).
 ### CI on pull requests
 
 The `dashboard` job of `ci` runs `scripts/ci/dashboard-check.sh` and is in
-the `needs` of the final `ci` job. It always runs and exits early when the
-pull request touches none of `dashboard/`, its two scripts and
-`dashboard-publish.yaml`.
+the `needs` of the final `ci` job. On a pull request it runs when the
+change touches `dashboard/` or a shared input such as `scripts/ci/` or
+`.github/` ([path scoping](testing.md#path-scoping)), and on every push to
+`main`.
 
 | Step | Fails when |
 | --- | --- |

@@ -7,8 +7,8 @@ deploy time, against production.
 | Layer | Where | Runs | Blocks |
 |---|---|---|---|
 | 1. Local hooks | the operator's Mac | `pre-commit` on commit, `pre-push` on push | the commit or push |
-| 2. Static CI | GitHub Actions `ci` (`lint`, `render`, `tests`, `promtool`, `alertmanager`, `security`, `pr-metadata`, `site`, `dashboard`) | every pull request and push to `main` | the merge (`ci` is the required check) |
-| 3. Pre-production | GitHub Actions `ci` / `preprod`, an ephemeral kind cluster | every pull request and push to `main` | the merge |
+| 2. Static CI | GitHub Actions `ci` (`scope`, `lint`, `render`, `tests`, `promtool`, `alertmanager`, `security`, `pr-metadata`, `site`, `dashboard`, ...) | on a pull request the jobs its change can affect ([path scoping](#path-scoping)); every job on a push to `main` and the daily run | the merge (`ci` is the required check) |
+| 3. Pre-production | GitHub Actions `ci` / `preprod`, an ephemeral kind cluster | pull requests that change `deploy/` or a shared input, every push to `main`, the daily run | the merge |
 | 4. Deploy-time smoke tests | Argo CD PostSync hooks in the live cluster | after every sync of a user-facing app | the sync, which triggers the automatic rollback |
 
 ## 1. Local hooks
@@ -43,9 +43,12 @@ Expected: every hook `Passed` (or `Skipped` when no file matches).
 
 ## 2. Static CI
 
-`.github/workflows/ci.yaml`, parallel jobs, no cluster. `ci` needs every job
-and fails unless each one passed (`tests/test_ci_workflow.py` keeps the list
-complete). `render` and `tests` install the same tools, so no test skips
+`.github/workflows/ci.yaml`, parallel jobs, no cluster. On a pull request a
+first job, `scope`, decides which jobs the change can affect
+([Path scoping](#path-scoping)). `ci`, the required check, passes when every
+job succeeded or was skipped because `scope` ruled it out
+(`tests/test_ci_workflow.py` keeps the list complete and runs the decision
+over sample results). `render` and `tests` install the same tools, so no test skips
 for a missing tool; `promtool` and `alertmanager` install only the binaries
 their script runs, and the script fails when one is missing.
 
@@ -135,12 +138,12 @@ rehearses). `tests/bash/test_ci_nightly.sh` covers the decision.
   `scripts/ci/layout-check.sh` compares the container and nav of the
   landing page, the blog, the dashboard and the tech radar in
   `chrome-headless-shell` at
-  1920x1080 and 390x844 ([website.md](website.md#shared-layout)). Skipped
-  when nothing under `site/`, `apps/website/` or `dashboard/internal/web/`
-  changed.
+  1920x1080 and 390x844 ([website.md](website.md#shared-layout)). Runs
+  for `site/`, `apps/website/`, `drumcharts/` and the web packages of
+  `dashboard/` and `portal/`.
 - `dashboard`: `scripts/ci/dashboard-check.sh` on the Go module in
-  `dashboard/` ([homelab-dashboard.md](homelab-dashboard.md)), skipped when
-  nothing under it changed: `go mod verify` and `tidy -diff`, golangci-lint
+  `dashboard/` ([homelab-dashboard.md](homelab-dashboard.md)), when the
+  change touches `dashboard/`: `go mod verify` and `tidy -diff`, golangci-lint
   v2 with `dashboard/.golangci.yaml` (the Google Go Style Guide, formatting
   included), `go vet`, `govulncheck`, `go test -race` with the golden pages,
   `go build`, and the builder image's Go version against `go.mod`. Then
@@ -153,9 +156,9 @@ rehearses). `tests/bash/test_ci_nightly.sh` covers the decision.
 - `jamulus`: `scripts/ci/jamulus-check.sh` builds the Jamulus image in
   `jamulus/` for `linux/amd64` and runs `scripts/ci/jamulus-smoke.sh` on
   it: the pinned version, then the server read-only, non-root and without
-  capabilities must echo `jamulus-ping` within 20 s. Skipped when nothing
-  under `jamulus/`, `scripts/ci/jamulus-*.sh` or `platform/jamulus-probe/`
-  changed. A merge that touches `jamulus/` runs
+  capabilities must echo `jamulus-ping` within 20 s. Runs for `jamulus/`
+  and `platform/jamulus-probe/` (and, like every job, for `scripts/ci/`).
+  A merge that touches `jamulus/` runs
   `.github/workflows/jamulus-publish.yaml`: the same smoke test, multi-arch
   build with SBOM and provenance, cosign signature, tag `main`.
 
@@ -221,6 +224,56 @@ namespace in both lists (today `argo` and `kyverno`) are kept, and for them
 only the Pod Security Standards policies block. The log names both sets.
 Test: `tests/bash/test_kyverno_restricted.sh`.
 
+### Path scoping
+
+On a pull request, the `scope` job runs `scripts/ci/ci_scope.py` from the
+base commit (main's copy, so a pull request cannot loosen the rules it is
+judged by) on the files the merge commit changes
+(`git diff --no-renames HEAD^1 HEAD`: a move counts under both paths). Each
+path gets the union of the rules it matches, and each scoped job runs
+unless its scope is `false`. A skipped job never takes a runner.
+
+| Change | Runs, besides `lint`, `render`, `security`, `pr-metadata` |
+|---|---|
+| `.github/`, `scripts/ci/`, `scripts/lib/`, `ci/`, `Taskfile.yml`, `.pre-commit-config.yaml`, the renderers and the scripts CI runs (`SHARED`) | every job |
+| a path no rule matches (root dotfiles, `LICENSE`, a new top-level directory) | every job |
+| `docs/` | `techradar`; `docs/runbooks/` and `docs/pentest/` also `tests` |
+| `.kiro/specs/` | `techradar`, `tests` |
+| `.kiro/steering/`, root Markdown | nothing more |
+| `dashboard/`, `portal/`, `techradar/`, `drumcharts/` | the job of the same name, plus `site` for the web packages and `drumcharts/`, `tests` for a `go.mod` and the test data the tests read |
+| `site/`, `apps/website/` | `site` (`site/` also `tests`) |
+| `jamulus/`, `esphome/`, `talos/` | the job of the same name, `tests` |
+| `platform/tuppr/`, `infrastructure/cilium/`, `infrastructure/gateway-api/` | also `talos` (the rehearsal plan reads them) |
+| `deploy/` | kubeconform and Kyverno, `preprod`, `tests` |
+| `apps/`, `platform/`, `infrastructure/`, `clusters/`, `components/`, `bootstrap/`, `policies/` | kubeconform and Kyverno, `tests` |
+| a PrometheusRule (source or render, at the head or the base) | also `promtool`, `alertmanager` |
+| `tests/` | `tests` (`tests/prometheus/` also `promtool`, `tests/alertmanager/` also `alertmanager`) |
+| any other `scripts/` path | `tests` |
+
+`render` always renders and runs the repository policy, so a source change
+without its `deploy/` render fails there; kubeconform and Kyverno run
+only for manifests. `RULES` and `SHARED` in `ci_scope.py` are the exact
+list.
+
+- Fail closed: an event other than `pull_request`, an empty file list, a
+  git error or any exception sets every scope `true` (exit 0, a warning).
+  When the base has no `ci_scope.py` or the step fails, `scope` writes no
+  outputs and every job runs. `ci` accepts a job skipped only when `scope`
+  succeeded and wrote `false` for it.
+- Pushes to `main`, a manual dispatch and the daily run (above) run every
+  job. The 7 check scripts run with `--all` in CI: the job-level decision is
+  the only one, so a shared-input change checks everything. Their own
+  filters stay for local use.
+- Never narrower than before: `tests/test_ci_scope.py` checks that every
+  path the check scripts' own filters and the Talos plan name runs that
+  job, every `scripts/` path CI runs is a shared input or has its own rule,
+  every repository path a test reads runs `tests`, and every PrometheusRule
+  runs `promtool` and `alertmanager`.
+- Dry run for a branch:
+  `python3 scripts/ci/ci_scope.py --base origin/main --head HEAD --explain`
+  prints each scope, run or skip, and the files that triggered it. The
+  `scope` job writes the same table to its step summary.
+
 ### Coverage
 
 Statement coverage of the first-party code, printed in the job log and the
@@ -228,8 +281,8 @@ job summary:
 
 | Component | Job | Measured by |
 |---|---|---|
-| `dashboard`, `techradar`, `drumcharts` | the job of the same name, when its change filter runs it | `go test -coverpkg=./... -coverprofile` in the check script; a package without tests counts as 0% |
-| `python`: `scripts/`, `platform/`, `apps/`, `infrastructure/` | `tests`, every run | pytest under coverage.py ([`.coveragerc`](../.coveragerc)), child Python processes included (a test that replaces the environment passes its `COVERAGE_*` variables on); a file no test runs counts as 0% |
+| `dashboard`, `techradar`, `drumcharts` | the job of the same name, when `scope` runs it | `go test -coverpkg=./... -coverprofile` in the check script; a package without tests counts as 0% |
+| `python`: `scripts/`, `platform/`, `apps/`, `infrastructure/` | `tests`, on every run that `scope` does not rule it out of | pytest under coverage.py ([`.coveragerc`](../.coveragerc)), child Python processes included (a test that replaces the environment passes its `COVERAGE_*` variables on); a file no test runs counts as 0% |
 
 `scripts/ci/coverage-report.sh` turns a Go profile or the coverage.py JSON
 into covered and total statements and fails the job when the figure is
@@ -360,5 +413,22 @@ gh run list --repo ned-si/homelab --workflow auto-rollback.yaml --limit 1
   a regression without tests written to move a number. No badge, which
   would need a hosted endpoint; the job summary carries the figure.
 
+- Path scoping at the job level: every `ci` run started all 17 jobs, up to
+  20 ran at once (the account's limit), and each waited a median 5 to 11
+  minutes for a runner (2026-12-23, 200 runs: gate time 18.6 min median,
+  36.3 min p90). An early exit inside a job still waited for and held a
+  runner. A standard-library script with unit tests and guards decides,
+  the base's copy judges, and anything it cannot place runs everything; a
+  check that reads a path its rule misses is caught by the next full run on
+  `main`.
+
 Rejected: a self-hosted runner in the cluster, because it would run code from
-pull requests next to production.
+pull requests next to production. For path scoping:
+`on.pull_request.paths`, which leaves the required check pending and works
+per workflow, not per job; `dorny/paths-filter`, a third-party action that
+cannot say "an unknown path runs everything" or use the base's rules; the
+head's `ci_scope.py`, which a pull request could narrow; `schedule` and
+`workflow_run` on `ci.yaml` itself, which would add empty runs to the
+dashboard's CI median; carving `.github/renovate.json5` or `ci/` files out
+of the shared inputs; narrowing `tests` per test file without file access
+tracing.
