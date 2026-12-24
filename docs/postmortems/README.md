@@ -5,6 +5,7 @@ One file per incident, newest first. When one is written and what it holds:
 
 | Date | Incident | Cause |
 | --- | --- | --- |
+| 2026-12-24 | [Control planes stalled by image pulls on eMMC](2026-12-24-node-disk-pressure.md) | image GC thresholds below the in-use floor removed every unused image; CronJob re-pulls saturated the eMMC that holds etcd's WAL |
 | 2026-12-06 | [False canary pages after the Prometheus gap](2026-12-06-canary-false-pages.md) | Tetragon counters from the 12-04 drill survived a 56-minute Prometheus gap; the recording rule counted them as new series |
 | 2026-11-17 | [Paperless down after the 3.5.0 update](2026-11-17-paperless-allowed-hosts.md) | 3.5.0 limits `ALLOWED_HOSTS` to `PAPERLESS_URL`, so the readiness probe got 400; auto-rollback skipped because a later merge had landed |
 | 2026-11-15 | [NAS hung after a power cut](2026-11-15-nas-hung.md) | the NAS froze at a power dip and stayed off the network for 9 h 38 min; the paging rule ran in a Prometheus that needs the NAS |
