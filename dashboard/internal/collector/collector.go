@@ -59,6 +59,7 @@ type Collector struct {
 	project      *snapshot.Project
 	security     *snapshot.Security
 	supplyChain  *snapshot.SupplyChain
+	solar        *snapshot.Solar
 	scorecard    *snapshot.Scorecard
 	nextProject  time.Time
 	// nextScorecard is when the Scorecard result is due; one attempt an
@@ -109,9 +110,10 @@ func (c *Collector) Cycle(ctx context.Context) bool {
 	c.refreshCluster(ctx, now)
 	c.refreshSecurity(ctx, now)
 	c.refreshSupplyChain(ctx, now)
+	c.refreshSolar(ctx, now)
 	c.refreshScorecard(ctx, now)
 	if c.availability == nil || c.certificates == nil || c.cluster == nil || c.project == nil || c.security == nil ||
-		c.supplyChain == nil {
+		c.supplyChain == nil || c.solar == nil {
 		return false
 	}
 	s := &snapshot.Snapshot{
@@ -123,6 +125,7 @@ func (c *Collector) Cycle(ctx context.Context) bool {
 		Project:       *c.project,
 		Security:      *c.security,
 		SupplyChain:   *c.supplyChain,
+		Solar:         *c.solar,
 	}
 	s.SupplyChain.Scorecard = noScorecard()
 	if c.scorecard != nil {
@@ -227,6 +230,16 @@ func (c *Collector) refreshSupplyChain(ctx context.Context, now time.Time) {
 	c.observe(ctx, "supply_chain", start, err, "prometheus", c.supplyChain != nil)
 	if err == nil {
 		c.supplyChain = &s
+	}
+}
+
+func (c *Collector) refreshSolar(ctx context.Context, now time.Time) {
+	ctx = startBlock(ctx, "solar")
+	start := time.Now()
+	s, err := solar(ctx, c.Prometheus, now)
+	c.observe(ctx, "solar", start, err, "prometheus", c.solar != nil)
+	if err == nil {
+		c.solar = &s
 	}
 }
 
@@ -425,6 +438,10 @@ func (c *Collector) Collect(ctx context.Context, at time.Time) (*snapshot.Snapsh
 	if err != nil {
 		return nil, nil, fmt.Errorf("supply chain: %w", err)
 	}
+	sol, err := solar(ctx, c.Prometheus, at)
+	if err != nil {
+		return nil, nil, fmt.Errorf("solar: %w", err)
+	}
 	sc.Scorecard = noScorecard()
 	if c.Scorecard != nil {
 		if sc.Scorecard, _, err = c.Scorecard.Result(ctx, at); err != nil {
@@ -440,6 +457,7 @@ func (c *Collector) Collect(ctx context.Context, at time.Time) (*snapshot.Snapsh
 		Project:       p,
 		Security:      sec,
 		SupplyChain:   sc,
+		Solar:         sol,
 	}
 	body, err := c.validate(ctx, s)
 	if err != nil {

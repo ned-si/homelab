@@ -90,6 +90,10 @@ type fake struct {
 	// Version 14: the applicable vulnerabilities of our own code; nil has
 	// no series.
 	applicable *float64
+
+	// Version 18: the solar recording rules by query; a query without a
+	// value has no series.
+	solar map[string]float64
 }
 
 // fakeDatabases are the aggregates of 2026-11-25 at 19:30Z
@@ -171,6 +175,7 @@ func newFake() *fake {
 		reported:  map[string]float64{"homelab-dashboard": 2, "homelab-site": 1},
 		failed:    map[string]float64{},
 		dbs:       fakeDatabases(),
+		solar:     map[string]float64{solarPowerQuery: 2140.6, solarTodayQuery: 9.42, solarMonthQuery: 63.2},
 	}
 	f.budget = map[string]float64{}
 	for k, v := range f.avail {
@@ -279,6 +284,13 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 	}
 	if _, ok := fakeDatabases()[query]; ok {
 		if v, ok := f.dbs[query]; ok {
+			return one(v), true
+		}
+		return none, true
+	}
+	switch query {
+	case solarPowerQuery, solarTodayQuery, solarMonthQuery:
+		if v, ok := f.solar[query]; ok {
 			return one(v), true
 		}
 		return none, true
@@ -851,10 +863,10 @@ func TestFailingSourceKeepsLastBlock(t *testing.T) {
 	if got, want := s.Cluster.AsOf, "2026-11-20T17:00:00+01:00"; got != want {
 		t.Errorf("cluster.as_of = %s, want the last good %s", got, want)
 	}
-	// The availability, certificates, cluster, security and supply chain
-	// blocks each failed once.
-	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 5 {
-		t.Errorf("collect_errors_total{prometheus} = %v, want 5", got)
+	// The availability, certificates, cluster, security, supply chain and
+	// solar blocks each failed once.
+	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 6 {
+		t.Errorf("collect_errors_total{prometheus} = %v, want 6", got)
 	}
 	if got := testutil.ToFloat64(e.m.Runs.WithLabelValues("cluster", "failure")); got != 1 {
 		t.Errorf("collect_runs_total{cluster,failure} = %v, want 1", got)

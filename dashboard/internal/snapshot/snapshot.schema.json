@@ -4,9 +4,9 @@
   "title": "snapshot.json, the public figures of https://homelab.nedsi.io/",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_at", "availability", "certificates", "cluster", "project", "security", "supply_chain"],
+  "required": ["schema_version", "generated_at", "availability", "certificates", "cluster", "project", "security", "supply_chain", "solar"],
   "properties": {
-    "schema_version": {"const": 17},
+    "schema_version": {"const": 18},
     "generated_at": {"$ref": "#/$defs/time"},
     "availability": {
       "type": "object",
@@ -283,6 +283,17 @@
             }
           }
         }
+      }
+    },
+    "solar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["as_of", "power_watts", "today_kwh", "month_kwh"],
+      "properties": {
+        "as_of": {"$ref": "#/$defs/time"},
+        "power_watts": {"type": "number", "minimum": 0},
+        "today_kwh": {"type": ["number", "null"], "minimum": 0},
+        "month_kwh": {"type": ["number", "null"], "minimum": 0}
       }
     }
   },

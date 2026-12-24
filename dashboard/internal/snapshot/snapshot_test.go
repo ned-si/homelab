@@ -431,6 +431,15 @@ func TestValidateRefuses(t *testing.T) {
 		{"version 16", func(d map[string]any) { d["schema_version"] = 16 }, false},
 		{"no pool_days_to_85", func(d map[string]any) { delete(obj(d, "cluster", "nas"), "pool_days_to_85") }, false},
 		{"negative pool_days_to_85", func(d map[string]any) { obj(d, "cluster", "nas")["pool_days_to_85"] = -1 }, false},
+		// Version 18: the solar production, the only house value.
+		{"version 17", func(d map[string]any) { d["schema_version"] = 17 }, false},
+		{"no solar", func(d map[string]any) { delete(d, "solar") }, false},
+		{"null power", func(d map[string]any) { obj(d, "solar")["power_watts"] = nil }, false},
+		{"negative power", func(d map[string]any) { obj(d, "solar")["power_watts"] = -1 }, false},
+		{"negative today", func(d map[string]any) { obj(d, "solar")["today_kwh"] = -0.1 }, false},
+		{"no month", func(d map[string]any) { delete(obj(d, "solar"), "month_kwh") }, false},
+		{"consumption in solar", func(d map[string]any) { obj(d, "solar")["consumption_watts"] = 800 }, false},
+		{"solar after generated_at", func(d map[string]any) { obj(d, "solar")["as_of"] = "2026-11-20T17:01:00+01:00" }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -477,6 +486,20 @@ func TestValidateNullProjectFigures(t *testing.T) {
 	}
 	if s.Project.Rework != nil || s.Project.CIMedianSeconds30d != nil {
 		t.Errorf("rework, ci median = %v, %v, want null", s.Project.Rework, s.Project.CIMedianSeconds30d)
+	}
+}
+
+// Version 18: at night the power is 0, and today and month may be null.
+func TestValidateSolarAtNight(t *testing.T) {
+	s, err := Validate(mutate(t, func(d map[string]any) {
+		sol := obj(d, "solar")
+		sol["power_watts"], sol["today_kwh"], sol["month_kwh"] = 0, nil, nil
+	}))
+	if err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+	if sol := s.Solar; sol.PowerWatts != 0 || sol.TodayKWh != nil || sol.MonthKWh != nil {
+		t.Errorf("solar = %+v, want 0 W and no energy", sol)
 	}
 }
 

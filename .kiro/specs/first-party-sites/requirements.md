@@ -253,7 +253,7 @@ anything that helps an attacker or shows who is home.
 #### Acceptance criteria
 
 1. THE snapshot SHALL validate against the embedded JSON Schema of
-   `schema_version` 16 (`additionalProperties: false` at every level) and
+   `schema_version` 18 (`additionalProperties: false` at every level) and
    `Validate`, in the collector before every push and in the web role on
    every push. (`TestValidateAcceptsFixture`, `TestValidateRefuses`,
    `FuzzValidate`)
@@ -278,12 +278,14 @@ anything that helps an attacker or shows who is home.
    (`TestProjectCadence`, `TestBlockStaleness`, `TestPageStates`)
 5. EVERY time window SHALL be rolling and end now, and its small text SHALL
    say "rolling"; the daily bars SHALL be Zurich days from midnight to
-   midnight, today's from midnight to now. (`TestRollingWindows`,
-   `TestTodayWindow`, `TestDays`, `dashboard/internal/collector/windows_test.go`)
+   midnight, today's from midnight to now, and the solar card's today and
+   this month SHALL run from Zurich midnight and the first of the month to
+   now. (`TestRollingWindows`, `TestTodayWindow`, `TestDays`,
+   `dashboard/internal/collector/windows_test.go`)
 6. THE page SHALL show, in order, the intro, Availability, Cluster, the
-   project card, Supply chain, Security, Certificates and "Coming later",
-   with every figure from the Cluster card down as a stat tile.
-   (`TestSectionOrder`, `TestStatTiles`)
+   project card, Supply chain, Security, Certificates, Solar production and
+   "Coming later", with every figure from the Cluster card down as a stat
+   tile. (`TestSectionOrder`, `TestStatTiles`)
 7. THE Platform card and one card per shown app SHALL show the current
    state, the rolling 30 days against 99.5%, the error budget left and 30
    daily bars; WHEN an app has fewer than 30 days of data, its figure SHALL
@@ -334,6 +336,12 @@ anything that helps an attacker or shows who is home.
 14. EVERY string SHALL exist in English at `/` and in French at `/fr/`,
     with French number and date formats. (`TestCatalogue`,
     `TestFrenchFormats`, `TestLanguages`)
+15. THE Solar production card SHALL show the current output, today's and
+    this month's production in neutral tiles, read from the three
+    `home:solar_*` recording rules only, with no power series read as 0 W
+    and no energy series as "No data"; THE collector SHALL send no other
+    `home:` or `hass_` query. (`TestSolarIsTheOnlyHouseValue`, `TestSolar`,
+    `TestSolarTiles`, `TestValidateRefuses`, the golden pages)
 
 ### Requirement 4: One theme and two languages on every public page
 

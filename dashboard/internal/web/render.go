@@ -118,6 +118,8 @@ type figures struct {
 	Score        []tile
 	Checks       []tile
 	Project      block
+	Solar        block
+	SolarTiles   []tile
 	DORA         []tile
 	DORALevel    tile
 	Delivery     []tile
@@ -792,6 +794,24 @@ func checkTiles(l *locale, sc snapshot.Scorecard, applicable *int) []tile {
 	return out
 }
 
+// solarTiles are the solar production: neutral tiles, no threshold. The
+// power is in W, in kW with one decimal from 1000 W.
+func solarTiles(l *locale, s snapshot.Solar) []tile {
+	now := tile{Label: l.t("solar.now")}
+	if w := math.RoundToEven(s.PowerWatts); w < 1000 {
+		now.Value = l.one(strconv.Itoa(int(w)), "unit.w")
+	} else {
+		now.Value = l.one(l.fixed(s.PowerWatts/1000, 1), "unit.kw")
+	}
+	energy := func(label string, v *float64) tile {
+		if v == nil {
+			return noDataTile(l, label)
+		}
+		return tile{Label: l.t(label), Value: l.one(l.fixed(*v, 1), "unit.kwh")}
+	}
+	return []tile{now, energy("solar.today", s.TodayKWh), energy("solar.month", s.MonthKWh)}
+}
+
 func runs(l *locale, rs []snapshot.CIRun) []ciRun {
 	out := make([]ciRun, 0, len(rs))
 	for _, r := range rs {
@@ -820,18 +840,19 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		d.LiveStale = &generated
 	}
 	f := &figures{
-		Generated: generated,
-		Certs:     certTiles(l, s.Certificates.Certs),
-		RED:       redTiles(l, s.Cluster.Gateway),
-		State:     stateTiles(l, s.Cluster),
-		Databases: databaseTiles(l, s.Cluster.Databases),
-		Engines:   engineTiles(l, s.Cluster.Databases),
-		Delivery:  deliveryTiles(l, s.Project),
-		Runs:      runs(l, s.Project.CIRuns),
-		Signals:   signalTiles(l, s.Security),
-		Images:    imageTiles(l, s.SupplyChain),
-		Score:     scorecardTiles(l, s.SupplyChain.Scorecard),
-		Checks:    checkTiles(l, s.SupplyChain.Scorecard, s.SupplyChain.VulnerabilitiesApplicable),
+		Generated:  generated,
+		Certs:      certTiles(l, s.Certificates.Certs),
+		RED:        redTiles(l, s.Cluster.Gateway),
+		State:      stateTiles(l, s.Cluster),
+		Databases:  databaseTiles(l, s.Cluster.Databases),
+		Engines:    engineTiles(l, s.Cluster.Databases),
+		Delivery:   deliveryTiles(l, s.Project),
+		Runs:       runs(l, s.Project.CIRuns),
+		Signals:    signalTiles(l, s.Security),
+		Images:     imageTiles(l, s.SupplyChain),
+		Score:      scorecardTiles(l, s.SupplyChain.Scorecard),
+		Checks:     checkTiles(l, s.SupplyChain.Scorecard, s.SupplyChain.VulnerabilitiesApplicable),
+		SolarTiles: solarTiles(l, s.Solar),
 	}
 	var bands []band
 	f.DORA, bands = doraTiles(l, s.Project)
@@ -848,6 +869,7 @@ func view(l *locale, s *snapshot.Snapshot, now time.Time) (*pageData, error) {
 		{&f.Project, s.Project.AsOf, projectStaleAfter},
 		{&f.Security, s.Security.AsOf, blockStaleAfter},
 		{&f.SupplyChain, s.SupplyChain.AsOf, blockStaleAfter},
+		{&f.Solar, s.Solar.AsOf, blockStaleAfter},
 	}
 	for _, b := range blocks {
 		if *b.dst, err = blockAt(l, b.asOf, g, b.after); err != nil {
