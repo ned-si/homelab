@@ -3,6 +3,11 @@
 rule_files:
   - homelab-tetragon.yaml
   - homelab-canary-tokens.yaml
+# The Tetragon recording rule first, so the alert reads the same evaluation's
+# value (promtool evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.tetragon
+  - homelab.canary-tokens
 evaluation_interval: 1m
 tests:
   # A read of a planted token: a new Tetragon series pages on its first
