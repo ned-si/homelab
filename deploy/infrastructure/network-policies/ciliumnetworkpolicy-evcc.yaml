@@ -14,8 +14,8 @@ metadata:
   name: evcc
   namespace: evcc
 spec:
-  description: 'evcc: HTTP from its proxy only; egress to DNS, Mosquitto and the wall
-    charger''s local API, nothing else.'
+  description: 'evcc: HTTP from its proxy only; egress to DNS, Mosquitto, the wall
+    charger''s local API and HTTPS to public addresses.'
   egress:
   - toEndpoints:
     - matchLabels:
@@ -40,6 +40,18 @@ spec:
     toPorts:
     - ports:
       - port: "80"
+        protocol: TCP
+  - toCIDRSet:
+    - cidr: 0.0.0.0/0
+      except:
+      - 192.168.0.0/16
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 169.254.0.0/16
+      - 127.0.0.0/8
+    toPorts:
+    - ports:
+      - port: "443"
         protocol: TCP
   enableDefaultDeny:
     egress: false

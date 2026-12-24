@@ -26,7 +26,8 @@ replaces task 17 of spec `home-automation` (#1072), whose decisions it keeps
 unless the design says otherwise.
 
 Household rules that apply (operator, 2026-11-05 and 2026-12-09): no cloud
-service and no subscription; evcc is reachable by the household like Home
+service and no subscription (the solar forecast from a free public API with
+no account is the owner's exception, 2026-12-23); evcc is reachable by the household like Home
 Assistant, but the operator is its only user; the work runs in two stages
 so that the board and evcc are live before the grid reader arrives.
 
@@ -119,9 +120,9 @@ backed up like every other app, so that it can be rebuilt.
 4. evcc's state (sessions, settings) SHALL live on the PVC `evcc-data`
    (`iscsi-retain`), backed up nightly by restic to S3 under the 24 h
    freshness rule, with a weekly sample restore in `backup-verify`.
-5. evcc SHALL reach only cluster DNS, Mosquitto and the wall charger's
-   local API; its namespace SHALL enforce default-deny both ways from the
-   first sync.
+5. evcc SHALL reach only cluster DNS, Mosquitto, the wall charger's local
+   API and, for the solar forecast (5.7), public addresses on TCP 443; its
+   namespace SHALL enforce default-deny both ways from the first sync.
 6. evcc's web UI SHALL be at `https://charge.lilalala.com` on the shared
    Gateway, behind an oauth2-proxy that admits the Keycloak groups `admins`
    and `household`.
@@ -179,6 +180,11 @@ possible.
    recorded instead (at least 15 minutes following the surplus, and a stop
    on import within the delay), and the 60-minute session SHALL become a
    deferred issue.
+7. evcc SHALL show the expected solar production from a forecast service
+   that needs no account, key or subscription. The site's location SHALL
+   exist only in the sealed `evcc.yaml`. The forecast SHALL NOT change when
+   the car charges in solar-only mode, and evcc SHALL start and charge when
+   the service is unreachable.
 
 ## Requirement 6: Security of the car key
 
@@ -257,6 +263,10 @@ the car.
     fast mode, unplugging and plugging the car back in shows solar only
     again, and with no surplus the car stops within 4 minutes of plug-in
     and stays stopped.
+15. evcc's `/api/state` has `forecast.solar` with `tomorrow.energy` above
+    0 and the UI shows the forecast; no committed file holds the site's
+    coordinates; with the forecast service unreachable, evcc starts
+    (checked with the pinned image on the Mac).
 
 ## Out of scope
 

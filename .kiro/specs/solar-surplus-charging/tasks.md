@@ -198,6 +198,13 @@ as AC.
       surplus, and a stop on import within the delay) in the report, and a
       deferred issue "60-minute surplus session" (`area/home`) on the
       board, linked from task 12. Check: AC 13. [5.6]
+- [ ] 11a. Solar forecast, branch `feat/evcc-solar-forecast`, title
+      `feat(evcc): solar forecast from Open-Meteo`: the `tariffs.solar`
+      block in the sealed `evcc.yaml` and its `.example`, the 443 rule in
+      `59-evcc.yaml`, `tests/test_evcc.py`, the runbook section, the
+      Charging section, `docs/networking.md`, the radar; after the merge a
+      `rollout restart` and the forecast read in `/api/state`. Check:
+      AC 15. [3.5, 5.7]
 - [ ] 12. Close the spec, branch `docs/close-solar-surplus-charging`:
       fold the requirements that hold into the area spec `media-home`
       and the decisions into `docs/home-automation.md` ("Why it is like

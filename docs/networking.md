@@ -456,8 +456,9 @@ portal pod reaches only Prometheus (`portal-egress` in `57-portal.yaml`).
 
 In `evcc` (`59-evcc.yaml`), evcc admits only `evcc-sso` and reaches only
 DNS, Mosquitto in `home` on 1883 and the wall charger (`192.168.1.156/32`,
-TCP 80, a DHCP lease): no `world`, so its update check fails,
-as expected. `evcc-sso` reaches evcc and Keycloak by its public name
+TCP 80, a DHCP lease), and TCP 443 to public addresses, private ranges
+excepted as in `home-assistant`, for the solar forecast (Open-Meteo; its
+update check uses it too). `evcc-sso` reaches evcc and Keycloak by its public name
 (`world` 443); the backup Jobs reach DNS and S3 (`world` 443).
 
 The break-glass (delete the
