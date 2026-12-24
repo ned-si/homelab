@@ -31,7 +31,6 @@
 #   keycloak, mealie, paperless, syncthing
 #                   baseline until their flip, one pull request each (#1020):
 #                   scripts/psa-readiness.sh reads READY for all four.
-#   ingress         baseline: unused, holds no pods (#1022).
 #
 # `argocd.argoproj.io/sync-options: Delete=false,Prune=false`: Argo CD never
 # deletes a namespace, even if it disappears from git.
@@ -177,17 +176,6 @@ metadata:
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/warn: privileged
     pod-security.kubernetes.io/audit: privileged
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ingress
-  annotations:
-    argocd.argoproj.io/sync-options: Delete=false,Prune=false
-  labels:
-    pod-security.kubernetes.io/enforce: baseline
-    pod-security.kubernetes.io/warn: baseline
-    pod-security.kubernetes.io/audit: baseline
 ---
 apiVersion: v1
 kind: Namespace

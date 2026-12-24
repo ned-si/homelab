@@ -115,7 +115,7 @@ CI/CD risks (OWASP Top 10 CI/CD):
   the controllers (Argo CD, cert-manager, external-dns, Kyverno, tuppr,
   Trivy, metrics-server, the kubelet certificate approver), the own images
   (website, dashboard, Jamulus), Headlamp, Hubble, `pentest` and `home`;
-  `baseline` on Keycloak, SigNoz, `ingress`, `backup-verify` and most
+  `baseline` on Keycloak, SigNoz, `backup-verify` and most
   household apps (Immich, books, Mealie, Paperless, Syncthing, theater);
   `privileged` where node-level agents or proxies run (democratic-csi,
   monitoring, logging, Tetragon, Tailscale).
