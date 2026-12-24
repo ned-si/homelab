@@ -90,3 +90,21 @@ least 24 hours after task 1's rollout. Defaults:
       [3.3, 6; all]
 
 The last task closes the spec and #736.
+
+## To settle at implementation
+
+Open points from the spec review (2026-12-23, two nits). Neither changes
+what the policy keeps or drops.
+
+- CronJobs in the hostPath check (task 3, Requirement 6.1). The check
+  lists `ds,deploy,sts` only; no CronJob or Job had a hostPath on
+  2026-12-23. Extend it to `kubectl get ds,deploy,sts,cronjob -A -o json
+  | jq -r '.items[] | .metadata.namespace + "/" + .metadata.name + " " +
+  ((.spec.jobTemplate.spec.template.spec.volumes //
+  .spec.template.spec.volumes)[]? | select(.hostPath) | .hostPath.path |
+  select(...same filter...))' | sort`. The expected output stays the
+  same three lines.
+- One compression ratio (task 2, when the measured figures replace the
+  simulated ones). requirements.md Decided defaults says "14 to 23
+  times", the design table gives 19, 15 and 23. Write "15 to 23 times",
+  or give the design table one decimal if cp-2's ratio was 14.x.
