@@ -1,7 +1,7 @@
 """apps/theater/qbittorrent-cleanup.yaml: the stale-download rules and the cleanup script.
 
 Unit tests import cleanup.py from the ConfigMap. Integration tests run it against one fake
-server that answers as qBittorrent, Sonarr, Radarr and LazyLibrarian and records every call.
+server that answers as qBittorrent, Sonarr, Radarr, Lidarr and LazyLibrarian and records every call.
 """
 import copy
 import http.server
@@ -32,7 +32,7 @@ def configmap_key(key):
 SOURCE = configmap_key("cleanup.py")
 IMPORTS = configmap_key("imports.py")
 RULES = json.loads(configmap_key("rules.json"))
-OWNER_ENV = {"SONARR_API_KEY": "s", "RADARR_API_KEY": "r", "LAZYLIBRARIAN_API_KEY": "l"}
+OWNER_ENV = {"SONARR_API_KEY": "s", "RADARR_API_KEY": "r", "LIDARR_API_KEY": "li", "LAZYLIBRARIAN_API_KEY": "l"}
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +102,6 @@ def test_other_states_and_complete_torrents_are_never_candidates(cleanup, state,
     ({"category": "private"}, "private"),
     ({"category": ""}, "uncategorised"),
     ({"category": "movies-editions"}, "no-owner"),
-    ({"category": "music"}, "no-owner"),
     ({"tags": "ed-3"}, "tagged"),
     ({"tags": "cleanup-strike-2, books-run-1"}, "tagged"),
 ])
@@ -197,6 +196,8 @@ def test_rules_file_loads(cleanup, tmp_path):
     (lambda r: r["owners"].update({"": r["owners"]["movies"]}), "empty category"),
     (lambda r: r["owners"]["movies"].update(app="readarr"), "owners.movies: app"),
     (lambda r: r["owners"]["movies"].update(kind="lazylibrarian"), "owners.movies: kind"),
+    (lambda r: r["owners"]["music"].update(kind="lazylibrarian"), "owners.music: kind"),
+    (lambda r: r["owners"]["music"].update(key_env="NOT_SET"), "owners.music: key_env"),
     (lambda r: r["owners"]["movies"].update(url="ftp://radarr"), "owners.movies: url"),
     (lambda r: r["owners"]["movies"].update(key_env="NOT_SET"), "owners.movies: key_env"),
     (lambda r: r["owners"]["movies"].pop("key_env"), "owners.movies"),
@@ -233,12 +234,12 @@ def test_invalid_rules(cleanup, tmp_path, change, message):
 # The script against fake servers.
 
 class Fake:
-    """One server for qBittorrent, Sonarr, Radarr and LazyLibrarian, routed by path."""
+    """One server for qBittorrent, Sonarr, Radarr, Lidarr and LazyLibrarian, routed by path."""
 
     def __init__(self):
         self.torrents = []
         self.transfer = {"connection_status": "firewalled", "dl_info_speed": 1000, "up_info_speed": 2000}
-        self.queues = {"sonarr": [], "radarr": []}
+        self.queues = {"sonarr": [], "radarr": [], "lidarr": []}
         self.settings = {app: {"autoRedownloadFailed": True, "autoRedownloadFailedFromInteractiveSearch": True}
                          for app in self.queues}
         self.blacklist_failed = [1]
@@ -298,13 +299,15 @@ class Fake:
                 fake.calls.append((method, url.path, query, raw))
                 if url.path.startswith("/metrics/job/"):
                     return self.reply(500 if url.path.split("/")[-1] in fake.push_failing else 200)
-                app = next((a for a in ("sonarr", "radarr", "lazylibrarian") if url.path.startswith(f"/arr/{a}/")), None)
+                app = next((a for a in ("sonarr", "radarr", "lidarr", "lazylibrarian")
+                            if url.path.startswith(f"/arr/{a}/")), None)
                 if app in fake.failing:
                     return self.reply(500, {"error": "boom"})
                 if app == "lazylibrarian":
                     return self.lazylibrarian(query)
                 if app:
-                    return self.arr(app, method, url.path.removeprefix(f"/arr/{app}/api/v3"), query, raw)
+                    api = f"/arr/{app}/api/" + ("v1" if app == "lidarr" else "v3")
+                    return self.arr(app, method, url.path.removeprefix(api), query, raw)
                 return self.qbittorrent(method, url.path, query, form)
 
             def qbittorrent(self, method, path, query, form):
@@ -400,7 +403,7 @@ def run(fake, tmp_path):
 
     def go(dry=False, rules=None):
         text = json.dumps(RULES if rules is None else rules)
-        for app, port in (("sonarr", 8989), ("radarr", 7878), ("lazylibrarian", 5299)):
+        for app, port in (("sonarr", 8989), ("radarr", 7878), ("lidarr", 8686), ("lazylibrarian", 5299)):
             text = text.replace(f"http://{app}.theater.svc.cluster.local:{port}", f"http://127.0.0.1:{fake.port}")
         path = tmp_path / "rules.json"
         path.write_text(text)
@@ -439,8 +442,23 @@ def test_metadata_strikes_then_sonarr_removal(fake, run):
     assert json.loads(call[3]) == {"ids": [7]}
     assert fake.torrents == []
     assert f"removed {t['hash']} tv-shows metaDL via sonarr" in r.stdout
-    assert "removed 1 (lazylibrarian 0, radarr 0, sonarr 1)" in r.stdout
+    assert "removed 1 (lazylibrarian 0, lidarr 0, radarr 0, sonarr 1)" in r.stdout
     assert fake.calls_to("POST", "/api/v2/torrents/delete") == []
+
+
+def test_metadata_strikes_then_lidarr_removal(fake, run):
+    t = torrent(1, category="music")
+    fake.torrents = [t]
+    fake.queues["lidarr"] = [queue_record(9, t)]
+    for _ in (1, 2):
+        assert run().returncode == 0
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    (call,) = fake.calls_to("DELETE", "/arr/lidarr/api/v1/queue/bulk")
+    assert call[2] == {"removeFromClient": "true", "blocklist": "true", "skipRedownload": "false"}
+    assert json.loads(call[3]) == {"ids": [9]}
+    assert fake.torrents == []
+    assert f"removed {t['hash']} music metaDL via lidarr" in r.stdout
 
 
 def test_strikes_cleared_when_downloading_again(fake, run):
@@ -475,7 +493,7 @@ def test_protected_torrents_get_no_strike(fake, run):
         torrent(3, category="private"),
         torrent(4, category=""),
         torrent(5, category="movies-editions"),
-        torrent(6, category="music"),
+        torrent(6, category="games"),
         torrent(7, tags="ed-3"),
         torrent(8, tags="cleanup-strike-2"),   # owner record from a private indexer
         torrent(9, tags="cleanup-strike-2"),   # no indexer and no metadata yet

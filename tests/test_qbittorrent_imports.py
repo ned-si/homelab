@@ -384,7 +384,7 @@ def run(fake, tmp_path):
 
     def go(rules=None, dry=False):
         text = json.dumps(imports_rules() if rules is None else rules)
-        for app, port in (("sonarr", 8989), ("radarr", 7878), ("lazylibrarian", 5299)):
+        for app, port in (("sonarr", 8989), ("radarr", 7878), ("lidarr", 8686), ("lazylibrarian", 5299)):
             text = text.replace(f"http://{app}.theater.svc.cluster.local:{port}", f"http://127.0.0.1:{fake.port}")
         (tmp_path / "rules.json").write_text(text)
         env = dict(os.environ, **OWNER_ENV, RULES=str(tmp_path / "rules.json"), DRY_RUN="1" if dry else "0",

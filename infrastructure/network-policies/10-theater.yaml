@@ -172,7 +172,7 @@ spec:
     # Recyclarr, the bazarr-settings and bazarr-nightly Jobs,
     # arr-import-lists, qbittorrent-cleanup and arr-search-missing, by their
     # own labels: the job-name selector would also grant the backup jobs
-    # these ports. None touches Lidarr (8686).
+    # these ports. Of these, only qbittorrent-cleanup touches Lidarr (8686).
     - fromEndpoints:
         - matchExpressions:
             - key: app.kubernetes.io/name
@@ -184,6 +184,13 @@ spec:
             - port: "8989"
               protocol: TCP
             - port: "7878"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: qbittorrent-cleanup
+      toPorts:
+        - ports:
+            - port: "8686"
               protocol: TCP
 
     # Approved requests from Seerr (infrastructure/network-policies/57-seerr.yaml),
@@ -604,7 +611,7 @@ metadata:
 spec:
   description: >-
     qbittorrent-cleanup job: egress to the qBittorrent WebUI API, the
-    Sonarr, Radarr and LazyLibrarian APIs and the Pushgateway. No ingress.
+    Sonarr, Radarr, Lidarr and LazyLibrarian APIs and the Pushgateway. No ingress.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: qbittorrent-cleanup
@@ -644,6 +651,13 @@ spec:
       toPorts:
         - ports:
             - port: "7878"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: lidarr
+      toPorts:
+        - ports:
+            - port: "8686"
               protocol: TCP
     - toEndpoints:
         - matchLabels:

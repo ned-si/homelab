@@ -130,6 +130,13 @@ spec:
         protocol: TCP
   - fromEndpoints:
     - matchLabels:
+        app.kubernetes.io/name: qbittorrent-cleanup
+    toPorts:
+    - ports:
+      - port: "8686"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
         app.kubernetes.io/name: seerr
         io.kubernetes.pod.namespace: seerr
     toPorts:

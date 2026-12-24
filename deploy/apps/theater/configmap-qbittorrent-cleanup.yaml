@@ -1124,6 +1124,10 @@ data:
           "app": "radarr", "kind": "arr", "key_env": "RADARR_API_KEY",
           "url": "http://radarr.theater.svc.cluster.local:7878/arr/radarr/api/v3"
         },
+        "music": {
+          "app": "lidarr", "kind": "arr", "key_env": "LIDARR_API_KEY",
+          "url": "http://lidarr.theater.svc.cluster.local:8686/arr/lidarr/api/v1"
+        },
         "ebooks": {
           "app": "lazylibrarian", "kind": "lazylibrarian", "key_env": "LAZYLIBRARIAN_API_KEY",
           "url": "http://lazylibrarian.theater.svc.cluster.local:5299/arr/lazylibrarian/api"

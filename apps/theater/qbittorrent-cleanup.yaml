@@ -21,7 +21,7 @@ metadata:
   namespace: theater
 data:
   # Thresholds and owners. An owner is the app that grabbed the torrents of a
-  # category; a category without one is never touched. Lidarr: #2264.
+  # category; a category without one is never touched.
   # protected_categories: downloads placed by hand, never touched, not even
   # without metadata; they can never get an owner.
   rules.json: |
@@ -53,6 +53,10 @@ data:
         "movies": {
           "app": "radarr", "kind": "arr", "key_env": "RADARR_API_KEY",
           "url": "http://radarr.theater.svc.cluster.local:7878/arr/radarr/api/v3"
+        },
+        "music": {
+          "app": "lidarr", "kind": "arr", "key_env": "LIDARR_API_KEY",
+          "url": "http://lidarr.theater.svc.cluster.local:8686/arr/lidarr/api/v1"
         },
         "ebooks": {
           "app": "lazylibrarian", "kind": "lazylibrarian", "key_env": "LAZYLIBRARIAN_API_KEY",
@@ -1219,6 +1223,11 @@ spec:
                     secretKeyRef:
                       name: recyclarr-api-keys
                       key: RADARR_API_KEY
+                - name: LIDARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: recyclarr-api-keys
+                      key: LIDARR_API_KEY
               resources:
                 requests:
                   cpu: 10m
