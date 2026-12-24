@@ -177,10 +177,52 @@ and its history kept.
     above 0 W for 2 days, while the reader is online) SHALL carry
     `action: review` and route to `null`, and stay silent before a reader
     is added and while Home Assistant is down. THE only house values in a
-    recording rule SHALL be `home:solar_power_watts:max` and
-    `home:solar_energy_today_kwh:max`, never a grid entity.
+    recording rule SHALL be solar production: the group
+    `homelab.home-energy.recording` SHALL hold exactly
+    `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max` and
+    `home:solar_energy_month_kwh:max`, each selecting only `sensor.solaire_*`
+    entities, never a grid entity.
     (`tests/prometheus/home_energy_test.yaml`,
-    `tests/alertmanager/routes.txt`, `tests/test_home_energy.py`)
+    `tests/alertmanager/routes.txt`,
+    `tests/test_home_energy.py::test_no_recording_rule_reads_the_grid`)
+13. Today's and the month's solar rules SHALL read the utility meters
+    `sensor.solaire_production_journaliere` (daily cycle) and
+    `sensor.solaire_production_mensuelle` (monthly cycle), both on
+    `sensor.solaire_production_totale` and reset in Home Assistant's time
+    zone, Zurich; the recorder SHALL keep both. THE template sensor
+    `sensor.temperature_interieure` SHALL carry the heating's house
+    reading as a `measurement`, so it has long-term statistics.
+    (`tests/test_home_energy.py::test_solar_meters`,
+    `tests/prometheus/home_energy_test.yaml`; review of
+    `apps/home/config/configuration.yaml`)
+14. THE role `ha_statistics_reader` of `home-assistant-postgresql` SHALL
+    log in with no superuser, createdb, createrole, replication or
+    bypassrls attribute, a connection limit, and its password from the
+    sealed `ha-statistics-reader`; it SHALL have `SELECT` on `statistics`,
+    `statistics_short_term`, `statistics_meta` and `homelab.tariffs` only,
+    never on `states`. (`tests/test_ha_statistics_reader.py`; through
+    Grafana's `ha-statistics`, a query on `states` fails with
+    `permission denied`)
+15. THE PostSync Job `statistics-reader-setup` (wave 5, before the smoke)
+    SHALL grant those reads and reload `homelab.tariffs` from the sealed
+    `energy-tariffs` on every `home` sync; a file that does not load SHALL
+    keep the previous periods, log `FAIL: tariffs.csv not loaded` and not
+    fail the sync. (`tests/test_ha_statistics_reader.py`; the log of
+    `job/statistics-reader-setup` ends `ok: grants and <n> tariff periods`)
+16. THE ingress of `home-postgres` SHALL admit 5432 from Grafana and from
+    `statistics-reader-setup` besides Home Assistant, its backup Job, the
+    operator and backup-verify. (`infrastructure/network-policies/70-home.yaml`,
+    `task render:check`)
+17. THE reader's password and the tariff periods SHALL be sealed:
+    `apps/secrets/ha-statistics-reader.sops.yaml`,
+    `apps/secrets/energy-tariffs.sops.yaml` and
+    `platform/secrets/grafana-datasource-ha-statistics.sops.yaml` (one
+    password value in the reader and the datasource), each with a row in
+    `ci/secret-rotation.tsv`; `docs/secrets.md` SHALL name the reader as
+    the exception to "PostgreSQL passwords never exist in git" and give
+    its rotation. No file in git SHALL hold the utility's name or a tariff
+    price. (`scripts/secrets-check.sh`,
+    `scripts/ci/secret_rotation.py coverage`; review)
 
 ### Requirement 6: Subtitles for the whole library
 

@@ -104,7 +104,6 @@ Change specs, active:
 | [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | tasks 1-3: the scope classifier, the daily full run, the path-scoped jobs |
 | [cnpg-drain-on-upgrade](cnpg-drain-on-upgrade/) | 2026-12-23 | #741 | tasks 1-3: the maintenance script and its kind proof, then drained runs on homelab-w-1 and the control planes |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
-| [grafana-energy-dashboard](grafana-energy-dashboard/) | 2026-12-23 | #2872 | tasks 1-7: the sealed reader and tariffs, network, role, meters, rules, dashboard |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
 | [household-access-groups](household-access-groups/) | 2026-11-04 | #1062 | task 4: the app accounts and deleting `family` and `media` (operator) |
 | [image-provenance](image-provenance/) | 2026-11-18 | #725 | task 1: the image inventory and its read-only workflow |
@@ -138,6 +137,7 @@ last commit that had it.
 | [drum-charts-site-audio](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-site-audio/) | #1939 | 2026-11-30 |
 | [drum-charts-song-cards](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-song-cards/) | #1878 | 2026-11-27, French with drum-charts-site task 7 |
 | [friends-media-requests](https://github.com/ned-si/homelab/tree/70b0436e6b40f154f5545ea30bca3e9a35492867/.kiro/specs/friends-media-requests/) | #1949 | 2026-12-22, no invitation sent by default |
+| [grafana-energy-dashboard](https://github.com/ned-si/homelab/tree/eb21653b32ded8460548b0745df719cb38d161ed/.kiro/specs/grafana-energy-dashboard/) | #2872 | 2026-12-24, task 6 in #3004 |
 | [ha-solar-energy](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/ha-solar-energy/) | #1987 | 2026-12-03, hardware in #2005 and #2006 |
 | [homelab-dashboard](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/homelab-dashboard/) | #1950 | 2026-12-01 |
 | [household-portal](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/household-portal/) | #2117 | 2026-12-03 |
