@@ -158,8 +158,9 @@ Expected: `tomorrow` above 0 (Wh). After 14 days with data, a `scale`
 parameters need a look.
 
 The forecast does not change charging in solar-only mode: `smart` follows
-the measured surplus. Only charge plans and evcc's optimizer, which needs
-a sponsor token (none here), would read it.
+the measured surplus. Charge plans do not read it either
+([evcc's docs](https://docs.evcc.io/en/tariffs)); only evcc's optimizer,
+which needs a sponsor token (none here), would.
 
 Open-Meteo down when evcc starts: evcc starts and charges without the
 forecast, logs `creating tariff ... failed` and tries again every 15
@@ -170,6 +171,54 @@ evcc publishes the forecast on MQTT for Home Assistant:
 `evcc/site/forecast/solar` (JSON with `today.energy`, `tomorrow.energy`,
 `scale` and `timeseries`) and `evcc/site/tariffSolar` (expected power now,
 in W). The Home Assistant sensors are #2973.
+
+## Tariff
+
+evcc knows the utility's double tariff, so a charge plan buys its grid
+energy in the cheapest hours before the deadline. `tariffs.currency` and
+`tariffs.grid` (type `fixed` with `zones`) are in the sealed `evcc.yaml`
+because the prices identify the utility; the `.example` shows the
+structure with placeholders.
+
+| Hours, Europe/Zurich | Price | In `tariffs.grid` |
+| --- | --- | --- |
+| Monday to Friday, 06:00-22:00 | normal | `price` |
+| Monday to Friday, 22:00-06:00 | reduced | zone `days: mon-fri`, `hours: "0-6,22-0"` |
+| Saturday and Sunday, all day | reduced | zone `days: "sat,sun"` |
+
+- The schedule is the utility's public tariff sheet. It matches the
+  meter's two registers ([grid reader](grid-reader.md)).
+- The prices are the energy component, without VAT, as in the sealed
+  `energy-tariffs` that Grafana uses. Grid fees and taxes do not change
+  which hours are cheaper. evcc's session costs show the energy part only.
+- On days of high solar production in its grid the utility may apply the
+  reduced price during the day. evcc cannot know that ahead and counts
+  the normal price.
+- No feed-in price. In 2026 the utility pays a quarterly reference price,
+  and from 2027 the 15-minute market price, so a fixed value would soon be
+  wrong. It would only change evcc's savings figures, never charging.
+- The tariff alone never charges from the grid: `smart` follows the
+  surplus and no cost limit is set. Only a charge plan or fast mode uses
+  grid power.
+
+A price change: put the new period line in
+`apps/secrets/energy-tariffs.sops.yaml` ahead
+([secrets](../secrets.md)). evcc's fixed tariff has no start date, so
+change `evcc.yaml` with `scripts/evcc-config.sh edit` for the day the
+price applies, merge, then `kubectl -n evcc rollout restart deploy/evcc`,
+not during a fast session
+([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)). Check it
+with the port-forward of [Charging defaults](#charging-defaults) and:
+
+```sh
+curl -s -m 10 http://127.0.0.1:7070/api/tariff/grid | jq '(.result // .).rates[:3]'
+curl -s -m 10 http://127.0.0.1:7070/api/state | jq '(.result // .) | {currency, smartCostLimit, tariffGrid}'
+```
+
+Expected: 15-minute rates for the coming days, each `start` from Monday
+to Friday 06:00-21:45 local at the normal price and every other at the
+reduced one; `"currency": "CHF"`, `"smartCostLimit": null` and
+`tariffGrid` the price of now.
 
 ## Fast mode and evcc restarts
 

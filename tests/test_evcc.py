@@ -260,12 +260,29 @@ def test_no_plaintext_evcc_config():
 def test_example_solar_forecast():
     """Open-Meteo, no key; the location and the array exist only in the sealed file."""
     tariffs = example()["tariffs"]
-    assert set(tariffs) == {"solar"}
+    assert set(tariffs) == {"currency", "grid", "solar"}
     (solar,) = tariffs["solar"]
     assert solar["type"] == "template" and solar["template"] == "open-meteo"
     assert set(solar) == {"type", "template", "lat", "lon", "dec", "az", "kwp", "ac"}
     for key in ("lat", "lon", "dec", "az", "kwp", "ac"):
         assert isinstance(solar[key], str) and "<" in solar[key], key
+
+
+def test_example_grid_tariff():
+    """Normal price weekdays 06:00-22:00, reduced otherwise; the prices exist only sealed."""
+    tariffs = example()["tariffs"]
+    assert tariffs["currency"] == "CHF"
+    grid = tariffs["grid"]
+    assert set(grid) == {"type", "price", "zones"}
+    assert grid["type"] == "fixed"
+    assert isinstance(grid["price"], str) and "<" in grid["price"]
+    reduced = grid["zones"][0]["price"]
+    assert isinstance(reduced, str) and "<" in reduced
+    assert grid["zones"] == [
+        {"days": "mon-fri", "hours": "0-6,22-0", "price": reduced},
+        {"days": "sat,sun", "price": reduced},
+    ]
+    assert not {"feedin", "planner"} & set(tariffs)
 
 
 def test_no_plaintext_solar_forecast():
