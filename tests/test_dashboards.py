@@ -71,8 +71,10 @@ def test_datasource_is_the_variable(path):
     variables = [v for v in board["templating"]["list"] if v.get("type") == "datasource"]
     assert [v["name"] for v in variables] in (["datasource"], ["datasource", "statistics"])
     assert variables[0]["query"] == "prometheus"
+    assert variables[0]["current"]["value"] == "prometheus"
     if len(variables) == 2:
         assert variables[1]["query"] == SQL_TYPE
+        assert variables[1]["current"]["value"] == "ha-statistics"
     allowed = {f"${{{v['name']}}}" for v in variables}
     for p in all_panels(board):
         if p["type"] in ("row", "text"):
