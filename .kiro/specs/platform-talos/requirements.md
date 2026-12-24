@@ -107,8 +107,9 @@ before they take a node down.
 2. WHEN wear reaches step 9 or pre-EOL 2, THE system SHALL page with
    `NodeEmmcWearHigh`; at step 11 or pre-EOL 3 with `NodeEmmcEndOfLife`.
    (`platform/kube-prometheus-stack/routes/alerts.yaml`)
-3. THE kubelet SHALL start image garbage collection at 70% disk use and stop
-   at 60%. (`talos/patches/kubelet-image-gc.yaml`)
+3. THE kubelet SHALL start image garbage collection at 75% disk use, stop at
+   70%, keep every image it first saw less than 6 hours ago, and pull one
+   image at a time. (`talos/patches/kubelet-image-gc.yaml`)
 4. WHEN a node filesystem turns read-only, THE system SHALL page with
    `NodeFilesystemReadOnly`. (`routes/alerts.yaml`)
 5. WHEN a node is NotReady for 15 minutes, THE system SHALL page with

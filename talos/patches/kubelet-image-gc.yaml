@@ -1,8 +1,9 @@
-# Image GC well before eviction: on the one 29 GB eMMC the default GC start
-# (85%) equals the eviction threshold, so nodes went DiskPressure. GC from
-# 70% down to 60%; eviction thresholds stay default.
+# Image GC on the one 29 GB eMMC, which also holds etcd's WAL on the control
+# planes. Why these values: docs/talos.md, "Why it is like this".
 machine:
   kubelet:
     extraConfig:
-      imageGCHighThresholdPercent: 70
-      imageGCLowThresholdPercent: 60
+      imageGCHighThresholdPercent: 75
+      imageGCLowThresholdPercent: 70
+      imageMinimumGCAge: 6h
+      serializeImagePulls: true
