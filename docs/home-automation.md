@@ -742,6 +742,7 @@ Older data does not exist locally.
 - evcc carries no SLO and no portal tile: the car charges without it, and
   the operator is its only user.
 - Solar only by default, with no grid top-up and no minimum state of
-  charge (owner, 2026-12-09): the utility has one price, so grid power at
-  night saves nothing. The default lives in `evcc.yaml`, which evcc
+  charge (owner, 2026-12-09): the night price is lower, but solar is free,
+  so the car takes grid power only when the operator asks for it (a
+  charge plan or fast mode). The default lives in `evcc.yaml`, which evcc
   applies on every unplug, so a fast session never carries over.
