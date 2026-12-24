@@ -7,7 +7,7 @@ areas outside the CI-strong ones and is written by claude-opus-5.5 high.
 Task 3 syncs `home` without restarting Home Assistant; task 4 restarts it
 and merges on a weekday during the day.
 
-- [ ] 1. Seal the reader's password and the tariff periods.
+- [x] 1. Seal the reader's password and the tariff periods. (#2932)
       Files: `apps/secrets/ha-statistics-reader.sops.yaml`,
       `apps/secrets/energy-tariffs.sops.yaml`,
       `platform/secrets/grafana-datasource-ha-statistics.sops.yaml`, their
@@ -16,27 +16,27 @@ and merges on a weekday during the day.
       Check: `task lint:secrets`, `task secrets:leak-check`,
       `scripts/ci/secret_rotation.py coverage`; after the merge Grafana
       lists the datasource `ha-statistics`. [6]
-- [ ] 2. Network rules: Grafana and the setup Job to
-      `home-assistant-postgresql` on 5432.
+- [x] 2. Network rules: Grafana and the setup Job to
+      `home-assistant-postgresql` on 5432. (#2958)
       Files: `infrastructure/network-policies/70-home.yaml`,
       `88-monitoring.yaml`, their renders.
       Check: `task render:check`, `tests/test_home_energy.py`,
       `tests/test_security_controls.py`. [7]
-- [ ] 3. The role `ha_statistics_reader` and the Job
-      `statistics-reader-setup`.
+- [x] 3. The role `ha_statistics_reader` and the Job
+      `statistics-reader-setup`. (#2967)
       Files: `apps/home/database.yaml`, `apps/home/statistics-reader.yaml`,
       `apps/home/kustomization.yaml`, `tests/test_ha_statistics_reader.py`,
       the renders, `docs/home-automation.md`.
       Check: the tests; the Job log ends `ok: grants and 1 tariff
       periods`; through Grafana `statistics_meta` returns rows and
       `states` is refused. [1.3, 3.4]
-- [ ] 4. The solar day and month utility meters and the indoor
-      temperature in Home Assistant.
+- [x] 4. The solar day and month utility meters and the indoor
+      temperature in Home Assistant. (#2971)
       Files: `apps/home/config/configuration.yaml`,
       `tests/test_home_energy.py`, `docs/home-automation.md`, the renders.
       Check: `tests/test_home_energy.py`; after the restart the three
       entities are available. [4.2]
-- [ ] 5. The solar day and month recording rules.
+- [x] 5. The solar day and month recording rules. (#3003)
       Files: `platform/kube-prometheus-stack/routes/home-energy.yaml`, its
       render, `tests/prometheus/home_energy_test.yaml`,
       `tests/test_home_energy.py`, `docs/home-automation.md`.
