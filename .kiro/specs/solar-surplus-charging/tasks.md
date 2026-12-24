@@ -149,7 +149,7 @@ as AC.
 
 ## Stage 2: surplus charging, once the grid reader and the solar bridge are in
 
-- [ ] 9. Meters and charging defaults, branch `feat/evcc-surplus`, title
+- [x] 9. Meters and charging defaults, branch `feat/evcc-surplus`, title
       `feat(evcc): grid and solar meters and charging defaults`: the
       `grid` and `pv` meters, `enable` and `disable` thresholds 0 and
       loadpoint `mode: pv` in `evcc.yaml` (design: Charging defaults),
@@ -180,7 +180,7 @@ as AC.
       limit set to 90% through `number.voiture_charging_limit` and read
       back; evcc's `minSoc` read as 0 and no plan in its UI. Starts only
       when #2005 and #2006 have their entities in Home Assistant. Check:
-      AC 13 first half, AC 14. [5.1-5.4]
+      AC 13 first half, AC 14. [5.1-5.4] (#2873)
 - [x] 10. Minimum current, branch `feat/evcc-min-current`, title
       `feat(evcc): the car's measured minimum current`: with `evcc` scaled
       to 0 and the car charging, `number.voiture_charging_amps` set in
