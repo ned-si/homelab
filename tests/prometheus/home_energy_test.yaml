@@ -188,6 +188,89 @@ tests:
         alertname: EnergyReadingsMissing
         exp_alerts: []
 
+  # The solar bridge retries all day, 48 changes an hour, the sun up
+  # (setting before rising) until sunset at 150m: not connected after 1 hour
+  # of window and 1 hour pending, cleared at sunset.
+  - interval: 1m
+    input_series:
+      - series: 'hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}'
+        values: '0+0.8x200'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"}'
+        values: '1000x149 5000x50'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"}'
+        values: '2000x200'
+    alert_rule_test:
+      - eval_time: 119m
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: SolarBridgeNotConnected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: review
+              reader: solar
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/SolarBridgeNotConnected.md
+              summary: "The solar bridge has not stayed connected to the inverter for 1 hour of daylight"
+              description: >-
+                The solar bridge answers Home Assistant, but its Bluetooth connection to
+                the inverter changed state more than 20 times an hour for an hour of
+                daylight: it retries without reaching Connected. Solar production is not
+                recorded meanwhile; nothing else is affected.
+      - eval_time: 150m
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+
+  # The same retries at night (rising before setting): quiet.
+  - interval: 1m
+    input_series:
+      - series: 'hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}'
+        values: '0+0.8x300'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"}'
+        values: '5000x300'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"}'
+        values: '2000x300'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+
+  # Retries through the night, sunrise at 60m, connected at 100m when the
+  # inverter wakes: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}'
+        values: '0+0.8x100 80x200'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"}'
+        values: '5000x300'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"}'
+        values: '2000x59 9000x240'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+
+  # Connected all day, a change now and then: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'hass_state_change_total{entity="sensor.solaire_connexion_bluetooth"}'
+        values: '2x60 3x60 5x180'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_setting"}'
+        values: '1000x300'
+      - series: 'hass_sensor_timestamp_seconds{entity="sensor.sun_next_rising"}'
+        values: '2000x300'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: SolarBridgeNotConnected
+        exp_alerts: []
+
   # No board series at all (no board added yet): quiet.
   - interval: 1m
     input_series:

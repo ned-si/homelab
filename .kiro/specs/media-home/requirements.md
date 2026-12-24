@@ -172,9 +172,12 @@ and its history kept.
     its two totals, so its 5-second poll adds under 60,000 state rows a
     day, and SHALL exclude no entity of the energy store.
     (`tests/test_home_energy.py`)
-12. `EnergyReaderDown` (a reader offline for 1 hour) and
+12. `EnergyReaderDown` (a reader offline for 1 hour),
     `EnergyReadingsMissing` (no grid power for 1 hour, or no solar power
-    above 0 W for 2 days, while the reader is online) SHALL carry
+    above 0 W for 2 days, while the reader is online) and
+    `SolarBridgeNotConnected` (more than 20 changes an hour of the solar
+    bridge's Bluetooth connection for 1 hour, the sun up the whole time,
+    silent at night) SHALL carry
     `action: review` and route to `null`, and stay silent before a reader
     is added and while Home Assistant is down. THE only house values in a
     recording rule SHALL be solar production: the group

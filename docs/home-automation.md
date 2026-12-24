@@ -359,11 +359,14 @@ from local interfaces only:
   bridge and the car key board; TCP 80 and 443 to the grid reader once its address is reserved
   (#2006). Home Assistant connects out, and nothing on the LAN connects
   in ([Reaching the boards](#reaching-the-boards-from-the-cluster)).
-- Alerts, both `action: review`:
+- Alerts, all `action: review`:
   - [EnergyReaderDown](runbooks/alerts/EnergyReaderDown.md): a reader has
     been offline for 1 hour.
   - [EnergyReadingsMissing](runbooks/alerts/EnergyReadingsMissing.md): no
     grid power for 1 hour, or no solar power above 0 W for 2 days.
+  - [SolarBridgeNotConnected](runbooks/alerts/SolarBridgeNotConnected.md):
+    the solar bridge has not stayed connected to the inverter for an hour
+    of daylight.
 - Recording rules, the only house values the public dashboard may read:
   `home:solar_power_watts:max` (W, `sensor.solaire_puissance`),
   `home:solar_energy_today_kwh:max` (kWh,
@@ -463,7 +466,7 @@ the integration entry.
 
 `platform/kube-prometheus-stack/routes/home-energy.yaml`, PrometheusRule
 `homelab-home-energy`, tested by `tests/prometheus/home_energy_test.yaml`;
-both alerts route to `null` (`tests/alertmanager/routes.txt`).
+the alerts route to `null` (`tests/alertmanager/routes.txt`).
 
 | Rule | Reader | Expression, in words |
 | --- | --- | --- |
@@ -471,6 +474,7 @@ both alerts route to `null` (`tests/alertmanager/routes.txt`).
 | `EnergyReaderDown` | grid | `hass_entity_available` of `sensor.reseau_wi_fi_ssid` at 0 for 1 hour |
 | `EnergyReadingsMissing` | solar | no solar power above 0 W for 2 days while the bridge is online, and the bridge was already reporting 2 days ago |
 | `EnergyReadingsMissing` | grid | no grid power series for 1 hour while the reader's SSID entity is available |
+| `SolarBridgeNotConnected` | solar | more than 20 changes of `sensor.solaire_connexion_bluetooth` in the last hour, for 1 hour, while the sun is up now and was up 1 hour ago |
 | `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max`, `home:solar_energy_month_kwh:max` | solar | power, today and this month (the two utility meters); the only house values the public dashboard may read |
 
 - ESPHome's status sensor stays available while the board is offline; its
@@ -486,6 +490,12 @@ both alerts route to `null` (`tests/alertmanager/routes.txt`).
 - Solar waits 2 days because a snowy or very dark winter day can stay at
   0 W; the window spans the nights. The `offset 2d` term keeps it silent
   for a board added less than 2 days ago.
+- The Bluetooth link to the inverter has no state metric: a bridge that
+  cannot reach the inverter cycles its connection entity about 45 times an
+  hour, a connected one a few times a day. Daylight is Home Assistant's
+  sun, up when `sensor.sun_next_setting` comes before
+  `sensor.sun_next_rising`; it must be up for the whole counted hour, so
+  the retries of the night before the inverter wakes do not count.
 - Grid waits 1 hour: the meter sends every second, so an hour without power
   while the reader answers means the interface was switched off, the
   reader sits loose, or the utility changed or encrypted the format.
