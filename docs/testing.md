@@ -49,6 +49,16 @@ complete). `render` and `tests` install the same tools, so no test skips
 for a missing tool; `promtool` and `alertmanager` install only the binaries
 their script runs, and the script fails when one is missing.
 
+A full run reaches `main` at least once a day, push or not, so drift (new
+advisories, upstream charts, schema URLs) shows within 24 hours.
+`.github/workflows/ci-nightly.yaml` runs `scripts/ci/ci-nightly.sh`, which
+dispatches `ci` on `main` when no push or dispatched `ci` run started there
+in the last 24 hours. It triggers daily at 01:41 UTC, by hand, and after
+each `renovate-next` run that a push or its schedule started, because
+GitHub drops many scheduled runs. The dispatched run is a normal `ci` run
+with every job, the Talos upgrade rehearsal included (a manual run always
+rehearses). `tests/bash/test_ci_nightly.sh` covers the decision.
+
 - `lint`: `pre-commit run --all-files`, skipping only the hooks that another
   CI step runs with the same script or pinned binary (ruff runs here); then
   yamllint, actionlint, shellcheck, `tofu fmt` and `tofu validate`.
