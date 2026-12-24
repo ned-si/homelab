@@ -55,23 +55,12 @@ spec:
                 --exclude '/config/cache' \
                 --verbose
 
-              # 2. BEST EFFORT: the live databases, in their own snapshot
-              #    with a tag that says so. The -wal/-shm files are included
-              #    because SQLite needs them to recover the database on
-              #    open; taking the .db alone would silently discard
-              #    committed transactions. It still is not atomic across the
-              #    three files, which is precisely what the tag admits.
-              #
-              #    `|| true`: a missing -wal is normal in rollback-journal
-              #    mode, and a glob that matches nothing must not fail the
-              #    whole job and skip the check below.
-              restic backup --retry-lock 30m /config/data \
+              # 2. The databases: db-copy's copies, one file each.
+              restic backup --retry-lock 30m /db \
                 --tag theater-configs \
-                --tag jellyfin-db-besteffort \
+                --tag jellyfin-db \
                 --host theater \
-                --exclude '/config/data/subtitles' \
-                --exclude '/config/data/transcodes' \
-                --verbose || true
+                --verbose
 
               # 3. Structural check of the WHOLE repository, once per
               #    night, from the last job. Retention is monthly, in
@@ -114,8 +103,54 @@ spec:
             - mountPath: /config
               name: config
               readOnly: true
+            - mountPath: /db
+              name: db
+              readOnly: true
             - mountPath: /cache
               name: cache
+          initContainers:
+          - args:
+            - |
+              import glob, os, sqlite3, sys
+              dbs = sorted(glob.glob("/config/data/*.db"))
+              if not dbs:
+                  sys.exit("db-copy: no *.db in /config/data")
+              for path in dbs:
+                  name = os.path.basename(path)
+                  src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+                  dst = sqlite3.connect(f"/db/{name}")
+                  src.backup(dst)
+                  src.close()
+                  dst.execute("PRAGMA journal_mode=DELETE")
+                  result = dst.execute("PRAGMA integrity_check").fetchone()[0]
+                  dst.close()
+                  print("db-copy:", name, os.path.getsize(f"/db/{name}"), "bytes, integrity_check", result, flush=True)
+                  if result != "ok":
+                      sys.exit(1)
+            command:
+            - python3
+            - -c
+            image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+            imagePullPolicy: IfNotPresent
+            name: db-copy
+            resources:
+              limits:
+                memory: 256Mi
+              requests:
+                cpu: 50m
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+            volumeMounts:
+            - mountPath: /config
+              name: config
+              readOnly: true
+            - mountPath: /db
+              name: db
           restartPolicy: OnFailure
           securityContext:
             runAsGroup: 1000
@@ -132,6 +167,9 @@ spec:
             persistentVolumeClaim:
               claimName: jellyfin-config
               readOnly: true
+          - emptyDir:
+              sizeLimit: 1Gi
+            name: db
           - emptyDir:
               sizeLimit: 3Gi
             name: cache

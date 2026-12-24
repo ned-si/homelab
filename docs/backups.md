@@ -29,12 +29,12 @@ One restic repository per prefix. The restic URL is
 | `mealie/data` | `mealie` | `/data` → `mealie-files`; `/dumps` → `mealie-postgres` | PVC `mealie-pvc`; `pg_dump` of `mealie-postgresql` | 1.5 MiB |
 | `paperless/media` | `paperless` | `/db/db.sqlite3` → `paperless-db`; `/media` → `paperless-media`; `/data` → `paperless-data`; `/export` → `paperless-export` | a copy of `db.sqlite3` through SQLite's backup API; PVC `paperless-media`; PVC `paperless-data`, minus `db.sqlite3*`, `index/`, `thumbnails/`; PVC `paperless-export`, the `document_exporter` output of the same copy | 2.4 MiB |
 | `syncthing/data` | `syncthing` | `/data` → `syncthing-identity` | PVC `syncthing-pvc` | 8.2 MiB |
-| `theater/configs` | `theater` | `/config` → `sonarr`, `radarr`, `lidarr`, `prowlarr`, `plex`, `jellyfin-config`, `lazylibrarian`; `/config/data` → `jellyfin-db-besteffort`; `/dumps` → `theater-postgres` | the six `*-config` PVCs; `pg_dump` of `sonarr`/`radarr`/`lidarr`/`prowlarr-postgresql` | 295 MiB |
+| `theater/configs` | `theater` | `/config` → `sonarr`, `radarr`, `lidarr`, `prowlarr`, `plex`, `jellyfin-config`, `lazylibrarian`; `/db` → `jellyfin-db`; `/dumps` → `theater-postgres` | the six `*-config` PVCs; copies of Jellyfin's databases through SQLite's backup API; `pg_dump` of `sonarr`/`radarr`/`lidarr`/`prowlarr-postgresql` | 295 MiB |
 | `books/configs` | `books` | `/data` → `audiobookshelf`; `/library` → `calibre-library`; `/config` → `calibre-web` | PVC `audiobookshelf-config`, minus `metadata/cache`, `metadata/logs`; NFS `books/ebooks`, minus `*.cbz`; PVC `calibre-web-config`, minus `log`, `.cache`, `processed_books` | not yet measured |
 | `home/configs` | `home` | `/dumps` → `home-assistant-postgres`; `/config` → `home-assistant-config` (both also `home-assistant`) | `pg_dump` of `home-assistant-postgresql`; PVC `home-assistant-config`, minus logs, `deps`, `tts`, `.cache` | not yet measured |
 | `signoz/metadata` | `signoz` | `/data/signoz.db*` → `signoz-db-besteffort` | PVC `signoz-db-signoz-0`: SigNoz users, dashboards, saved views, alert rules | 4 MiB |
 | `evcc/data` | `evcc` | `/data` → `evcc-data` | PVC `evcc-data`: `evcc.db` (sessions, the UI's admin password, the minimum and maximum current) | not yet measured |
-| `grafana/data` | `grafana` | `/data` → `grafana-config` (minus `grafana.db*`); `/data/grafana.db*` → `grafana-db-besteffort` | PVC `kube-prometheus-stack-grafana`: the service accounts and their tokens, preferences, annotations | not yet measured |
+| `grafana/data` | `grafana` | `/data` → `grafana-config` (minus `grafana.db*`); `/db/grafana.db` → `grafana-db` | PVC `kube-prometheus-stack-grafana`: the service accounts and their tokens, preferences, annotations; `grafana.db` copied through SQLite's backup API | not yet measured |
 
 Every snapshot in `theater/configs` also carries the tag `theater-configs`. The
 dumps are files named `pg-<app>.dump` (theater) and
@@ -73,7 +73,8 @@ upgrades, not against losing the NAS.
 | Paperless SQLite | SQLite backup API in the `db-copy` init container of `paperless-backup`, then `PRAGMA integrity_check`; `document_exporter` on that copy into PVC `paperless-export` (passphrase: Secret `paperless-export`), with `export-meta.json` holding the document count | `paperless/media`, tags `paperless-db` and `paperless-export` | consistent: the copy, the export and the count are one point in time; a failed copy or export fails the Job before restic starts |
 | SigNoz SQLite | file copy of `signoz.db` (and `-wal`/`-shm`) in `signoz-backup` | `signoz/metadata` | may be torn, tagged `signoz-db-besteffort` |
 | evcc SQLite | file copy of the volume in `evcc-backup` (the image has no `sqlite3`) | `evcc/data` | may be torn; a torn copy loses session history, not charging |
-| Grafana SQLite | file copy of `grafana.db` (and `-wal`/`-shm`) in `grafana-backup` | `grafana/data` | may be torn, tagged `grafana-db-besteffort`; dashboards and datasources are in git |
+| Grafana SQLite | SQLite backup API in the `db-copy` init container of `grafana-backup`, then `PRAGMA integrity_check` | `grafana/data`, tag `grafana-db` | consistent; a failed copy fails the Job before restic starts |
+| Jellyfin SQLite | the same, for every `*.db` in `/config/data`, in `theater-config-backup-jellyfin` | `theater/configs`, tag `jellyfin-db` | consistent; a failed copy fails the Job before restic starts |
 
 Each Cluster lists the plugin in `spec.plugins` with `isWALArchiver: true` and
 `barmanObjectName: cnpg-backup`, the ObjectStore in its namespace
@@ -733,11 +734,15 @@ Jellyfin's `config/`).
   `/config` holds `config.xml`, the app's own `Backups/` zips and the ASP.NET
   data-protection keys. `logs.db` and `MediaCover/` are excluded.
 
-**Not consistent, and tagged so.**
+**Consistent through SQLite's backup API.** `jellyfin-db` and `grafana-db`: the
+`db-copy` init container opens each live database read-only (`mode=ro`; the
+volume is mounted read-only, so SQLite reads the live `-shm` read-only), copies
+it under a read lock, switches the copy to `journal_mode=DELETE` and runs
+`PRAGMA integrity_check` (#746). A copy that cannot get a consistent read
+fails the Job instead of storing a torn file. Restore the one file in place of
+the database, with no `-wal` or `-shm` next to it, while the app is stopped.
 
-- **`jellyfin-db-besteffort`.** `jellyfin.db` and `library.db` with their `-wal` and
-  `-shm` files, copied live and possibly torn. At risk: user accounts, watch state,
-  playback positions. `jellyfin-config` is a separate, consistent snapshot.
+**Not consistent, and tagged so.**
 - **Syncthing.** The job keeps only `cert.pem`, `key.pem` and `config.xml` by
   excluding the index database at the volume root, but this volume keeps its files
   under `config/`, so the excludes match nothing. The snapshot holds the whole
@@ -1227,8 +1232,7 @@ kubectl -n backup-verify logs job/<job> -c report
 - Postgres majors are held by Renovate until a major bump also moves the plugin's
   `serverName` to `<cluster>-pg<major>`.
 - SQLite files in restic (Paperless, Audiobookshelf, Calibre) are restored and
-  size-checked, not opened: a torn copy passes. `jellyfin-db-besteffort` is
-  not tested.
+  size-checked, not opened: a torn copy passes. `jellyfin-db` is not tested.
 - Paperless' SQLite copy may be torn.
 - The Syncthing excludes do not match the volume layout (see
   [Consistency, per tag](#consistency-per-tag)).
@@ -1304,9 +1308,9 @@ kubectl -n backup-verify logs job/<job> -c report
 - **Retention in months.** Glacier IR bills 90 days per object, so pruning sooner
   saves nothing.
 - **No quiescing.** Argo CD `selfHeal` reverts any scale-down. Live SQLite copies
-  are documented as possibly torn instead, and Jellyfin's gets its own
-  `jellyfin-db-besteffort` tag. The fix is a sqlite3 online backup (`.backup`)
-  before restic (#746), not built yet. No CSI snapshots: the volume-level
+  are copied with SQLite's backup API in an init container before restic
+  (Paperless, Jellyfin, Grafana, #746); the others are documented as possibly
+  torn. No CSI snapshots: the volume-level
   rollback point is a ZFS snapshot on the TrueNAS
   ([Pre-change snapshots](#pre-change-snapshots)).
 - **The media library is not backed up.** About 9.5 TB of re-acquirable content;

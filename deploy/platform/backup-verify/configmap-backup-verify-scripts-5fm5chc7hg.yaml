@@ -117,7 +117,7 @@ data:
     calibre-library|s3:books/configs|calibre-library|/library/metadata.db
     home-assistant-config|s3:home/configs|home-assistant-config|/config/configuration.yaml;/config/.storage/core.config_entries
     home-assistant-postgres|s3:home/configs|home-assistant-postgres|/dumps/pg-home-home-assistant-postgresql.dump
-    grafana-db|s3:grafana/data|grafana-db-besteffort|/data/grafana.db
+    grafana-db|s3:grafana/data|grafana-db|/db/grafana.db
     evcc-data|s3:evcc/data|evcc-data|/data/evcc.db
   verify-files.sh: |
     #!/bin/sh
@@ -875,5 +875,5 @@ data:
     exit "$rc"
 kind: ConfigMap
 metadata:
-  name: backup-verify-scripts-7khmc26g7d
+  name: backup-verify-scripts-5fm5chc7hg
   namespace: backup-verify
