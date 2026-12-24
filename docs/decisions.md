@@ -1032,3 +1032,32 @@ policies and volume:
 - Komga (a manga and comics reader at `comics.lilalala.com`), tried and
   dropped on 2026-12-22: it makes one series per folder, and the Calibre
   layout has one folder per volume, so a 25-volume series shows as 25.
+
+## No log store until the stack is chosen
+
+On 2026-12-23, with SigNoz on its way out (#2886), Vector stopped shipping
+pod and Talos logs. It still reads, parses and counts every event and
+exports the metrics (`vector_log_events_total`, `vector_audit_records_total`,
+which `AuditAVCRateHigh` and the parse ratio read); no store keeps the logs
+until #801 chooses the observability stack, which then gets one sink in
+`platform/vector/values.yaml`.
+
+Why not point Vector at the comparison's `o11y-loki` meanwhile:
+
+- It would fill up. Vector shipped about 6.5 GB of OTLP a day (4.9 M
+  events); at a 10:1 ratio that is about 0.65 GB of chunks a day against
+  Loki's 5 GiB volume (1.4% used), whose 60-day retention keeps experiment
+  A's data until 2027-02-07 (#2488). The volume would be full in about a
+  week, and Loki would stop ingesting the comparison's data too.
+- It would change what the comparison measures: `o11y-loki` is a
+  contender, and its bytes per item and query times are in the report.
+- It would tie production logs to a disposable experiment, whose
+  switch-off would become a logging outage, and need new ingress rules in
+  its enforced default-deny namespace for Vector's host-network pods.
+
+The cost: until then, pod logs are readable only with `kubectl logs` while
+the kubelet keeps the files, and Talos logs with `talosctl logs` and
+`talosctl dmesg` ([observability.md](observability.md#logs)).
+Rejected: `o11y-loki` (above); keeping SigNoz and fixing ClickHouse (the
+operator decided to remove it); a new production Loki now (it would pre-empt
+#801).

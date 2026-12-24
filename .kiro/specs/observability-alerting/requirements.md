@@ -285,9 +285,10 @@ when they stop arriving.
    `talos/patches/logging.yaml`, `talos/patches/talosctl/kmsg-log.yaml`;
    `kubectl -n logging get ds vector`: 4 ready)
 2. Vector SHALL parse JSON, then logfmt, keep any other line as a message
-   with `parse_failed=true`, and ship every event over OTLP/HTTP to
-   `signoz-otel-collector.signoz.svc:4318` and nowhere else.
-   (`platform/vector/values.yaml`, compiled by `scripts/ci/vector-validate.sh`)
+   with `parse_failed=true`, and count every event; it SHALL export metrics
+   only, with no log sink until #801 chooses the store.
+   (`platform/vector/values.yaml`, compiled by `scripts/ci/vector-validate.sh`;
+   [decisions.md](../../../docs/decisions.md#no-log-store-until-the-stack-is-chosen))
 3. THE SigNoz UI SHALL be reachable only at `https://signoz.lilalala.com`,
    behind the oauth2-proxy `signoz-sso` (Keycloak client `signoz`, group
    `admins`), then SigNoz's own login; CiliumNetworkPolicies with
@@ -299,7 +300,8 @@ when they stop arriving.
    `signoz/signoz-backup`, a backup-freshness target; ClickHouse data SHALL
    NOT be backed up. (`ci/active-cronjobs.txt`,
    `routes/backup-slo-targets.yaml`; [backups.md](../../../docs/backups.md))
-5. WHEN Vector discards events for an hour, or no SigNoz collector is up for
-   an hour, `LogPipelineDiscarding` or `SigNozCollectorAbsent` SHALL fire
-   (`action: review`). (`routes/signoz-trial.yaml`,
-   `tests/prometheus/signoz_test.yaml`)
+5. WHEN Vector discards events for an hour, `LogPipelineDiscarding` SHALL
+   fire (`action: review`). (`routes/vector.yaml`,
+   `tests/prometheus/vector_test.yaml`) WHEN no SigNoz collector is up for
+   an hour, `SigNozCollectorAbsent` SHALL fire (`action: review`).
+   (`routes/signoz-trial.yaml`, `tests/prometheus/signoz_test.yaml`)

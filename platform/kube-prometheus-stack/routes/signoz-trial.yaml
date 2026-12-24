@@ -1,4 +1,4 @@
-# The SigNoz trial gate and the "logs went blind" alerts (docs/observability.md,
+# The SigNoz trial gate and the SigNoz alerts (docs/observability.md,
 # "SigNoz trial"). Each threshold is a 0/1 series; signoz_trial:pass is 1 when
 # all hold. The phone check is the one manual criterion. The PodMonitor below
 # scrapes the collector for SigNozCollectorAbsent.
@@ -62,19 +62,6 @@ spec:
             or vector(0)
     - name: signoz.alerts
       rules:
-        - alert: LogPipelineDiscarding
-          expr: sum(increase(vector_component_discarded_events_total[15m])) > 0
-          for: 1h
-          labels:
-            severity: warning
-            action: review
-          annotations:
-            runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/LogPipelineDiscarding.md
-            summary: "Vector has been discarding log events for an hour"
-            description: >-
-              Logs are being lost between the nodes and SigNoz. Find the
-              component in `vector_component_discarded_events_total` and read
-              `kubectl -n logging logs ds/vector`.
         - alert: SigNozCollectorAbsent
           expr: absent(up{namespace="signoz", job=~".*otel-collector.*"} == 1)
           for: 1h
