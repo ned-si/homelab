@@ -1,5 +1,11 @@
 # Car charging: evcc
 
+Who does what: evcc decides the charging and stores sessions and their
+cost; Home Assistant holds the house's sensors, feeds evcc and carries out
+its commands, and its buttons only tell evcc the choice; Grafana shows
+the history. Details in
+[home-automation.md](../home-automation.md#who-does-what).
+
 evcc (namespace `evcc`) decides how much current the car may draw. It
 cannot command the wall charger, so it commands the car: it publishes to
 `car-cmd/#` on Mosquitto, and Home Assistant's command bridge
