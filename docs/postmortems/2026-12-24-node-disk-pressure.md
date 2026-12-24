@@ -213,16 +213,18 @@ Not proven:
 
 - Home Assistant ran once throughout; the rescheduled pod used the image
   already on cp-2.
-- Cordoning cp-3 and deleting the scan Job ended the second stall within
-  minutes, without a Talos change or a restart.
+- The kubelet evicted the scan pod and ended the second stall within five
+  minutes; the cordon and the Job deletion kept a retried scan off cp-3,
+  without a Talos change or a restart.
 - etcd kept quorum, and the API stayed up because the VIP had moved off cp-3.
 
 ### What went badly
 
 - The 6 h age was chosen without checking how the minimum age behaves
   across a kubelet restart; the apply itself started the six blind hours.
-- Nothing showed that GC was blocked: from 16:17 every GC run on cp-3 freed
-  0 bytes for almost four hours, and no rule watches that.
+- Nothing showed that GC was blocked: every GC run on cp-3 freed 0 bytes
+  for over four hours (from about 16:30 until 20:39), and no rule watches
+  that.
 - The image removal on cp-3 overlapped the first minute of the Trivy scan
   and may have added to that stall. Large deletes should wait until no other
   large writer is active on the node.
