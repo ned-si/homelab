@@ -622,7 +622,7 @@ lines, `docs/runbooks/alerts/ChaosExperimentFailed.md` and
 outage" for `ChaosExperimentFailed`, the INFO list for
 `ChaosExperimentActive`).
 
-Homelab / Overview (`homelab-overview.json`): a row "Chaos experiments"
+Homelab (`homelab-overview.json`): a row "Chaos experiments"
 after "Service levels": a table per experiment (last result from
 `chaos_experiment_success`, recovery seconds, failed probes, age of the
 last run) and a bar gauge of `chaos_budget_spent_30d_ratio` per app,

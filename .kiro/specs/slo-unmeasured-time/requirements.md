@@ -107,7 +107,7 @@ spends the budget of backups that ran.
 1. `docs/sre.md` (Latency, RPO) SHALL say how unmeasured time counts for
    each objective, and `docs/backups.md` (Freshness) the 26-hour rule for
    gaps.
-2. The Grafana panel descriptions of `slo:latency*` (Homelab / Overview)
+2. The Grafana panel descriptions of `slo:latency*` (Homelab, `homelab-overview`)
    and `slo:backup_freshness*` (Homelab / Data protection) SHALL say the
    same in one sentence.
 3. `docs/observability.md` (SLOs) SHALL list the new recorded series.

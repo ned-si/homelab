@@ -706,6 +706,59 @@
       }
     },
     {
+      "type": "table",
+      "title": "App versions (running image tags)",
+      "description": "kube_pod_container_info: one row per distinct image.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (namespace, container, image) (kube_pod_container_info{namespace=~\"argo|keycloak|monitoring|immich|theater|mealie|paperless|syncthing|cert-manager|external-dns|gateway|democratic-csi|kube-system\"})",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            }
+          }
+        }
+      ],
+      "id": 35,
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      }
+    },
+    {
       "id": 13,
       "type": "row",
       "title": "Vulnerabilities (trivy-operator)",
@@ -714,7 +767,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 45
       },
       "panels": []
     },
@@ -788,7 +841,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 36
+        "y": 46
       }
     },
     {
@@ -850,7 +903,7 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 36
+        "y": 46
       }
     },
     {
@@ -912,7 +965,7 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 36
+        "y": 46
       }
     },
     {
@@ -978,7 +1031,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 36
+        "y": 46
       }
     },
     {
@@ -1070,7 +1123,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 40
+        "y": 50
       }
     },
     {
@@ -1181,7 +1234,7 @@
         "h": 6,
         "w": 8,
         "x": 0,
-        "y": 48
+        "y": 58
       }
     },
     {
@@ -1239,7 +1292,7 @@
         "h": 6,
         "w": 4,
         "x": 8,
-        "y": 48
+        "y": 58
       }
     },
     {
@@ -1305,7 +1358,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 58
       }
     },
     {
@@ -1363,35 +1416,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 54
-      }
-    },
-    {
-      "id": 11,
-      "type": "row",
-      "title": "Not available yet",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 62
-      },
-      "panels": []
-    },
-    {
-      "type": "text",
-      "title": "Data sources this dashboard does not have",
-      "options": {
-        "mode": "markdown",
-        "content": "- **Auth errors at the Gateway**: Cilium's Envoy and Hubble HTTP metrics are not enabled or scraped, so per-route 401/403/5xx rates are not in Prometheus.\n\nSee docs/observability.md for what each needs."
-      },
-      "id": 12,
-      "gridPos": {
-        "h": 6,
-        "w": 24,
-        "x": 0,
-        "y": 63
+        "y": 64
       }
     },
     {
@@ -1403,7 +1428,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 69
+        "y": 72
       },
       "panels": []
     },
@@ -1419,7 +1444,7 @@
         "h": 6,
         "w": 6,
         "x": 0,
-        "y": 70
+        "y": 73
       },
       "description": "Kyverno PolicyReport results with `fail`, all namespaces (Audit: nothing is blocked). The PolicyExceptions in policies/kyverno/exceptions remove the expected ones.",
       "targets": [
@@ -1459,7 +1484,7 @@
         "h": 6,
         "w": 12,
         "x": 6,
-        "y": 70
+        "y": 73
       },
       "targets": [
         {
@@ -1497,7 +1522,7 @@
         "h": 6,
         "w": 6,
         "x": 18,
-        "y": 70
+        "y": 73
       },
       "description": "Reconciles of the background-scan controller in the last hour. 0 for 3h fires KyvernoReportsStale.",
       "targets": [
@@ -1535,7 +1560,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 76
+        "y": 79
       },
       "panels": []
     },
@@ -1551,7 +1576,7 @@
         "h": 6,
         "w": 4,
         "x": 0,
-        "y": 77
+        "y": 80
       },
       "description": "Nodes with a scraped Tetragon agent, of all nodes. Fewer for 30 minutes: TetragonAgentMissing.",
       "targets": [
@@ -1591,7 +1616,7 @@
         "h": 6,
         "w": 20,
         "x": 4,
-        "y": 77
+        "y": 80
       },
       "description": "Every event of the vendored TracingPolicies, allowlisted actors included. The pages are the Runtime* alerts (tetragon-alerts.yaml), which subtract the allowlists.",
       "targets": [
@@ -1630,7 +1655,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 83
+        "y": 86
       },
       "description": "No namespace: a host process. A new actor here that is not in an alert's allowlist has paged.",
       "targets": [
@@ -1665,7 +1690,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 91
+        "y": 94
       },
       "description": "PROCESS_EXEC events in pods by namespace, host processes left out. A shell in an app namespace shows as a spike; not an alert (requirement 5.2).",
       "targets": [
@@ -1704,7 +1729,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 91
+        "y": 94
       },
       "description": "PROCESS_LOADER events of the `loader` policy by namespace; not an alert (requirement 5.2).",
       "targets": [

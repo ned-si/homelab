@@ -14,7 +14,7 @@ data:
     {
       "uid": "home-energy",
       "title": "Home / Energy",
-      "description": "Solar, house, grid, car and heating. Now and up to 30 days from Prometheus (Home Assistant's /api/prometheus); days, months, seasons and costs from Home Assistant's long-term statistics (datasource ha-statistics, docs/home-automation.md#energy).",
+      "description": "Solar, house, grid, car, and the house's consumption against outdoor temperature (zone temperatures: Home / Heating). Now and up to 30 days from Prometheus (Home Assistant's /api/prometheus); days, months, seasons and costs from Home Assistant's long-term statistics (datasource ha-statistics, docs/home-automation.md#energy).",
       "tags": [
         "homelab",
         "home",
@@ -1564,199 +1564,6 @@ data:
           "panels": []
         },
         {
-          "id": 31,
-          "type": "timeseries",
-          "title": "Zone temperatures",
-          "description": "Current temperature per heating zone and outdoor, from Prometheus (30 days).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"})",
-              "legendFormat": "{{friendly_name}}",
-              "refId": "A"
-            },
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "max(hass_sensor_temperature_celsius{entity=\"sensor.temperature_exterieure\"})",
-              "legendFormat": "Outdoor",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "decimals": 1,
-              "custom": {
-                "drawStyle": "line",
-                "lineWidth": 1,
-                "fillOpacity": 10,
-                "showPoints": "never",
-                "spanNulls": false
-              }
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Outdoor"
-                },
-                "properties": [
-                  {
-                    "id": "custom.lineWidth",
-                    "value": 2
-                  },
-                  {
-                    "id": "custom.lineStyle",
-                    "value": {
-                      "fill": "dash",
-                      "dash": [
-                        10,
-                        10
-                      ]
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "none"
-            }
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 0,
-            "y": 60
-          }
-        },
-        {
-          "id": 32,
-          "type": "timeseries",
-          "title": "Zone targets",
-          "description": "Target temperature per heating zone, from Prometheus (30 days).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"})",
-              "legendFormat": "{{friendly_name}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "decimals": 1,
-              "custom": {
-                "drawStyle": "line",
-                "lineWidth": 1,
-                "fillOpacity": 10,
-                "showPoints": "never",
-                "spanNulls": false,
-                "lineInterpolation": "stepAfter"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "none"
-            }
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 60
-          }
-        },
-        {
-          "id": 33,
-          "type": "timeseries",
-          "title": "Daily mean temperature",
-          "description": "Daily mean indoor (the heating's house reading, from the day sensor.temperature_interieure was added) and outdoor, from Home Assistant's statistics.",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "${statistics}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "grafana-postgresql-datasource",
-                "uid": "${statistics}"
-              },
-              "rawSql": "SELECT date_trunc('day', to_timestamp(s.start_ts) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich' AS time,\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_interieure') AS \"Indoor\",\n       avg(s.mean) FILTER (WHERE m.statistic_id = 'sensor.temperature_exterieure') AS \"Outdoor\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id IN ('sensor.temperature_interieure', 'sensor.temperature_exterieure')\n  AND s.start_ts >= date_part('epoch', date_trunc('day', to_timestamp($__unixEpochFrom()) AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') AND s.start_ts < $__unixEpochTo()\nGROUP BY 1\nORDER BY 1",
-              "format": "time_series",
-              "rawQuery": true,
-              "editorMode": "code",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "decimals": 1,
-              "custom": {
-                "drawStyle": "line",
-                "lineWidth": 1,
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "none"
-            }
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 0,
-            "y": 69
-          },
-          "timeFrom": "1y",
-          "hideTimeOverride": false
-        },
-        {
           "id": 34,
           "type": "xychart",
           "title": "House consumption against outdoor temperature",
@@ -1844,12 +1651,31 @@ data:
           },
           "gridPos": {
             "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 69
+            "w": 24,
+            "x": 0,
+            "y": 60
           },
           "timeFrom": "1y",
           "hideTimeOverride": false
+        }
+      ],
+      "links": [
+        {
+          "title": "Home",
+          "type": "dashboards",
+          "tags": [
+            "home"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": false,
+          "icon": "external link"
+        },
+        {
+          "title": "Home / Heating",
+          "type": "link",
+          "url": "/d/home-heating",
+          "icon": "dashboard"
         }
       ]
     }

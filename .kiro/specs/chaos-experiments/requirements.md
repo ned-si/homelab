@@ -314,7 +314,7 @@ survives.
    [design, Report](design.md#report) to the Pushgateway, job
    `chaos-runner` (`chaos_run_last_timestamp_seconds` present in
    Prometheus after a run, live).
-3. THE Homelab / Overview dashboard SHALL have a "Chaos experiments" row
+3. THE Homelab dashboard (`homelab-overview`) SHALL have a "Chaos experiments" row
    under its service levels: the last result, recovery time and failed
    probes per experiment, and the budget chaos spent per app over 30
    days (`tests/test_dashboards.py`; the panels show the first run, live).

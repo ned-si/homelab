@@ -48,4 +48,4 @@ the monthly budget) needs a postmortem ([sre.md](../../sre.md#postmortems)).
 
 - [sre.md: Error-budget policy](../../sre.md#error-budget-policy)
 - [observability.md: SLOs](../../observability.md#slos)
-- Homelab / Overview dashboard
+- Homelab dashboard (`/d/homelab-overview`)
