@@ -9,8 +9,8 @@ Namespace `home`, manifests in `apps/home/`, Argo CD Application `home`.
 | Statistics reader | Role `ha_statistics_reader` (`apps/home/database.yaml`), PostSync Job `statistics-reader-setup` (`apps/home/statistics-reader.yaml`) | Grafana's read-only login: `SELECT` on `statistics`, `statistics_short_term`, `statistics_meta` and `homelab.tariffs` only |
 | Mosquitto | Service `mosquitto.home:1883`, in-cluster only | MQTT broker for Zigbee2MQTT and ESPHome/MQTT devices |
 | Zigbee2MQTT | Service `zigbee2mqtt:8080`, no route | Zigbee devices to MQTT; scaled to 0 until the coordinator is online |
-| Grafana dashboard "Home" | uid `home` | House metrics, laid out for a phone |
-| Grafana dashboard "Home / Energy" | uid `home-energy` | Solar, house, grid, car, heating and import costs, now and over days, months and seasons ([observability.md](observability.md#dashboards)) |
+| Grafana dashboard "Home" | uid `home` | The Home overview, first in the Home folder: solar, grid, car, heating and lights over days and months, Home Assistant's health, links to the other Home dashboards, Home Assistant and evcc's sessions; laid out for a phone |
+| Grafana dashboard "Home / Energy" | uid `home-energy` | Solar, house, grid, car and import costs, now and over days, months and seasons, and house consumption against outdoor temperature ([observability.md](observability.md#dashboards)) |
 | Grafana dashboards "Home / Heating", "Home / Car", "Home / Lights" | uids `home-heating`, `home-car`, `home-lights` | Heating zones against their targets, the car per month and against the weather, lamp-hours by month, hour and night ([observability.md](observability.md#dashboards)) |
 | Energy readers | Solar bridge: ESPHome, `192.168.1.21`, firmware in `esphome/`; grid reader: a ready-made P1 reader, its reserved address | Solar production and grid import and export for the Energy dashboard ([Energy](#energy)) |
 | Car key board | ESPHome, `192.168.1.23`, firmware in `esphome/` | The car's Bluetooth key, driver role, for evcc ([Charging](#charging)) |
@@ -237,7 +237,7 @@ removes the Pi but costs a new device.
 |---|---|---|---|
 | Philips Hue lights | Philips Hue (bridge) | Local | Fixed IP on the bridge (`192.168.1.185`, its `toCIDR` rule on TCP 443), add the integration by IP, press the bridge button |
 | MOVA V70 robot vacuum | Dreame Vacuum, community (HACS) integration [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) | Cloud | Add the integration in the UI with the MOVAhome account (the robot's app login); vacuum, map, rooms and consumables show up as entities |
-| Plant sensors (~10, Zigbee) | Zigbee2MQTT, MQTT discovery | Local | Pair in Zigbee2MQTT; moisture and battery show on the "Home" dashboard |
+| Plant sensors (~10, Zigbee) | Zigbee2MQTT, MQTT discovery | Local | Pair in Zigbee2MQTT; moisture and battery show up as entities in Home Assistant |
 | Honeywell heating controller | Honeywell evohome (core, YAML only) | Cloud (TCC API, polled every 5 min) | The Honeywell Home login is in the sealed Secret `evohome` (`apps/secrets/evohome.sops.yaml`), read by `configuration.yaml` with `!env_var`; one `climate` entity per zone |
 | Smoke alarms (brand TBD) | Depends on the brand: Zigbee models through Zigbee2MQTT; gateway models through their cloud | Local if Zigbee | Pick a Zigbee model for new purchases |
 | Wi-Fi cameras | ONVIF, streams by RTSP | Local | Enable RTSP/ONVIF in the camera's app, fixed IP; recordings later in Frigate |
@@ -567,7 +567,7 @@ Three tools share the car and the house's electricity. Each has one job:
 | --- | --- | --- |
 | evcc, https://charge.lilalala.com | Decides when and how fast the car charges: Solar, Plan or Fast | The tariff, the solar forecast, the charging sessions and their cost (`evcc.db`) |
 | Home Assistant, https://home.lilalala.com | Reads the house's sensors: solar through the solar bridge, grid through the grid reader, the car through the car key board, heating. Feeds evcc the grid, solar and car values over MQTT and carries out evcc's commands to the car. Its charging buttons (Car dashboard, watch) only tell evcc the choice | The sensors' history and long-term statistics (the recorder, `home-assistant-postgresql`) |
-| Grafana, https://grafana.lilalala.com | History and analysis: the dashboards "Home", "Home / Energy" (solar, consumption, grid, car, heating and the import cost per grid register, over days, months and seasons), "Home / Heating" (zones against their targets), "Home / Car" (per month and against the weather) and "Home / Lights" (lamp-hours) | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
+| Grafana, https://grafana.lilalala.com | History and analysis: the dashboards "Home" (the overview: today, this month and 30 days, with links down), "Home / Energy" (solar, consumption, grid, car and the import cost per grid register, over days, months and seasons), "Home / Heating" (zones against their targets), "Home / Car" (per month and against the weather) and "Home / Lights" (lamp-hours) | Nothing of its own: it reads 30 days of Prometheus metrics and, through the datasource `ha-statistics`, Home Assistant's long-term statistics and the tariff periods (`homelab.tariffs`) |
 
 Where to go:
 

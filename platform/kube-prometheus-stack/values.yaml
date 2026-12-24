@@ -46,6 +46,15 @@ prometheusOperator:
     certManager:
       enabled: true
 
+# Every node runs Linux: no AIX or macOS host, so no Node Exporter / AIX or
+# MacOS dashboard.
+nodeExporter:
+  operatingSystems:
+    aix:
+      enabled: false
+    darwin:
+      enabled: false
+
 # eMMC wear: Talos exposes life_time and pre_eol_info only in sysfs, so a
 # sidecar reads them from /host/sys every 5 minutes for the textfile collector
 # (docs/observability.md). extraArgs comes after the chart's defaultArgs (the

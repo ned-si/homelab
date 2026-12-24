@@ -73,7 +73,7 @@ number that says whether they are up enough.
    notifies nobody. (`tests/test_outside_probe_lambda.py`, repo-policy
    `outside-probe` in `tests/test_repo_policy.py`, the `tofu` plan of
    `bootstrap/github-oidc`; the check's integrations: review)
-8. THE Grafana Homelab / Overview SHALL show the platform's 30-day
+8. THE Grafana dashboard Homelab (`homelab-overview`) SHALL show the platform's 30-day
    availability, its budget and the age of the last outside round (panels
    43 to 45), and the public dashboard SHALL show a Platform card first in
    its Availability section, its daily bars built with the rules'
@@ -145,8 +145,11 @@ what automation did, from my phone.
 1. THE dashboards SHALL be JSON in `platform/kube-prometheus-stack/dashboards/`,
    loaded by the Grafana sidecar, with `${datasource}` everywhere and PromQL
    that parses. (`tests/test_dashboards.py`)
-2. THE Homelab / Overview dashboard SHALL be the start page and link every
-   other dashboard.
+2. THE Homelab dashboard (`homelab-overview`) SHALL open the Platform
+   folder and link every Platform dashboard and Home; Home (`home`) SHALL
+   open the Home folder and link the Home dashboards (tag `home`). A panel
+   SHALL live on one dashboard; an overview links down instead of
+   repeating it. (review of `homelab-overview.json` and `home.json`)
 3. THE Homelab / Automation dashboard SHALL list the last 7 days of automated
    events (merges, reverts, syncs, backups, upgrades, silences) from
    `automation:event:timestamp_seconds`, with INFO and PAGE alerts as
@@ -264,7 +267,7 @@ during a restore or by a user.
    SHALL page, except while a failed Job of the same CronJob exists
    (`KubeJobFailed` pages for it) or kube-state-metrics reports no CronJob;
    CNPG staleness SHALL stay `CNPGBaseBackupTooOld`. (`backup_slo_test.yaml`)
-8. THE Homelab / Overview dashboard SHALL show each app's latency SLI and
+8. THE Homelab dashboard SHALL show each app's latency SLI and
    budget next to its availability (`slo:latency*`), and the Data Protection
    dashboard the freshness and 30-day objective per backup target
    (`slo:backup_fresh*`). (`homelab-overview.json`,
@@ -311,8 +314,8 @@ the numbers Home Assistant shows.
 #### Acceptance criteria
 1. THE dashboard `Home / Energy` (uid `home-energy`) SHALL have the rows
    Now, Today, Power, Days, Months and seasons, Costs, Car and Heating, and
-   the Overview SHALL link it. (`tests/test_dashboards.py`
-   `EXPECTED_UIDS`; review of `homelab-overview.json`)
+   the Home overview SHALL link it (tag `home`). (`tests/test_dashboards.py`
+   `EXPECTED_UIDS`; review of `home.json`)
 2. Panels for now and up to 30 days SHALL query Prometheus through the
    variable `datasource`; panels for today, days, months, seasons and costs
    SHALL query Home Assistant's long-term statistics through the variable

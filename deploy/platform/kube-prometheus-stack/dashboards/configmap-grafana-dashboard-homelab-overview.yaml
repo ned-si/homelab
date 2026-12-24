@@ -13,8 +13,8 @@ data:
   homelab-overview.json: |
     {
       "uid": "homelab-overview",
-      "title": "Homelab / Overview",
-      "description": "Start here. Health now, SLOs and error budgets, backup freshness, one or two key figures per area, and links to every dashboard.",
+      "title": "Homelab",
+      "description": "Platform overview. Health now, SLOs and error budgets, one or two key figures per area, and links to every Platform dashboard and to Home.",
       "tags": [
         "homelab",
         "slo"
@@ -34,6 +34,39 @@ data:
           "type": "dashboards",
           "tags": [
             "homelab"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": true,
+          "icon": "external link"
+        },
+        {
+          "title": "Kubernetes",
+          "type": "dashboards",
+          "tags": [
+            "kubernetes-mixin"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": true,
+          "icon": "external link"
+        },
+        {
+          "title": "Node Exporter",
+          "type": "dashboards",
+          "tags": [
+            "node-exporter-mixin"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": true,
+          "icon": "external link"
+        },
+        {
+          "title": "CloudNativePG",
+          "type": "dashboards",
+          "tags": [
+            "cloudnativepg"
           ],
           "asDropdown": true,
           "includeVars": false,
@@ -95,7 +128,7 @@ data:
           "title": "Dashboards",
           "options": {
             "mode": "markdown",
-            "content": "[Alerts](/d/homelab-alerts) \u00b7 [Nodes](/d/homelab-nodes) \u00b7 [Network](/d/homelab-network) \u00b7 [Storage](/d/homelab-storage) \u00b7 [LAN](/d/homelab-lan) \u00b7 [CI-CD](/d/homelab-cicd) \u00b7 [Automation](/d/homelab-automation) \u00b7 [Security](/d/homelab-security) \u00b7 [Data protection](/d/homelab-data-protection) \u00b7 [Usage](/d/homelab-usage) \u00b7 [AWS](/d/homelab-aws) \u00b7 [Home](/d/home) \u00b7 [Energy](/d/home-energy)"
+            "content": "[Alerts](/d/homelab-alerts) \u00b7 [Nodes](/d/homelab-nodes) \u00b7 [Network](/d/homelab-network) \u00b7 [Storage](/d/homelab-storage) \u00b7 [LAN](/d/homelab-lan) \u00b7 [CI-CD](/d/homelab-cicd) \u00b7 [Automation](/d/homelab-automation) \u00b7 [Security](/d/homelab-security) \u00b7 [Data protection](/d/homelab-data-protection) \u00b7 [Usage](/d/homelab-usage) \u00b7 [AWS](/d/homelab-aws) \u00b7 [Home](/d/home)"
           },
           "id": 1,
           "gridPos": {
@@ -1405,178 +1438,6 @@ data:
           }
         },
         {
-          "id": 16,
-          "type": "row",
-          "title": "Backups",
-          "collapsed": false,
-          "gridPos": {
-            "h": 1,
-            "w": 24,
-            "x": 0,
-            "y": 40
-          },
-          "panels": []
-        },
-        {
-          "type": "table",
-          "title": "Postgres: hours since the last base backup",
-          "description": "Barman Cloud plugin, per cluster. Red after 26 h (CNPGBaseBackupTooOld).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sort_desc(max by (namespace, pod) ((time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) / 3600))",
-              "refId": "A",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "align": "auto",
-                "cellOptions": {
-                  "type": "color-background"
-                }
-              },
-              "unit": "h",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 24
-                  },
-                  {
-                    "color": "red",
-                    "value": 26
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "showHeader": true,
-            "cellHeight": "sm"
-          },
-          "transformations": [
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true
-                },
-                "renameByName": {
-                  "Value": "hours"
-                }
-              }
-            }
-          ],
-          "id": 17,
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 41
-          }
-        },
-        {
-          "type": "table",
-          "title": "Backup CronJobs: hours since last success",
-          "description": "time() - kube_cronjob_status_last_successful_time for every CronJob with 'backup' in its name. Red after 26 hours (nightly schedules).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sort_desc((time() - kube_cronjob_status_last_successful_time{cronjob=~\".*backup.*\", namespace!=\"backup-verify\"}) / 3600)",
-              "refId": "A",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "align": "auto",
-                "cellOptions": {
-                  "type": "color-background"
-                }
-              },
-              "unit": "h",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 24
-                  },
-                  {
-                    "color": "red",
-                    "value": 26
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "showHeader": true,
-            "cellHeight": "sm"
-          },
-          "transformations": [
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true,
-                  "__name__": true,
-                  "container": true,
-                  "endpoint": true,
-                  "instance": true,
-                  "job": true,
-                  "pod": true,
-                  "service": true
-                },
-                "renameByName": {
-                  "Value": "hours since success"
-                }
-              }
-            }
-          ],
-          "id": 18,
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 41
-          }
-        },
-        {
           "id": 19,
           "type": "row",
           "title": "Key panels per area",
@@ -1585,7 +1446,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 49
+            "y": 40
           },
           "panels": []
         },
@@ -1653,7 +1514,7 @@ data:
             "h": 4,
             "w": 12,
             "x": 0,
-            "y": 50
+            "y": 41
           }
         },
         {
@@ -1720,7 +1581,7 @@ data:
             "h": 4,
             "w": 12,
             "x": 12,
-            "y": 50
+            "y": 41
           }
         },
         {
@@ -1787,7 +1648,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 0,
-            "y": 54
+            "y": 45
           }
         },
         {
@@ -1854,7 +1715,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 6,
-            "y": 54
+            "y": 45
           }
         },
         {
@@ -1922,7 +1783,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 12,
-            "y": 54
+            "y": 45
           }
         },
         {
@@ -1984,7 +1845,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 54
+            "y": 45
           }
         },
         {
@@ -2061,7 +1922,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 0,
-            "y": 58
+            "y": 49
           }
         },
         {
@@ -2127,7 +1988,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 6,
-            "y": 58
+            "y": 49
           }
         },
         {
@@ -2189,7 +2050,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 12,
-            "y": 58
+            "y": 49
           }
         },
         {
@@ -2256,7 +2117,7 @@ data:
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 58
+            "y": 49
           }
         },
         {
@@ -2312,9 +2173,9 @@ data:
           "id": 30,
           "gridPos": {
             "h": 4,
-            "w": 6,
+            "w": 12,
             "x": 0,
-            "y": 62
+            "y": 53
           }
         },
         {
@@ -2370,9 +2231,9 @@ data:
           "id": 31,
           "gridPos": {
             "h": 4,
-            "w": 6,
-            "x": 6,
-            "y": 62
+            "w": 12,
+            "x": 12,
+            "y": 53
           }
         },
         {
@@ -2384,86 +2245,9 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 66
+            "y": 57
           },
           "panels": []
-        },
-        {
-          "type": "stat",
-          "title": "Nodes Ready",
-          "description": "kube_node_status_condition Ready=true.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "kube_node_status_condition{condition=\"Ready\", status=\"true\"}",
-              "refId": "A",
-              "legendFormat": "{{node}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "NOT READY",
-                      "color": "red"
-                    },
-                    "1": {
-                      "text": "Ready",
-                      "color": "green"
-                    }
-                  }
-                }
-              ]
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value_and_name",
-            "justifyMode": "auto",
-            "orientation": "auto"
-          },
-          "id": 33,
-          "gridPos": {
-            "h": 5,
-            "w": 8,
-            "x": 0,
-            "y": 67
-          }
         },
         {
           "type": "stat",
@@ -2537,9 +2321,9 @@ data:
           "id": 34,
           "gridPos": {
             "h": 5,
-            "w": 16,
-            "x": 8,
-            "y": 67
+            "w": 24,
+            "x": 0,
+            "y": 58
           }
         },
         {
@@ -2592,7 +2376,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 72
+            "y": 63
           }
         },
         {
@@ -2668,127 +2452,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 72
-          }
-        },
-        {
-          "type": "bargauge",
-          "title": "Certificate expiry (as served)",
-          "description": "probe_ssl_earliest_cert_expiry of each public hostname, in days. cert-manager renews at 30 days left.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "(min by (app) (probe_ssl_earliest_cert_expiry{job=\"blackbox-public\"}) - time()) / 86400",
-              "refId": "A",
-              "legendFormat": "{{app}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "d",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 14
-                  },
-                  {
-                    "color": "green",
-                    "value": 21
-                  }
-                ]
-              },
-              "min": 0,
-              "max": 90,
-              "decimals": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true
-          },
-          "id": 37,
-          "gridPos": {
-            "h": 10,
-            "w": 12,
-            "x": 0,
-            "y": 78
-          }
-        },
-        {
-          "type": "table",
-          "title": "App versions (running image tags)",
-          "description": "kube_pod_container_info: one row per distinct image.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "count by (namespace, container, image) (kube_pod_container_info{namespace=~\"argo|keycloak|monitoring|immich|theater|mealie|paperless|syncthing|cert-manager|external-dns|gateway|democratic-csi|kube-system\"})",
-              "refId": "A",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "align": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "showHeader": true,
-            "cellHeight": "sm"
-          },
-          "transformations": [
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true,
-                  "Value": true
-                }
-              }
-            }
-          ],
-          "id": 38,
-          "gridPos": {
-            "h": 10,
-            "w": 12,
-            "x": 12,
-            "y": 78
+            "y": 63
           }
         }
       ]

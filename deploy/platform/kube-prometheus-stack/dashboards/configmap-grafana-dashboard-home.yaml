@@ -14,7 +14,7 @@ data:
     {
       "uid": "home",
       "title": "Home",
-      "description": "Home Assistant metrics (apps/home/monitoring.yaml). Laid out for a phone: panels stack top-down.",
+      "description": "The Home overview: solar, grid, car, heating and lights over days and months, and Home Assistant's health. The links at the top lead down to the Home dashboards, Home Assistant and evcc's charging sessions. Laid out for a phone: panels stack top-down.",
       "tags": [
         "homelab",
         "home"
@@ -26,6 +26,33 @@ data:
         "from": "now-24h",
         "to": "now"
       },
+      "links": [
+        {
+          "title": "Home",
+          "type": "dashboards",
+          "tags": [
+            "home"
+          ],
+          "asDropdown": true,
+          "includeVars": false,
+          "keepTime": false,
+          "icon": "external link"
+        },
+        {
+          "title": "Home Assistant",
+          "type": "link",
+          "url": "https://home.lilalala.com",
+          "icon": "external link",
+          "targetBlank": true
+        },
+        {
+          "title": "Charging sessions (evcc)",
+          "type": "link",
+          "url": "https://charge.lilalala.com/#/sessions",
+          "icon": "external link",
+          "targetBlank": true
+        }
+      ],
       "templating": {
         "list": [
           {
@@ -37,6 +64,18 @@ data:
               "selected": true,
               "text": "Prometheus",
               "value": "prometheus"
+            },
+            "hide": 0
+          },
+          {
+            "name": "statistics",
+            "label": "Statistics",
+            "type": "datasource",
+            "query": "grafana-postgresql-datasource",
+            "current": {
+              "selected": true,
+              "text": "HA statistics",
+              "value": "ha-statistics"
             },
             "hide": 0
           }
@@ -51,7 +90,7 @@ data:
         {
           "id": 1,
           "type": "row",
-          "title": "Now",
+          "title": "Today and this month",
           "collapsed": false,
           "gridPos": {
             "h": 1,
@@ -63,6 +102,511 @@ data:
         },
         {
           "id": 2,
+          "type": "stat",
+          "title": "Solar today",
+          "description": "Solar production since Zurich midnight (recording rule home:solar_energy_today_kwh:max).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "home:solar_energy_today_kwh:max",
+              "refId": "A",
+              "legendFormat": "kWh",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 1
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Solar this month",
+          "description": "Solar production since the start of the Zurich month (home:solar_energy_month_kwh:max).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "home:solar_energy_month_kwh:max",
+              "refId": "A",
+              "legendFormat": "kWh",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 6,
+            "y": 1
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Grid import this month",
+          "description": "Both import registers since the start of the Zurich month, from the hourly statistics (up to an hour behind). Costs: Home / Energy.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2')\n), d AS (\n  SELECT s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < date_part('epoch', now()) + 1\n)\nSELECT sum(kwh) AS \"Grid import\" FROM d\nWHERE kwh IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 12,
+            "y": 1
+          }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "Self-sufficiency, 30 days",
+          "description": "Share of the house consumption covered by its own solar over the last 30 days, hour by hour as on Home / Energy.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id IN ('sensor.solaire_production_totale', 'sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2', 'sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2')\n), d AS (\n  SELECT m.statistic_id, s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS kwh\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', now()) - 31 * 86400 AND s.start_ts < date_part('epoch', now()) + 1\n), h AS (\n  SELECT start_ts,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id = 'sensor.solaire_production_totale'), 0) AS solar_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id IN ('sensor.reseau_energy_import_tariff_1', 'sensor.reseau_energy_import_tariff_2')), 0) AS import_kwh,\n         coalesce(sum(kwh) FILTER (WHERE statistic_id IN ('sensor.reseau_energy_export_tariff_1', 'sensor.reseau_energy_export_tariff_2')), 0) AS export_kwh\n  FROM d\n  WHERE kwh IS NOT NULL AND start_ts >= date_part('epoch', now()) - 30 * 86400\n  GROUP BY start_ts\n), e AS (\n  SELECT GREATEST(solar_kwh - export_kwh, 0) AS self_kwh,\n         GREATEST(import_kwh + solar_kwh - export_kwh, 0) AS house_kwh\n  FROM h\n)\nSELECT sum(self_kwh) / NULLIF(sum(house_kwh), 0) AS \"Self-sufficiency\" FROM e",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 18,
+            "y": 1
+          }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Car km this month",
+          "description": "Odometer distance since the start of the Zurich month (statistics of sensor.car_odometer). Per month: Home / Car.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "WITH m AS (\n  SELECT id, statistic_id FROM statistics_meta WHERE statistic_id = 'sensor.car_odometer'\n), d AS (\n  SELECT s.start_ts,\n         s.sum - lag(s.sum) OVER (PARTITION BY s.metadata_id ORDER BY s.start_ts) AS km\n  FROM statistics s\n  JOIN m ON m.id = s.metadata_id\n  WHERE s.start_ts >= date_part('epoch', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich') - 86400 AND s.start_ts < date_part('epoch', now()) + 1\n)\nSELECT sum(km) AS \"Car km\" FROM d\nWHERE km IS NOT NULL AND start_ts >= date_part('epoch', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "lengthkm",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "No odometer statistics yet"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 5
+          }
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "Car kWh/100 km, 30 days",
+          "description": "Driving energy over driving distance in the last 30 days (sensor.car_consumption_30_days). Empty under 50 km.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(hass_sensor_energy_distance_kwh_per_100km{entity=\"sensor.car_consumption_30_days\"})",
+              "refId": "A",
+              "legendFormat": "kWh/100 km",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "suffix: kWh/100 km",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "under 50 km"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 6,
+            "y": 5
+          }
+        },
+        {
+          "id": 8,
+          "type": "stat",
+          "title": "Zones below target, 7 days",
+          "description": "Heating zones more than 0.5 °C below their target for over 10% of the last 7 days. Per zone: Home / Heating.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "count(avg_over_time((max by (entity, friendly_name) (hass_climate_current_temperature_celsius{entity!=\"climate.voiture_climate\"}) < bool on (entity, friendly_name) max by (entity, friendly_name) (hass_climate_target_temperature_celsius{entity!=\"climate.voiture_climate\"}) - 0.5)[7d:5m]) > 0.1) or vector(0)",
+              "refId": "A",
+              "legendFormat": "zones",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              },
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 12,
+            "y": 5
+          }
+        },
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "Lamp-hours yesterday",
+          "description": "Sum of the hourly mean of sensor.lights_on over yesterday (Zurich day). More: Home / Lights.",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${statistics}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "${statistics}"
+              },
+              "rawSql": "SELECT sum(s.mean) AS \"Lamp-hours\"\nFROM statistics s\nJOIN statistics_meta m ON m.id = s.metadata_id\nWHERE m.statistic_id = 'sensor.lights_on'\n  AND s.start_ts >= date_part('epoch', (date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') - interval '1 day') AT TIME ZONE 'Europe/Zurich')\n  AND s.start_ts < date_part('epoch', date_trunc('day', now() AT TIME ZONE 'Europe/Zurich') AT TIME ZONE 'Europe/Zurich')",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "No light statistics for yesterday yet"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "wideLayout": true
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 18,
+            "y": 5
+          }
+        },
+        {
+          "id": 10,
+          "type": "row",
+          "title": "Home Assistant",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 9
+          },
+          "panels": []
+        },
+        {
+          "id": 11,
           "type": "stat",
           "title": "Home Assistant",
           "description": "Prometheus can scrape /api/prometheus (ServiceMonitor home/home-assistant).",
@@ -133,686 +677,13 @@ data:
           },
           "gridPos": {
             "h": 4,
-            "w": 6,
-            "x": 0,
-            "y": 1
-          }
-        },
-        {
-          "id": 3,
-          "type": "stat",
-          "title": "Lights on",
-          "description": "Lights with a brightness above 0.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "count(hass_light_brightness_percent > 0) or vector(0)",
-              "refId": "A",
-              "legendFormat": "on",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              },
-              "decimals": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 6,
-            "y": 1
-          }
-        },
-        {
-          "id": 4,
-          "type": "stat",
-          "title": "Power",
-          "description": "Sum of every power sensor (W).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum(hass_sensor_power_w)",
-              "refId": "A",
-              "legendFormat": "W",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "watt",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              },
-              "noValue": "-"
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 12,
-            "y": 1
-          }
-        },
-        {
-          "id": 5,
-          "type": "stat",
-          "title": "Unavailable",
-          "description": "Entities Home Assistant reports as unavailable.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "count(hass_entity_available == 0) or vector(0)",
-              "refId": "A",
-              "legendFormat": "entities",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  }
-                ]
-              },
-              "decimals": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 18,
-            "y": 1
-          }
-        },
-        {
-          "id": 6,
-          "type": "row",
-          "title": "Climate",
-          "collapsed": false,
-          "gridPos": {
-            "h": 1,
-            "w": 24,
-            "x": 0,
-            "y": 5
-          },
-          "panels": []
-        },
-        {
-          "id": 7,
-          "type": "stat",
-          "title": "Temperature",
-          "description": "Every temperature sensor, by name.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_sensor_temperature_celsius",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              },
-              "decimals": 1,
-              "noValue": "no sensors yet"
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value_and_name",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 6,
             "w": 12,
             "x": 0,
-            "y": 6
+            "y": 10
           }
-        },
-        {
-          "id": 8,
-          "type": "stat",
-          "title": "Humidity",
-          "description": "Every humidity sensor, by name.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_sensor_humidity_percent",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              },
-              "decimals": 0,
-              "noValue": "no sensors yet"
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value_and_name",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 6,
-            "w": 12,
-            "x": 12,
-            "y": 6
-          }
-        },
-        {
-          "id": 9,
-          "type": "stat",
-          "title": "Thermostat",
-          "description": "Current and target temperature of each climate entity (the Honeywell thermostat).",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_climate_current_temperature_celsius",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}} now",
-              "instant": true,
-              "range": false
-            },
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_climate_target_temperature_celsius",
-              "refId": "B",
-              "legendFormat": "{{friendly_name}} target",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              },
-              "decimals": 1,
-              "noValue": "no thermostat yet"
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value_and_name",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 24,
-            "x": 0,
-            "y": 12
-          }
-        },
-        {
-          "id": 10,
-          "type": "timeseries",
-          "title": "Temperature over time",
-          "description": "Every temperature sensor.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_sensor_temperature_celsius",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "custom": {
-                "lineWidth": 2,
-                "fillOpacity": 0,
-                "spanNulls": true,
-                "showPoints": "never"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 16
-          }
-        },
-        {
-          "id": 11,
-          "type": "row",
-          "title": "Plants",
-          "collapsed": false,
-          "gridPos": {
-            "h": 1,
-            "w": 24,
-            "x": 0,
-            "y": 24
-          },
-          "panels": []
         },
         {
           "id": 12,
-          "type": "bargauge",
-          "title": "Soil moisture",
-          "description": "Moisture sensors (the Zigbee plant sensors). Red under 20 %.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "hass_sensor_moisture_percent",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "min": 0,
-              "max": 100,
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 20
-                  },
-                  {
-                    "color": "green",
-                    "value": 35
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "showUnfilled": true,
-            "valueMode": "color",
-            "namePlacement": "left",
-            "sizing": "auto"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 25
-          }
-        },
-        {
-          "id": 13,
-          "type": "row",
-          "title": "Devices",
-          "collapsed": false,
-          "gridPos": {
-            "h": 1,
-            "w": 24,
-            "x": 0,
-            "y": 33
-          },
-          "panels": []
-        },
-        {
-          "id": 14,
-          "type": "bargauge",
-          "title": "Batteries",
-          "description": "Battery level of every battery sensor. Red under 20 %.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sort(hass_sensor_battery_percent)",
-              "refId": "A",
-              "legendFormat": "{{friendly_name}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "min": 0,
-              "max": 100,
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 20
-                  },
-                  {
-                    "color": "green",
-                    "value": 40
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "showUnfilled": true,
-            "valueMode": "color",
-            "namePlacement": "left",
-            "sizing": "auto"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 34
-          }
-        },
-        {
-          "id": 15,
-          "type": "stat",
-          "title": "Updates available",
-          "description": "Update entities (Home Assistant, add-ons, device firmware) with an update pending.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "count(hass_update_state == 1) or vector(0)",
-              "refId": "A",
-              "legendFormat": "updates",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  }
-                ]
-              },
-              "decimals": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none",
-            "textMode": "value",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "wideLayout": true
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 12,
-            "x": 0,
-            "y": 42
-          }
-        },
-        {
-          "id": 16,
           "type": "stat",
           "title": "State changes / h",
           "description": "Entity state changes per hour: a drop to 0 means integrations stopped reporting.",
@@ -868,7 +739,62 @@ data:
             "h": 4,
             "w": 12,
             "x": 12,
-            "y": 42
+            "y": 10
+          }
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Unavailable entities, 30 days",
+          "description": "Entities Home Assistant reports as unavailable. Which ones: Home Assistant's Settings > Entities.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "timeFrom": "30d",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "count(hass_entity_available == 0) or vector(0)",
+              "refId": "A",
+              "legendFormat": "unavailable",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "spanNulls": true,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 14
           }
         }
       ]
