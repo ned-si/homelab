@@ -1,11 +1,12 @@
 # Syncthing backup: the device identity (cert.pem, key.pem: lose them and
 # every peer must re-accept a new device) and config.xml (folders, peers,
-# versioning). The index is excluded: rebuilt by rescanning, and the only live
-# database in the volume, so the rest is a fully consistent copy of a few KB.
+# versioning). The excludes aim at the index, but this volume keeps it under
+# config/, so they match nothing: the snapshot holds all of syncthing-pvc,
+# the synced folder and its .stversions/ included (docs/backups.md#consistency-per-tag).
 #
-# The synced data is not backed up: every peer holds a copy, and deletions are
-# covered by File Versioning, configured in config.xml. Before a Syncthing
-# major, run it by hand:
+# The synced data does not rely on this copy: every peer holds one, and
+# deletions are covered by trash-can File Versioning (30 days) on every hub
+# folder, set in config.xml. Before a Syncthing major, run it by hand:
 #
 #     kubectl -n syncthing create job --from=cronjob/syncthing-backup pre-2x
 #
