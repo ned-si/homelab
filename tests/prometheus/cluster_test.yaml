@@ -2,6 +2,13 @@
 # Run: scripts/ci/promtool-check.sh (CI: promtool job).
 rule_files:
   - homelab-cluster.yaml
+# No group reads another; a fixed order keeps runs reproducible (promtool
+# evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.workload.rules
+  - homelab.storage.rules
+  - homelab.certificates.rules
+  - homelab.meta.rules
 
 evaluation_interval: 1m
 

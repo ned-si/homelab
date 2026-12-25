@@ -3,6 +3,11 @@
 # 2-minute interval: wider gaps than the 5-minute lookback would reset `for`.
 rule_files:
   - homelab-home-energy.yaml
+# No group reads another; a fixed order keeps runs reproducible (promtool
+# evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.home-energy.recording
+  - homelab.home-energy
 
 evaluation_interval: 1m
 

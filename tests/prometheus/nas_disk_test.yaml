@@ -3,6 +3,12 @@
 # Run: scripts/ci/promtool-check.sh (CI: promtool job).
 rule_files:
   - homelab-nas.yaml
+# Recording rules before the rules that read them (promtool evaluates
+# unlisted groups in random order).
+group_eval_order:
+  - homelab.nas.recording
+  - homelab.nas.forecast
+  - homelab.nas
 
 evaluation_interval: 1m
 
