@@ -58,11 +58,13 @@ spec:
               Home Assistant cannot reach the grid reader's local API. Grid import
               and export are not recorded meanwhile; nothing else is affected.
         # 2 days: a snowy or very dark winter day can stay at 0 W. The offset
-        # term keeps it silent for a board added less than 2 days ago.
+        # term keeps it silent for a board added less than 2 days ago. Every
+        # Home Assistant pod leaves its own series in the window, so the max
+        # is taken across pods: a pod that only lived at night reads 0 W.
         - alert: EnergyReadingsMissing
           expr: |
             (
-              max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d]) <= 0
+              max by (entity) (max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])) <= 0
               or on () absent_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])
             )
             and on () hass_binary_sensor_state{entity="binary_sensor.solaire_statut"} == 1

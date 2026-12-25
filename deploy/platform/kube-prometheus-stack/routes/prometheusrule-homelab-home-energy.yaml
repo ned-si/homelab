@@ -61,7 +61,7 @@ spec:
           for 2 days
       expr: |
         (
-          max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d]) <= 0
+          max by (entity) (max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])) <= 0
           or on () absent_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])
         )
         and on () hass_binary_sensor_state{entity="binary_sensor.solaire_statut"} == 1

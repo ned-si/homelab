@@ -165,6 +165,24 @@ tests:
                 came through for 2 days: a broken Bluetooth link, or an inverter that
                 produces nothing.
 
+  # A Home Assistant pod that only lived at night (0 W, stale after 10h)
+  # next to the live pod that produces: one entity, quiet.
+  - interval: 2m
+    input_series:
+      - series: 'hass_binary_sensor_state{entity="binary_sensor.solaire_statut"}'
+        values: '1x2200'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance", pod="home-assistant-a"}'
+        values: '0x300 _x1900'
+      - series: 'hass_sensor_power_w{entity="sensor.solaire_puissance", pod="home-assistant-b"}'
+        values: '_x300 0x200 1000x1700'
+    alert_rule_test:
+      - eval_time: 49h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+      - eval_time: 55h
+        alertname: EnergyReadingsMissing
+        exp_alerts: []
+
   # Nightly zeros, daytime production, for 4 days: quiet.
   - interval: 2m
     input_series:

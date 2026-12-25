@@ -24,7 +24,7 @@ The house runs the same; only the Energy dashboard misses data.
 
 ```sh
 q 'hass_sensor_power_w{entity=~"sensor.solaire_puissance|sensor.reseau_power"}'
-q 'max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d])'
+q 'max by (entity) (max_over_time(hass_sensor_power_w{entity="sensor.solaire_puissance"}[2d]))'
 scripts/esphome.sh logs solar-bridge   # Ctrl-C to stop
 ```
 
