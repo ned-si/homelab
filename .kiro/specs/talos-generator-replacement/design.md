@@ -28,7 +28,7 @@ The work ships as five PRs:
 4. One `patches/` directory.
 5. Docs, radar and the close.
 
-Tasks 1 to 3 merge on 2026-12-23, before the Talos 1.15 window. Tasks 4 and
+Tasks 1 to 3 merge before the Talos 1.15 rollout. Tasks 4 and
 5 follow. The generator on main accepts Talos 1.15 only after phase (b)
 adds its Kubernetes range on #2858, so that auto-merged Renovate PR stays
 red until the orchestrator's go ([Versions](#versions)).
@@ -264,9 +264,12 @@ Field order inside a document does not matter: talosctl encodes in the
 order of its Go types. Document order does matter, and the base keeps
 talhelper's.
 
-The base header says what the base is, that nobody edits it, that a change
-is a patch under `talos/patches/`, and that replacing it is the
-native-layout migration.
+The base header names no tool:
+
+> The Talos 1.14.9 machine config this cluster was built with, frozen on
+> <the day task 1 derives it>, without secrets, versions or node values. Do
+> not edit; patch it under `talos/patches/`. Where it came from and why:
+> `docs/talos.md#why-it-is-like-this`.
 
 ### Node patches
 
@@ -314,23 +317,26 @@ Steps, all under `set -euo pipefail`, `umask 077`, `LC_ALL=C`:
    today's script, then `sops -d`:
 
    ```bash
-   # SC1091: pre-commit passes only the staged files, so the library may not be an input.
-   # shellcheck source=scripts/lib/sops-age.sh disable=SC1091
-   . "$(dirname "${BASH_SOURCE[0]}")/sops-age.sh"
-   sops_age_env || return 1
+   talos_decrypt() {
+     # SC1091: pre-commit passes only the staged files, so the library may not be an input.
+     # shellcheck source=scripts/lib/sops-age.sh disable=SC1091
+     . "$(dirname "${BASH_SOURCE[0]}")/sops-age.sh"
+     sops_age_env || return 1
+     sops -d --input-type yaml --output-type yaml "$1" > "$2" || return 1
+   }
    ```
 
    The lookup takes `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE`,
    `~/.config/sops/age/keys.txt` or the macOS default, and exports
-   `SOPS_AGE_KEY_FILE`. Then `sops -d --input-type yaml --output-type yaml
-   <file> > "$work/bundle.yaml"`. The generator calls `talos_decrypt ... ||
-   die "cannot decrypt <file>"` in its own shell, never inside `$(...)`, so
-   the export reaches the next `sops`. Plaintext: used in place, and
-   `sops-age.sh` is not sourced. Tailscale key: sealed, after
-   `talos_decrypt`, `sops -d --extract '["TS_OAUTH_SECRET"]'
-   "$TALOS_DIR/talenv.sops.yaml"` into a shell variable; otherwise the
-   literal `placeholder`. This is today's behaviour: the drift check copies
-   the node's live key in.
+   `SOPS_AGE_KEY_FILE`. The generator calls `talos_decrypt <file>
+   "$work/bundle.yaml" || die "cannot decrypt <file>"` in its own shell,
+   never inside `$(...)`, so the export reaches the next `sops`. On the
+   left of `||` the function runs with errexit off, so each step returns
+   explicitly. Plaintext: used in place, and `sops-age.sh` is not sourced.
+   Tailscale key: sealed, after `talos_decrypt`, `sops -d --extract
+   '["TS_OAUTH_SECRET"]' "$TALOS_DIR/talenv.sops.yaml"` into a shell
+   variable, with `|| die`; otherwise the literal `placeholder`. This is
+   today's behaviour: the drift check copies the node's live key in.
 5. Write `$work/secrets-controlplane.yaml` and `$work/secrets-worker.yaml`
    ([Secrets](#secrets)), `$work/versions-controlplane.yaml` and
    `$work/versions-worker.yaml` ([Versions](#versions)).
@@ -436,11 +442,14 @@ Main carries no entry above `talosVersion`'s minor. CI enforces this: the
 table's highest Talos minor must equal `talosVersion`'s
 ([CI job](#ci-job-talos)). So a Renovate Talos minor PR stays red on
 `talos` until a person adds its line in that PR. A red PR cannot merge, even
-with GitHub auto-merge on, because `ci` is required and main is strict.
+with GitHub auto-merge on, because `ci` is required.
 On 2026-12-23, Renovate PR #2858 (Talos v1.15.0) has auto-merge on.
 Had the switch shipped a `1.15` entry, #2858 would have gone green after
 its next rebase and merged at any hour. That would move the
 `TalosUpgrade` target past the pending v1.14.9 rollout before the go.
+
+Since 2026-12-24, #2858 and #2647 are drafts labelled `no-automerge`, with
+auto-merge off.
 
 Phase (b) adds the 1.15 entry on #2858, after the go, as one signed commit
 on the Renovate branch:
@@ -451,13 +460,18 @@ on the Renovate branch:
 - `tests/bash/test_talos_lib.sh`: `v1.15.0` with `v1.38.0` accepted,
   `v1.15.0` with `v1.39.0` refused.
 
-Nothing else in this spec's code changes for 1.15. The CI cases derive
-their versions from main ([CI job](#ci-job-talos)). Pushing that commit is
-the merge decision: #2858 has auto-merge on, so it merges once `ci` is
-green. Phase (b)'s preconditions (phase (a) done, etcd snapshot, silence)
-therefore come before the push. A Renovate force-push over the commit
-drops the line and turns #2858 red again, which fails safe. What else
-#2858 needs, such as `TALOSCTL_VERSION` (#2879), is the rollout's.
+Nothing else in this spec's code changes for 1.15; the CI cases derive
+their versions from main ([CI job](#ci-job-talos)). Phase (b) merges #2858
+like this, after its preconditions (phase (a) done, an etcd snapshot, a
+silence). Pause the train (`RENOVATE_TRAIN_PAUSED="2858 <utc>"`). Tick
+#2858's rebase box: Renovate rebuilds the branch on main (no commit of
+ours is on it yet), and its `talos` job fails with `no Kubernetes range
+for Talos 1.15`. On the new head, push the one signed commit (a normal
+push, no force). Once `ci` is green, `gh pr ready 2858`, then merge with
+`scripts/pr-merge.sh 2858`, which rebases with a signed commit if main has
+moved. Lift the pause after the merge. The `no-automerge` label stays, so
+the train never turns auto-merge on. The exact commands, and what else
+#2858 needs (`TALOSCTL_VERSION`, #2879), belong to the rollout runbook.
 
 ### Schematic ID
 
@@ -648,8 +662,10 @@ Before the switch, on the operator's Mac, all from one worktree at the task
 2. Live, read-only, with `TALOSCONFIG=~/homelab-backups/talos/talosconfig`:
    - For each node, run `talosctl -n <ip> apply-config --dry-run -f A/<file>`
      and the same with `B/<file>` into two files, and `cmp` them.
-   - Record only `same` or `different` and each output's line count. The
-     diff of a config can hold secrets, so nothing more is shown.
+   - Record only `same` or `different` and each output's line count
+     (`grep -c .` of the output, as `platform/talos-drift/check.sh`
+     counts). The diff of a config can hold secrets, so nothing more is
+     shown.
    - Run this with the renders of the `TALOSCTL_VERSION` binary and of
      v1.15.0. Equal results confirm that the nodes compare without regard
      to the encoder's version. They also predict the first CronJob run on
@@ -661,10 +677,15 @@ Before the switch, on the operator's Mac, all from one worktree at the task
      `+` and `-` line of the diff body (the `+++` and `---` headers
      excluded) matches
      `^[-+] *image: factory\.talos\.dev/metal-installer/[0-9a-f]{64}:v1\.14\.[0-9]+$`.
-     Only that word is printed. `yes` is expected (the pending v1.14.9
-     installer). `no` does not block the switch, since both renders drift
+     Only that word is printed. `no` is expected: #3040
+     (`imageMinimumGCAge` 6h to 15m) is merged and not applied until
+     2026-12-28. `no` does not block the switch, since both renders drift
      the same way; it is reported to the orchestrator as a fact for phase
      (a).
+   - Also record, per node, `known-drift-only: yes` or `no`: `yes` when
+     every `+` and `-` body line matches
+     `^[-+] *(image: factory\.talos\.dev/metal-installer/[0-9a-f]{64}:v1\.14\.[0-9]+|imageMinimumGCAge: (6h|15m))$`.
+     Informational, not blocking; only the word is printed.
    - If the two binaries' renders give different dry-run results, record
      both. The talosctl v1.15.0 result, the CronJob's binary, becomes the
      baseline for acceptance 13. That does not block the switch, because
@@ -720,6 +741,9 @@ names the problem:
 - a missing `clusterconfig/talosconfig` or node file, with a pointer to
   `task talos:genconfig`.
 
+The talosconfig and node-file checks apply to `apply`, `upgrade` and
+`upgrade-k8s` only. `image-url` reads only `talconfig.yaml`.
+
 A talosctl failure on node N stops the loop. Its exit code is returned, and
 the nodes after N are not touched.
 
@@ -770,9 +794,10 @@ the nodes after N are not touched.
   Kubernetes range for Talos 1.15` until the phase (b) commit adds the
   entry ([Versions](#versions)). Then it changes only installer image
   lines and is validated with the CI's talosctl. Its rehearsal
-  (`talos-upgrade`) is unchanged: it never used talhelper. Until Renovate
-  rebases #2858 on the switch, it keeps failing on talhelper, which is red
-  too.
+  (`talos-upgrade`) is unchanged: it never used talhelper. #2858 is not
+  rebased automatically (`rebaseWhen: conflicted`; renovate-next skips
+  drafts and `no-automerge`). Its latest `talos` run keeps talhelper's
+  refusal until phase (b) ticks its rebase box.
 - #2647 (Kubernetes 1.38) stays red on Talos 1.14 through the range check,
   as it did through talhelper. Once main is on Talos 1.15, the generator
   passes it, and repo-policy `k8s-version-match` keeps it red until its
@@ -799,14 +824,19 @@ the nodes after N are not touched.
 
 | Level | What | Where |
 | --- | --- | --- |
-| Unit | `scripts/lib/talos.sh`: bundle to secrets patch with a bundle the test builds at runtime from fake values (no key material in git); pattern rejections; extra-field note; the range table (1.14 with 1.33 and 1.37 accepted, 1.32 and 1.38 refused, minor 1.99 unknown, so that phase (b) edits no case, malformed entries refused, `talos_check_range_table` with an entry above `talosVersion`'s minor refused); Tailscale substitution of a value with `&`, `/` and `?`; node list parsing and validation; patch list parsing; `talos_decrypt` with a fake `sops` that fails unless `SOPS_AGE_KEY_FILE` is set, `HOME` at a temp dir and the identity only in `$HOME/.config/sops/age/keys.txt` (one line, `AGE-SECRET-KEY-` and a fake suffix written at runtime, which no secret scanner matches), and with no identity at all (fails) | `tests/bash/test_talos_lib.sh` (runner yq, no talosctl) |
+| Unit | `scripts/lib/talos.sh`: bundle to secrets patch with a bundle the test builds at runtime from fake values (no key material in git); pattern rejections; extra-field note; the range table (1.14 with 1.33 and 1.37 accepted, 1.32 and 1.38 refused, minor 1.99 unknown, so that phase (b) edits no case, malformed entries refused, `talos_check_range_table` with an entry above `talosVersion`'s minor refused); Tailscale substitution of a value with `&`, `/` and `?`; node list parsing and validation; patch list parsing; `talos_decrypt` with a fake `sops` that fails unless `SOPS_AGE_KEY_FILE` is set, `HOME` at a temp dir and the identity only in `$HOME/.config/sops/age/keys.txt` (one line, `AGE-SECRET-KEY-` and a fake suffix written at runtime, which no secret scanner matches), and with no identity at all (fails); a fake `sops` that exits 1 gives `cannot decrypt` | `tests/bash/test_talos_lib.sh` (runner's mikefarah yq v4, checked; no talosctl) |
 | Unit | `scripts/ci/install-tool.sh yq`: right and wrong sha256 on the stubbed curl | `tests/bash/test_install_tool.sh` |
-| Unit | `scripts/talos-run.sh` with a fake talosctl that records argv: apply of all nodes and of one (by hostname and by address), upgrade, upgrade-k8s default and explicit, upgrade-k8s on a worker refused, unknown node refused, stop at the first failure, `image-url` (stdout is exactly one line, the URL; stderr empty; a node argument refused) | `tests/bash/test_talos_run.sh` |
+| Unit | `scripts/talos-run.sh` with a fake talosctl that records argv: apply of all nodes and of one (by hostname and by address), upgrade, upgrade-k8s default and explicit, upgrade-k8s on a worker refused, unknown node refused, stop at the first failure, `image-url` (stdout is exactly one line, the URL; stderr empty; a node argument refused; with no `clusterconfig/` it prints the URL) | `tests/bash/test_talos_run.sh` |
 | Unit | `check.sh` against fakes (exists, unchanged) | `tests/bash/test_talos_drift.sh` |
 | Integration | real talosctl: render, `validate --mode metal`, invariants, negative cases, equivalence (task 1 to 3) | CI job `talos` |
 | Live, read-only | task 1 dry-runs and `talosctl version`; the first `talos-drift` run after the switch | task 1 PR body; acceptance 13 |
 
 ## Sequencing with 2026-12-24
+
+The 2026-12-24 windows did not run (disk-pressure incident, #3041). Node
+work runs from 2026-12-28: the kubelet image GC apply (#3041), tuppr to
+v1.14.9, Talos 1.15.0 (phase (b) here), Kubernetes 1.38. The signals below
+are read in that runbook's pre-flight.
 
 On main by 2026-12-24 07:00Z: tasks 1, 2 and 3, each merged with
 `scripts/pr-merge.sh` on green `ci`. Nothing in them reaches a node. After
@@ -822,10 +852,11 @@ new generator and talosctl v1.15.0. Signals for the 08:00Z go/no-go:
    `talos_config_drift_last_success_timestamp_seconds` is after 05:40Z.
 3. `talos_config_drift{node}` per node equals task 1's dry-run result: 1
    while the nodes run v1.14.8 and main says v1.14.9.
-4. #2858 is open, unmerged and red on `talos` (`no Kubernetes range for
-   Talos 1.15` once rebased on the switch, talhelper's refusal before),
-   and `TalosUpgrade/cluster` still targets v1.14.9. It stays red until
-   the phase (b) commit.
+4. #2858 is open, unmerged and red on `talos`, and `TalosUpgrade/cluster`
+   still targets v1.14.9. #2858 is not rebased automatically
+   (`rebaseWhen: conflicted`; renovate-next skips drafts and
+   `no-automerge`). Its latest `talos` run keeps talhelper's refusal until
+   phase (b) ticks its rebase box. It stays red until the phase (b) commit.
 
 If tasks 1 to 3 are not merged by then, Talos 1.15 is a no-go. The Talos
 PR cannot pass `ci` with talhelper. Tasks 4 and 5 wait until after the
