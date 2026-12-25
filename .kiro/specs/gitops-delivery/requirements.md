@@ -55,10 +55,18 @@ to deploy", so that merging needs no person.
    0 required approvals; up-to-date branches (`strict`) are not required
    for now ([decisions.md](../../../docs/decisions.md#merging-without-an-up-to-date-branch)).
    (`gh api repos/ned-si/homelab/branches/main/protection`)
-2. THE `ci` check SHALL aggregate the jobs `lint`, `render`, `tests`,
-   `promtool`, `alertmanager`, `security`, `talos`, `talos-upgrade`,
-   `pr-metadata` and `preprod`.
-   (`.github/workflows/ci.yaml`)
+2. THE `ci` check SHALL need every other job of `.github/workflows/ci.yaml`
+   (`scope`, `lint`, `render`, `tests`, `promtool`, `alertmanager`,
+   `security`, `talos`, `talos-upgrade`, `pr-metadata`, `preprod`, `site`,
+   `dashboard`, `techradar`, `drumcharts`, `portal`, `jamulus`, `esphome`),
+   keep the job id `ci` with no `name:` and `if: ${{ always() }}`, and pass
+   only when each job succeeded or was skipped because `scope` succeeded
+   and wrote `false` for it, or is `pr-metadata` off a pull request, or
+   `talos-upgrade` without a planned rehearsal; a failed `scope` only
+   warns, because every job then ran. (`tests/test_ci_workflow.py`:
+   `test_ci_needs_every_job`, `test_ci_loop_matches_needs`,
+   `test_ci_accepts_a_skip_only_when_scope_ruled_it_out`; the context `ci`
+   in `gh api repos/ned-si/homelab/branches/main/protection`)
 3. WHEN a pull request is merged by hand, THE merge SHALL go through
    `scripts/pr-merge.sh`, which turns on GitHub auto-merge (squash) on a
    green `ci`, requested inside the merge lock.
@@ -106,6 +114,65 @@ to deploy", so that merging needs no person.
    rulesets. (`gh api repos/ned-si/homelab`, `gh api
    repos/ned-si/homelab/rulesets`; restore:
    [decisions.md](../../../docs/decisions.md#squash-merge))
+10. WHEN a pull request runs, THE `scope` job SHALL run the base's
+    `scripts/ci/ci_scope.py` (from `HEAD^1` of the merge commit, never the
+    head's) on `git diff --no-renames HEAD^1 HEAD`, give each path the
+    union of the rules it matches and write `true` or `false` for each of
+    its 13 scopes; each scoped job (`tests`, `promtool`, `alertmanager`,
+    `talos`, `preprod`, `site`, `dashboard`, `techradar`, `drumcharts`,
+    `portal`, `jamulus`, `esphome`) SHALL need `scope` and run unless its
+    output is exactly `false`, `talos-upgrade` SHALL follow `talos`, and
+    the kubeconform and Kyverno steps of `render` SHALL follow the
+    `manifests` scope. What each change runs:
+    [docs/testing.md](../../../docs/testing.md#path-scoping).
+    (`tests/test_ci_scope.py`; `tests/test_ci_workflow.py`:
+    `test_scope_step_runs_the_base_rules`,
+    `test_scoped_jobs_run_unless_scope_rules_them_out`,
+    `test_render_always_runs_and_gates_kubeconform_and_kyverno`)
+11. WHEN the event is not `pull_request`, a changed path is a shared input
+    (`.github/`, `scripts/ci/`, `scripts/lib/`, `ci/`, `Taskfile.yml`,
+    `.pre-commit-config.yaml`, the renderers and the scripts CI runs) or
+    matches no rule, the file list is empty, git fails or the script
+    raises, THEN every scope SHALL be `true`, written to `$GITHUB_OUTPUT`
+    in one write, with a `::warning::` for an unknown path, an empty list
+    or an error, and exit 0; WHEN the base has no `ci_scope.py`, the script
+    fails or the `scope` job fails, THEN every scoped job SHALL run, because
+    a missing output is not `false`. (`tests/test_ci_scope.py`;
+    `tests/test_ci_workflow.py`: `test_scope_step_runs_the_base_rules`,
+    `test_scoped_jobs_run_unless_scope_rules_them_out`)
+12. `lint`, `security` and `pr-metadata` SHALL NOT need `scope`: `lint` and
+    `security` run on every run and `pr-metadata` on every pull request;
+    `render` SHALL run on every run with its render and repository-policy
+    steps ungated. (`tests/test_ci_workflow.py`:
+    `test_scoped_jobs_run_unless_scope_rules_them_out`,
+    `test_render_always_runs_and_gates_kubeconform_and_kyverno`)
+13. THE scope SHALL be no narrower than the checks' own filters: every
+    tracked path that the change filter of
+    `scripts/ci/{site,dashboard,techradar,drumcharts,portal,jamulus,esphome}-check.sh`
+    matches, every path the Talos plan of
+    `scripts/ci/talos-upgrade-rehearsal.sh` diffs, every repository path a
+    test in `tests/` reads and every PrometheusRule SHALL run that job or
+    everything; every `scripts/` path CI runs SHALL be a shared input or
+    have its own rule; every tracked path no rule matches SHALL be a
+    top-level file or under `.zap/`; and the 7 check scripts SHALL run with
+    `--all` in `ci.yaml`. (the `test_guard_*` tests in
+    `tests/test_ci_scope.py`; `tests/test_ci_workflow.py`:
+    `test_check_scripts_check_everything`)
+14. WHEN no `push` or `workflow_dispatch` run of `ci` on `main` was created
+    in the last 24 hours (any status), THE workflow `ci-nightly` SHALL
+    dispatch `ci.yaml` on `main`, else dispatch nothing; WHEN `gh` fails,
+    IT SHALL fail and dispatch nothing. IT SHALL trigger daily at 01:41
+    UTC, by hand and after each `renovate-next` run on `main`, skip
+    without a runner the `renovate-next` runs that a `workflow_run`
+    started, and have `permissions: {}` at the top and only
+    `contents: read` and `actions: write` on its job.
+    (`scripts/ci/ci-nightly.sh`, `tests/bash/test_ci_nightly.sh`;
+    `tests/test_ci_workflow.py`: `test_ci_nightly_workflow_dispatches_ci_only`)
+15. `python3 scripts/ci/ci_scope.py --base <rev> --head <rev> --explain`
+    SHALL print each scope, run or skip, with up to three files that
+    triggered it, or `everything: <reason>`; THE `scope` job SHALL write
+    the same table to its step summary. (the `test_cli_*` tests in
+    `tests/test_ci_scope.py`)
 
 ### Requirement 3: Dependencies stay current on their own
 

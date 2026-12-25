@@ -70,3 +70,7 @@ Wave 3 put Kyverno in the cluster ([security](../security/requirements.md) Requi
       restart on every `ci` run. [2.6-2.9, 3.7, 3.8] (change spec
       [merge-through-github-queue](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/merge-through-github-queue/), #1870,
       #1871, #1882, #1884, #2097)
+- [x] 29. Path-scoped CI: a pull request runs only the jobs its change can
+      affect, judged by the base's rules and failing closed, with a daily
+      full run on `main`. [2.2, 2.10-2.15] (#2963; #2969, #2977, #3046,
+      #3054)
