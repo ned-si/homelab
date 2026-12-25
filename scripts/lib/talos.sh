@@ -12,7 +12,7 @@
 
 # Kubernetes minors each Talos minor supports (the support matrix). A new
 # Talos minor's entry lands in the PR that bumps talosVersion (docs/talos.md).
-TALOS_K8S_RANGES="1.14:1.33-1.37"
+TALOS_K8S_RANGES="1.14:1.33-1.37 1.15:1.33-1.38"
 
 TALOS_PROG=${TALOS_PROG:-talos}
 
