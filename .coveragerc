@@ -11,6 +11,8 @@ omit = tests/*
 patch = subprocess
 parallel = true
 relative_files = true
+# The xdist controller only hands out tests; its workers measure.
+disable_warnings = no-data-collected
 
 [report]
 # The script directories have no __init__.py; count files no test imports.

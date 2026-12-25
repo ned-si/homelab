@@ -500,7 +500,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$COVERAGE_FILE")"
-          python -m coverage run -m pytest -q -p no:cacheprovider tests
+          # One xdist worker per CPU; worksteal evens out the slow o11y-compare tests.
+          python -m coverage run -m pytest -q -p no:cacheprovider -n auto --dist worksteal tests
 
       - name: Coverage (Python)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
