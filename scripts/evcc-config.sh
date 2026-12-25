@@ -33,7 +33,8 @@ check() {
   need sops
   need docker
   local image work
-  image=$(sed -n 's/^ *image: \(evcc\/evcc:[^ ]*\)$/\1/p' "$deployment")
+  # The first match is evcc's; wait-config uses the same image (tests/test_evcc.py).
+  image=$(sed -n 's/^ *image: \(evcc\/evcc:[^ ]*\)$/\1/p' "$deployment" | head -n 1)
   [ -n "$image" ] || fail "no evcc image in $deployment"
   docker info >/dev/null 2>&1 || fail "the Docker daemon is not running (open -a Docker)"
   # shellcheck disable=SC1091

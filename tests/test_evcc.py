@@ -357,6 +357,9 @@ def test_config_revision_follows_every_edit():
     assert config["secretName"] == "evcc-config"
     assert {"key": "revision", "path": "revision"} in config["items"]
     (wait,) = spec["initContainers"]
+    (evcc,) = spec["containers"]
+    # scripts/evcc-config.sh check runs the first evcc/evcc image in the file.
+    assert wait["image"] == evcc["image"]
     env = {e["name"]: e for e in wait["env"]}
     assert env["REVISION"]["valueFrom"]["fieldRef"]["fieldPath"] == f"metadata.annotations['{REVISION}']"
     assert {"name": "config", "mountPath": "/etc/evcc", "readOnly": True} in wait["volumeMounts"]
