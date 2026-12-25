@@ -64,8 +64,9 @@ env:
   TRIVY_SHA256: 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
   KUBE_LINTER_VERSION: v0.8.3
   KUBE_LINTER_SHA256: 1a6d8419b11971372971fdbc22682b684ebfb7cf1c39591662d1b6ca736c41df
-  KYVERNO_VERSION: v1.19.1
-  KYVERNO_SHA256: b38228f367fc0fdc2b08f4c83ea50ac5f16c60ff8d62d76a66157c33c47b70ae
+  # The cluster's Kyverno release (infrastructure/kyverno/values.yaml).
+  KYVERNO_VERSION: v1.20.0
+  KYVERNO_SHA256: 06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2
   # HELM_DARWIN_SHA256 pins the macOS archive scripts/lib/helm_pin.sh runs for
   # the local renders (the ci-render pre-push hook).
   HELM_VERSION: v3.22.0
