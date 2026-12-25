@@ -43,6 +43,12 @@ data:
     The two permission passes are skipped while the group `readers` does not
     exist. Correspondent and document names are never logged.
 
+    `--orphan-grants <db.sqlite3>` only deletes the `readers` view grants on
+    documents that no longer exist, neither live nor in the trash, and logs the
+    count. Paperless keeps object permissions when it purges a document, and
+    its API cannot list them, so this pass opens the database file; the nightly
+    Job runs it first, in an init container on the Paperless volume.
+
     Before any change it lints the configuration (quoted phrases, no keyword in
     two document types) and waits up to 10 minutes for `/api/`. Connection errors
     and 5xx answers are retried three times; any 4xx fails at once.
@@ -62,6 +68,7 @@ data:
     import json
     import os
     import re
+    import sqlite3
     import sys
     import time
     import urllib.error
@@ -614,6 +621,35 @@ data:
         return changes, ownerless_check(docs, correspondents, log)
 
 
+    # The trash keeps its rows in documents_document (deleted_at set), so NOT IN
+    # spares trashed documents. Group, permission and content type by name.
+    ORPHAN_GRANTS = """
+    DELETE FROM guardian_groupobjectpermission
+    WHERE group_id IN (SELECT id FROM auth_group WHERE name = :group)
+      AND content_type_id IN (SELECT id FROM django_content_type
+                              WHERE app_label = 'documents' AND model = 'document')
+      AND permission_id IN (SELECT p.id FROM auth_permission p
+                            JOIN django_content_type t ON t.id = p.content_type_id
+                            WHERE p.codename = 'view_document'
+                              AND t.app_label = 'documents' AND t.model = 'document')
+      AND object_pk NOT IN (SELECT CAST(id AS TEXT) FROM documents_document)
+    """
+
+
+    def orphan_grant_pass(db_path: str, log: Callable[[str], None] = print) -> int:
+        """Delete the `readers` view grants left on purged documents (#2096)."""
+        # mode=rw: a missing database is an error, not a new empty file. The
+        # timeout waits out a write lock held by Paperless.
+        con = sqlite3.connect(f"file:{db_path}?mode=rw", uri=True, timeout=30)
+        try:
+            with con:
+                removed = con.execute(ORPHAN_GRANTS, {"group": READERS}).rowcount
+        finally:
+            con.close()
+        log(f"orphan grants removed: {removed}")
+        return removed
+
+
     def run(client: Client, config: dict, nightly_mode: bool, log: Callable[[str], None] = print,
             members: dict | None = None) -> int:
         members = members or {}
@@ -662,7 +698,16 @@ data:
         parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
         parser.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "paperless.json"))
         parser.add_argument("--nightly", action="store_true", help="also run the document passes")
+        parser.add_argument("--orphan-grants", metavar="DB",
+                            help="only delete readers grants on purged documents in this SQLite file")
         args = parser.parse_args(argv)
+        if args.orphan_grants:
+            try:
+                orphan_grant_pass(args.orphan_grants)
+            except sqlite3.Error as exc:
+                print(f"paperless-apply: FAILED: orphan grants: {exc}", file=sys.stderr)
+                return 1
+            return 0
         with open(args.config, encoding="utf-8") as fh:
             config = json.load(fh)
         try:
@@ -779,5 +824,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: paperless-apply-mf692b426c
+  name: paperless-apply-t2cdt2gd8d
   namespace: paperless

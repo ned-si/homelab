@@ -8,7 +8,9 @@
 # for /api/ and retries 5xx. paperless-apply-nightly adds `--nightly`:
 # `Retain until`, the `readers` view on the editors' documents and
 # correspondents, and the ownerless count, which fails the Job when it is
-# not 0 (docs/paperless.md "The household rule").
+# not 0 (docs/paperless.md "The household rule"). Its init container first
+# deletes the `readers` grants Paperless leaves on purged documents, from the
+# database file: the API cannot see them (#2096).
 #
 # Both use the `automation` user's token (`paperless-automation`,
 # docs/secrets.md). The Secrets are optional volumes: on a first deploy they
@@ -112,12 +114,47 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          # The init container shares the RWO volume `paperless-data` with
+          # the paperless pod, so the Job must be co-scheduled.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: paperless
+                  topologyKey: kubernetes.io/hostname
           securityContext:
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
             seccompProfile:
               type: RuntimeDefault
+          initContainers:
+            # No token here, and the apply container gets no database.
+            - name: orphan-grants
+              # renovate: datasource=docker depName=python
+              image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+              command: ["python3", "-u", "/app/apply.py", "--orphan-grants", "/data/db.sqlite3"]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              # The database belongs to the paperless user (1000).
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: data
+                  mountPath: /data
           containers:
             - name: apply
               # renovate: datasource=docker depName=python
@@ -161,3 +198,6 @@ spec:
             - name: members
               secret:
                 secretName: paperless-config
+            - name: data
+              persistentVolumeClaim:
+                claimName: paperless-data
