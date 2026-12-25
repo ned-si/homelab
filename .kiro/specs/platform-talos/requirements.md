@@ -24,9 +24,20 @@ Non-goals:
 
 ## Glossary
 
-- **Render**: the machine configs `scripts/talos-genconfig.sh` writes to
-  `talos/clusterconfig/` from `talos/talconfig.yaml`, `talos/patches/` and the
-  sealed `talos/talsecret.sops.yaml`.
+- **Render**: the four machine configs and `talosconfig` that
+  `scripts/talos-genconfig.sh` writes to `talos/clusterconfig/`: per node, the
+  base patched with talosctl from the bundle, the versions, the node patch and
+  the patch lists of `talos/talconfig.yaml`.
+- **Base**: `talos/base/controlplane.yaml` and `talos/base/worker.yaml`, the
+  machine config the cluster was built with, without secrets, versions or node
+  values. Never edited by hand.
+- **Node patch**: `talos/nodes/<hostname>.yaml`, the values that differ
+  between nodes.
+- **Bundle**: the Talos secrets bundle: the sealed `talos/talsecret.sops.yaml`,
+  `talosctl gen secrets` output (CI) or `talosctl gen secrets
+  --from-controlplane-config` output (the drift check).
+- **Range table**: `TALOS_K8S_RANGES` in `scripts/lib/talos.sh`, the
+  Kubernetes minors each Talos minor supports.
 - **Rollout**: tuppr applying a merged version to the nodes, one at a time.
 
 ## Requirements
@@ -41,16 +52,65 @@ that a node can be rebuilt from the repository alone.
 1. THE machine configs SHALL be generated only from `talos/`; the generated
    files and `talosconfig` SHALL stay git-ignored. (CI job `talos`,
    `scripts/ci/talos-validate.sh`, check `git-ignore rules`.)
-2. WHEN a pull request changes `talos/`, THE `talos` job SHALL validate every
+2. THE generator SHALL render each node as its role's base patched by
+   `talosctl machineconfig patch` with, in this order, the secrets from the
+   bundle, the versions, the node patch, `patches` and, on control planes,
+   `controlPlane.patches`, using only talosctl, mikefarah yq v4, sops (for a
+   sealed bundle) and POSIX tools. (`scripts/talos-genconfig.sh`;
+   `tests/bash/test_talos_lib.sh` cases `patches` and `controlPlane.patches:
+   in order`, `yq is mikefarah's`, `yq is v4`)
+3. WHEN a pull request changes `talos/`, THE `talos` job SHALL validate every
    render with `talosctl validate --mode metal` and check the invariants:
-   3 control planes and 1 worker, the pinned Image Factory schematic, the VIP
-   on control planes only, kube-proxy and Flannel off, the panic sysctls and
-   the metrics bind addresses. (`talos-validate.sh`)
-3. THE render SHALL succeed with workload isolation both off and on, and the
+   3 control planes and 1 worker; the installer image with `schematicID`; the
+   kubelet and control plane images at `kubernetesVersion`; one secretbox
+   key, named `key1`, on control planes only; each node's hostname and
+   address; the VIP on control planes only; kube-proxy and Flannel off; the
+   panic sysctls; the metrics bind addresses; none of the documents of
+   `talosctl gen config`'s own layout (`KubeletConfig`,
+   `UnattendedInstallConfig`, `VolumeConfig`, `KubeClusterConfig`,
+   `DiscoveryIdentityConfig`); no `${` left. (`talos-validate.sh`, checks
+   `talosctl validate --mode metal <file>` and `invariants checked`)
+4. THE render SHALL succeed with workload isolation both off and on, and the
    cluster SHALL run with it off so iSCSI volumes mount. (`talos-validate.sh`,
-   two `genconfig` passes)
-4. THE API endpoint `https://192.168.1.11:6443` SHALL be held by Talos itself
+   two `genconfig` passes and `WORKLOAD_ISOLATION rejects values other than
+   true|false`)
+5. THE API endpoint `https://192.168.1.11:6443` SHALL be held by Talos itself
    (`Layer2VIPConfig`), with no kube-vip. (`talos-validate.sh` VIP invariant)
+6. THE Image Factory schematic ID SHALL be recorded as `schematicID` next to
+   `schematic` in `talos/talconfig.yaml`, and CI SHALL fail unless it is the
+   sha256 of the schematic in the Factory's canonical form.
+   (`talos-validate.sh`, checks `schematicID is the hash of .schematic` and
+   `schematic binding negative: a one-character change breaks it`)
+7. IF `kubernetesVersion` is outside the range of `talosVersion`'s minor in
+   the range table, or that minor has no entry, THEN the generator SHALL fail
+   and name the range and the support matrix; the table's highest Talos
+   minor SHALL be `talosVersion`'s, so a new minor's entry lands only in the
+   pull request that bumps `talosVersion`.
+   (`test_talos_lib.sh` range cases; `talos-validate.sh`, checks `range
+   table`, `range table negative` and both `refusal` lines)
+8. A patch bump of `talosVersion` SHALL change only the installer image line
+   of each render, and one of `kubernetesVersion` only the kubelet image line
+   and, on control planes, the four component image lines.
+   (`talos-validate.sh`, `bump` checks)
+9. THE base and the node patches SHALL hold no key, token or image line, and
+   every node SHALL have one node patch. No secret value SHALL appear in git,
+   a log or an argument list; renders SHALL be mode 0600 and errors SHALL
+   name the field, never the value. (`talos-validate.sh`, check `talos/nodes/
+   has one file per node`; `test_talos_lib.sh` bundle cases `names the
+   field`; gitleaks)
+10. THE generated `talosconfig` SHALL have the context `homelab`, the control
+    planes as endpoints in file order and no default nodes, so every command
+    passes `-n`. (`talos-validate.sh`, check `talosconfig:`)
+11. WITH a sealed bundle, THE generator SHALL find the age identity in
+    `SOPS_AGE_KEY_FILE`, `~/.config/sops/age/keys.txt` or the macOS default
+    (`scripts/lib/sops-age.sh`), and a failing decrypt SHALL leave no
+    output. (`test_talos_lib.sh`, `decrypt` and `render, sops fails` cases)
+12. `task talos:apply`, `talos:upgrade` and `talos:upgrade-k8s` SHALL render
+    first, then run one talosctl command per node in file order through
+    `scripts/talos-run.sh`, stopping at the first failure; `upgrade-k8s`
+    SHALL refuse a worker; `task talos:image-url` SHALL print one line, the
+    disk image URL, with no node and no secrets.
+    (`tests/bash/test_talos_run.sh`)
 
 ### Requirement 2: Upgrades without a person
 
@@ -84,14 +144,19 @@ so that a merged change is never left unapplied.
 #### Acceptance criteria
 
 1. THE CronJob `system-upgrade/talos-drift` SHALL run daily at 05:40 UTC,
-   compare each node's config with main's render by sha256 and push
-   `talos_config_drift{node}`. (`platform/talos-drift/check.sh`)
+   render main with `scripts/talos-genconfig.sh`, ask each node with
+   `talosctl apply-config --dry-run` whether its config differs, and push
+   `talos_config_drift{node}`. (`platform/talos-drift/check.sh`,
+   `tests/bash/test_talos_drift.sh`)
 2. WHEN a node differs from main, THE system SHALL page with
    `TalosConfigDrift`. (`tests/prometheus/talos_drift_test.yaml`)
 3. IF no result arrives for 2 days, THEN THE system SHALL page with
    `TalosDriftCheckStale`. (`tests/prometheus/talos_drift_test.yaml`)
 4. THE check SHALL never hold the age key: it rebuilds the cluster secrets
    from a control plane's config in a memory-backed volume.
+   (`platform/talos-drift/cronjob.yaml`)
+5. THE check SHALL take talosctl and yq from image volumes pinned by digest,
+   with yq last on `PATH` so the bash image keeps its own tools.
    (`platform/talos-drift/cronjob.yaml`)
 
 ### Requirement 4: Disks last and warn early

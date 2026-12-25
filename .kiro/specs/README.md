@@ -118,7 +118,6 @@ Change specs, active:
 | [selinux-enforcing](selinux-enforcing/) | 2026-12-23 | #737 | tasks 1-3: the denial report, the readiness rules and alerts, the CI rehearsal in enforcing mode |
 | [slo-unmeasured-time](slo-unmeasured-time/) | 2026-12-23 | #2260 | tasks 1-3: latency counts unmeasured time as slow, freshness counts a gap past 26 h, then the close |
 | [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 2 (tasks 9-12) once the grid reader and the solar bridge are in; stage 1's handoff: the first flash, the pairing and the supervised control test |
-| [talos-generator-replacement](talos-generator-replacement/) | 2026-12-23 | #2878 | task 5: docs, radar and the close |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [weekly-agent-pass](weekly-agent-pass/) | 2026-12-23 | #727 | tasks 1-4: the docs-facts rule, the wrapper and its agents, a measured trial run, the `WeeklyPassStale` alert |
 
@@ -156,6 +155,7 @@ last commit that had it.
 | [scorecard-hardening](https://github.com/ned-si/homelab/tree/a3e3a8aba7ffb469814f02aa911d9653142cb0b3/.kiro/specs/scorecard-hardening/) | - | 2026-10-26 |
 | [self-hosted-jamulus](https://github.com/ned-si/homelab/tree/30be3b22c3c303072d3a09702aeb3a8ac1de3e01/.kiro/specs/self-hosted-jamulus/) | - | 2026-11-25, the DNS record in #1742 |
 | [site-theme-language](https://github.com/ned-si/homelab/tree/5d206ddd538d2fdec7e3844ee2a0c8bfc360ec83/.kiro/specs/site-theme-language/) | #1662 | 2026-11-27 |
+| [talos-generator-replacement](https://github.com/ned-si/homelab/tree/2e9264e2a1a1c1aa27d54e69cef9e9ad97a1f384/.kiro/specs/talos-generator-replacement/) | #2878 | 2026-12-25 |
 | [tetragon-enforcement](https://github.com/ned-si/homelab/tree/a5b7257fe8c2cb716d0cb07460395e0f3cda3efe/.kiro/specs/tetragon-enforcement/) | #2022 | 2026-12-22 |
 | [wave3-network-logs](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-network-logs/) | - | 2026-11-02 |
 | [wave3-reliability](https://github.com/ned-si/homelab/tree/a1f2fb705056a6d6ab51d40afdab99dfaaaa5dbb/.kiro/specs/wave3-reliability/) | - | 2026-10-16 |

@@ -387,9 +387,9 @@ entries:
   - name: talhelper
     quadrant: tools
     ring: hold
-    reason: "Archived upstream on 2026-08-26 and refuses Talos 1.15; talosctl patches are to replace it, spec of 2026-12-23."
-    reason_fr: "Archivé en amont le 2026-08-26 et refuse Talos 1.15 ; des *patches* talosctl doivent le remplacer, spec du 2026-12-23."
-    link: "#2878"
+    reason: "Archived upstream in 2026-08 and refused Talos 1.15; the machine configs are a fixed base patched with talosctl."
+    reason_fr: "Archivé en amont en 2026-08 et refusait Talos 1.15 ; les configs machine sont une base figée, *patchée* avec talosctl."
+    link: "docs/talos.md#why-it-is-like-this"
     moved: down
   - name: topf
     quadrant: tools

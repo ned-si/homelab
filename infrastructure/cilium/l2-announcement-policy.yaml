@@ -1,5 +1,5 @@
 # ARP announcements for LoadBalancer IPs from every node. The API VIP is
-# announced by Talos (`vip` in talos/talconfig.yaml).
+# announced by Talos (`Layer2VIPConfig` in talos/nodes/).
 ---
 apiVersion: cilium.io/v2alpha1
 kind: CiliumL2AnnouncementPolicy

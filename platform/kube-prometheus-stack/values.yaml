@@ -3,7 +3,7 @@
 # from grafana.ini (rendered into a ConfigMap).
 #
 # Talos: no kube-proxy, so no kube-proxy ServiceMonitor. The controller-manager
-# and scheduler bind 0.0.0.0 (talos/talconfig.yaml). etcd is a Talos service
+# and scheduler bind 0.0.0.0 (talos/patches/controlplane-metrics.yaml). etcd is a Talos service
 # and Argo CD does not sync Endpoints, so routes/etcd-scrape.yaml scrapes it;
 # `kubeEtcd` stays on for the chart's etcd rules.
 kubeProxy:
