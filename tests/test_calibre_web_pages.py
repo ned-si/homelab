@@ -11,6 +11,8 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import time
+import types
 import zipfile
 import pytest
 from conftest import REPO
@@ -402,7 +404,9 @@ def unreadable(mod, monkeypatch):
         return real(db, book)
     monkeypatch.setattr(mod, "cbz_of", cbz_of)
     monkeypatch.setattr(mod, "READ_WAITS", (0, 0, 0))
-    monkeypatch.setattr(mod.time, "sleep", waits.append)
+    # The module's own `time`: patching time.sleep itself also records the polls of
+    # subprocess.run(timeout=...) waiting for the calibredb stub.
+    monkeypatch.setattr(mod, "time", types.SimpleNamespace(**{**vars(time), "sleep": waits.append}))
     return fails, waits
 
 
