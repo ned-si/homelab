@@ -238,14 +238,28 @@ def test_auto_rollback_gates_only_the_reverted_version_2788(dep, pkg, current, v
     assert nxt == effective(newValue=later, **d) and nxt["automerge"] is True
 
 
+# Its own config, not renovate.json5: a revert PR adds a gate to that file (#3017).
+GATELESS = """{
+  packageRules: [
+    {
+      description: 'Not a gate',
+      matchDepNames: ['foo'],
+      automerge: true,
+    },
+    // auto-rollback: review gates go above this line
+  ],
+}
+"""
+
+
 def test_auto_rollback_gate_is_lifted_cleanly_2788():
     # Lifting the last gate gives the file back as it was; a second gate of the same version replaces the first.
-    text = CONFIG.read_text()
-    one = gate("docker.io/foo/bar 1.2.4\nfoo 2.0.0")
+    text = GATELESS
+    one = gate("docker.io/foo/bar 1.2.4\nfoo 2.0.0", config=text)
     two = gate("docker.io/foo/bar 1.2.4", issue="43", config=one)
     gates = subprocess.run(["bash", "-c", ". scripts/lib/auto_rollback.sh && ar_gates"], cwd=REPO, input=two,
-                           capture_output=True, text=True, check=True).stdout.split("\n")
-    assert gates[:2] == [f"42 {'0' * 40} foo 2.0.0", f"43 {'0' * 40} docker.io/foo/bar 1.2.4"]
+                           capture_output=True, text=True, check=True).stdout.splitlines()
+    assert gates == [f"42 {'0' * 40} foo 2.0.0", f"43 {'0' * 40} docker.io/foo/bar 1.2.4"]
     lifted = subprocess.run(["bash", "-c", '. scripts/lib/auto_rollback.sh && ar_drop_gates "$@"', "x",
                              "auto-rollback gate: docker.io/foo/bar 1.2.4, review #43'",
                              "auto-rollback gate: foo 2.0.0, review #42'"],
