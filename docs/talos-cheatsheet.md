@@ -83,7 +83,8 @@ Expected: a `Client` and a `Server` block, both on `talosVersion`.
 
 ### Config changes
 
-1. Edit `talos/talconfig.yaml` or a file in `talos/patches/`, open a PR. The
+1. Edit `talos/talconfig.yaml`, a node patch in `talos/nodes/` or a file in
+   `talos/patches/`, open a PR. The
    `talos` CI job renders and validates every node's config
    ([talos.md](talos.md#validation)).
 2. After the merge, from an up-to-date `main`:
@@ -224,7 +225,8 @@ control plane that is reset and has no etcd data.
 ### Adding or replacing a node
 
 Nodes are stateless: volumes are iSCSI and NFS on the NAS. A new node first
-needs an entry in `nodes:` in `talconfig.yaml` (PR, merge, `task talos:genconfig`).
+needs an entry in `nodes:` in `talconfig.yaml` and a node patch
+`talos/nodes/<hostname>.yaml` (PR, merge, `task talos:genconfig`).
 To replace one:
 
 1. Control plane only: `talosctl -n <healthy-cp-ip> etcd members`, then

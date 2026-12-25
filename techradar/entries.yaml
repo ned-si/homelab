@@ -349,11 +349,11 @@ entries:
     link: "#1675"
   - name: talosctl config patches
     quadrant: tools
-    ring: assess
-    reason: "Chosen on 2026-12-23 to replace talhelper: byte-identical configs on all four nodes, with a binary already pinned everywhere."
-    reason_fr: "Choisi le 2026-12-23 pour remplacer talhelper : des configs identiques à l'octet sur les quatre *nodes*, un binaire déjà épinglé partout."
-    link: "#2878"
-    moved: new
+    ring: trial
+    reason: "Since 2026-12-25 the machine configs are a fixed base patched with talosctl: identical on all four nodes, one binary already pinned."
+    reason_fr: "Depuis le 2026-12-25 : une base figée *patchée* avec talosctl, des configs identiques sur les quatre *nodes*, un binaire déjà épinglé."
+    link: "docs/talos.md#why-it-is-like-this"
+    moved: up
   - name: AWS CERT incident response agent
     quadrant: tools
     ring: assess
@@ -387,9 +387,9 @@ entries:
   - name: talhelper
     quadrant: tools
     ring: hold
-    reason: "Archived upstream on 2026-08-26 and refuses Talos 1.15; talosctl patches are to replace it, spec of 2026-12-23."
-    reason_fr: "Archivé en amont le 2026-08-26 et refuse Talos 1.15 ; des *patches* talosctl doivent le remplacer, spec du 2026-12-23."
-    link: "#2878"
+    reason: "Archived upstream in 2026-08 and refused Talos 1.15; the machine configs are a fixed base patched with talosctl."
+    reason_fr: "Archivé en amont en 2026-08 et refusait Talos 1.15 ; les configs machine sont une base figée, *patchée* avec talosctl."
+    link: "docs/talos.md#why-it-is-like-this"
     moved: down
   - name: topf
     quadrant: tools

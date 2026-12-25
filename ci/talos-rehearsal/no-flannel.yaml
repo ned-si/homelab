@@ -1,6 +1,6 @@
 # CI rehearsal only (scripts/ci/talos-upgrade-rehearsal.sh): `talosctl cluster
-# create` adds Flannel; the cluster runs Cilium, like cniConfig `none` in
-# talos/talconfig.yaml.
+# create` adds Flannel; the cluster runs Cilium, and talos/base/ has no
+# KubeFlannelCNIConfig.
 apiVersion: v1alpha1
 kind: KubeFlannelCNIConfig
 $patch: delete

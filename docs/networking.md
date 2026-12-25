@@ -129,8 +129,9 @@ and `NodeDmaZoneLow` are INFO alerts on the Alerts dashboard.
 
 ## Kubernetes API VIP
 
-Talos holds `192.168.1.11:6443` itself: `vip.ip` on each control plane's
-interface in [`talos/talconfig.yaml`](../talos/talconfig.yaml). One control
+Talos holds `192.168.1.11:6443` itself: a `Layer2VIPConfig` document in each
+control plane's node patch, `talos/nodes/<hostname>.yaml`
+([talos.md](talos.md#layout)). One control
 plane, elected through etcd, carries the address and answers ARP for it; when
 it goes down, another takes it within seconds. Without etcd quorum there is no
 VIP. `talosctl` talks to the node IPs, not the VIP
