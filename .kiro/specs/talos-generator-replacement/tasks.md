@@ -116,7 +116,7 @@ Each PR body names the model and effort that wrote it.
 
       [4.2; acceptance 12, 14, 16]
 
-- [ ] 3. The switch: the generator, the CI job and the CronJob together.
+- [x] 3. The switch: the generator, the CI job and the CronJob together (#3074).
       **Areas:** `scripts/`, `scripts/ci/`, `.github/`, `ci/`, `platform/`,
       `deploy/`, `talos/`, `Taskfile.yml`, `docs/`, `README.md`,
       `.kiro/steering/`, `.sops.yaml`, `tests/`. **Model:**
