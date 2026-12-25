@@ -51,6 +51,8 @@ TIMEOUT, BMC_TIMEOUT = 5, 10
 # An API server answers 429 while it re-initialises a CRD's storage and
 # times out under a slow etcd (cp-3, 2026-12-13): a GET gets one more try.
 # Errno -3 is EAI_AGAIN, a DNS lookup that timed out (2026-12-24 23:32Z).
+# The pushes and the etcd reads get the same try: a busy cp-2 timed out
+# both (2026-12-25 14:14Z), failing the run and reading etcd as down.
 RETRY_GETS, RETRY_GAP = 1, 2
 RETRYABLE = re.compile(r"HTTP (429|5\d\d)$|timed out|\[Errno -3\]")
 # tuppr phases in which it touches no node. In HealthChecking it waits for
@@ -300,14 +302,20 @@ def http_json(url, method="GET", body=None, token=True, ctx=None, raw=False):
     return text if raw else json.loads(text)
 
 
-def kube(path, method="GET", body=None):
+def retried(call):
     for attempt in range(RETRY_GETS + 1):
         try:
-            return http_json(KUBE + path, method, body)
+            return call()
         except Error as e:
-            if method != "GET" or attempt == RETRY_GETS or not RETRYABLE.search(str(e)):
+            if attempt == RETRY_GETS or not RETRYABLE.search(str(e)):
                 raise
             time.sleep(RETRY_GAP)
+
+
+def kube(path, method="GET", body=None):
+    if method != "GET":
+        return http_json(KUBE + path, method, body)
+    return retried(lambda: http_json(KUBE + path))
 
 
 def etcd_reads(views):
@@ -319,7 +327,7 @@ def etcd_reads(views):
             continue
         base = override.get(v["name"], APISERVER.format(ip=v["ip"]))
         try:
-            out[v["name"]] = http_json(base + "/readyz/etcd", raw=True).strip() == "ok"
+            out[v["name"]] = retried(lambda: http_json(base + "/readyz/etcd", raw=True)).strip() == "ok"
         except Error as e:
             print(f"etcd check {v['name']}: {e}", flush=True)
             out[v["name"]] = False
@@ -442,13 +450,18 @@ def push(method, group, text):
         return True
     req = urllib.request.Request(f"{PUSHGATEWAY}/metrics/job/{group}", data=text.encode(), method=method,
                                  headers={"Content-Type": "text/plain; version=0.0.4"})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            if 200 <= r.status < 300:
-                return True
-            why = f"HTTP {r.status}"
-    except OSError as e:
-        why = str(e)
+    for attempt in range(RETRY_GETS + 1):
+        if attempt:
+            time.sleep(RETRY_GAP)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                if 200 <= r.status < 300:
+                    return True
+                why = f"HTTP {r.status}"
+        except OSError as e:
+            why = str(e)
+        if not RETRYABLE.search(why):
+            break
     print(f"WARNING push {group}: {why}", flush=True)
     return False
 
