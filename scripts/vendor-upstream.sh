@@ -67,7 +67,9 @@ sums="$tmp/sums"
 : > "$sums"
 for path in "${files[@]}"; do
   mkdir -p "$tmp/files/$(dirname "$path")"
-  curl -fsSL --retry 3 -m 30 -o "$tmp/files/$path" "$raw/$path"
+  # raw.githubusercontent.com 503s can last over a minute: a failed run
+  # leaves a Renovate PR unrendered.
+  curl -fsSL --retry 6 --retry-delay 10 --retry-max-time 120 -m 30 -o "$tmp/files/$path" "$raw/$path"
   printf '%s  %s\n' "$(sha "$tmp/files/$path")" "$path" >> "$sums"
 done
 # Replace the files only once every download succeeded; controls.yaml and
