@@ -86,7 +86,7 @@ Each PR body names the model and effort that wrote it.
 
       [1.1-1.6, 2.4, 3.2, 3.3, 4.5, 5.1, 5.2; acceptance 1-5, 8, 10, 14, 15]
 
-- [ ] 2. The node commands without `talhelper gencommand`.
+- [x] 2. The node commands without `talhelper gencommand` (#3072).
       **Areas:** `scripts/`, `Taskfile.yml`, `tests/`, `docs/`.
       **Model:** claude-opus-5.5, high (the script acts on the nodes).
 
