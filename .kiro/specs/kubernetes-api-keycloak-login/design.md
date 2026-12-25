@@ -17,7 +17,8 @@ kube-apiserver --discovery, JWKS (NAT loopback)--> auth.lilalala.com
 
 Technology, locked by this design: Kubernetes structured authentication
 (`AuthenticationConfiguration`, rendered by Talos from the
-`KubeAuthenticationConfig` document); a talhelper control-plane patch;
+`KubeAuthenticationConfig` document); a control-plane patch applied by
+`scripts/talos-genconfig.sh`;
 the realm-settings Job (`platform/keycloak/realm/apply.sh`, kcadm) for the
 client; one Kustomize-rendered ClusterRoleBinding; kubelogin v1.36.x on the
 Mac; bash and pytest for the checks.
@@ -61,16 +62,16 @@ configuration:
 
 Decisions:
 
-- **Talos document, talhelper patch.** Talos 1.14 owns the file behind
+- **Talos document, control-plane patch.** Talos 1.14 owns the file behind
   `--authentication-config` through `KubeAuthenticationConfig` and rejects
   `--oidc-*`, `authentication-config` and `anonymous-auth` in
   `KubeAPIServerConfig` `extraArgs` (Talos 1.14 configuration reference,
-  read with `talosctl docs --config` v1.14.8 on 2026-12-23). talhelper
-  3.1.17 parses the document: rendered on 2026-12-23 with throwaway
-  secrets, both a talhelper control-plane patch and a talosctl patch
-  applied after the patch lists produced the same merged
-  document on the control planes, none on the worker, and `talosctl
-  validate --mode metal` passed. It goes in `controlPlane.patches` with
+  read with `talosctl docs --config` v1.14.8 on 2026-12-23).
+  `scripts/talos-genconfig.sh` patches the base's `KubeAuthenticationConfig`
+  with `talosctl machineconfig patch`: rendered on 2026-12-25 with
+  throwaway secrets, the patch produced the merged document with the `jwt`
+  entry on the control planes, none on the worker, and `talosctl validate
+  --mode metal` passed. It goes in `controlPlane.patches` with
   the other Kubernetes component documents (`controlplane-metrics.yaml`).
   Rejected: `--oidc-*` flags, which Talos and the API server refuse
   next to `--authentication-config`.
@@ -261,11 +262,14 @@ Per control plane, in the order `homelab-cp-1`, `homelab-cp-2`,
 
 1. `scripts/maintenance-silence.sh node/<node> 30m "kubernetes OIDC, PR #<n>"`;
    `kubectl cordon <node>` ([talos.md](../../../docs/talos.md#commands)).
-2. Dry run: `(cd talos && talhelper gencommand apply -n <node>
-   --extra-flags=--dry-run)`, run the printed command. Expected: the diff
-   shows only the `jwt` entry, and no reboot is announced.
-3. Try: the same with `--extra-flags='--mode=try --timeout=5m'`. Talos
-   applies the config in memory and reverts by itself after 5 minutes.
+2. Dry run: `talosctl apply-config --talosconfig=talos/clusterconfig/talosconfig
+   -n <ip> -f talos/clusterconfig/homelab-<node>.yaml --dry-run`, `<ip>`
+   the node's address ([talos.md, Nodes](../../../docs/talos.md#nodes)).
+   Expected: the diff shows only the `jwt` entry, and no reboot is
+   announced.
+3. Try: the same command with `--mode=try --timeout=5m` instead of
+   `--dry-run`. Talos applies the config in memory and reverts by itself
+   after 5 minutes.
 4. Within the 5 minutes: `kubectl get --raw /readyz --server
    https://<ip>:6443` prints `ok`; the kube-apiserver mirror pod of the
    node has a new start time and a new `talos.dev/config-file-version`

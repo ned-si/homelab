@@ -12,22 +12,23 @@ a time with `task talos:apply -- <node>`. A Prometheus rule on the
 apiserver's own `apiserver_audit_event_total` keeps the volume in view.
 
 Technology, locked by this design: the Talos 1.14 `KubeAuditPolicyConfig`
-and `KubeAPIServerConfig` documents; talhelper 3.1.17 and
-`scripts/talos-genconfig.sh` as today; kube-apiserver's file backend with
-lumberjack rotation (`--audit-log-*` flags); bash and yq in
-`scripts/ci/talos-validate.sh` and `scripts/ci/talos-upgrade-rehearsal.sh`;
+and `KubeAPIServerConfig` documents; `scripts/talos-genconfig.sh` as
+today; kube-apiserver's file backend with lumberjack rotation
+(`--audit-log-*` flags); bash and yq in `scripts/ci/talos-validate.sh` and
+`scripts/ci/talos-upgrade-rehearsal.sh`;
 a PrometheusRule with a promtool test.
 
 ## Where the policy lives
 
 Talos 1.14 moved the policy out of `cluster.apiServer.auditPolicy` into the
 `KubeAuditPolicyConfig` document; the running configs already carry one,
-the default single `Metadata` rule. talhelper 3.1.17 parses both documents:
-a test render on 2026-12-23 with throwaway secrets replaced the default
-rules with the patch's and merged `extraArgs` into `KubeAPIServerConfig`
-next to its `image`, and `talosctl validate --mode metal` accepted the
-result. So the patch goes in `talos/patches/` under `controlPlane.patches`
-with the other control-plane documents (`controlplane-metrics.yaml`).
+the default single `Metadata` rule. `scripts/talos-genconfig.sh` patches
+both documents with `talosctl machineconfig patch`: a test render on
+2026-12-25 with throwaway secrets replaced the default rules with the
+patch's and merged `extraArgs` into `KubeAPIServerConfig` next to its
+`image`, and `talosctl validate --mode metal` accepted the result. So
+the patch goes in `talos/patches/` under `controlPlane.patches` with the
+other control-plane documents (`controlplane-metrics.yaml`).
 
 Rejected: `cluster.apiServer.auditPolicy` in the v1alpha1 document
 (deprecated in 1.14, and the generated configs already hold the new
@@ -321,8 +322,8 @@ exposes no metric for them, and a reader is what the threat model rejects).
 - `KubeAuditPolicyConfig` exists, `omitStages` contains `RequestReceived`.
 - The rendered `configuration.rules` equal the rules in
   `talos/patches/apiserver-audit.yaml` (`yq` compare of both as JSON).
-  This catches a talhelper that appends the patch's rules after Talos's
-  default `Metadata` rule instead of replacing it.
+  This catches a patch merge that appends the patch's rules after
+  Talos's default `Metadata` rule instead of replacing it.
 - Every rule at `Request` or `RequestResponse` has a non-empty `resources`
   list; each entry names a group other than the core group, or names its
   resources; no entry names `secrets`, `serviceaccounts/token`,

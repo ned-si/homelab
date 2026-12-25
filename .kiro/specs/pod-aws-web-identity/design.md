@@ -119,9 +119,9 @@ Rejected:
 
 Talos 1.14 builds `--service-account-issuer` from the cluster's
 `IssuerURL` (the endpoint, `https://192.168.1.11:6443`). It has no merge
-policy for that flag or for `--service-account-jwks-uri`, so
-`cluster.apiServer.extraArgs` overwrites them, and an extra argument
-takes a list. Sources: `control_plane_final.go` and the
+policy for that flag or for `--service-account-jwks-uri`, so the
+`extraArgs` of the `KubeAPIServerConfig` document overwrite them, and an
+extra argument takes a list. Sources: `control_plane_final.go` and the
 `meta.Args` decoder test at `release-1.14`, read 2026-12-23.
 `--api-audiences` is left alone, and stays the old issuer.
 
@@ -131,24 +131,24 @@ A new patch `talos/patches/controlplane-sa-issuer.yaml` is listed under
 Phase A (task 3), accept the new issuer:
 
 ```yaml
-cluster:
-  apiServer:
-    extraArgs:
-      service-account-issuer:
-        - https://192.168.1.11:6443
-        - https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+extraArgs:
+  service-account-issuer:
+    - https://192.168.1.11:6443
+    - https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com
 ```
 
 Phase B (task 4), sign with it:
 
 ```yaml
-cluster:
-  apiServer:
-    extraArgs:
-      service-account-issuer:
-        - https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com
-        - https://192.168.1.11:6443
-      service-account-jwks-uri: https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com/openid/v1/jwks
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+extraArgs:
+  service-account-issuer:
+    - https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com
+    - https://192.168.1.11:6443
+  service-account-jwks-uri: https://ned-si-homelab-cluster-oidc.s3.eu-central-1.amazonaws.com/openid/v1/jwks
 ```
 
 Why two phases: kubelets and in-cluster clients reach whichever
@@ -170,9 +170,9 @@ same across both phases.
 Apply: one control plane at a time, `homelab-cp-1` (192.168.1.247),
 `homelab-cp-2` (.238), then `homelab-cp-3` (.239), with
 `task talos:apply -- <node>` (a talconfig hostname or IP). Each one is cordoned and later uncordoned,
-as [talos.md](../../../docs/talos.md#commands) asks. A `.cluster`
-change applies without a reboot; Talos re-creates the static pod. The
-next node starts after `kubectl get --raw /readyz` returns `ok` and V3
+as [talos.md](../../../docs/talos.md#commands) asks. A
+`KubeAPIServerConfig` change applies without a reboot; Talos re-creates
+the static pod. The next node starts after `kubectl get --raw /readyz` returns `ok` and V3
 or V4 holds on the node just applied.
 
 `scripts/talos-genconfig.sh` applies the document with talosctl, like
@@ -185,9 +185,12 @@ Rejected:
   conflicts with `.cluster.serviceAccount` in v1alpha1 (its
   `V1Alpha1ConflictValidate`). The key would leave the sealed cluster
   secrets for a patch.
-- A `KubeAPIServerConfig` document: talhelper already renders
-  `cluster.apiServer` (the cert SANs). One section is simpler than
-  proving that two documents merge.
+- `cluster.apiServer.extraArgs` in v1alpha1: the base carries a
+  `KubeAPIServerConfig` document, and `talosctl validate --mode metal`
+  refuses both ("kube-apiserver config is already set in v1alpha1 config
+  (.cluster.apiServer)", rendered with `scripts/talos-genconfig.sh` and
+  throwaway secrets on 2026-12-25). The patch merges into that document
+  next to its `image` instead.
 - Changing the cluster endpoint: the endpoint is the API VIP that every
   node and kubeconfig uses.
 - One phase: a token signed by an applied node would be refused by the
