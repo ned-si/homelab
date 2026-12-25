@@ -21,7 +21,7 @@ are the ones pinned in [`talos/talconfig.yaml`](../talos/talconfig.yaml).
   [Image Factory](https://factory.talos.dev) from a schematic. Here: the RK1
   board overlay, `siderolabs/iscsi-tools` (for democratic-csi) and
   `siderolabs/tailscale` (the Talos API on the tailnet), in `talconfig.yaml`
-  under `controlPlane.schematic`.
+  under `schematic`, with its ID in `schematicID`.
 
 ## 2. How this cluster is set up
 

@@ -534,7 +534,7 @@ any of the manifests (`task render`).
 | Value | Where |
 | --- | --- |
 | WAN IP | `infrastructure/external-dns/values.yaml` (`--default-targets`), the only copy |
-| API VIP `192.168.1.11` | `infrastructure/cilium/values.yaml` (`k8sServiceHost`), `bootstrap/variables.tf`, `talos/talconfig.yaml` (`endpoint`, cert SANs, `vip:`) |
+| API VIP `192.168.1.11` | `infrastructure/cilium/values.yaml` (`k8sServiceHost`), `bootstrap/variables.tf`, `talos/base/controlplane.yaml` (`endpoint`, cert SANs), `talos/nodes/homelab-cp-*.yaml` (`Layer2VIPConfig`) |
 | Node addresses | `talos/talconfig.yaml` (`nodes:`) |
 | LoadBalancer pools | `infrastructure/cilium/ip-pools.yaml` |
 | Pinned LoadBalancer IPs | `infrastructure/gateway/gateway.yaml` (`.254`), `apps/theater/qbittorrent.yaml` (`.200`), `apps/syncthing/services.yaml` (`.201`) |

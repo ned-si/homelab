@@ -300,7 +300,7 @@ bump() {
     n_old=$(grep -c '^<' "$d/lines" || true)
     n_new=$(grep -c '^>' "$d/lines" || true)
     n_bad=$(grep -cvE "$4" "$d/lines" || true)
-    n_ver=$( { grep '^>' "$d/lines" || true; } | grep -cv ":$3\$" || true)
+    n_ver=$( { grep '^>' "$d/lines" || true; } | grep -cv ":${3//./\\.}\$" || true)
     if grep -qE '^ +type: controlplane$' "$f"; then want=$5; else want=$6; fi
     if [ "$n_old" -eq "$want" ] && [ "$n_new" -eq "$want" ] && [ "$n_bad" -eq 0 ] && [ "$n_ver" -eq 0 ]; then
       ok "bump $1 ($3): ${f##*/} changes $want image line pair(s)"
