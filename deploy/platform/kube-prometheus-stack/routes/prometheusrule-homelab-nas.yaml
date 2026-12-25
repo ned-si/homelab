@@ -20,12 +20,14 @@ spec:
   - name: homelab.nas.recording
     rules:
     - expr: |
-        truenas_dataset_used_bytes{dataset=~"[^/]+"}
-        / (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+        max by (pool, dataset) (
+          truenas_dataset_used_bytes{dataset=~"[^/]+"}
+          / (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+        )
       record: nas:pool_used:ratio
     - expr: |
-        truenas_dataset_available_bytes{dataset=~"[^/]+"}
-        / -(deriv(truenas_dataset_available_bytes{dataset=~"[^/]+"}[7d]) < 0)
+        max by (pool, dataset) (truenas_dataset_available_bytes{dataset=~"[^/]+"})
+        / -(deriv((max by (pool, dataset) (truenas_dataset_available_bytes{dataset=~"[^/]+"}))[7d:1h]) < 0)
         / 86400
       record: nas:pool_days_until_full
   - interval: 2m

@@ -65,6 +65,54 @@ tests:
         alertname: NASPoolCriticallyFull
         exp_alerts: []
 
+  # The same pool with an exporter restart at 8d: the new pod has one sample.
+  # The projection still fits the whole 7 days (4.5 days to full) and the
+  # alerts keep their pool labels, so their pending time survives the restart.
+  - interval: 1h
+    input_series:
+      - series: 'truenas_dataset_used_bytes{pool="homelab", dataset="homelab", pod="truenas-exporter-a", instance="10.244.0.10:9100"}'
+        values: '7e12+1e10x191'
+      - series: 'truenas_dataset_available_bytes{pool="homelab", dataset="homelab", pod="truenas-exporter-a", instance="10.244.0.10:9100"}'
+        values: '3e12-1e10x191'
+      - series: 'truenas_dataset_used_bytes{pool="homelab", dataset="homelab", pod="truenas-exporter-b", instance="10.244.0.11:9100"}'
+        values: '_x192 8.92e12'
+      - series: 'truenas_dataset_available_bytes{pool="homelab", dataset="homelab", pod="truenas-exporter-b", instance="10.244.0.11:9100"}'
+        values: '_x192 1.08e12'
+    promql_expr_test:
+      - expr: round(nas:pool_days_until_full, 0.1)
+        eval_time: 8d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 4.5
+      - expr: round(nas:pool_used:ratio, 0.001)
+        eval_time: 8d
+        exp_samples:
+          - labels: '{pool="homelab", dataset="homelab"}'
+            value: 0.892
+    alert_rule_test:
+      - eval_time: 8d
+        alertname: NASPoolFillingUp
+        exp_alerts:
+          - exp_labels:
+              pool: homelab
+              dataset: homelab
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolFillingUp.md
+              summary: NAS pool homelab is full in 4.5 days at the current trend
+      - eval_time: 8d
+        alertname: NASPoolNearlyFull
+        exp_alerts:
+          - exp_labels:
+              pool: homelab
+              dataset: homelab
+              severity: warning
+              action: review
+            exp_annotations:
+              runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/NASPoolNearlyFull.md
+              summary: NAS pool homelab is over 80% used
+
   # Shrinking usage: no projection, no alert.
   - interval: 1h
     input_series:
