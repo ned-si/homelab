@@ -48,11 +48,14 @@ the MQTT password and the wall charger's template.
    Argo CD reports the app degraded and the automatic rollback reverts the
    merge.
 4. evcc reads the file only at start. When the sealed file changed,
-   `edit` renames the Secret to `evcc-config-<UTC time>` and points
-   `apps/evcc/deployment.yaml` at it: run `task render` and commit both.
-   The merge then rolls evcc, and the new pod waits until `secrets-apps`
-   has synced the new Secret. `tests/test_evcc.py` fails a sealed edit
-   without the rename. The rollout ends a fast session
+   `edit` sets the Secret's key `revision` and the annotation
+   `homelab.lilalala.com/config-revision` in `apps/evcc/deployment.yaml`
+   to the UTC time: run `task render` and commit both. The merge then
+   rolls evcc, and the init container `wait-config` holds the new pod
+   until `secrets-apps` has synced the Secret
+   ([secrets.md](../secrets.md#a-config-read-only-at-start)).
+   `tests/test_evcc.py` fails a sealed edit without the bump. The rollout
+   ends a fast session
    ([Fast mode and evcc restarts](#fast-mode-and-evcc-restarts)).
 
 Never add devices, meters or vehicles in evcc's UI: they would live in

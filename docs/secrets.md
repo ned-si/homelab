@@ -255,6 +255,35 @@ new value in the password manager.
 | AWS canary key (IAM user `ned-si-homelab-backups-admin`, on a touch or a leak only) | `bootstrap/aws-backup` output `canary_access_key`; in no password manager | `platform/secrets/s3-backup-admin.sops.yaml`, Secret `backup-verify/s3-backup-admin` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`) | A decoy that grants nothing ([canary-tokens.md](runbooks/canary-tokens.md)). New key by hand, the `tofu` workflow refuses a replacement: `scripts/tofu.sh bootstrap/aws-backup apply -replace=aws_iam_access_key.canary`, then `scripts/canary-aws-seal.sh --rotate`, merge, run the `aws-key` drill |
 | CNPG S3 key (IAM user `ned-si-homelab-backups-cnpg`) | `bootstrap/aws-backup` outputs `cnpg_access_key_id`, `cnpg_secret_access_key`; `secrets.local.env` keys `CNPG_S3_ACCESS_KEY_ID`, `CNPG_S3_SECRET_ACCESS_KEY` | `platform/secrets/cnpg-backup-s3.sops.yaml`, Secret `cnpg-backup-s3` (`ACCESS_KEY_ID`, `ACCESS_SECRET_KEY`) in immich, keycloak, mealie, theater, home, seerr | rotate with a new `aws_iam_access_key`, re-seal, then check `ContinuousArchiving` on every cluster |
 
+## A config read only at start
+
+A workload that reads a sealed file only at start keeps the old value after
+a merge that changes only the Secret: the Deployment is unchanged, so
+nothing rolls. Restarting it in the same pull request races `secrets-<layer>`
+(the two Applications sync independently), and a Secret under a new name
+fails repo-policy `secret-before-consumer`. The pattern, first used by evcc
+(#2979, `apps/evcc/deployment.yaml`, `scripts/evcc-config.sh edit`):
+
+1. The Secret keeps its name and gets a key `revision`, the UTC time of the
+   edit (`yyyymmdd-hhmmss`). It is not secret, but sops encrypts every
+   `stringData` value.
+2. The pod template carries the same value in the annotation
+   `homelab.lilalala.com/config-revision`. A new value rolls the pod.
+3. An init container mounts the Secret volume (with the `revision` item, no
+   `subPath`, so the kubelet updates it in place), reads the annotation
+   through the downward API (`fieldRef`
+   `metadata.annotations['homelab.lilalala.com/config-revision']`) and waits
+   until the mounted `revision` file equals it. It gives up after 10
+   minutes with both values in its log; the pod then crash-loops in its
+   init container, Argo CD reports the app degraded and the automatic
+   rollback reverts the merge.
+4. The edit sets both values in one step (`sops set` on
+   `["stringData"]["revision"]`, then the annotation), then `task render`.
+5. A test fails when the annotation is older than the sealed file's sops
+   `lastmodified` by more than 10 minutes, which catches an edit through
+   `task secrets:edit` alone. CI cannot decrypt the file, so it cannot
+   compare the two values; the init container does, at start.
+
 ## Rotating the age key
 
 Two-phase, so Argo CD can always decrypt:

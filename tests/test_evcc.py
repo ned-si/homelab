@@ -19,6 +19,7 @@ SEALED = REPO / "apps" / "secrets" / "evcc-config.sops.yaml"
 EXAMPLE = REPO / "apps" / "secrets" / "evcc-config.sops.yaml.example"
 POLICY = REPO / "infrastructure" / "network-policies" / "59-evcc.yaml"
 DEPLOYMENT = REPO / "apps" / "evcc" / "deployment.yaml"
+REVISION = "homelab.lilalala.com/config-revision"
 DNS = {"io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns"}
 MOSQUITTO = {"io.kubernetes.pod.namespace": "home", "app.kubernetes.io/name": "mosquitto"}
 # The car key board's entities as Home Assistant names them (device
@@ -336,20 +337,30 @@ def test_no_plaintext_evcc_config():
     assert "<" in example()["mqtt"]["password"]
 
 
-def test_config_secret_is_renamed_on_every_edit():
-    """evcc reads its config only at start; a new Secret name rolls the pod after the Secret exists.
-    `scripts/evcc-config.sh edit` names the Secret after the edit time, seconds before sops stamps
-    `lastmodified`, so a sealed edit without the rename fails here."""
+def test_config_revision_follows_every_edit():
+    """evcc reads its config only at start (docs/secrets.md#a-config-read-only-at-start).
+    `scripts/evcc-config.sh edit` writes the edit time to the Secret's `revision` and to the pod's
+    annotation, seconds before sops stamps `lastmodified`, so a sealed edit without the bump fails here.
+    The value inside the Secret is encrypted; wait-config compares it at start."""
     (secret,) = yaml.safe_load_all(SEALED.read_text())
-    name = secret["metadata"]["name"]
-    stamp = re.fullmatch(r"evcc-config-(\d{8}-\d{6})", name)
-    assert stamp, name
-    named = datetime.strptime(stamp[1], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
-    sealed = datetime.strptime(secret["sops"]["lastmodified"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    assert timedelta(0) <= sealed - named <= timedelta(minutes=10), (name, secret["sops"]["lastmodified"])
+    assert secret["metadata"]["name"] == "evcc-config"
+    assert "revision" in secret["stringData"]
     (deployment,) = [d for d in yaml.safe_load_all(DEPLOYMENT.read_text()) if d]
-    volumes = {v["name"]: v for v in deployment["spec"]["template"]["spec"]["volumes"]}
-    assert volumes["config"]["secret"]["secretName"] == name
+    template = deployment["spec"]["template"]
+    revision = template["metadata"]["annotations"][REVISION]
+    assert re.fullmatch(r"\d{8}-\d{6}", revision), revision
+    bumped = datetime.strptime(revision, "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
+    sealed = datetime.strptime(secret["sops"]["lastmodified"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    assert timedelta(0) <= sealed - bumped <= timedelta(minutes=10), (revision, secret["sops"]["lastmodified"])
+    spec = template["spec"]
+    config = {v["name"]: v for v in spec["volumes"]}["config"]["secret"]
+    assert config["secretName"] == "evcc-config"
+    assert {"key": "revision", "path": "revision"} in config["items"]
+    (wait,) = spec["initContainers"]
+    env = {e["name"]: e for e in wait["env"]}
+    assert env["REVISION"]["valueFrom"]["fieldRef"]["fieldPath"] == f"metadata.annotations['{REVISION}']"
+    assert {"name": "config", "mountPath": "/etc/evcc", "readOnly": True} in wait["volumeMounts"]
+    assert all("subPath" not in m for c in spec["containers"] for m in c["volumeMounts"])
 
 
 def test_example_solar_forecast():
