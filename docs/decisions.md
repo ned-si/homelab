@@ -1075,3 +1075,30 @@ Why: a dead board loses no data. The volumes are on the NAS, the backups in
 S3, and each RK1 keeps its install on its own eMMC, so the modules move to
 the new board as they are. Rejected: a spare board, which shortens the
 outage to the swap but is bought to sit unused.
+
+## A sealed config change rolls its pod through a revision
+
+evcc reads its sealed `evcc.yaml` only at start. `scripts/evcc-config.sh
+edit` sets the Secret's key `revision` and the pod annotation
+`homelab.lilalala.com/config-revision` to the UTC time of the edit
+(2026-12-25, #2979). The annotation changes the pod template, so the merge
+rolls the pod; the init container `wait-config` reads the annotation through
+the downward API and waits until the mounted Secret has the same revision,
+so a pod that starts before `secrets-apps` has synced does not start evcc
+with the old file. `tests/test_evcc.py` fails when the annotation is older
+than the file's sops `lastmodified` by more than 10 minutes, which catches a
+sealed edit without the bump. The pattern is in
+[secrets.md](secrets.md#a-config-read-only-at-start).
+
+Why: a change to the sealed file alone updated the Secret but not the pod,
+and the change stayed unapplied until a manual restart (#2976).
+
+Rejected: a new Secret name on every edit (one PR, but repo-policy
+`secret-before-consumer` refuses a pod that needs a Secret the same PR adds);
+the new Secret and the Deployment change in two PRs (two merges per edit); a
+renamed Secret mounted `optional` with a wait (gets around that rule); a
+checksum annotation alone (the two Applications sync independently, so the
+pod can roll before the Secret changes, the race
+[secrets.md](secrets.md#rotating-a-credential) notes for usage-exporter);
+Reloader (a new controller with write access to workloads, for one app); a
+manual `rollout restart` after the merge (the gap itself).

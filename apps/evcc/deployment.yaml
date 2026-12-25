@@ -19,6 +19,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: evcc
+      annotations:
+        # The Secret's `revision` key. `scripts/evcc-config.sh edit` sets both,
+        # so a config change rolls the pod (docs/secrets.md#a-config-read-only-at-start).
+        homelab.lilalala.com/config-revision: "20261225-002945"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -28,6 +32,47 @@ spec:
         fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # evcc reads its config only at start, and secrets-apps can sync after
+        # this app: wait until the mounted Secret has this pod's revision.
+        - name: wait-config
+          # renovate: datasource=docker depName=evcc/evcc
+          image: evcc/evcc:0.321.1@sha256:4ab9d053d1628fa7df7f4be1b564554596482e6069b613f9b0205a07b30958f6
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              i=0
+              until [ "$(cat /etc/evcc/revision 2>/dev/null)" = "$REVISION" ]; do
+                i=$((i + 1))
+                if [ "$i" -gt 120 ]; then
+                  echo "config revision $(cat /etc/evcc/revision 2>/dev/null) is not $REVISION after 10 min" >&2
+                  exit 1
+                fi
+                sleep 5
+              done
+              echo "config revision $REVISION"
+          env:
+            - name: REVISION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['homelab.lilalala.com/config-revision']
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/evcc
+              readOnly: true
       containers:
         - name: evcc
           # renovate: datasource=docker depName=evcc/evcc
@@ -79,12 +124,15 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        # No subPath: the kubelet updates the files in place, which wait-config needs.
         - name: config
           secret:
             secretName: evcc-config
             items:
               - key: evcc.yaml
                 path: evcc.yaml
+              - key: revision
+                path: revision
         - name: data
           persistentVolumeClaim:
             claimName: evcc-data

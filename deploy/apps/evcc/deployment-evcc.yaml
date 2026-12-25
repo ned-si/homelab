@@ -24,6 +24,8 @@ spec:
     type: Recreate
   template:
     metadata:
+      annotations:
+        homelab.lilalala.com/config-revision: 20261225-002945
       labels:
         app.kubernetes.io/name: evcc
     spec:
@@ -79,6 +81,45 @@ spec:
           name: data
         - mountPath: /tmp
           name: tmp
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - |
+          i=0
+          until [ "$(cat /etc/evcc/revision 2>/dev/null)" = "$REVISION" ]; do
+            i=$((i + 1))
+            if [ "$i" -gt 120 ]; then
+              echo "config revision $(cat /etc/evcc/revision 2>/dev/null) is not $REVISION after 10 min" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "config revision $REVISION"
+        env:
+        - name: REVISION
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.annotations['homelab.lilalala.com/config-revision']
+        image: evcc/evcc:0.321.1@sha256:4ab9d053d1628fa7df7f4be1b564554596482e6069b613f9b0205a07b30958f6
+        imagePullPolicy: IfNotPresent
+        name: wait-config
+        resources:
+          limits:
+            memory: 32Mi
+          requests:
+            cpu: 5m
+            memory: 8Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /etc/evcc
+          name: config
+          readOnly: true
       securityContext:
         fsGroup: 65532
         runAsGroup: 65532
@@ -92,6 +133,8 @@ spec:
           items:
           - key: evcc.yaml
             path: evcc.yaml
+          - key: revision
+            path: revision
           secretName: evcc-config
       - name: data
         persistentVolumeClaim:
