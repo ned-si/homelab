@@ -9,6 +9,18 @@ resources:
   limits:
     memory: 256Mi
 
+# Read access for the kinds the health checks in upgrades/ read, instead of
+# the chart's `*/*` (Secrets included). tests/test_tuppr_rbac.py keeps the
+# two in step: a new health check kind needs its rule here.
+rbac:
+  healthCheckRules:
+    - apiGroups: [""]
+      resources: [nodes]
+      verbs: [get, list, watch]
+    - apiGroups: [argoproj.io]
+      resources: [applications]
+      verbs: [get, list, watch]
+
 # Metrics go to the kube-prometheus-stack Prometheus, which selects on the
 # `release` label. The chart's alerts are off: they page on a run waiting
 # for its health checks. Ours: platform/kube-prometheus-stack/routes/tuppr-alerts.yaml.
