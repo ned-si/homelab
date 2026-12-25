@@ -59,7 +59,7 @@
 # ---------------------------------------------------------------------------
 ---
 creation_rules:
-  # Talos cluster secrets (`talhelper gensecret`, see docs/talos.md): the cluster
+  # Talos cluster secrets (`talosctl gen secrets`, see docs/talos.md): the cluster
   # CAs, their keys and the bootstrap tokens. Every value is a secret, so there
   # is no `encrypted_regex`: everything is encrypted.
   #

@@ -8,7 +8,7 @@ machine config plus a flashed image. Command reference:
 
 - Time: about 45 minutes, most of it flashing.
 - You need: the Mac with this repository and `kubeconfig-homelab`, `talosctl`
-  and `talhelper` (`task tools`), the SOPS age key (to render the machine
+  and `yq` (`task tools`), the SOPS age key (to render the machine
   configs), and the Turing Pi 2 BMC (`tpi` CLI or web UI).
 - Replace one node at a time. With one control plane gone, etcd keeps quorum
   on the other two; with two gone, it has none
@@ -98,7 +98,7 @@ Download the disk image for the pinned schematic and Talos version, and flash
 the slot:
 
 ```sh
-URL=$(cd talos && talhelper genurl image --offline-mode -n "$N")
+URL=$(task talos:image-url)
 echo "$URL"
 curl -fL -m 900 -o /tmp/metal-arm64.raw.xz "$URL" && xz -df /tmp/metal-arm64.raw.xz
 tpi --host turingpi.local flash -n "$SLOT" -i /tmp/metal-arm64.raw

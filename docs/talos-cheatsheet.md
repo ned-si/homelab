@@ -21,7 +21,7 @@ are the ones pinned in [`talos/talconfig.yaml`](../talos/talconfig.yaml).
   [Image Factory](https://factory.talos.dev) from a schematic. Here: the RK1
   board overlay, `siderolabs/iscsi-tools` (for democratic-csi) and
   `siderolabs/tailscale` (the Talos API on the tailnet), in `talconfig.yaml`
-  under `controlPlane.schematic`.
+  under `schematic`, with its ID in `schematicID`.
 
 ## 2. How this cluster is set up
 
@@ -35,17 +35,18 @@ are the ones pinned in [`talos/talconfig.yaml`](../talos/talconfig.yaml).
 - Turing RK1 modules on a Turing Pi 2, eMMC only (`/dev/mmcblk0`), no NVMe.
   A node is installed by flashing the Factory disk image through the BMC
   (`tpi flash`, [talos.md](talos.md#image)); the flashed image is the install.
-- talhelper renders one machine config per node from `talconfig.yaml`, the
-  files in `talos/patches/`, and the cluster CAs and keys in
-  `talos/talsecret.sops.yaml` (SOPS). `task talos:genconfig` writes them to
-  `talos/clusterconfig/`, which is git-ignored: those files and `talosconfig`
-  hold the keys in plaintext. Regenerate them any time from the sealed
+- `scripts/talos-genconfig.sh` renders one machine config per node with
+  talosctl: `talos/base/`, patched with the cluster CAs and keys in
+  `talos/talsecret.sops.yaml` (SOPS), the versions in `talconfig.yaml`, the
+  node's `talos/nodes/<hostname>.yaml` and the files in `talos/patches/`.
+  `task talos:genconfig` writes them to `talos/clusterconfig/`, which is
+  git-ignored: those files and `talosconfig` hold the keys in plaintext. Regenerate them any time from the sealed
   secrets; keep a copy of `talosconfig` in the password manager
   and in `~/homelab-backups/talos/` (mode 700).
 - The API VIP `192.168.1.11` is held by Talos itself on the control planes
-  (`vip:` in `talconfig.yaml`). There is no kube-vip. `talosctl` talks to the
-  node IPs, never the VIP.
-- Cilium is the CNI and replaces kube-proxy (`cniConfig: none`,
+  (`Layer2VIPConfig` in `talos/nodes/homelab-cp-*.yaml`). There is no
+  kube-vip. `talosctl` talks to the node IPs, never the VIP.
+- Cilium is the CNI and replaces kube-proxy (no CNI in `talos/base/`,
   `patches/kube-proxy.yaml`). It is installed once with Helm and then adopted
   by Argo CD ([bootstrap.md](bootstrap.md)).
 - `workloadIsolation: false` (`patches/talosctl/security-profile.yaml`). With

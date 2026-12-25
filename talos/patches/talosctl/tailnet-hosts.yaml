@@ -1,5 +1,5 @@
-# Applied by scripts/talos-genconfig.sh with talosctl after talhelper (see
-# security-profile.yaml). The nodes do not use MagicDNS, so `talosctl --nodes
+# Applied by scripts/talos-genconfig.sh after the talconfig.yaml patch lists.
+# The nodes do not use MagicDNS, so `talosctl --nodes
 # talos-<node>` (or its full tailnet name) through another node's apid
 # resolves the name here, to the node's LAN address (docs/remote-access.md,
 # "Talos API").

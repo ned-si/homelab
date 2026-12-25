@@ -34,7 +34,7 @@ spec:
             - /app/check.sh
             env:
             - name: PATH
-              value: /opt/talosctl:/opt/talhelper/bin:/usr/local/bin:/usr/bin:/bin
+              value: /opt/talosctl:/usr/local/bin:/usr/bin:/bin:/opt/yq/usr/bin
             - name: HOME
               value: /work
             - name: WORK_DIR
@@ -71,8 +71,8 @@ spec:
             - mountPath: /opt/talosctl
               name: talosctl
               readOnly: true
-            - mountPath: /opt/talhelper
-              name: talhelper
+            - mountPath: /opt/yq
+              name: yq
               readOnly: true
           restartPolicy: Never
           securityContext:
@@ -104,8 +104,8 @@ spec:
             name: talosctl
           - image:
               pullPolicy: IfNotPresent
-              reference: ghcr.io/budimanjojo/talhelper:v3.1.17@sha256:ca00310090f71bf32b2dca1e3884dc05f64e9012f8c3d3bca86fa0ce2cd750a5
-            name: talhelper
+              reference: ghcr.io/mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a613aa7694de6dc71b
+            name: yq
   schedule: 40 5 * * *
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 1

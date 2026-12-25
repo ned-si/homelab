@@ -15,7 +15,7 @@ wanted. The address table is in the README's
 - The router cannot reserve addresses outside its pool and has no static
   routes. Every infrastructure address is therefore set on the device itself:
   the four nodes in their Talos machine configs
-  ([`talos/talconfig.yaml`](../talos/talconfig.yaml), `nodes[].networkInterfaces`),
+  ([`talos/nodes/`](../talos/nodes/), `LinkConfig` per node),
   the NAS on its `enp7s0f0` port. Everything static lives outside the DHCP pool.
 - ESPHome boards set their address in their firmware (`wifi.manual_ip`,
   gateway `0.0.0.0`, no DNS server), in the device range `.21`-`.49`: the

@@ -118,7 +118,7 @@ Change specs, active:
 | [selinux-enforcing](selinux-enforcing/) | 2026-12-23 | #737 | tasks 1-3: the denial report, the readiness rules and alerts, the CI rehearsal in enforcing mode |
 | [slo-unmeasured-time](slo-unmeasured-time/) | 2026-12-23 | #2260 | tasks 1-3: latency counts unmeasured time as slow, freshness counts a gap past 26 h, then the close |
 | [solar-surplus-charging](solar-surplus-charging/) | 2026-12-09 | #2418 | stage 2 (tasks 9-12) once the grid reader and the solar bridge are in; stage 1's handoff: the first flash, the pairing and the supervised control test |
-| [talos-generator-replacement](talos-generator-replacement/) | 2026-12-23 | #2878 | task 3: the switch (before the 2026-12-28 Talos 1.15 rollout), then tasks 4-5 |
+| [talos-generator-replacement](talos-generator-replacement/) | 2026-12-23 | #2878 | tasks 4-5: one patches directory, then docs, radar and the close |
 | [tech-radar](tech-radar/) | 2026-11-25 | #1671 | task 3: the nav link, the landing card and the layout check, after public-website task 12 |
 | [weekly-agent-pass](weekly-agent-pass/) | 2026-12-23 | #727 | tasks 1-4: the docs-facts rule, the wrapper and its agents, a measured trial run, the `WeeklyPassStale` alert |
 

@@ -5,7 +5,7 @@
 # the download is verified with sha256sum before anything is extracted or run.
 # Installs into $RUNNER_TEMP/bin and appends that directory to $GITHUB_PATH.
 # Tools: kubeconform actionlint shellcheck gitleaks trivy kyverno kube-linter helm
-#        kubectl kind tofu promtool alertmanager talhelper talosctl yq hugo
+#        kubectl kind tofu promtool alertmanager talosctl yq hugo
 #        htmltest exiftool cosign golangci-lint chrome-headless-shell
 #
 # TOOL_CACHE=<dir> (restored in CI by actions/cache): downloads are kept there
@@ -89,9 +89,6 @@ for tool in "$@"; do
       tar -xzf "$work/dl" -C "$work"
       install -m 0755 "$work/alertmanager-$v.linux-amd64/alertmanager" "$bin/alertmanager"
       install -m 0755 "$work/alertmanager-$v.linux-amd64/amtool" "$bin/amtool" ;;
-    talhelper)
-      v=$(need TALHELPER_VERSION); fetch "https://github.com/budimanjojo/talhelper/releases/download/$v/talhelper_linux_amd64.tar.gz" "$(need TALHELPER_SHA256)"
-      tar -xzf "$work/dl" -C "$bin" talhelper ;;
     talosctl)
       v=$(need TALOSCTL_VERSION); fetch "https://github.com/siderolabs/talos/releases/download/$v/talosctl-linux-amd64" "$(need TALOSCTL_SHA256)"
       install -m 0755 "$work/dl" "$bin/talosctl" ;;
