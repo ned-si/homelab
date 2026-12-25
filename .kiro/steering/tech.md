@@ -37,12 +37,15 @@ Four layers ([docs/testing.md](../../docs/testing.md)):
 2. Static CI (`ci` workflow): `lint`, `render` (render, kubeconform,
    Kyverno, repo policy), `tests` (unit tests, Vector config), `promtool`,
    `alertmanager`, `security` (gitleaks, Trivy gate), `talos`, `pr-metadata`,
-   `dashboard` (golangci-lint, vet, govulncheck, Go tests).
+   `dashboard` (golangci-lint, vet, govulncheck, Go tests). On a pull
+   request each job runs only when the change can affect it (`scope`);
+   shared inputs, pushes to `main` and the daily run run every job.
 3. Pre-production: an ephemeral kind cluster, server-side dry run of
    `deploy/` and a real boot of the stateless workloads.
 4. Deploy time: PostSync smoke hooks; a failure triggers the rollback.
 
-`ci` is the only required check. Every action is pinned to a SHA, every tool
+`ci` is the only required check; it accepts a skipped job only when `scope`
+ruled the job out. Every action is pinned to a SHA, every tool
 to a version and checksum, every image to a digest.
 
 Go code: Google Go Style Guide, enforced by `dashboard/.golangci.yaml`.

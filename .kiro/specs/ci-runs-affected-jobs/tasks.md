@@ -24,7 +24,7 @@ changes a GitHub setting or the cluster.
       `python3 scripts/ci/ci_scope.py --files docs/testing.md README.md --explain`
       runs only `techradar`; nothing under `.github/` changes, so CI
       behaves as today. [1.1, 1.2, 2.1-2.3, 3, 5, 6.1-6.3, 9]
-- [ ] 2. The daily full run. Areas: `.github/`, `scripts/ci/`, `tests/`,
+- [x] 2. The daily full run (#3046). Areas: `.github/`, `scripts/ci/`, `tests/`,
       `docs/`. Model: claude-opus-5.5 high.
       Files: `.github/workflows/ci-nightly.yaml` (new),
       `scripts/ci/ci-nightly.sh` (new, mode 755),

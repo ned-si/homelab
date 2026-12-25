@@ -1,8 +1,12 @@
 ---
-# CI: every check that needs no live cluster (docs/testing.md). Parallel jobs,
-# then `ci`, which needs all of them and fails unless each succeeded
-# (pr-metadata may be skipped outside a pull request, talos-upgrade when no
-# rehearsal is planned). `ci` is the only required check. Inside a job every
+# CI: every check that needs no live cluster (docs/testing.md). On a pull
+# request, `scope` runs main's scripts/ci/ci_scope.py on the changed files and
+# the scoped jobs run only when it does not rule them out; lint, render (its
+# kubeconform and Kyverno steps only for manifests), security and pr-metadata
+# always run. Pushes, dispatches (ci-nightly.yaml daily) and a failed `scope`
+# run every job (docs/testing.md#path-scoping). `ci`, the only required check,
+# accepts a skipped job only when `scope` ruled it out (or pr-metadata off a
+# pull request, talos-upgrade with no rehearsal planned). Inside a job every
 # check runs even after a failure (`!cancelled()`).
 #
 # Pinning (scripts/ci/check-pins.sh): remote `uses:` by 40-hex SHA with a
@@ -124,6 +128,51 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
+  # Which jobs the change needs: `<scope>=true|false` for every scope of
+  # scripts/ci/ci_scope.py. No outputs (no base copy, the script failed) run
+  # every job.
+  scope:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tests: ${{ steps.scope.outputs.tests }}
+      promtool: ${{ steps.scope.outputs.promtool }}
+      alertmanager: ${{ steps.scope.outputs.alertmanager }}
+      talos: ${{ steps.scope.outputs.talos }}
+      preprod: ${{ steps.scope.outputs.preprod }}
+      site: ${{ steps.scope.outputs.site }}
+      dashboard: ${{ steps.scope.outputs.dashboard }}
+      techradar: ${{ steps.scope.outputs.techradar }}
+      drumcharts: ${{ steps.scope.outputs.drumcharts }}
+      portal: ${{ steps.scope.outputs.portal }}
+      jamulus: ${{ steps.scope.outputs.jamulus }}
+      esphome: ${{ steps.scope.outputs.esphome }}
+      manifests: ${{ steps.scope.outputs.manifests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # HEAD^1 is the base (main for a pull request's merge commit).
+          fetch-depth: 2
+
+      - name: Decide which jobs the change needs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          # The base's rules judge the change, so a pull request cannot loosen
+          # the rules it is judged by. No output at all runs every job.
+          if git show HEAD^1:scripts/ci/ci_scope.py > "$RUNNER_TEMP/ci_scope.py" 2>/dev/null; then
+            python3 "$RUNNER_TEMP/ci_scope.py" --event "$EVENT" --base HEAD^1 --head HEAD \
+              --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY" \
+              || echo "::warning::ci_scope.py failed: every job runs"
+          else
+            echo "::warning::the base has no scripts/ci/ci_scope.py: every job runs"
+          fi
+
   lint:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -259,7 +308,11 @@ jobs:
           path: ${{ runner.temp }}/tofu-plugins
           key: ${{ steps.tofu-cache.outputs.cache-primary-key }}
 
+  # Always runs: the render and repository policy check every change;
+  # kubeconform and Kyverno run unless `scope` rules out manifests.
   render:
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -346,7 +399,7 @@ jobs:
       # fix every URL; the key adds the rendered kinds so a new kind is saved.
       - name: Restore kubeconform schemas
         id: schemas
-        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.render.outcome == 'success' && needs.scope.outputs.manifests != 'false' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/kubeconform-cache
@@ -355,7 +408,7 @@ jobs:
 
       - name: kubeconform (strict, pinned core schemas, vendored CRD schemas)
         id: kubeconform
-        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.render.outcome == 'success' && needs.scope.outputs.manifests != 'false' }}
         env:
           KUBECONFORM_CACHE: ${{ runner.temp }}/kubeconform-cache
         run: scripts/ci/kubeconform.sh "$RUNNER_TEMP/render"
@@ -370,7 +423,7 @@ jobs:
       # Policy unit tests, then the policies over deploy/. Deny policies
       # block; Audit policies report in the step summary.
       - name: Kyverno policies (policies/kyverno over deploy/ and the Helm renders)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.scope.outputs.manifests != 'false' }}
         env:
           KYVERNO_EXTRA: ${{ runner.temp }}/render
         run: scripts/ci/kyverno.sh
@@ -400,8 +453,12 @@ jobs:
   # tests installs the same tools as render: some tests skip when a tool is
   # missing (test_dashboards.py without promtool, test_kyverno_restricted.sh
   # without kyverno). promtool and alertmanager install only the binaries
-  # their script runs; the script fails when one is missing.
+  # their script runs; the script fails when one is missing. tests is ruled
+  # out only for docs (not runbooks or pentest), steering, root Markdown and
+  # Go sources outside the test data the tests read.
   tests:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.tests != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -478,7 +535,10 @@ jobs:
           CHART_CACHE: ${{ runner.temp }}/charts
         run: scripts/ci/vector-validate.sh
 
+  # PrometheusRules (source or render) and tests/prometheus/.
   promtool:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.promtool != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -513,7 +573,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: scripts/ci/promtool-check.sh
 
+  # PrometheusRules, tests/alertmanager/ and kube-prometheus-stack's values.
   alertmanager:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.alertmanager != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -674,8 +737,11 @@ jobs:
 
   # Offline: throwaway secrets from `talhelper gensecret`, the schematic ID
   # computed locally (--offline-mode), no cluster. Generated configs stay in a
-  # temp dir and are never printed or uploaded.
+  # temp dir and are never printed or uploaded. Runs for talos/, tuppr and
+  # the Cilium and Gateway API sources (what its rehearsal plan reads).
   talos:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.talos != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -728,10 +794,11 @@ jobs:
 
   # Rehearsal of a Talos or Kubernetes version change on a QEMU cluster
   # (scripts/ci/talos-upgrade-rehearsal.sh), only when `talos` plans it.
-  # No secrets, no cluster credentials.
+  # No secrets, no cluster credentials. `!cancelled()`: a failed `scope` two
+  # levels up must not skip a planned rehearsal.
   talos-upgrade:
     needs: talos
-    if: ${{ needs.talos.outputs.rehearse == 'true' }}
+    if: ${{ !cancelled() && needs.talos.result == 'success' && needs.talos.outputs.rehearse == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -821,8 +888,11 @@ jobs:
         run: scripts/ci/check-commits.sh "$REPO" "$PR"
 
   # Pre-production on an ephemeral kind cluster (scripts/ci/kind-preprod.sh):
-  # CRDs, a server-side dry-run of deploy/, stateless workloads booted.
+  # CRDs, a server-side dry-run of deploy/, stateless workloads booted. Runs
+  # for deploy/.
   preprod:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.preprod != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -906,10 +976,11 @@ jobs:
   # image metadata, content, the layout.css copies, then nginx with
   # apps/website's config (scripts/ci/site-serve-check.sh) and the shared
   # layout of the landing page, the blog, the dashboard and the tech radar
-  # in a pinned browser (scripts/ci/layout-check.sh). Exits early when the
-  # change does not touch them.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # in a pinned browser (scripts/ci/layout-check.sh). Runs for site/,
+  # apps/website/, the dashboard's and portal's web packages and drumcharts/.
   site:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.site != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -918,7 +989,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Restore tool archives
         id: tools
@@ -947,7 +1017,7 @@ jobs:
         id: check
         env:
           SITE_OUT: ${{ runner.temp }}/site-public
-        run: scripts/ci/site-check.sh
+        run: scripts/ci/site-check.sh --all
 
       - name: Serve check (hosts, 405, redirects)
         if: ${{ steps.check.outputs.built == 'true' }}
@@ -979,10 +1049,10 @@ jobs:
   # The Go module under dashboard/ (scripts/ci/dashboard-check.sh): mod
   # verify and tidy, golangci-lint, vet, govulncheck, tests with the race
   # detector, build; then the page in a pinned browser, its PNGs as the
-  # dashboard-screenshots artefact. Exits early when the change does not
-  # touch it.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # dashboard-screenshots artefact. Runs for dashboard/.
   dashboard:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.dashboard != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -991,7 +1061,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Restore tool archives
         id: tools
@@ -1024,7 +1093,7 @@ jobs:
         id: check
         env:
           GOTOOLCHAIN: local
-        run: scripts/ci/dashboard-check.sh
+        run: scripts/ci/dashboard-check.sh --all
 
       - name: Dashboard screenshots
         if: ${{ steps.check.outputs.checked == 'true' }}
@@ -1043,10 +1112,11 @@ jobs:
   # The tech radar's generator under techradar/ and the page it renders
   # (scripts/ci/techradar-check.sh): mod verify and tidy, golangci-lint, vet,
   # govulncheck, tests with the race detector, the committed page against a
-  # fresh render, the markup check. Exits early when the change does not touch
-  # what the radar reads.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # fresh render, the markup check. Runs for techradar/, its rendered page
+  # and the docs and specs it links to.
   techradar:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.techradar != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1055,7 +1125,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Restore tool archives
         id: tools
@@ -1087,16 +1156,17 @@ jobs:
       - name: Tech radar checks
         env:
           GOTOOLCHAIN: local
-        run: scripts/ci/techradar-check.sh
+        run: scripts/ci/techradar-check.sh --all
 
   # The drum charts' generator under drumcharts/ and the pinned site data
   # (scripts/ci/drumcharts-check.sh): the go line, the signature of the data
   # image (and its refusal of another signer), mod verify and tidy,
   # golangci-lint, vet, govulncheck, tests with the race detector, a render
-  # of the data, the markup check. Exits early when the change does not touch
-  # what the charts site reads.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # of the data, the markup check. Runs for drumcharts/, the site's CSS and
+  # dashboard/go.mod (the same go line).
   drumcharts:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.drumcharts != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1105,7 +1175,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Restore tool archives
         id: tools
@@ -1137,14 +1206,15 @@ jobs:
       - name: Drum charts checks
         env:
           GOTOOLCHAIN: local
-        run: scripts/ci/drumcharts-check.sh
+        run: scripts/ci/drumcharts-check.sh --all
 
   # The Go module under portal/ (scripts/ci/portal-check.sh): mod verify and
   # tidy, golangci-lint, vet, govulncheck, tests with the race detector and
-  # the catalogue's check against access.conf, build. Exits early when the
-  # change touches neither portal/ nor access.conf.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # the catalogue's check against access.conf, build. Runs for portal/ and
+  # the realm's access.conf and groups.conf.
   portal:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.portal != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1153,7 +1223,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Restore tool archives
         id: tools
@@ -1185,13 +1254,14 @@ jobs:
       - name: Portal checks
         env:
           GOTOOLCHAIN: local
-        run: scripts/ci/portal-check.sh
+        run: scripts/ci/portal-check.sh --all
 
   # The Jamulus image (scripts/ci/jamulus-check.sh): the linux/amd64 build,
-  # run read-only and non-root, must answer jamulus-ping. Exits early when
-  # the change does not touch it.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # run read-only and non-root, must answer jamulus-ping. Runs for jamulus/
+  # and platform/jamulus-probe/.
   jamulus:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.jamulus != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1200,15 +1270,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - name: Jamulus image checks
-        run: scripts/ci/jamulus-check.sh
+        run: scripts/ci/jamulus-check.sh --all
 
   # The boards' firmware (scripts/ci/esphome-check.sh): `esphome config` with
   # generated secrets and the stub packages, no age key.
-  # Exits early when the change does not touch it. Compiling is on the Mac.
-  # fetch-depth 2: HEAD^1 is the base (main for a pull request's merge commit).
+  # Runs for esphome/ and scripts/esphome.sh. Compiling is on the Mac.
   esphome:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.esphome != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -1217,22 +1287,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - name: ESPHome configuration checks
-        run: scripts/ci/esphome-check.sh
+        run: scripts/ci/esphome-check.sh --all
   # The one required check. `always()` so it reports even when a job above
-  # failed; it fails unless every job succeeded, except pr-metadata, which may
-  # be skipped outside a pull request, and talos-upgrade, which may be skipped
-  # when `talos` did not plan a rehearsal.
+  # failed. A job passes when it succeeded, or was skipped because `scope`
+  # succeeded and said `false` for it (pr-metadata off a pull request,
+  # talos-upgrade without a planned rehearsal). A failed `scope` only warns:
+  # every job had to run instead.
   ci:
     if: ${{ always() }}
-    needs: [lint, render, tests, promtool, alertmanager, security, talos, talos-upgrade, pr-metadata, preprod, site, dashboard,
-            techradar, jamulus, drumcharts, esphome, portal]
+    needs: [scope, lint, render, tests, promtool, alertmanager, security, talos, talos-upgrade, pr-metadata, preprod, site,
+            dashboard, techradar, jamulus, drumcharts, esphome, portal]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Every job passed
+      - name: Every job passed or was ruled out
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
@@ -1240,15 +1310,21 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
-          for j in lint render tests promtool alertmanager security talos talos-upgrade pr-metadata preprod site dashboard \
-              techradar jamulus drumcharts esphome portal; do
+          scope=$(jq -r '.scope.result // "missing"' <<<"$NEEDS")
+          for j in scope lint render tests promtool alertmanager security talos talos-upgrade pr-metadata preprod site \
+              dashboard techradar jamulus drumcharts esphome portal; do
             result=$(jq -r --arg j "$j" '.[$j].result // "missing"' <<<"$NEEDS")
+            said=$(jq -r --arg j "$j" '.scope.outputs[$j] // ""' <<<"$NEEDS")
             if [ "$result" = "success" ]; then
               echo "ok      $j"
+            elif [ "$j" = "scope" ]; then
+              echo "::warning::scope: $result, every job had to run"
             elif [ "$result" = "skipped" ] && [ "$j" = "pr-metadata" ] && [ "$EVENT" != "pull_request" ]; then
               echo "skipped $j (not a pull request)"
             elif [ "$result" = "skipped" ] && [ "$j" = "talos-upgrade" ] && [ "$REHEARSE" != "true" ]; then
-              echo "skipped $j (no Talos or Kubernetes version change)"
+              echo "skipped $j (no rehearsal planned)"
+            elif [ "$result" = "skipped" ] && [ "$scope" = "success" ] && [ "$said" = "false" ]; then
+              echo "skipped $j (the change cannot affect it)"
             else
               echo "::error::$j: $result"
               rc=1

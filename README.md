@@ -242,9 +242,13 @@ fails, and the job fails if any check failed.
 - `pr-metadata` (pull requests only): Conventional Commits, titles under 70
   characters, every commit signed and verified.
 
-A last job, `ci`, needs all of them and fails unless each one passed
-(`pr-metadata` may be skipped on a push). `ci` is the only required check,
-for branch protection and for `scripts/pr-merge.sh`.
+On a pull request a first job, `scope`, runs only the jobs the change can
+affect; shared inputs (`.github/`, `scripts/ci/`, `ci/`, the renderers),
+pushes to `main` and a daily run run all of them
+([path scoping](docs/testing.md#path-scoping)). A last job, `ci`, passes
+when every job succeeded or was skipped because `scope` ruled it out.
+`ci` is the only required check, for branch protection and for
+`scripts/pr-merge.sh`.
 
 Every action is pinned to a commit SHA and every tool to a version and checksum.
 

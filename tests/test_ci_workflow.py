@@ -1,20 +1,32 @@
-"""The `ci` job aggregates every other job of ci.yaml.
+"""The `ci` job aggregates every other job of ci.yaml; `scope` decides which run.
 
 `ci` is the only required check: a job missing from its `needs` or from its
-result loop could fail without failing `ci`.
+result loop could fail without failing `ci`, and a job skipped without `scope`
+ruling it out must fail it.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 
+import ci_scope
+import pytest
 from conftest import REPO
 
 CI = REPO / ".github" / "workflows" / "ci.yaml"
+# The jobs `scope` can rule out (every scope but render's `manifests` steps).
+SCOPED = tuple(s for s in ci_scope.SCOPES if s != "manifests")
+CHECK_SCRIPTS = ("site", "dashboard", "techradar", "drumcharts", "portal", "jamulus", "esphome")
 # Jobs that may be skipped by their own `if:`; `ci` accepts them skipped only
-# in the cases its loop names.
-CONDITIONAL = {"pr-metadata", "talos-upgrade"}
+# in the cases its loop names. render's `if:` only keeps it running.
+CONDITIONAL = {*SCOPED, "render", "pr-metadata", "talos-upgrade"}
+ALWAYS = ("lint", "security", "pr-metadata")
+GATED = ("Restore kubeconform schemas", "kubeconform (strict, pinned core schemas, vendored CRD schemas)",
+         "Kyverno policies (policies/kyverno over deploy/ and the Helm renders)")
+MANIFESTS = "needs.scope.outputs.manifests != 'false'"
 SPLIT = ("render", "tests")
 INSTALL = re.compile(r"scripts/ci/install-tool\.sh ([a-z -]+)")
 VERSION_REF = re.compile(r"\$\{\{ env\.([A-Z_]+)_VERSION \}\}")
@@ -133,3 +145,155 @@ def test_each_cache_key_has_one_saving_job():
             savers[prefix] = (name, saved["key"])
     assert restored == {key for _, key in savers.values()}
     assert savers["tools-render-"][0] == "render"
+
+
+def needs(job):
+    n = job.get("needs", [])
+    return [n] if isinstance(n, str) else n
+
+
+def test_scope_outputs_are_the_classifier_scopes():
+    outputs = jobs()["scope"]["outputs"]
+    assert list(outputs) == list(ci_scope.SCOPES)
+    assert outputs == {s: f"${{{{ steps.scope.outputs.{s} }}}}" for s in ci_scope.SCOPES}
+
+
+def test_scoped_jobs_run_unless_scope_rules_them_out():
+    js = jobs()
+    for j in SCOPED:
+        assert "scope" in needs(js[j]), j
+        assert js[j]["if"] == f"${{{{ !cancelled() && needs.scope.outputs.{j} != 'false' }}}}", j
+    for j in ALWAYS:
+        assert "scope" not in needs(js[j]), j
+
+
+def test_render_always_runs_and_gates_kubeconform_and_kyverno():
+    render = jobs()["render"]
+    assert needs(render) == ["scope"] and render["if"] == "${{ !cancelled() }}"
+    steps = {s.get("name"): s for s in render["steps"]}
+    for name in GATED:
+        assert MANIFESTS in steps[name]["if"], name
+    for name in ("Render every Application in scope", "Repository policy"):
+        assert "needs.scope" not in steps[name]["if"], name
+
+
+def test_check_scripts_check_everything():
+    """The job-level decision is the only one: no script filters on its own diff."""
+    js = jobs()
+    for j in CHECK_SCRIPTS:
+        runs = [s["run"] for s in js[j]["steps"] if f"scripts/ci/{j}-check.sh" in s.get("run", "")]
+        assert runs == [f"scripts/ci/{j}-check.sh --all"], j
+        checkout = [s for s in js[j]["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert "fetch-depth" not in checkout[0].get("with", {}), j
+
+
+def step_run(job, name):
+    (step,) = [s for s in jobs()[job]["steps"] if s.get("name") == name]
+    return step["run"]
+
+
+def tmp_git(work, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, env=env)
+
+
+@pytest.mark.parametrize("base_has_script", [True, False])
+def test_scope_step_runs_the_base_rules(tmp_path, base_has_script):
+    work = tmp_path / "repo"
+    (work / "README.md").parent.mkdir(parents=True)
+    (work / "README.md").write_text("r\n")
+    if base_has_script:
+        (work / "scripts" / "ci").mkdir(parents=True)
+        shutil.copy(REPO / "scripts" / "ci" / "ci_scope.py", work / "scripts" / "ci" / "ci_scope.py")
+    tmp_git(work, "init", "-q")
+    tmp_git(work, "add", "-A")
+    tmp_git(work, "commit", "-q", "-m", "base")
+    (work / "docs").mkdir()
+    (work / "docs" / "x.md").write_text("x\n")
+    tmp_git(work, "add", "-A")
+    tmp_git(work, "commit", "-q", "-m", "head")
+    out, summary, temp = tmp_path / "output", tmp_path / "summary", tmp_path / "temp"
+    out.touch()
+    temp.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env |= {"EVENT": "pull_request", "RUNNER_TEMP": str(temp), "GITHUB_OUTPUT": str(out),
+            "GITHUB_STEP_SUMMARY": str(summary)}
+    r = subprocess.run(["bash", "-c", step_run("scope", "Decide which jobs the change needs")], cwd=work,
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    if base_has_script:
+        assert got["tests"] == "false" and got["techradar"] == "true" and got["all"] == "false"
+    else:
+        assert got == {}
+        assert "::warning::the base has no scripts/ci/ci_scope.py" in r.stdout
+
+
+def aggregate(needs_json, event="pull_request", rehearse=""):
+    env = {"PATH": os.environ["PATH"], "NEEDS": json.dumps(needs_json), "EVENT": event, "REHEARSE": rehearse}
+    return subprocess.run(["bash", "-c", step_run("ci", "Every job passed or was ruled out")], env=env,
+                          capture_output=True, text=True)
+
+
+def all_success():
+    scope_out = {s: "true" for s in ci_scope.SCOPES} | {"all": "true"}
+    return {j: {"result": "success", "outputs": scope_out if j == "scope" else {}} for j in needs(jobs()["ci"])}
+
+
+def docs_only():
+    n = all_success()
+    n["scope"]["outputs"] = {s: "false" for s in ci_scope.SCOPES} | {"all": "false", "techradar": "true"}
+    for j in SCOPED:
+        if j != "techradar":
+            n[j]["result"] = "skipped"
+    n["talos-upgrade"]["result"] = "skipped"
+    return n
+
+
+def scope_failed(skip=None):
+    n = all_success()
+    n["scope"] = {"result": "failure", "outputs": {}}
+    if skip:
+        n[skip]["result"] = "skipped"
+    return n
+
+
+def tweak(n, **changes):
+    for j, result in changes.items():
+        n[j.replace("_", "-")]["result"] = result
+    return n
+
+
+def without(n, j):
+    del n[j]
+    return n
+
+
+def no_output(n, j):
+    del n["scope"]["outputs"][j]
+    return n
+
+
+AGGREGATE_CASES = [
+    ("all success", all_success(), "", 0),
+    ("docs only", docs_only(), "", 0),
+    ("skipped while scope said true", tweak(all_success(), dashboard="skipped"), "", 1),
+    ("skipped with no output", tweak(no_output(docs_only(), "dashboard"), dashboard="skipped"), "", 1),
+    ("scope failed, every job ran", scope_failed(), "", 0),
+    ("scope failed, a job skipped", scope_failed(skip="tests"), "", 1),
+    ("pr-metadata skipped on a pull request", tweak(all_success(), pr_metadata="skipped"), "", 1),
+    ("talos-upgrade skipped with a rehearsal planned", tweak(all_success(), talos_upgrade="skipped"), "true", 1),
+    ("a job missing from NEEDS", without(all_success(), "portal"), "", 1),
+]
+
+
+@pytest.mark.parametrize("case,needs_json,rehearse,rc", AGGREGATE_CASES, ids=[c[0] for c in AGGREGATE_CASES])
+def test_ci_accepts_a_skip_only_when_scope_ruled_it_out(case, needs_json, rehearse, rc):
+    r = aggregate(needs_json, rehearse=rehearse)
+    assert r.returncode == rc, f"{case}: {r.stdout}{r.stderr}"
+    assert ("::error::" in r.stdout) == bool(rc), case
+    if case == "scope failed, every job ran":
+        assert "::warning::scope: failure, every job had to run" in r.stdout
+    if case == "docs only":
+        assert "skipped tests (the change cannot affect it)" in r.stdout
