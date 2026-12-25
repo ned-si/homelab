@@ -124,15 +124,17 @@ def test_example_holds_only_placeholders():
     out = subprocess.run(["yq", "-o=json", ".stringData", str(ESPHOME / "secrets" / "esphome.sops.yaml.example")],
                          check=True, capture_output=True, text=True).stdout
     data = yaml.safe_load(out)
-    assert set(data) == {"secrets.yaml", "inverter.yaml", "car.yaml", "car-listener.yaml"}
+    assert set(data) == {"secrets.yaml", "inverter.yaml", "inverter.patch", "car.yaml", "car-listener.yaml"}
     secrets_ = yaml.safe_load(data["secrets.yaml"])
     assert secrets_ and all(re.fullmatch(r"<.+>", str(v)) for v in secrets_.values())
-    for package in ("inverter.yaml", "car.yaml", "car-listener.yaml"):
+    for package in ("inverter.yaml", "inverter.patch", "car.yaml", "car-listener.yaml"):
         assert re.fullmatch(r"<.+>", data[package].strip()), package
 
 
 # The fake ESPHome logs its argv; `config` prints $FAKE_ESPHOME_CONFIG when
-# set; `compile` writes a factory image where ESPHome's build puts it.
+# set; `compile` writes a factory image where ESPHome's build puts it
+# ($FAKE_FIRMWARE as both images when set) and copies the inverter package
+# it was given to $FAKE_ESPHOME_PACKAGE.
 FAKE_ESPHOME = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_ESPHOME_LOG"
 case $1 in
@@ -140,7 +142,13 @@ case $1 in
     if [ -n "${FAKE_ESPHOME_CONFIG:-}" ]; then cat "$FAKE_ESPHOME_CONFIG"; else printf 'esphome:\\n  name: fake\\n'; fi ;;
   compile)
     d=$(dirname "$2")/.esphome/build/$(basename "$2" .yaml)/.pioenvs/fake
-    mkdir -p "$d" && printf 'image' > "$d/firmware.factory.bin" ;;
+    mkdir -p "$d"
+    if [ -n "${FAKE_FIRMWARE:-}" ]; then
+      cp "$FAKE_FIRMWARE" "$d/firmware.bin" && cp "$FAKE_FIRMWARE" "$d/firmware.factory.bin"
+    else
+      printf 'image' > "$d/firmware.factory.bin"
+    fi
+    if [ -n "${FAKE_ESPHOME_PACKAGE:-}" ]; then cp "$(dirname "$2")/inverter.yaml" "$FAKE_ESPHOME_PACKAGE"; fi ;;
 esac
 exit 0
 """
@@ -186,6 +194,19 @@ def car_secrets(**over: str) -> dict:
         "car_key_ota_password": secrets.token_hex(16),
         "car_vin": "".join(secrets.choice("ABCDEFGHJKLMNPRSTUVWXYZ0123456789") for _ in range(17)),
         "car_ble_address": ":".join(f"{b:02X}" for b in secrets.token_bytes(6)),
+    }
+    values.update(over)
+    return values
+
+
+def solar_secrets(**over: str) -> dict:
+    values = {
+        "wifi_ssid": "stub-" + secrets.token_hex(4),
+        "wifi_password": secrets.token_hex(16),
+        "solar_bridge_api_key": base64.b64encode(secrets.token_bytes(32)).decode(),
+        "solar_bridge_ota_password": secrets.token_hex(16),
+        "inverter_bluetooth_address": ":".join(f"{b:02X}" for b in secrets.token_bytes(6)),
+        "inverter_password": secrets.token_hex(4),
     }
     values.update(over)
     return values
@@ -363,3 +384,126 @@ def test_car_package_refs(sealed, package):
     write(car=package)
     r = run(e, "config", "car-key")
     assert r.returncode == 1 and "needs a 40-hex ref" in r.stderr
+
+
+LATCH = "latched, no retry until reboot"
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def solar(sealed, tmp_path):
+    """The solar bridge's sealed path: a local stand-in for the inverter
+    component's repository, a patch adding the latch, and both sealed
+    (#2867: the latch must be in every build)."""
+    e, _, sops_log, log = sealed
+    e = dict(e)
+    store = Path(e["FAKE_SOPS_DIR"])
+    repo = tmp_path / "vendor-repo"
+    comp = repo / "esphome" / "components" / "demo"
+    comp.mkdir(parents=True)
+    (comp / "__init__.py").write_text("")
+    (comp / "demo.cpp").write_text("int logon() {\n  return 0;\n}\n")
+    git(repo, "init", "--quiet")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base")
+    sha = git(repo, "rev-parse", "HEAD").strip()
+
+    def patch(*lines: str) -> str:
+        cpp = comp / "demo.cpp"
+        base = cpp.read_text()
+        cpp.write_text(base.replace("  return 0;\n", "".join(f"  {ln}\n" for ln in lines) + "  return 0;\n"))
+        diff = git(repo, "diff")
+        cpp.write_text(base)
+        return diff
+
+    package_out = tmp_path / "package.yaml"
+    firmware = tmp_path / "firmware.bin"
+    e.update({"FAKE_ESPHOME_PACKAGE": str(package_out), "FAKE_FIRMWARE": str(firmware)})
+
+    def write(patch_text: str | None = None, ref: str | None = None, firmware_text: str | None = None) -> None:
+        (store / "secrets.yaml").write_text(yaml.safe_dump(solar_secrets()))
+        (store / "inverter.yaml").write_text(yaml.safe_dump({
+            "external_components": [{"source": {"type": "git", "url": str(repo), "ref": ref or sha},
+                                     "components": ["demo"], "refresh": "0s"}]}))
+        (store / "inverter.patch").write_text(patch(f'log("{LATCH}");') if patch_text is None else patch_text)
+        firmware.write_bytes(b"\x00elf " + (LATCH if firmware_text is None else firmware_text).encode() + b"\x00")
+
+    write()
+    return e, write, patch, store, package_out, log
+
+
+def calls(log: Path) -> list[str]:
+    """The ESPHome commands run, none when ESPHome never started."""
+    return [ln.split()[0] for ln in log.read_text().splitlines()] if log.exists() else []
+
+
+def no_url(r: subprocess.CompletedProcess) -> None:
+    assert "vendor-repo" not in r.stdout + r.stderr
+
+
+def test_solar_bridge_builds_the_patched_component(solar):
+    """#2867: the component ESPHome builds is the local, patched copy."""
+    e, _, _, _, package_out, log = solar
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 0, r.stderr
+    assert "guard latch: ok" in r.stdout
+    assert re.search(r"^firmware firmware\.bin sha256 [0-9a-f]{64}$", r.stdout, re.M)
+    (entry,) = yaml.safe_load(package_out.read_text())["external_components"]
+    assert entry["source"]["type"] == "local" and "refresh" not in entry
+    assert entry["components"] == ["demo"]
+    assert "compile" in calls(log)
+    no_url(r)
+
+
+def test_solar_bridge_needs_the_patch(solar):
+    e, _, _, store, _, log = solar
+    (store / "inverter.patch").unlink()
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 1 and "cannot decrypt" in r.stderr
+    assert "compile" not in calls(log)
+
+
+def test_solar_bridge_patch_must_apply(solar):
+    e, write, _, _, _, log = solar
+    write(patch_text="diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n")
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 1 and "does not apply" in r.stderr
+    assert "compile" not in calls(log)
+    no_url(r)
+
+
+def test_solar_bridge_source_without_latch(solar):
+    """#2867: a patch that drops the latch never reaches ESPHome."""
+    e, write, patch, _, _, log = solar
+    write(patch_text=patch('log("retrying");'))
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 1 and "guard latch" in r.stderr
+    assert "compile" not in calls(log)
+
+
+@pytest.mark.parametrize("firmware_text,ok", [(LATCH, True), ("no latch here", False)])
+def test_solar_bridge_upload_checks_the_firmware(solar, firmware_text, ok):
+    """#2867: an image without the latch is never uploaded."""
+    e, write, _, _, _, log = solar
+    write(firmware_text=firmware_text)
+    r = run(e, "upload", "solar-bridge")
+    called = calls(log)
+    assert "compile" in called
+    if ok:
+        assert r.returncode == 0, r.stderr
+        assert "guard latch: ok" in r.stdout and "upload" in called
+    else:
+        assert r.returncode == 1 and "guard latch" in r.stderr
+        assert "upload" not in called
+
+
+def test_solar_bridge_ref_must_exist(solar):
+    e, write, _, _, _, log = solar
+    write(ref=secrets.token_hex(20))
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 1 and "cannot check out" in r.stderr
+    assert "compile" not in calls(log)
+    no_url(r)

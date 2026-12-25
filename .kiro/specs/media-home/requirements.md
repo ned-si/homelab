@@ -150,10 +150,14 @@ and its history kept.
    SHALL refuse a placeholder or malformed secret, naming the key and
    never the value. EVERY change under `esphome/` SHALL pass
    `esphome config` in `ci` without the age key, on generated secrets and
-   the committed inverter stub. (`scripts/ci/esphome-check.sh`,
-   `tests/test_esphome.py`)
-9. Git SHALL name no device: the inverter package, with its community
-   component pinned by full commit SHA, SHALL exist only inside
+   the committed inverter stub. THE solar bridge SHALL be built only from
+   its inverter component at the pinned SHA with the sealed patch
+   applied, and `guard latch` SHALL refuse a patched source or a firmware
+   image without the auth-failure latch, before any upload.
+   (`scripts/ci/esphome-check.sh`, `tests/test_esphome.py`)
+9. Git SHALL name no device: the inverter package (`inverter.yaml`), with
+   its community component pinned by full commit SHA, and the patch to
+   that component (`inverter.patch`) SHALL exist only inside
    `esphome/secrets/esphome.sops.yaml`, and no YAML file under `esphome/`
    outside `secrets/` SHALL have an `external_components` key. Docs say
    "the solar inverter", "the utility smart meter", "the solar bridge",

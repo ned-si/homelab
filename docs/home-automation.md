@@ -311,7 +311,9 @@ from local interfaces only:
   needs an encryption key, and OTA a password. It only reads: its
   firmware has no button, switch, number or select. The inverter package
   (the community component, pinned by SHA) is inside the build secrets,
-  so the repo names no device.
+  so the repo names no device. The build applies a sealed patch to that
+  component: after a rejected inverter password the bridge makes no
+  further logon until it restarts.
 - The grid reader runs its vendor's firmware. It was set up once in the
   vendor's phone app (Wi-Fi and the `Local API` switch); Home Assistant
   reads it over the local API v2 (HTTPS, a token from a button press)
@@ -515,13 +517,16 @@ the alerts route to `null` (`tests/alertmanager/routes.txt`).
 | `esphome/ci/inverter-stub.yaml` | Stands in for the inverter package in CI and the tests: the same entity names, units and classes, no vendor component |
 | `esphome/ci/car-stub.yaml` | Stands in for the car package in CI and the tests: no entities, no vendor component |
 | `esphome/requirements.in`, `requirements.txt`, `overrides.txt` | ESPHome, locked with hashes; Renovate (`pip-compile`) reruns the lock's header command |
-| `esphome/secrets/esphome.sops.yaml` | The build secrets, never applied to the cluster; `.example` beside it. Keys: the boards' ESPHome `secrets.yaml`, the inverter package (`inverter.yaml`), the car package (`car.yaml`) and the listener package (`car-listener.yaml`) |
+| `esphome/secrets/esphome.sops.yaml` | The build secrets, never applied to the cluster; `.example` beside it. Keys: the boards' ESPHome `secrets.yaml`, the inverter package (`inverter.yaml`), the patch to the inverter component (`inverter.patch`), the car package (`car.yaml`) and the listener package (`car-listener.yaml`) |
 
 The packages name the vendors (their community components and YAML
 keys), so each is one encrypted value in the build secrets, its code
 pinned by full commit SHA, and written to disk only inside the build
 script's temporary directory. No YAML file under `esphome/` outside
-`secrets/` has an `external_components` key. The listener package scans
+`secrets/` has an `external_components` key. The solar bridge is built
+from a local copy of the inverter component at its pinned SHA with the
+sealed patch `inverter.patch` applied, never from the component as
+published. The listener package scans
 for the car's Bluetooth address before the car package can be built; it
 holds no key.
 
@@ -543,7 +548,8 @@ car package. A relative `--out` is taken from the directory the script
 was run in.
 
 1. Tools: `yq`, and `uv` or `python3` 3.11 or later; `sops` only when it
-   decrypts; `pbcopy` only for `key`. Missing: exit 2 naming the tool.
+   decrypts; `git` for the solar bridge's real package; `pbcopy` only for
+   `key`. Missing: exit 2 naming the tool.
 2. ESPHome in a virtualenv under
    `${XDG_CACHE_HOME:-$HOME/.cache}/homelab-esphome/<hash of the lock>`,
    installed with `--require-hashes`.
@@ -566,14 +572,25 @@ was run in.
    `config` replaces it with a stub value and says so. With `--listen`,
    the car's Bluetooth address may still be a placeholder. Errors name
    the key, never the value.
-6. `esphome config`, then the guards on its output. The solar bridge
+6. The solar bridge's real package (not `ESPHOME_STUB=1`): its one
+   `external_components` entry is cloned with `git`, checked out at its
+   SHA, `inverter.patch` applied (`git apply --check` first; failure:
+   `secret inverter.patch: does not apply at the pinned ref`), and the
+   package pointed at the local copy. The patched source must hold the
+   auth-failure latch (`guard latch`). The component's URL is never
+   printed.
+7. `esphome config`, then the guards on its output. The solar bridge
    defines no `button`, `switch`, `number` or `select` (`guard read-only`),
    and its entity names equal the stub's (`guard entities`). On the car
    key board every `role` is `DRIVER` (ESPHome shows the component's
    default, also the driver role, when none is set); the listener must
    have no `role` at all (`guard role`).
    Any failure: exit 1.
-7. The command itself.
+8. The command itself. For the solar bridge's real package, `compile`,
+   `upload` and `factory` then check every `firmware*.bin` of the build
+   for the latch's log text, print `firmware <name> sha256 <hash>` per
+   image and `guard latch: ok`; a miss exits 1 before anything is
+   uploaded or copied.
 
 #### CI
 
@@ -595,6 +612,7 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | --- | --- |
 | No device brand, model, count or room in git | The encrypted packages; `tests/test_esphome.py` (no `external_components` key under `esphome/`) |
 | The solar bridge only reads the inverter | No `button`, `switch`, `number` or `select`: `tests/test_esphome.py` on the committed files, `guard read-only` on the decrypted package |
+| A rejected inverter password is not retried | The sealed `inverter.patch`; `guard latch` on the patched source and on every firmware image before an upload (`tests/test_esphome.py` tests the guard) |
 | The car key has the driver role | `guard role` on the decrypted package: every `role` is `DRIVER`, none in the listener (`tests/test_esphome.py` tests the guard) |
 | The boards make no outbound connection and offer no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server (`tests/test_esphome.py`) |
 | Board access needs a secret | The native API encryption key and the OTA password, from `!secret` (`tests/test_esphome.py`) |
