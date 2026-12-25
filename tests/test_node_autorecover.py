@@ -337,6 +337,14 @@ def test_kube_retries_a_get_once(monkeypatch):
         return {"ok": True}
     monkeypatch.setattr(ar, "http_json", slow)
     assert ar.kube("/y") == {"ok": True} and len(calls) == 3
+    calls.clear()
+    def dns(url, method="GET", body=None, **kw):
+        calls.append(method)
+        if len(calls) == 1:
+            raise ar.Error(f"{method} {url}: <urlopen error [Errno -3] Try again>")
+        return {"ok": True}
+    monkeypatch.setattr(ar, "http_json", dns)
+    assert ar.kube("/z") == {"ok": True} and calls == ["GET", "GET"]
 def test_push_and_etcd(api, monkeypatch):
     Api.routes[("POST", "/metrics/job/node-autorecover")] = (200, "")
     assert ar.push("POST", "node-autorecover", "x 1\n")
