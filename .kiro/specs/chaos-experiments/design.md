@@ -74,7 +74,7 @@ Rejected:
 
 Rejected: the runner in `system-upgrade` beside the autorecovers. That
 namespace is the one Talos grants API access to
-(`talos/patches/talosctl/controlplane/talos-api-access.yaml`); the runner
+(`talos/patches/talos-api-access.yaml`); the runner
 needs no Talos access, and a node reboot is out of scope.
 
 ## Runner

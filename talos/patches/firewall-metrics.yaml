@@ -16,7 +16,7 @@ portSelector:
     - 2381
   protocol: tcp
 ingress:
-  # Pod CIDR (talconfig.yaml clusterPodNets): Prometheus scrapes from a pod.
+  # Pod CIDR (KubeNetworkConfig podSubnets in talos/base/): Prometheus scrapes from a pod.
   - subnet: 10.244.0.0/16
   # The nodes: pod traffic leaving a node is masqueraded to its address.
   - subnet: 192.168.1.247/32

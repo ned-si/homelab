@@ -2,7 +2,7 @@
 # against the render of main, pushed to the backup-verify Pushgateway.
 #
 # In system-upgrade, the one namespace Talos grants API access to
-# (talos/patches/talosctl/controlplane/talos-api-access.yaml). os:admin,
+# (talos/patches/talos-api-access.yaml). os:admin,
 # because only it can read machine configs; the script only reads. talosctl
 # and yq are image volumes at the pinned versions, so the render matches
 # `task talos:genconfig`.

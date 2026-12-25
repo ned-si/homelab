@@ -211,7 +211,7 @@ metadata:
 ---
 # tuppr (platform/tuppr), the Talos and Kubernetes upgrade controller. The
 # name is the one Talos grants API access to (KubeTalosAPIAccessConfig in
-# talos/patches/talosctl/controlplane/).
+# talos/patches/talos-api-access.yaml).
 apiVersion: v1
 kind: Namespace
 metadata:

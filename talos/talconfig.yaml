@@ -33,7 +33,7 @@ schematic:
 schematicID: 21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646
 
 # Applied in this order, after the base, the secrets, the versions and the
-# node patch; talos/patches/talosctl/ comes after these lists.
+# node patch; controlPlane.patches come after these on control planes.
 patches:
   - "@./patches/sysctls.yaml"
   - "@./patches/kubelet-image-gc.yaml"
@@ -46,6 +46,9 @@ patches:
   - "@./patches/firewall-metrics.yaml"
   # Ethernet flow control off, through a DaemonSet that selects this label (docs/networking.md, "Flow control").
   - "@./patches/nic-flow-control-label.yaml"
+  - "@./patches/kmsg-log.yaml"
+  - "@./patches/security-profile.yaml"
+  - "@./patches/tailnet-hosts.yaml"
 
 controlPlane:
   patches:
@@ -53,6 +56,7 @@ controlPlane:
     - "@./patches/kube-proxy.yaml"
     - "@./patches/controlplane-metrics.yaml"
     - "@./patches/etcd-subnet.yaml"
+    - "@./patches/talos-api-access.yaml"
 
 nodes:
   - hostname: homelab-cp-1

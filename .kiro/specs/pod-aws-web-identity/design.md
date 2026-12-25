@@ -175,10 +175,9 @@ change applies without a reboot; Talos re-creates the static pod. The
 next node starts after `kubectl get --raw /readyz` returns `ok` and V3
 or V4 holds on the node just applied.
 
-If talhelper 3.1.17's vendored machinery rejects the list form, the same
-document goes to `talos/patches/talosctl/controlplane/` and is applied by
-`scripts/talos-genconfig.sh`, like `talos-api-access.yaml`. The task's
-`task talos:genconfig` and `scripts/ci/talos-validate.sh` decide.
+`scripts/talos-genconfig.sh` applies the document with talosctl, like
+`talos-api-access.yaml`; the task's `task talos:genconfig` and
+`scripts/ci/talos-validate.sh` check the list form.
 
 Rejected:
 

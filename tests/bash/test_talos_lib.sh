@@ -166,7 +166,7 @@ expect_eq "patches: accepted" "0" "${out%%|*}"
 expect_eq "patches: first entry" "patches/sysctls.yaml" "$(printf '%s\n' "${out#*|}" | sed -n 1p)"
 expect_eq "patches: every entry" "$(yq '.patches | length' "$cfg")" "$(printf '%s\n' "${out#*|}" | grep -c .)"
 out=$(run talos_patch_list "$cfg" .controlPlane.patches "$REPO_ROOT/talos")
-expect_eq "controlPlane.patches: in order" "patches/kube-proxy.yaml patches/controlplane-metrics.yaml patches/etcd-subnet.yaml" \
+expect_eq "controlPlane.patches: in order" "patches/kube-proxy.yaml patches/controlplane-metrics.yaml patches/etcd-subnet.yaml patches/talos-api-access.yaml" \
   "$(printf '%s\n' "${out#*|}" | tr '\n' ' ' | sed 's/ $//')"
 out=$(run talos_patch_list "$cfg" .worker.patches "$REPO_ROOT/talos")
 expect_eq "absent list: nothing" "0|" "$out"

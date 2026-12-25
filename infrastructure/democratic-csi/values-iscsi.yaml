@@ -78,7 +78,7 @@ controller:
         memory: 128Mi
 # Talos has no iscsiadm: the node plugin enters the iscsi-tools extension's
 # iscsid namespaces with `nsenter`, which needs the host PID namespace and
-# Talos workload isolation off (talos/patches/talosctl/security-profile.yaml).
+# Talos workload isolation off (talos/patches/security-profile.yaml).
 # State is in /var/iscsi; the path type is empty because it exists only once
 # iscsid runs. https://github.com/democratic-csi/democratic-csi#talos
 node:

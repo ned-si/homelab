@@ -42,10 +42,10 @@ WORKER=10.5.0.3
 NODES="$CP $WORKER"
 # Image Factory ID of the empty schematic (no extensions, no overlay).
 EMPTY_SCHEMATIC=376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba
-# talos/patches/talosctl/security-profile.yaml and talos-api-access.yaml are
-# applied by scripts/talos-genconfig.sh on the real nodes; same here.
-PATCHES_ALL=(talos/patches/sysctls.yaml talos/patches/talosctl/security-profile.yaml ci/talos-rehearsal/no-flannel.yaml)
-PATCHES_CP=(talos/patches/kube-proxy.yaml talos/patches/controlplane-metrics.yaml talos/patches/talosctl/controlplane/talos-api-access.yaml)
+# A subset of the talos/talconfig.yaml patch lists that the real nodes get:
+# workload isolation off and the Talos API access that tuppr needs.
+PATCHES_ALL=(talos/patches/sysctls.yaml talos/patches/security-profile.yaml ci/talos-rehearsal/no-flannel.yaml)
+PATCHES_CP=(talos/patches/kube-proxy.yaml talos/patches/controlplane-metrics.yaml talos/patches/talos-api-access.yaml)
 
 export TALOSCONFIG="$WORK/talosconfig"
 export KUBECONFIG="$WORK/kubeconfig"

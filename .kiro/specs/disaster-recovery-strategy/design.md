@@ -602,7 +602,7 @@ state.
   drill-only patch with one `StaticHostConfig` document whose `name` is the
   Gateway node's private address and whose `hostnames` are every
   `lilalala.com` name in the DR render's HTTPRoutes, like
-  `talos/patches/talosctl/tailnet-hosts.yaml` at home.
+  `talos/patches/tailnet-hosts.yaml` at home.
   `scripts/dr-rehearsal.sh` writes it from the module's outputs and the
   render, and adds it with `--config-patch` at step 2. Talos's host DNS
   answers static host entries for pods since Talos v1.14.0

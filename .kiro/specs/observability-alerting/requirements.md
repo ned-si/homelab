@@ -285,7 +285,7 @@ pipeline drops them.
    every container log in `/var/log/pods`, the Talos service logs
    (`127.0.0.1:6050`) and the kernel logs (`127.0.0.1:6051`), with in-memory
    buffers only. (`platform/vector/values.yaml`,
-   `talos/patches/logging.yaml`, `talos/patches/talosctl/kmsg-log.yaml`;
+   `talos/patches/logging.yaml`, `talos/patches/kmsg-log.yaml`;
    `kubectl -n logging get ds vector`: 4 ready)
 2. Vector SHALL parse JSON, then logfmt, keep any other line as a message
    with `parse_failed=true`, and count every event; it SHALL export metrics

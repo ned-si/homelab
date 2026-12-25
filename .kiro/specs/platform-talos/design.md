@@ -22,7 +22,7 @@ merge, and the daily drift check pages until it is.
 | Path | Role |
 | --- | --- |
 | `talos/talconfig.yaml` | Cluster, pinned versions, Image Factory schematic (`turingrk1` overlay, `iscsi-tools`, `tailscale`), the four nodes, their static IPs and tailnet names |
-| `talos/patches/` | `sysctls.yaml`, `kube-proxy.yaml`, `controlplane-metrics.yaml`, `kubelet-image-gc.yaml`; `talosctl/` for documents talhelper cannot parse yet |
+| `talos/patches/` | `sysctls.yaml`, `kube-proxy.yaml`, `controlplane-metrics.yaml`, `kubelet-image-gc.yaml`, `security-profile.yaml`, `kmsg-log.yaml`, `tailnet-hosts.yaml`, `talos-api-access.yaml`, each listed in `talconfig.yaml` |
 | `talos/talsecret.sops.yaml` | Cluster CAs and tokens, SOPS-sealed, created once |
 | `talos/talenv.sops.yaml` | Variables talhelper substitutes: the Tailscale OAuth secret of the `tailscale` extension (placeholder without the age key) |
 | `scripts/talos-genconfig.sh` | `task talos:genconfig`: talhelper, then the talosctl patches |

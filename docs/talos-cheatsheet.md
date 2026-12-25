@@ -49,7 +49,7 @@ are the ones pinned in [`talos/talconfig.yaml`](../talos/talconfig.yaml).
 - Cilium is the CNI and replaces kube-proxy (no CNI in `talos/base/`,
   `patches/kube-proxy.yaml`). It is installed once with Helm and then adopted
   by Argo CD ([bootstrap.md](bootstrap.md)).
-- `workloadIsolation: false` (`patches/talosctl/security-profile.yaml`). With
+- `workloadIsolation: false` (`patches/security-profile.yaml`). With
   isolation on, the kubelet and pods run in their own PID and mount
   namespaces, and democratic-csi cannot find the host `iscsid` it `nsenter`s
   into: every iSCSI mount fails.

@@ -4,7 +4,7 @@
 # switches: docs/runbooks/iscsi-autorecover.md.
 #
 # In system-upgrade, the one namespace Talos grants API access to
-# (talos/patches/talosctl/controlplane/talos-api-access.yaml): os:reader is
+# (talos/patches/talos-api-access.yaml): os:reader is
 # enough to list a mount directory, the probe for a dead mount.
 # `DRY_RUN: "1"` is the off switch in git: the runs only log what they would do.
 ---
