@@ -375,9 +375,10 @@ tasks:
       - scripts/tofu.sh bootstrap apply
 
   # -------------------------------------------------------------------------
-  # Talos (docs/talos.md). Every task except genconfig talks to running nodes.
-  # NODE is an IP or hostname from talconfig.yaml; empty means every node in
-  # file order, one at a time, stopping at the first failure.
+  # Talos (docs/talos.md). genconfig and image-url need no node; every other
+  # task talks to running nodes. <node> is an IP or hostname from
+  # talconfig.yaml; empty means every node in file order, one at a time,
+  # stopping at the first failure.
   # -------------------------------------------------------------------------
   talos:genconfig:
     desc: 'Generate the Talos machine configs into talos/clusterconfig/ (git-ignored)'
@@ -388,8 +389,7 @@ tasks:
     desc: 'Apply the machine config to running nodes. Usage: task talos:apply [-- <node>]'
     cmds:
       - task: talos:genconfig
-      - task: talos:run
-        vars: { GENCOMMAND: apply, NODE: '{{.CLI_ARGS}}' }
+      - ./scripts/talos-run.sh apply {{.CLI_ARGS}}
 
   talos:upgrade:
     desc: 'Upgrade Talos to talosVersion, one node at a time. Usage: task talos:upgrade [-- <node>]'
@@ -398,15 +398,19 @@ tasks:
     # default drain never finishes. Talos stops the pods at the reboot.
     cmds:
       - task: talos:genconfig
-      - task: talos:run
-        vars: { GENCOMMAND: 'upgrade --offline-mode --extra-flags=--drain=false', NODE: '{{.CLI_ARGS}}' }
+      - ./scripts/talos-run.sh upgrade {{.CLI_ARGS}}
 
   talos:upgrade-k8s:
     desc: 'Upgrade Kubernetes to kubernetesVersion through one control plane. Usage: task talos:upgrade-k8s [-- <node>]'
     cmds:
       - task: talos:genconfig
-      - task: talos:run
-        vars: { GENCOMMAND: upgrade-k8s, NODE: '{{.CLI_ARGS}}' }
+      - ./scripts/talos-run.sh upgrade-k8s {{.CLI_ARGS}}
+
+  talos:image-url:
+    desc: 'Print the disk image URL for talosVersion and the schematic (no node, no secrets)'
+    silent: true
+    cmds:
+      - ./scripts/talos-run.sh image-url
 
   talos:etcd-snapshot:
     desc: 'Save an etcd snapshot to ~/homelab-backups/etcd/. Usage: task talos:etcd-snapshot [-- <control-plane-ip>]'
@@ -421,22 +425,6 @@ tasks:
         out="$dir/talos-$(date -u +%Y%m%dT%H%M%SZ).db"
         talosctl --talosconfig talos/clusterconfig/talosconfig -n '{{.NODE}}' etcd snapshot "$out"
         ls -l "$out"
-
-  talos:run:
-    internal: true
-    dir: talos
-    cmds:
-      - |
-        set -eu
-        node='{{.NODE}}'
-        if [ -n "$node" ]; then
-          cmds=$(talhelper gencommand {{.GENCOMMAND}} -n "$node")
-        else
-          cmds=$(talhelper gencommand {{.GENCOMMAND}})
-        fi
-        [ -n "$cmds" ] || { echo "talhelper generated no commands" >&2; exit 1; }
-        printf '%s\n' "$cmds"
-        bash -euc "$cmds"
 
   # -------------------------------------------------------------------------
   # Cluster operations
