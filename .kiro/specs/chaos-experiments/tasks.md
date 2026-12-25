@@ -201,6 +201,6 @@ two minor findings, no blocker; the third, a red `promtool` from a
     `DELETE`). 2.5 reads "the policy as rendered by the test is admitted
     by the `kyverno apply` step".
 - The CLI version (minor; task 1, design Overview). CI runs the CLI at
-  the `KYVERNO_VERSION` pin, v1.19.1 (`.github/workflows/ci.yaml`); the
-  cluster runs 1.20.0. The Overview says so, and task 1 confirms the
-  `kyverno apply` summaries on v1.19.1.
+  the `KYVERNO_VERSION` pin, v1.20.0 (`.github/workflows/ci.yaml`), the
+  cluster's release. The Overview says so, and task 1 confirms the
+  `kyverno apply` summaries on that pin.
