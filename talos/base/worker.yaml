@@ -1,0 +1,67 @@
+# The Talos 1.14.9 machine config this cluster was built with, frozen on
+# 2026-12-25, without secrets, versions or node values. Do not edit; patch it
+# under talos/patches/. Where it came from and why:
+# docs/talos.md#why-it-is-like-this.
+#
+# The endpoint and the certSAN 192.168.1.11 are the API VIP (Layer2VIPConfig
+# in talos/nodes/homelab-cp-*.yaml), not a node IP. There is no
+# KubeFlannelCNIConfig: Cilium is installed once with the helm CLI, then
+# adopted by Argo CD.
+version: v1alpha1
+debug: false
+persist: true
+machine:
+  type: worker
+  ca:
+    key: ""
+  certSANs:
+    - 192.168.1.11
+  kubelet:
+    defaultRuntimeSeccompProfileEnabled: true
+    disableManifestsDirectory: true
+  install:
+    disk: /dev/mmcblk0
+    wipe: false
+    grubUseUKICmdline: true
+  features:
+    diskQuotaSupport: true
+    kubePrism:
+      enabled: true
+      port: 7445
+cluster:
+  controlPlane:
+    endpoint: https://192.168.1.11:6443
+  clusterName: homelab
+  ca:
+    key: ""
+---
+apiVersion: v1alpha1
+kind: DiscoveryServiceConfig
+name: default
+endpoint: https://discovery.talos.dev/
+---
+apiVersion: v1alpha1
+kind: ResolverConfig
+nameservers:
+  - address: 192.168.1.1
+searchDomains:
+  disableDefault: false
+hostDNS:
+  enabled: true
+  forwardKubeDNSToHost: true
+---
+apiVersion: v1alpha1
+kind: FilesystemTrimConfig
+interval: 168h0m0s
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+auto: 'off'
+---
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+dnsDomain: cluster.local
+podSubnets:
+  - 10.244.0.0/16
+serviceSubnets:
+  - 10.96.0.0/12

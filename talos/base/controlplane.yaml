@@ -1,0 +1,136 @@
+# The Talos 1.14.9 machine config this cluster was built with, frozen on
+# 2026-12-25, without secrets, versions or node values. Do not edit; patch it
+# under talos/patches/. Where it came from and why:
+# docs/talos.md#why-it-is-like-this.
+#
+# The endpoint and the certSAN 192.168.1.11 are the API VIP (Layer2VIPConfig
+# in talos/nodes/homelab-cp-*.yaml), not a node IP. There is no
+# KubeFlannelCNIConfig: Cilium is installed once with the helm CLI, then
+# adopted by Argo CD.
+# Workloads run on the control planes too (allowSchedulingOnControlPlanes);
+# 3 control planes and 1 worker could not host them otherwise.
+version: v1alpha1
+debug: false
+persist: true
+machine:
+  type: controlplane
+  ca: {}
+  certSANs:
+    - 192.168.1.11
+  kubelet:
+    defaultRuntimeSeccompProfileEnabled: true
+    disableManifestsDirectory: true
+  install:
+    disk: /dev/mmcblk0
+    wipe: false
+    grubUseUKICmdline: true
+  features:
+    diskQuotaSupport: true
+    kubePrism:
+      enabled: true
+      port: 7445
+  nodeLabels:
+    node.kubernetes.io/exclude-from-external-load-balancers: ""
+cluster:
+  controlPlane:
+    endpoint: https://192.168.1.11:6443
+  clusterName: homelab
+  ca: {}
+  etcd: {}
+  allowSchedulingOnControlPlanes: true
+---
+apiVersion: v1alpha1
+kind: DiscoveryServiceConfig
+name: default
+endpoint: https://discovery.talos.dev/
+---
+apiVersion: v1alpha1
+kind: ResolverConfig
+nameservers:
+  - address: 192.168.1.1
+searchDomains:
+  disableDefault: false
+hostDNS:
+  enabled: true
+  forwardKubeDNSToHost: true
+---
+apiVersion: v1alpha1
+kind: FilesystemTrimConfig
+interval: 168h0m0s
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+auto: 'off'
+---
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+dnsDomain: cluster.local
+podSubnets:
+  - 10.244.0.0/16
+serviceSubnets:
+  - 10.96.0.0/12
+---
+apiVersion: v1alpha1
+kind: KubeAdmissionControlConfig
+name: PodSecurity
+configuration:
+  apiVersion: pod-security.admission.config.k8s.io/v1alpha1
+  defaults:
+    audit: restricted
+    audit-version: latest
+    enforce: baseline
+    enforce-version: latest
+    warn: restricted
+    warn-version: latest
+  exemptions:
+    namespaces:
+      - kube-system
+    runtimeClasses: []
+    usernames: []
+  kind: PodSecurityConfiguration
+---
+apiVersion: v1alpha1
+kind: KubeAuditPolicyConfig
+configuration:
+  apiVersion: audit.k8s.io/v1
+  kind: Policy
+  rules:
+    - level: Metadata
+---
+apiVersion: v1alpha1
+kind: KubeAuthenticationConfig
+configuration:
+  anonymous:
+    conditions:
+      - path: /livez
+      - path: /readyz
+      - path: /healthz
+    enabled: true
+  jwt: []
+---
+apiVersion: v1alpha1
+kind: KubeAuthorizerConfig
+name: node
+type: Node
+---
+apiVersion: v1alpha1
+kind: KubeAuthorizerConfig
+name: rbac
+type: RBAC
+---
+apiVersion: v1alpha1
+kind: KubeEtcdEncryptionConfig
+---
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+---
+apiVersion: v1alpha1
+kind: KubeControllerManagerConfig
+---
+apiVersion: v1alpha1
+kind: KubeSchedulerConfig
+config: {}
+---
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+config: {}
