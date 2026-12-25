@@ -2,6 +2,11 @@
 # Run: scripts/ci/promtool-check.sh (CI: promtool job).
 rule_files:
   - homelab-vuln-scan.yaml
+# No group reads another; a fixed order keeps runs reproducible (promtool
+# evaluates unlisted groups in random order).
+group_eval_order:
+  - homelab.vuln-scan
+  - homelab.vuln-scan.counts
 
 evaluation_interval: 1m
 
