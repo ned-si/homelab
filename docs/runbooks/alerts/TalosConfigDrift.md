@@ -5,8 +5,8 @@ Shell: [Before you start](README.md#before-you-start). Needs the LAN.
 
 ## What it means
 
-The running machine config of `node` is not the one `talos/talconfig.yaml`
-on `main` renders: a merged change that was not applied with
+The running machine config of `node` is not the one `talos/` on `main`
+renders: a merged change that was not applied with
 `task talos:apply`, or an apply that did not come from `main`. Nothing
 applies Talos config automatically.
 
@@ -37,8 +37,8 @@ Expected while it fires: a `DRIFT` line for the node and
 2. The diff is a merged change: apply it with `task talos:apply -- <node>`.
    Take an etcd snapshot first on a control plane (`task talos:etcd-snapshot`).
 3. The node is right and `main` is wrong (a by-hand fix that never reached
-   git): put the change in `talconfig.yaml` or `talos/patches/` in a pull
-   request instead.
+   git): put the change in `talconfig.yaml`, the node patch in `talos/nodes/`
+   or a file in `talos/patches/` in a pull request instead.
 
 ## Resolved when
 

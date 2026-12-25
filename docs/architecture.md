@@ -11,7 +11,7 @@ the shape of that tree and why it has that shape; addresses are in
 | --- | --- |
 | Board | Turing Pi 2, which powers all four slots on with the board |
 | Nodes | 4x Turing RK1 (Rockchip RK3588, arm64, 32 GB RAM, 29 GB eMMC): `homelab-cp-1`..`cp-3` (control plane), `homelab-w-1` (worker) |
-| OS | Talos Linux v1.14.2 (kernel 6.18, containerd 2.3), installed on the eMMC; static addresses in [`talos/talconfig.yaml`](../talos/talconfig.yaml) |
+| OS | Talos Linux v1.14.2 (kernel 6.18, containerd 2.3), installed on the eMMC; static addresses in the node patches, [`talos/nodes/`](../talos/nodes) |
 | Kubernetes | v1.37.1, etcd 3.7 on the three control planes, which also run workloads |
 | API endpoint | `192.168.1.11:6443`, a VIP that Talos holds on one control plane ([talos.md](talos.md#nodes)) |
 | CNI | Cilium 1.20.2: kube-proxy replacement, LB-IPAM with L2 announcements, Gateway API |
