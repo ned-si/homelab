@@ -8,10 +8,10 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Delete=false,Prune=false
 spec:
-  # 40Gi for the 30-day retention. Grow through the claim: the CSI resizer
+  # 50Gi for the 30-day retention. Grow through the claim: the CSI resizer
   # expands the zvol, then the filesystem online.
   capacity:
-    storage: 40Gi
+    storage: 50Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
@@ -71,4 +71,4 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 40Gi
+      storage: 50Gi
