@@ -83,7 +83,7 @@ equiv() {
       ok "equivalence $1/${f##*/}"
       continue
     fi
-    n=$(cmp "$f" "$b" 2>&1 | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p' | head -n 1)
+    n=$( { cmp "$f" "$b" 2>&1 || true; } | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p' | head -n 1)
     [ -n "$n" ] || n=$(($(wc -l < "$f") + 1))
     kind=$(awk -v n="$n" '
       NR == n { at = d }
