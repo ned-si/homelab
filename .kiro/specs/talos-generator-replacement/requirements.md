@@ -32,7 +32,8 @@ Measured on 2026-12-23 ([design, What the nodes run](design.md#what-the-nodes-ru
 - `talosctl gen config` does not check that the Kubernetes version suits
   the Talos version. talhelper did, and that check keeps #2647
   (Kubernetes 1.38) red while main is on Talos 1.14.
-- Renovate PR #2858 (Talos v1.15.0) has GitHub auto-merge on, and its only
+- Renovate PR #2858 (Talos v1.15.0) has GitHub auto-merge on (a draft
+  labelled `no-automerge`, auto-merge off, since 2026-12-24), and its only
   red check is `talos`, because talhelper refuses v1.15.0. A generator on
   main that accepts Talos 1.15 would let #2858 go green after its next
   rebase and merge at any hour, before the orchestrator's go.
@@ -77,7 +78,8 @@ Assumptions:
 - **Phase (b)**: the Talos 1.15.0 rollout on 2026-12-24, after the
   orchestrator's go. It is not a task of this spec; this spec only
   specifies the one change it makes to the generator (the 1.15 line of the
-  range table, on #2858).
+  range table, on #2858). Planned for 2026-12-24; now step (c) of the
+  2026-12-28 runbook.
 
 ## Requirement 1: The new generator renders what the nodes run
 
@@ -139,14 +141,16 @@ upgrade again.
 **User story:** As the operator, I want the archived tool gone and nothing
 less trustworthy in its place.
 
-1. After the switch, nothing SHALL install, pin or run talhelper: no
-   `TALHELPER_*` in CI, no `talhelper` in `scripts/ci/install-tool.sh`,
-   `ci/vuln-scan.yaml`, the `task tools` list or the CronJob, and no
-   `talhelper` command in a script. After the last task, the docs SHALL name
+1. After the switch, nothing SHALL install, pin, run or name talhelper in
+   `scripts`, `.github`, `Taskfile.yml`, `platform`, `ci` or `talos`,
+   comments included. After the last task, the docs SHALL name
    talhelper only as the tool that was replaced.
 2. The new generator SHALL use only talosctl, yq, sops (on the Mac, for the
    sealed files) and POSIX shell tools. talosctl is pinned as today. yq is
-   pinned by version and sha256 in CI and by digest in the CronJob.
+   pinned by version and sha256 in CI and by digest in the CronJob. The
+   `talos` job and the CronJob pin yq. The bash unit tests run on the
+   runner's mikefarah yq v4, as `tests/test_ci_workflow.py` does, and
+   `test_talos_lib.sh` fails unless `yq --version` names mikefarah v4.
 3. No secret value SHALL appear in git, in a log, in a pull request or in
    any process argument list. The base and the node patches SHALL hold no
    secret. Rendered files SHALL be mode 0600. Intermediate files SHALL stay
@@ -194,7 +198,8 @@ alone, because the Talos 1.15 window is the next morning.
 
 1. No task SHALL apply a config to a node or upgrade one. The only live
    calls are read-only: `talosctl apply-config --dry-run`, `talosctl
-   version` and `kubectl get` or `logs`.
+   version` and `kubectl get` or `logs` with the read-only kubeconfig. A
+   check it is refused moves to the rollout runbook's pre-flight.
 2. The admin kubeconfig and the admin talosconfig in
    `~/homelab-backups/talos/` SHALL keep working. Nothing rotates a
    certificate or a key.
@@ -229,7 +234,7 @@ alone, because the Talos 1.15 window is the next morning.
    above the range, the next Talos minor), so they hold after phase (b)
    without an edit. A copy of the range table with a line for the next
    Talos minor fails the table check. #2858's latest `talos` run fails,
-   with that message once Renovate has rebased it on the switch. (2.1, 2.2)
+   with that message if it is rebased before phase (b). (2.1, 2.2)
 7. In CI, a patch bump of `talosVersion` (`v1.14.10`) changes only the
    installer image line of each render. A patch bump of `kubernetesVersion`
    (`v1.37.5`) changes only the kubelet image line on every node and the
@@ -255,9 +260,10 @@ alone, because the Talos 1.15 window is the next morning.
 12. `tests/bash/test_talos_run.sh` shows the argv of every task command, and
     each one equals the `talhelper gencommand` output recorded in
     [design, Node commands](design.md#node-commands). (4.2)
-13. The `talos-drift` Job after the switch is Complete, and
-    `talos_config_drift_last_success_timestamp_seconds` is newer than the
-    merge. Per node, `talos_config_drift` equals the task 1 dry-run result.
+13. The first `talos-drift` Job after the switch is Complete. Its log
+    (read-only kubeconfig) shows per node the task 1 dry-run result:
+    `DRIFT: <n> line(s)` where the dry-run differed, `matches main`
+    otherwise. The Pushgateway timestamp is read in the runbook pre-flight.
     (4.3, 5.3)
 14. No PR of this spec runs `apply-config` without `--dry-run`, `upgrade` or
     `upgrade-k8s`. Each PR body lists every live command it ran. (5.1)

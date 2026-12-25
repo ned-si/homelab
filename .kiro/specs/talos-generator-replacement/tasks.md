@@ -2,32 +2,34 @@
 
 The rules for every task:
 
-- One PR per task, in order, each titled with `Spec:
-  talos-generator-replacement#<n>`.
+- One PR per task, in order. Each title is a Conventional Commit under 70
+  characters; each body carries `Spec: talos-generator-replacement#<n>`.
 - Merge with `scripts/pr-merge.sh <n>`, with the environment of the run
   conventions. Commits are signed; never `--no-verify`. CI is the gate.
 - No task applies a config to a node or upgrades one. The live calls
   allowed are read-only: `talosctl apply-config --dry-run`, `talosctl
-  version`, and `kubectl get` and `logs` with the read-only kubeconfig.
+  version`, and `kubectl get` and `logs` with the read-only kubeconfig. A
+  check it is refused moves to the rollout runbook's pre-flight.
   Every PR body lists each live command it ran, where, and the result.
 - Rendered files, bundles and dry-run outputs stay in a temp dir and are
   deleted at the end. The PR body never holds a config value, a diff of a
   config or a hash of one; it gives `identical`, `same` and line counts.
 
-Tasks 1 to 3 merge before 2026-12-24 07:00Z: they are the generator the
-Talos 1.15 window needs ([design, Sequencing](design.md#sequencing-with-2026-12-24)).
+Tasks 1 to 3 merge before the Talos 1.15 rollout (from 2026-12-28;
+[design, Sequencing](design.md#sequencing-with-2026-12-24)). No task
+touches a node, so each merges on green `ci` at any hour, but none while
+node work runs.
 No task adds the Talos 1.15 entry of the range table. Phase (b) adds it on
 #2858 after the go, so that auto-merged PR stays red until then ([design,
 Versions](design.md#versions)).
-Tasks 4 and 5 wait until the 2026-12-24 windows are over, and run on a
-weekday during the day.
+Tasks 4 and 5 follow under the same rule.
 
 Model and effort follow [agent-models.md](../../steering/agent-models.md).
 Each PR body names the model and effort that wrote it.
 
 - [ ] 1. The talosctl generator beside talhelper, with the proof.
       **Areas:** `talos/`, `scripts/`, `scripts/ci/`, `.github/`, `ci/`,
-      `tests/`. **Model:** claude-opus-5.5, xhigh.
+      `tests/`. **Model:** claude-opus-5.5, high (run brief, 2026-12-25).
 
       **Files:**
       - `talos/base/controlplane.yaml` and `talos/base/worker.yaml`,
@@ -118,7 +120,7 @@ Each PR body names the model and effort that wrote it.
       **Areas:** `scripts/`, `scripts/ci/`, `.github/`, `ci/`, `platform/`,
       `deploy/`, `talos/`, `Taskfile.yml`, `docs/`, `README.md`,
       `.kiro/steering/`, `.sops.yaml`, `tests/`. **Model:**
-      claude-opus-5.5, xhigh.
+      claude-opus-5.5, high (run brief, 2026-12-25).
 
       **Files:**
       - `git mv scripts/talos-render.sh scripts/talos-genconfig.sh` over
@@ -180,14 +182,22 @@ Each PR body names the model and effort that wrote it.
       - `kubectl -n system-upgrade get cronjob talos-drift -o
         jsonpath='{.spec.jobTemplate.spec.template.spec.volumes[*].name}'`
         lists `yq` and not `talhelper`.
-      - The Argo CD Application `talos-drift` is Synced and Healthy.
-      - #2858 is open and unmerged. Once Renovate has rebased it on the
-        switch, its `talos` job fails with `no Kubernetes range for Talos
-        1.15`. `kubectl get talosupgrade cluster -o
-        jsonpath='{.spec.talos.version}'` prints `v1.14.9`.
-      - The next scheduled run meets acceptance 13. The 2026-12-24 05:40Z
-        result and the state of #2858 are reported to the orchestrator for
-        the 08:00Z go/no-go ([design, Sequencing](design.md#sequencing-with-2026-12-24)).
+      - The live CronJob's `volumes`, the `check` container's
+        `volumeMounts` and `PATH` equal main's render (`kubectl -n
+        system-upgrade get cronjob talos-drift -o yaml`, read-only), so
+        Argo CD synced it. The Application's status is forbidden to the
+        read-only ServiceAccount (`applications.argoproj.io`); the runbook
+        pre-flight reads it with the admin kubeconfig.
+      - #2858 is open and unmerged. If it is rebased before phase (b), its
+        `talos` job fails with `no Kubernetes range for Talos 1.15`. `git
+        show origin/main:platform/tuppr/upgrades/talos-upgrade.yaml`
+        targets `v1.14.9` and no PR of this spec changed `platform/tuppr/`;
+        the live `TalosUpgrade/cluster` (target and suspend annotation) is
+        forbidden to the read-only ServiceAccount at cluster scope and is
+        read in the runbook pre-flight.
+      - The first scheduled run after the merge (05:40Z) meets acceptance
+        13; if none has run when the build ends, the runbook pre-flight
+        reads the latest Job and its log.
 
       [1.4, 1.5, 2.1-2.4, 3.1-3.4, 4.1-4.4, 5.1-5.3; acceptance 4-11, 13, 14, 16]
 
@@ -207,7 +217,8 @@ Each PR body names the model and effort that wrote it.
         `SecurityProfileConfig`.
       - `PATCHES_ALL` and `PATCHES_CP` paths in
         `scripts/ci/talos-upgrade-rehearsal.sh`.
-      - The moved files' comments.
+      - The moved files' comments, and the `clusterPodNets` comment of
+        `talos/patches/firewall-metrics.yaml`.
       - `docs/talos.md` Layout and "Why it is like this" (the
         `patches/talosctl/` bullet goes), and the `talos/patches/` row of
         the `platform-talos` design.
@@ -234,7 +245,15 @@ Each PR body names the model and effort that wrote it.
         1.15; the machine configs are a fixed base patched with talosctl",
         plus its French text. Then the radar page and `task render`.
       - The remaining docs that name talhelper, outside "Why it is like
-        this".
+        this", and the comments that point at removed `talconfig.yaml`
+        keys: `infrastructure/cilium/l2-announcement-policy.yaml`,
+        `infrastructure/cilium/values.yaml`,
+        `platform/kube-prometheus-stack/values.yaml` and
+        `ci/talos-rehearsal/no-flannel.yaml`.
+        `bootstrap/tailscale/policy.hujson` is not edited:
+        `.github/workflows/tailscale-policy.yaml` pushes the tailnet policy
+        on every change to that file, a live change; it gets an issue
+        (below).
 
       **Open these issues** (labels, then the board in Backlog), linked
       from the closing PR:
@@ -246,6 +265,10 @@ Each PR body names the model and effort that wrote it.
       - "disaster-recovery-strategy: choose the Talos config generator for
         the DR cluster", `type/task`, `area/platform`, referencing #918.
         That spec's design names a talhelper config for `talos/dr/`.
+      - The comment in `bootstrap/tailscale/policy.hujson` that points at
+        a removed `talconfig.yaml` key, `type/task`, `area/platform`: a
+        change to that file is pushed live by
+        `.github/workflows/tailscale-policy.yaml`.
 
       **Then close** per [README](../README.md#closing-a-change-spec):
       - Fold Requirements 1 to 4, as they hold on main, into
