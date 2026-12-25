@@ -123,7 +123,7 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'Annotated version on a known key (talosVersion and kubernetesVersion are the talhelper keys in talos/talconfig.yaml). Deliberately excludes `image:` and `imageName:` -- those carry a full `repo:tag` reference and are handled by the next manager. Matching both here would double-report every container and capture the repo as the version.',
+      description: 'Annotated version on a known key (talosVersion and kubernetesVersion are the version keys in talos/talconfig.yaml). Deliberately excludes `image:` and `imageName:` -- those carry a full `repo:tag` reference and are handled by the next manager. Matching both here would double-report every container and capture the repo as the version.',
       managerFilePatterns: [
         '/\\.ya?ml$/',
         '/\\.tf$/',

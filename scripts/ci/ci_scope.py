@@ -95,7 +95,6 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = tuple((p, frozenset(s)) for p, s
     ("scripts/esphome.sh", {"esphome", "tests"}),
     ("talos/**", {"talos", "tests"}),
     ("scripts/talos-genconfig.sh", {"talos", "tests"}),
-    ("scripts/talos-render.sh", {"talos", "tests"}),
     # tuppr's versions equal talconfig's; the talos plan rehearses Cilium and Gateway API changes.
     ("platform/tuppr/**", {"talos"}),
     ("infrastructure/cilium/**", {"talos"}),

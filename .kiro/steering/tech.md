@@ -12,7 +12,7 @@ Application in `clusters/homelab/`, images by digest in the manifests.
 | Concern | Choice | Docs |
 | --- | --- | --- |
 | Hardware | 4x Turing RK1 (RK3588, arm64) on a Turing Pi 2: 3 control planes, 1 worker, eMMC only | [architecture](../../docs/architecture.md#cluster) |
-| OS | Talos Linux, configs rendered by talhelper; API VIP held by Talos | [talos](../../docs/talos.md) |
+| OS | Talos Linux, configs rendered by talosctl from a fixed base and patches; API VIP held by Talos | [talos](../../docs/talos.md) |
 | Upgrades | Renovate pull requests, rehearsed in CI, rolled out node by node by tuppr | [talos](../../docs/talos.md#upgrades) |
 | Network | Cilium (kube-proxy replacement, LB-IPAM, L2 announcements), one shared Gateway API `Gateway` | [networking](../../docs/networking.md) |
 | GitOps | Argo CD: `root` -> three layers (infrastructure, platform, apps) -> one Application per app, tracking `main` | [architecture](../../docs/architecture.md#the-tree) |

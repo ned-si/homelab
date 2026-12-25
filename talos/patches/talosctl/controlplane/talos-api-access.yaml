@@ -1,5 +1,5 @@
-# Applied with talosctl after talhelper (scripts/talos-genconfig.sh): the
-# vendored machinery does not know this document yet. Lets pods in
+# Applied by scripts/talos-genconfig.sh after the talconfig.yaml patch lists
+# (docs/talos.md). Lets pods in
 # `system-upgrade` hold a Talos API certificate: os:admin for tuppr and
 # talos-drift, os:reader for iscsi-autorecover (it only lists directories).
 apiVersion: v1alpha1

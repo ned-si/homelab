@@ -38,7 +38,7 @@ tasks:
       # ksops: the */secrets directories render only with it on PATH. opentofu:
       # the terraform_fmt hook fails with exit 127 without it. nmap:
       # scripts/discover-lan.sh. talosctl stays on talosVersion.
-      - brew install go-task sops age kustomize kubeconform helm yq pre-commit ksops opentofu nmap kube-linter actionlint kyverno talhelper talosctl
+      - brew install go-task sops age kustomize kubeconform helm yq pre-commit ksops opentofu nmap kube-linter actionlint kyverno talosctl
       # `task site:build`; Hugo itself comes from scripts/site.sh.
       - brew install htmltest exiftool
       # Installs every type in default_install_hook_types (pre-commit,

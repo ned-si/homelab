@@ -4,8 +4,8 @@
 # In system-upgrade, the one namespace Talos grants API access to
 # (talos/patches/talosctl/controlplane/talos-api-access.yaml). os:admin,
 # because only it can read machine configs; the script only reads. talosctl
-# and talhelper are image volumes at the pinned versions, so the render
-# matches `task talos:genconfig`.
+# and yq are image volumes at the pinned versions, so the render matches
+# `task talos:genconfig`.
 ---
 apiVersion: talos.dev/v1alpha1
 kind: ServiceAccount
@@ -63,7 +63,8 @@ spec:
               command: ["bash", "/app/check.sh"]
               env:
                 - name: PATH
-                  value: /opt/talosctl:/opt/talhelper/bin:/usr/local/bin:/usr/bin:/bin
+                  # yq last: its image's /usr/bin also holds busybox applets.
+                  value: /opt/talosctl:/usr/local/bin:/usr/bin:/bin:/opt/yq/usr/bin
                 - name: HOME
                   value: /work
                 - name: WORK_DIR
@@ -98,8 +99,8 @@ spec:
                 - name: talosctl
                   mountPath: /opt/talosctl
                   readOnly: true
-                - name: talhelper
-                  mountPath: /opt/talhelper
+                - name: yq
+                  mountPath: /opt/yq
                   readOnly: true
           volumes:
             - name: app
@@ -122,8 +123,8 @@ spec:
                 # renovate: datasource=docker depName=ghcr.io/siderolabs/talosctl
                 reference: ghcr.io/siderolabs/talosctl:v1.15.0@sha256:b11cfd5c80686481e074072dfa07c4588336285be0de42dde7e67f047f857533
                 pullPolicy: IfNotPresent
-            - name: talhelper
+            - name: yq
               image:
-                # renovate: datasource=docker depName=ghcr.io/budimanjojo/talhelper
-                reference: ghcr.io/budimanjojo/talhelper:v3.1.17@sha256:ca00310090f71bf32b2dca1e3884dc05f64e9012f8c3d3bca86fa0ce2cd750a5
+                # renovate: datasource=docker depName=ghcr.io/mikefarah/yq
+                reference: ghcr.io/mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a613aa7694de6dc71b
                 pullPolicy: IfNotPresent

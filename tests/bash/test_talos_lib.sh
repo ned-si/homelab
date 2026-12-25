@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/lib/talos.sh: the bundle to secrets patch, the Kubernetes range
 # table, the Tailscale substitution, the node and patch lists, talos_decrypt;
-# and scripts/talos-render.sh when sops fails. Runs on the runner's yq (no
+# and scripts/talos-genconfig.sh when sops fails. Runs on the runner's yq (no
 # talosctl). Every key and token here is fake and built at runtime.
 set -euo pipefail
 # shellcheck source=tests/bash/lib.sh
@@ -213,7 +213,7 @@ out=$(run decrypt)
 expect_eq "decrypt: no identity fails" "1" "${out%%|*}"
 expect_contains "decrypt: says where it looked" "No age identity found" "$out"
 
-# --- scripts/talos-render.sh with a failing sops -----------------------------
+# --- scripts/talos-genconfig.sh with a failing sops --------------------------
 printf '%s%s\n' "AGE-SECRET-""KEY-" "1FAKEIDENTITY" > "$tmp/home/.config/sops/age/keys.txt"
 mkdir -p "$tmp/talos"
 cp -R "$REPO_ROOT/talos/talconfig.yaml" "$REPO_ROOT/talos/base" "$REPO_ROOT/talos/nodes" \
@@ -221,7 +221,7 @@ cp -R "$REPO_ROOT/talos/talconfig.yaml" "$REPO_ROOT/talos/base" "$REPO_ROOT/talo
 cp "$tmp/sealed.yaml" "$tmp/talos/talsecret.sops.yaml"
 out=$(run env HOME="$tmp/home" PATH="$fpath" FAKE_SOPS_FAIL=1 TALOS_DIR="$tmp/talos" \
   TALOS_OUT_DIR="$tmp/out" SOPS_AGE_KEY= SOPS_AGE_KEY_FILE= XDG_CONFIG_HOME= \
-  /bin/bash "$REPO_ROOT/scripts/talos-render.sh")
+  /bin/bash "$REPO_ROOT/scripts/talos-genconfig.sh")
 expect_eq "render, sops fails: exit 1" "1" "${out%%|*}"
 expect_contains "render, sops fails: cannot decrypt" "talos-genconfig: cannot decrypt $tmp/talos/talsecret.sops.yaml" "$out"
 expect_eq "render, sops fails: no output directory" "no" "$([ -e "$tmp/out" ] && echo yes || echo no)"

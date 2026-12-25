@@ -21,7 +21,7 @@ inclusion: always
 | `components/` | Kustomize Components shared by apps (`postsync-smoke`, `presync-backup`) |
 | `deploy/` | Rendered manifests Argo CD reads. Build output |
 | `bootstrap/` | The root Application, Argo CD values, OpenTofu modules (`aws-backup`, `github-oidc`, `tofu-state`), the tailnet policy |
-| `talos/` | talhelper config, patches and the sealed cluster secrets |
+| `talos/` | Versions and nodes (`talconfig.yaml`), the base machine config, node patches, patches and the sealed cluster secrets |
 | `policies/kyverno/` | Kyverno policies and their tests, run in CI |
 | `ci/` | Lists CI reads (Helm releases, active CronJobs, expected Ingresses, kind workloads), vendored CRD schemas |
 | `scripts/` | Operator scripts; `scripts/ci/` holds the CI entry points |

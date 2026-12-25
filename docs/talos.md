@@ -3,21 +3,25 @@
 The cluster runs Talos Linux and Kubernetes at the versions pinned in
 [`talos/talconfig.yaml`](../talos/talconfig.yaml), on four Turing RK1 nodes:
 three control planes with etcd, one worker. The machine configs are generated
-from [`talos/`](../talos) with
-[talhelper](https://budimanjojo.github.io/talhelper/). A merged config change
-reaches a node only through the `task talos:*` commands below. A merged
+from [`talos/`](../talos) with talosctl alone: a fixed base, patched per node
+with `talosctl machineconfig patch`. A merged config change reaches a node only through the `task talos:*` commands below. A merged
 version change is rolled out by tuppr ([Upgrades](#upgrades)).
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| [`talos/talconfig.yaml`](../talos/talconfig.yaml) | Cluster, versions, Image Factory schematic, the four nodes |
-| [`talos/patches/`](../talos/patches) | Patches talhelper applies: `sysctls.yaml` and `logging.yaml` (every node), `kube-proxy.yaml` and `controlplane-metrics.yaml` (control planes) |
-| [`talos/patches/talosctl/`](../talos/patches/talosctl) | Documents talhelper 3.1.17 cannot parse yet (`SecurityProfileConfig`; in `controlplane/`, `KubeTalosAPIAccessConfig` for tuppr); `scripts/talos-genconfig.sh` applies them with `talosctl machineconfig patch` |
+| [`talos/talconfig.yaml`](../talos/talconfig.yaml) | Versions, Image Factory schematic and its ID, patch order, the four nodes (hostname, address, role) |
+| [`talos/base/`](../talos/base) | The base: the machine config this cluster was built with, without secrets, versions or node values. Never edited by hand: change it with a patch |
+| [`talos/nodes/`](../talos/nodes) | One patch per node: certSANs, hostname, Tailscale extension service, link, VIP (control planes), static address |
+| [`talos/patches/`](../talos/patches) | Patches listed in `talconfig.yaml`: `patches` for every node, `controlPlane.patches` for the control planes |
+| [`talos/patches/talosctl/`](../talos/patches/talosctl) | Patches applied after those lists (`SecurityProfileConfig`, `KmsgLogConfig`, the tailnet hosts; in `controlplane/`, `KubeTalosAPIAccessConfig` for tuppr) |
 | `talos/talsecret.sops.yaml` | Cluster CAs, keys and tokens, SOPS-encrypted (created once, [below](#cluster-secrets-once)) |
+| `talos/talenv.sops.yaml` | `TS_OAUTH_SECRET`, the Tailscale key of the nodes, SOPS-encrypted |
 | `talos/clusterconfig/` | Generated machine configs and `talosconfig`. Git-ignored: they hold the keys in plaintext |
-| [`scripts/talos-genconfig.sh`](../scripts/talos-genconfig.sh) | `task talos:genconfig`: talhelper, then the talosctl patches |
+| [`scripts/talos-genconfig.sh`](../scripts/talos-genconfig.sh) | `task talos:genconfig`: per node, the base patched with the secrets, the versions, the node patch and the patch lists |
+| [`scripts/talos-run.sh`](../scripts/talos-run.sh) | `task talos:apply`, `upgrade`, `upgrade-k8s` and `image-url` |
+| [`scripts/lib/talos.sh`](../scripts/lib/talos.sh) | Shared functions and `TALOS_K8S_RANGES`, the Kubernetes minors each Talos minor supports. A new Talos minor's entry lands in the PR that bumps `talosVersion`; CI refuses an entry above `talosVersion`'s minor |
 | [`scripts/ci/talos-validate.sh`](../scripts/ci/talos-validate.sh) | The `talos` CI job |
 | [`scripts/ci/talos-upgrade-rehearsal.sh`](../scripts/ci/talos-upgrade-rehearsal.sh) | The `talos-upgrade` CI job: a version change rehearsed on a throwaway cluster |
 | [`platform/tuppr/`](../platform/tuppr) | tuppr values and the `TalosUpgrade` / `KubernetesUpgrade` resources with the target versions |
@@ -35,32 +39,43 @@ version change is rolled out by tuppr ([Upgrades](#upgrades)).
 - API endpoint `https://192.168.1.11:6443`. Talos holds the VIP itself
   (`Layer2VIPConfig` on the control planes); there is no kube-vip. When the
   holder goes down, another control plane takes the VIP within seconds.
-- Static addresses on the one physical NIC (`deviceSelector: physical: true`),
-  gateway and DNS `192.168.1.1`.
+- Static addresses on the one physical NIC (`LinkAliasConfig` `ethSel0` in
+  `talos/nodes/`), gateway and DNS `192.168.1.1`.
 - Install disk `/dev/mmcblk0`, the eMMC.
 - `talosctl` talks to the node IPs, not the VIP.
 
 ## Image
 
-The Image Factory schematic is in `talconfig.yaml` (`controlPlane.schematic`,
-reused by `worker`): the `sbc-rockchip` overlay `turingrk1` plus the
-`siderolabs/iscsi-tools` extension for democratic-csi and
-`siderolabs/tailscale` for the Talos API on the tailnet
-([remote-access.md](remote-access.md#talos-api)). Its ID is
-`21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646`; CI fails if
-the generated installer image carries another one. tuppr keeps each node's
-running schematic, so a new one reaches the nodes with `task talos:upgrade --
-<node>`, one node at a time; register it with the Factory first (a `talhelper
-genurl` without `--offline-mode` does).
+The Image Factory schematic is `schematic` in `talconfig.yaml`: the
+`sbc-rockchip` overlay `turingrk1` plus the `siderolabs/iscsi-tools` extension
+for democratic-csi and `siderolabs/tailscale` for the Talos API on the tailnet
+([remote-access.md](remote-access.md#talos-api)). Its ID is recorded next to
+it as `schematicID`
+(`21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646`), the
+sha256 of the schematic in the Factory's canonical form. The generator uses
+the recorded ID; CI fails if it is not the hash of `schematic` or if an
+installer image carries another one. tuppr keeps each node's running
+schematic, so a new one reaches the nodes with `task talos:upgrade -- <node>`,
+one node at a time.
 
-Print the disk image URL:
+Register a changed schematic with the Factory before the upgrade:
 
 ```sh
-cd talos && talhelper genurl image --offline-mode -n homelab-cp-3
+yq -I4 '.schematic | ... comments="" | ... anchor=""' talos/talconfig.yaml |
+  curl -fsS -m 30 -X POST --data-binary @- https://factory.talos.dev/schematics
+```
+
+Expected: `{"id":"<id>"}`. Set `schematicID` to `<id>`; CI checks that it is
+the hash.
+
+Print the disk image URL (no node, no secrets):
+
+```sh
+task talos:image-url
 ```
 
 Expected:
-`https://factory.talos.dev/image/21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646/v1.14.4/metal-arm64.raw.xz`.
+`https://factory.talos.dev/image/21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646/v1.14.9/metal-arm64.raw.xz`.
 
 Flash a slot from the BMC (slot 4 is `homelab-w-1`), after `xz -d`:
 
@@ -111,7 +126,7 @@ A fresh node boots into maintenance mode on a DHCP address, printed on the UART.
 Generate the secrets and seal them before the first `genconfig`:
 
 ```sh
-(cd talos && talhelper gensecret > talsecret.sops.yaml)
+talosctl gen secrets -o talos/talsecret.sops.yaml
 task secrets:seal -- talos/talsecret.sops.yaml
 ```
 
@@ -121,7 +136,7 @@ cluster identity, which running nodes reject.
 
 ## Commands
 
-Install talhelper and talosctl with `task tools`; `talosctl version --client`
+Install talosctl and yq with `task tools`; `talosctl version --client`
 must match `talosVersion`. `apply`, `upgrade` and `upgrade-k8s` regenerate the
 configs first. `<node>` is a
 hostname or IP from the table; without it a task runs on every node in file
@@ -140,10 +155,10 @@ Cordon a node before `task talos:apply` or `task talos:upgrade` on it, and
 uncordon it once it is Ready: neither task cordons, and node-autorecover
 power-cycles a node NotReady and unreachable for 10 minutes
 ([node-autorecover.md](runbooks/node-autorecover.md#switch-it-off)).
-`task talos:genconfig` prints a talhelper warning that `v1.14.2` "might not be
-compatible": talhelper 3.1.17 predates Talos 1.14.0. CI validates the output
-with talosctl v1.14.2. The last line is
-`talos-genconfig: 4 machine config(s) in <repo>/talos/clusterconfig`.
+`task talos:genconfig` prints one line,
+`talos-genconfig: 4 machine config(s) in <repo>/talos/clusterconfig`. It
+refuses a `kubernetesVersion` outside the range of `talosVersion`'s minor in
+`TALOS_K8S_RANGES`, and a Talos minor without an entry.
 
 The other tasks print the `talosctl` commands they run, then talosctl's own
 output.
@@ -155,8 +170,10 @@ A node in maintenance mode has no certificates yet, so the first apply is
 talosctl apply-config --insecure -n <dhcp-ip> -f talos/clusterconfig/homelab-homelab-w-1.yaml
 ```
 
-The client config is `talos/clusterconfig/talosconfig`. Keep a copy in the
-password manager; `genconfig` recreates the same file from the sealed secrets.
+The client config is `talos/clusterconfig/talosconfig`. Its endpoints are the
+three control planes and it has no default node, so every command passes
+`-n <ip>`. Keep a copy in the password manager; `genconfig` recreates the same
+file from the sealed secrets.
 
 ## Upgrades
 
@@ -219,16 +236,28 @@ then `talos-drift: 0 node(s) differ from main`.
 ## Validation
 
 The `talos` CI job runs [`scripts/ci/talos-validate.sh`](../scripts/ci/talos-validate.sh)
-offline, with throwaway secrets from `talhelper gensecret`:
+offline, with throwaway secrets from `talosctl gen secrets`:
 
-- `talhelper validate talconfig`, then `genconfig` twice (workload isolation
-  off and on).
-- `talosctl validate --mode metal` on every generated file.
-- Invariants: 3 control planes and 1 worker, the pinned schematic, the VIP only
-  on control planes, kube-proxy disabled, no Flannel, the sysctls, the metrics
-  addresses, and that `talos/clusterconfig/` and `talosconfig` are git-ignored.
+- `scripts/talos-genconfig.sh` twice (workload isolation off and on), then
+  `talosctl validate --mode metal` on every generated file.
+- `schematicID` is the hash of `schematic`; a copy with one character changed
+  must fail that check.
+- Invariants: 3 control planes and 1 worker, the installer image with
+  `schematicID`, the kubelet and control plane images at `kubernetesVersion`,
+  the one secretbox key `key1` on the control planes and none on the worker,
+  each node's hostname and address, the VIP only on control planes,
+  kube-proxy disabled, no Flannel, the sysctls, the metrics addresses, none of
+  the documents of `talosctl gen config`'s own layout, a `talosconfig` with
+  the control planes as endpoints and no default node, one node patch per
+  node, no key, token or image line in `talos/base/` or `talos/nodes/`, and
+  that `talos/clusterconfig/` and `talosconfig` are git-ignored.
+- Versions, derived from `talconfig.yaml`: `TALOS_K8S_RANGES` ends at
+  `talosVersion`'s minor and an extra entry fails; a Kubernetes minor above the
+  range and the next Talos minor are refused; a patch bump of Talos changes
+  only the installer image line, one of Kubernetes only the kubelet and
+  control plane image lines.
 
-Locally, with talhelper and talosctl on `PATH`:
+Locally, with talosctl and yq on `PATH`:
 
 ```sh
 scripts/ci/talos-validate.sh
@@ -238,10 +267,27 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
 
 ## Why it is like this
 
-- talhelper, not the OpenTofu Talos provider. The provider would keep machine
+- talosctl, not the OpenTofu Talos provider. The provider would keep machine
   secrets in remote state behind an AWS login and still needs talosctl for OS
-  upgrades. talhelper reads SOPS natively and builds the installer URL from the
-  schematic.
+  upgrades.
+- A fixed base patched by talosctl, not a fresh render. It is talhelper
+  3.1.17's last render without secrets, versions or node values. A fresh
+  render (talosctl, topf, talstomize, a talhelper fork) changes the layout
+  and the defaults of every node, renames the secretbox key that encrypts
+  the Secrets in etcd, and changes again with each Talos minor. Upgraded
+  nodes keep their config, so the render should not change at an upgrade
+  either.
+- talosctl, not a third-party generator. It ships with every Talos release
+  and is already pinned wherever configs render. talhelper was archived on
+  2026-08-26 and refused Talos 1.15. topf was rejected for the layout
+  change and for its own upgrade logic beside tuppr.
+- The Kubernetes range per Talos minor is in the generator. talosctl does
+  not check it, and an incompatible pair must fail before it reaches a
+  node. A new Talos minor's entry lands only in the PR that bumps
+  `talosVersion`, and CI refuses an early one, so an auto-merged Renovate
+  Talos minor stays red until a person adds it.
+- The schematic ID is recorded and checked in CI, not hashed at render
+  time. The nodes run that ID, so a tool's formatting must not change it.
 - Kubernetes 1.37, the version Talos 1.14.2 ships. Cilium 1.20, Argo CD 3.5
   and cert-manager 1.21 are tested up to 1.36 only, so the CI test cluster
   runs 1.37 before the nodes do.
@@ -299,6 +345,6 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
 - Workload isolation off. iSCSI volumes, including the photo library, must
   mount, and with isolation on they do not. Revisit when democratic-csi can
   reach `iscsid` from inside the sandbox.
-- `patches/talosctl/` exists because talhelper vendors a pre-release of the
-  Talos 1.14 config library. Move those documents into `talconfig.yaml` once
-  talhelper parses them.
+- `patches/talosctl/` is left from talhelper, which could not parse those
+  documents. talosctl applies them like any other patch, so they can move
+  into `patches/` and the lists in `talconfig.yaml`.

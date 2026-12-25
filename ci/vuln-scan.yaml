@@ -34,7 +34,6 @@ tools:
   TOFU: {ecosystem: Go, package: github.com/opentofu/opentofu}
   PROMTOOL: {ecosystem: Go, package: github.com/prometheus/prometheus}
   ALERTMANAGER: {ecosystem: Go, package: github.com/prometheus/alertmanager}
-  TALHELPER: {ecosystem: Go, package: github.com/budimanjojo/talhelper/v3}
   TALOSCTL: {ecosystem: Go, package: github.com/siderolabs/talos}
   YQ: {ecosystem: Go, package: github.com/mikefarah/yq/v4}
   HUGO: {ecosystem: Go, package: github.com/gohugoio/hugo}

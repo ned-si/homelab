@@ -221,7 +221,7 @@ admits the owner and admins on TCP 50000 only.
   EPHEMERAL partition. Nodes do not take MagicDNS or routes from the tailnet.
 - Auth key: the operator's OAuth client secret (it owns `tag:talos`), with
   `?ephemeral=false&preauthorized=true`, sealed in `talos/talenv.sops.yaml`
-  (`TS_OAUTH_SECRET`). talhelper substitutes it at `task talos:genconfig`;
+  (`TS_OAUTH_SECRET`). `task talos:genconfig` substitutes it;
   without the age key (CI, the drift check) a placeholder renders, and the
   drift check masks the line. Rotating the OAuth client means both
   `platform/secrets/tailscale-operator.sops.yaml` and this file; nodes already

@@ -1,4 +1,4 @@
-# Applied with talosctl after talhelper (scripts/talos-genconfig.sh).
+# Applied by scripts/talos-genconfig.sh after the talconfig.yaml patch lists.
 # Workload isolation off: democratic-csi nsenters the host iscsid, which the
 # sandbox hides ("failed to find iscsid pid for nsenter"). Reboot after a
 # change. To try again: WORKLOAD_ISOLATION=true task talos:genconfig

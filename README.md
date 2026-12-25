@@ -127,7 +127,7 @@ Jellyfin stay off SSO so their TV apps can sign in.
 | --- | --- | --- |
 | Argo CD | App-of-apps: `root` -> `layer-infrastructure`, `layer-platform`, `layer-apps` -> one Application per app | Itself: Application `argocd` (release `argocd`, chart argo-cd) in namespace `argo`, values in [`bootstrap/argocd-values.yaml`](bootstrap/argocd-values.yaml); installed by hand once on a fresh cluster |
 | Cilium | CNI, kube-proxy replacement, L2-announced LoadBalancer IP pools, Gateway API | Argo CD (release name `cilium`), values in [`infrastructure/cilium/values.yaml`](infrastructure/cilium/values.yaml); installed by hand once on a fresh cluster |
-| Talos | OS, kubelet, etcd, control plane, Kubernetes API VIP `192.168.1.11` | Machine configs rendered from [`talos/`](talos) by talhelper, applied with `task talos:*` ([docs/talos.md](docs/talos.md)) |
+| Talos | OS, kubelet, etcd, control plane, Kubernetes API VIP `192.168.1.11` | Machine configs rendered from [`talos/`](talos) by talosctl, applied with `task talos:*` ([docs/talos.md](docs/talos.md)) |
 | Cilium Gateway | Shared Gateway `gateway/shared` for every public hostname, on `192.168.1.254` | Argo CD |
 | cert-manager | Certificates, ClusterIssuer `letsencrypt`, DNS-01 via Cloudflare | Argo CD |
 | external-dns | Cloudflare records for every HTTPRoute and annotated LoadBalancer Service, upsert only | Argo CD |
@@ -197,7 +197,7 @@ The project is two repositories, both active:
 | `*/secrets/` | SOPS-encrypted Secrets (age), decrypted by KSOPS in Argo CD |
 | [`deploy/`](deploy) | Rendered manifests Argo CD reads (`scripts/render-deploy.sh`; CI fails if stale) |
 | [`bootstrap/`](bootstrap) | `root-app.yaml` (the root Application, applied once by hand), values for the `argocd` Helm release, OpenTofu for a fresh install |
-| [`talos/`](talos) | talhelper config for the Talos nodes (machine configs, Image Factory schematic, patches); [docs/talos.md](docs/talos.md) |
+| [`talos/`](talos) | The Talos nodes: versions, Image Factory schematic, the base machine config, node patches, patches; [docs/talos.md](docs/talos.md) |
 | [`ci/`](ci) | Helm CLI release list, vendored CRD schemas, pinned CI Python requirements |
 | [`techradar/`](techradar) | The tech radar's entries and Go generator; the page it renders is in `apps/website/techradar/` ([docs/techradar.md](docs/techradar.md)) |
 | [`drumcharts/`](drumcharts) | The Go generator of `charts.nedsi.io` and the pin of its data, `source.yaml`; `site-publish` renders it into the `homelab-site` image ([docs/drum-charts.md](docs/drum-charts.md)) |
