@@ -18,6 +18,9 @@
 #       takes the end from project.as_of and exits 1 when a count differs by
 #       more than one or a median by more than 60 s
 #
+# Both exit 1 when a 7-day slice holds more than 1,000 merged pull
+# requests, GitHub's search cap.
+#
 # Needs gh (authenticated), jq, python3 and, with --prometheus, curl.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -50,11 +53,17 @@ utc() { jq -nr --argjson t "$1" '$t | todate'; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The merged pull requests, as the collector's GraphQL query reads them.
-# shellcheck disable=SC2016 # $q and $endCursor are GraphQL variables
-gh api graphql --paginate \
-  -f q="repo:$repo is:pr is:merged base:main merged:$(utc "$start_s")..$(utc $((end_s - 1)))" \
-  -f query='query($q: String!, $endCursor: String) {
+# The merged pull requests, as the collector's GraphQL query reads them, in
+# 7-day slices: GitHub's search returns at most 1,000 results, so a slice
+# above that fails rather than undercount.
+: >"$work/prs.jsonl"
+s=$start_s
+while [ "$s" -lt "$end_s" ]; do
+  e=$((s + 7 * 86400)); [ "$e" -gt "$end_s" ] && e=$end_s
+  # shellcheck disable=SC2016 # $q and $endCursor are GraphQL variables
+  gh api graphql --paginate \
+    -f q="repo:$repo is:pr is:merged base:main merged:$(utc "$s")..$(utc $((e - 1)))" \
+    -f query='query($q: String!, $endCursor: String) {
     search(query: $q, type: ISSUE, first: 100, after: $endCursor) {
       issueCount
       pageInfo { hasNextPage endCursor }
@@ -65,7 +74,15 @@ gh api graphql --paginate \
         mergeCommit { oid message status { contexts { context state createdAt } } }
       } }
     }
-  }' --jq '.data.search.nodes[]' >"$work/prs.jsonl"
+  }' >"$work/slice.json"
+  n=$(jq -s 'map(.data.search.issueCount) | max // 0' "$work/slice.json")
+  if [ "$n" -gt 1000 ]; then
+    echo "dashboard-dora-check: $n pull requests merged from $(utc "$s"), above the search cap of 1000" >&2
+    exit 1
+  fi
+  jq -c '.data.search.nodes[]' "$work/slice.json" >>"$work/prs.jsonl"
+  s=$e
+done
 
 # The paging alerts' firings, in 6-day slices of a 60 s range query.
 alerts=skipped
