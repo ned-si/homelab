@@ -38,7 +38,7 @@ changes a GitHub setting or the cluster.
       `gh run list --repo ned-si/homelab --workflow ci-nightly.yaml` shows
       `dispatch` skipped for the `renovate-next` runs a `ci` completion
       started and green otherwise. [8]
-- [ ] 3. The wiring: path-scoped jobs in `ci.yaml`. Areas: `.github/`,
+- [x] 3. The wiring: path-scoped jobs in `ci.yaml` (#3054). Areas: `.github/`,
       `tests/`, `docs/`, `.kiro/steering/`, `.kiro/specs/`, `README.md`.
       Model: claude-opus-5.5 high.
       Files: `.github/workflows/ci.yaml` (the `scope` job, the 12 scoped
