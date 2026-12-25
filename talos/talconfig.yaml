@@ -52,6 +52,9 @@ patches:
   # Ethernet flow control off, through a DaemonSet that selects this label (docs/networking.md, "Flow control").
   - "@./patches/nic-flow-control-label.yaml"
 
+# The Image Factory ID of controlPlane.schematic below; the installer image uses it.
+schematicID: 21cb209fd2bf7aa421d4f2ae391ca60c97b25694cda234c067f992a2709f0646
+
 controlPlane:
   patches:
     # Kubernetes component documents are control-plane only in Talos 1.14.

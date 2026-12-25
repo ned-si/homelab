@@ -4,8 +4,10 @@
 #
 #   1. talhelper validate talconfig
 #   2. throwaway secrets (talhelper gensecret), then scripts/talos-genconfig.sh
-#   3. talosctl validate --mode metal on every generated machine config
-#   4. invariants the configs must keep:
+#   3. equivalence: scripts/talos-render.sh writes the same machine configs,
+#      byte for byte, with isolation off and on (until it replaces talhelper)
+#   4. talosctl validate --mode metal on every generated machine config
+#   5. invariants the configs must keep:
 #        - one config per node: 3 control planes, 1 worker
 #        - the installer image is the pinned RK1 schematic at talosVersion
 #        - VIP 192.168.1.11 on the control planes only
@@ -17,8 +19,8 @@
 #        - WORKLOAD_ISOLATION=true switches workload isolation on
 #        - talos/clusterconfig/ and plaintext talsecret files are git-ignored
 #
-# Needs talhelper and talosctl on PATH. Generated files stay in a temp dir that
-# is deleted on exit; they are never printed (they hold the throwaway keys).
+# Needs talhelper, talosctl and yq on PATH. Generated files stay in a temp dir
+# that is deleted on exit; they are never printed (they hold the throwaway keys).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -64,6 +66,45 @@ if WORKLOAD_ISOLATION=yes TALOS_SECRET_FILE="$tmp/talsecret.yaml" TALOS_OUT_DIR=
   bad "WORKLOAD_ISOLATION=yes was accepted"
 else
   ok "WORKLOAD_ISOLATION rejects values other than true|false"
+fi
+
+# equiv <mode> <talhelper render> <talos-render.sh render>: cmp per machine
+# config. A mismatch names the line and the kind of its document, never
+# the content.
+equiv() {
+  local f b n kind
+  if [ "$(cd "$2" && ls)" != "$(cd "$3" && ls)" ]; then
+    bad "equivalence $1: the two renders hold different files"
+    return
+  fi
+  for f in "$2"/*.yaml; do
+    b="$3/${f##*/}"
+    if cmp -s "$f" "$b"; then
+      ok "equivalence $1/${f##*/}"
+      continue
+    fi
+    n=$( { cmp "$f" "$b" 2>&1 || true; } | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p' | head -n 1)
+    [ -n "$n" ] || n=$(($(wc -l < "$f") + 1))
+    kind=$(awk -v n="$n" '
+      NR == n { at = d }
+      /^---[[:space:]]*$/ { d++; next }
+      /^kind: / && !(d in k) { k[d] = $2 }
+      END { print ((at in k) ? k[at] : "v1alpha1") }
+    ' "$f")
+    bad "equivalence $1/${f##*/}: differs at line $n ($kind)"
+  done
+}
+if TALOS_SECRET_FILE="$tmp/talsecret.yaml" TALOS_OUT_DIR="$tmp/new-default" \
+  scripts/talos-render.sh >/dev/null; then
+  equiv default "$tmp/default" "$tmp/new-default"
+else
+  bad "scripts/talos-render.sh failed"
+fi
+if TALOS_SECRET_FILE="$tmp/talsecret.yaml" TALOS_OUT_DIR="$tmp/new-isolated" WORKLOAD_ISOLATION=true \
+  scripts/talos-render.sh >/dev/null; then
+  equiv isolated "$tmp/isolated" "$tmp/new-isolated"
+else
+  bad "scripts/talos-render.sh failed with WORKLOAD_ISOLATION=true"
 fi
 
 talos_version=$(sed -n 's/^talosVersion:[[:space:]]*//p' talos/talconfig.yaml)

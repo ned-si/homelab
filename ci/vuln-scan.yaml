@@ -36,6 +36,7 @@ tools:
   ALERTMANAGER: {ecosystem: Go, package: github.com/prometheus/alertmanager}
   TALHELPER: {ecosystem: Go, package: github.com/budimanjojo/talhelper/v3}
   TALOSCTL: {ecosystem: Go, package: github.com/siderolabs/talos}
+  YQ: {ecosystem: Go, package: github.com/mikefarah/yq/v4}
   HUGO: {ecosystem: Go, package: github.com/gohugoio/hugo}
   HTMLTEST: {ecosystem: Go, package: github.com/wjdp/htmltest}
   EXIFTOOL: {none: "Perl distribution: no OSV package for the release"}

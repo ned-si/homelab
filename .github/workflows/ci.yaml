@@ -101,6 +101,9 @@ env:
   # after Renovate's bump has merged).
   TALOSCTL_VERSION: v1.14.2
   TALOSCTL_SHA256: c6c9552b0e5f767352c595fa1c0af4f186f697488646872955057d23990a66c4
+  # yq reads the Talos secrets bundle and talconfig.yaml (scripts/talos-render.sh).
+  YQ_VERSION: v4.55.1
+  YQ_SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
   # The site job (scripts/ci/site-check.sh). HUGO_DARWIN_SHA256 pins the macOS
   # package scripts/site.sh installs for `task site:serve` and `site:build`.
   HUGO_VERSION: 0.169.0
@@ -764,14 +767,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/tool-cache
-          key: tools-talos-${{ env.TALHELPER_VERSION }}-${{ env.TALOSCTL_VERSION }}
+          key: tools-talos-${{ env.TALHELPER_VERSION }}-${{ env.TALOSCTL_VERSION }}-${{ env.YQ_VERSION }}
           restore-keys: tools-talos-
 
       - name: Install pinned tools
         id: setup
         env:
           TOOL_CACHE: ${{ runner.temp }}/tool-cache
-        run: scripts/ci/install-tool.sh talhelper talosctl
+        run: scripts/ci/install-tool.sh talhelper talosctl yq
 
       - name: Save tool archives
         if: ${{ steps.setup.outcome == 'success' && steps.tools.outputs.cache-hit != 'true' }}

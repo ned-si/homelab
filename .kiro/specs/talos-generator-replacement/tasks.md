@@ -27,7 +27,7 @@ Tasks 4 and 5 follow under the same rule.
 Model and effort follow [agent-models.md](../../steering/agent-models.md).
 Each PR body names the model and effort that wrote it.
 
-- [ ] 1. The talosctl generator beside talhelper, with the proof.
+- [x] 1. The talosctl generator beside talhelper, with the proof (#3067).
       **Areas:** `talos/`, `scripts/`, `scripts/ci/`, `.github/`, `ci/`,
       `tests/`. **Model:** claude-opus-5.5, high (run brief, 2026-12-25).
 

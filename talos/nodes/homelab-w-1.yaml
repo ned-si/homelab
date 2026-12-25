@@ -1,0 +1,39 @@
+# The values of homelab-w-1, patched onto talos/base/ after the secrets and the
+# versions (docs/talos.md).
+machine:
+  certSANs:
+    - talos-w-1
+    - talos-w-1.tail32a1fc.ts.net
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+hostname: homelab-w-1
+---
+# Tailnet (docs/remote-access.md, "Talos API"): the node joins as
+# talos-w-1 with tag:talos; TS_OAUTH_SECRET comes from
+# talos/talenv.sops.yaml. TS_USERSPACE=true keeps the tailnet address off the
+# node's links: Talos publishes every link address to discovery, and a
+# tailnet one became an unreachable KubePrism endpoint.
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: tailscale
+environment:
+  - TS_AUTHKEY=${TS_OAUTH_SECRET}?ephemeral=false&preauthorized=true
+  - TS_HOSTNAME=talos-w-1
+  - TS_EXTRA_ARGS=--advertise-tags=tag:talos
+  - TS_AUTH_ONCE=true
+  - TS_USERSPACE=true
+---
+apiVersion: v1alpha1
+kind: LinkAliasConfig
+name: ethSel0
+selector:
+  match: link.type == 1
+---
+apiVersion: v1alpha1
+kind: LinkConfig
+name: ethSel0
+addresses:
+  - address: 192.168.1.240/24
+routes:
+  - gateway: 192.168.1.1

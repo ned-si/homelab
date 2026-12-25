@@ -1,0 +1,44 @@
+# The values of homelab-cp-2, patched onto talos/base/ after the secrets and the
+# versions (docs/talos.md).
+machine:
+  certSANs:
+    - talos-cp-2
+    - talos-cp-2.tail32a1fc.ts.net
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+hostname: homelab-cp-2
+---
+# Tailnet (docs/remote-access.md, "Talos API"): the node joins as
+# talos-cp-2 with tag:talos; TS_OAUTH_SECRET comes from
+# talos/talenv.sops.yaml. TS_USERSPACE=true keeps the tailnet address off the
+# node's links: Talos publishes every link address to discovery, and a
+# tailnet one became an unreachable KubePrism endpoint.
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: tailscale
+environment:
+  - TS_AUTHKEY=${TS_OAUTH_SECRET}?ephemeral=false&preauthorized=true
+  - TS_HOSTNAME=talos-cp-2
+  - TS_EXTRA_ARGS=--advertise-tags=tag:talos
+  - TS_AUTH_ONCE=true
+  - TS_USERSPACE=true
+---
+apiVersion: v1alpha1
+kind: LinkAliasConfig
+name: ethSel0
+selector:
+  match: link.type == 1
+---
+apiVersion: v1alpha1
+kind: Layer2VIPConfig
+name: 192.168.1.11
+link: ethSel0
+---
+apiVersion: v1alpha1
+kind: LinkConfig
+name: ethSel0
+addresses:
+  - address: 192.168.1.238/24
+routes:
+  - gateway: 192.168.1.1

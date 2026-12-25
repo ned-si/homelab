@@ -29,10 +29,10 @@ export KUBECTL_VERSION=v1.0.0 KUBECTL_SHA256=$sha RUNNER_TEMP=$tmp/runner
 unset GITHUB_PATH
 cache=$tmp/cache
 
-run() { # -> "rc|output"
+run() { # [tool] -> "rc|output"
   local rc=0 out
   : > "$STUB_LOG"
-  out=$(TOOL_CACHE=${TOOL_CACHE_DIR:-} bash "$REPO_ROOT/scripts/ci/install-tool.sh" kubectl 2>&1) || rc=$?
+  out=$(TOOL_CACHE=${TOOL_CACHE_DIR:-} bash "$REPO_ROOT/scripts/ci/install-tool.sh" "${1:-kubectl}" 2>&1) || rc=$?
   printf '%s|%s' "$rc" "$out"
 }
 
@@ -68,5 +68,20 @@ out=$(run)
 expect_eq "a download that fails its sha256 fails" "1" "${out%%|*}"
 expect_contains "the mismatch is reported" "sha256 mismatch" "$out"
 expect_eq "a bad download is not cached" "" "$(ls "$cache")"
+
+unset TOOL_CACHE_DIR
+printf '#!/bin/sh\necho yq\n' > "$STUB_BODY"
+export YQ_VERSION=v4.55.1 YQ_SHA256
+YQ_SHA256=$(sha256sum "$STUB_BODY" | cut -d' ' -f1)
+out=$(run yq)
+expect_eq "yq: installs" "0" "${out%%|*}"
+expect_contains "yq: downloads the release binary" \
+  "downloaded https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_amd64" "$out"
+expect_contains "yq: says so" "installed yq" "$out"
+expect_eq "yq: the binary is installed" "yq" "$("$tmp/runner/bin/yq")"
+YQ_SHA256=$(printf '%064d' 0)
+out=$(run yq)
+expect_eq "yq: a wrong sha256 fails" "1" "${out%%|*}"
+expect_contains "yq: the mismatch is reported" "sha256 mismatch" "$out"
 
 finish
