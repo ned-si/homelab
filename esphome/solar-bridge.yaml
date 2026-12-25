@@ -22,3 +22,8 @@ api:
 ota:
   - platform: esphome
     password: !secret solar_bridge_ota_password
+# The inverter component's night mode and the recovery reboot need the time
+# of day; Home Assistant gives it over the API, so no outbound client.
+time:
+  - platform: homeassistant
+    timezone: Europe/Zurich

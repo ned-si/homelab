@@ -134,7 +134,8 @@ def test_example_holds_only_placeholders():
 # The fake ESPHome logs its argv; `config` prints $FAKE_ESPHOME_CONFIG when
 # set; `compile` writes a factory image where ESPHome's build puts it
 # ($FAKE_FIRMWARE as both images when set) and copies the inverter package
-# it was given to $FAKE_ESPHOME_PACKAGE.
+# it was given to $FAKE_ESPHOME_PACKAGE, the local component's files to
+# $FAKE_ESPHOME_PACKAGE.files.
 FAKE_ESPHOME = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_ESPHOME_LOG"
 case $1 in
@@ -148,7 +149,11 @@ case $1 in
     else
       printf 'image' > "$d/firmware.factory.bin"
     fi
-    if [ -n "${FAKE_ESPHOME_PACKAGE:-}" ]; then cp "$(dirname "$2")/inverter.yaml" "$FAKE_ESPHOME_PACKAGE"; fi ;;
+    if [ -n "${FAKE_ESPHOME_PACKAGE:-}" ]; then
+      cp "$(dirname "$2")/inverter.yaml" "$FAKE_ESPHOME_PACKAGE"
+      c=$(dirname "$2")/component/esphome/components
+      if [ -d "$c" ]; then (cd "$c" && find . -type f | sort > "$FAKE_ESPHOME_PACKAGE.files" && cat demo/recovery.h > "$FAKE_ESPHOME_PACKAGE.recovery.h" 2>/dev/null); fi
+    fi ;;
 esac
 exit 0
 """
@@ -206,7 +211,7 @@ def solar_secrets(**over: str) -> dict:
         "solar_bridge_api_key": base64.b64encode(secrets.token_bytes(32)).decode(),
         "solar_bridge_ota_password": secrets.token_hex(16),
         "inverter_bluetooth_address": ":".join(f"{b:02X}" for b in secrets.token_bytes(6)),
-        "inverter_password": secrets.token_hex(4),
+        "inverter_password": "pw" + secrets.token_hex(4),  # never a YAML number
     }
     values.update(over)
     return values
@@ -387,6 +392,8 @@ def test_car_package_refs(sealed, package):
 
 
 LATCH = "latched, no retry until reboot"
+REBOOT = "recovery: rebooting the board"
+FULL = ('#include "recovery.h"', f'log("{LATCH}");', f'log("{REBOOT}");')
 
 
 def git(repo: Path, *args: str) -> str:
@@ -396,8 +403,9 @@ def git(repo: Path, *args: str) -> str:
 @pytest.fixture
 def solar(sealed, tmp_path):
     """The solar bridge's sealed path: a local stand-in for the inverter
-    component's repository, a patch adding the latch, and both sealed
-    (#2867: the latch must be in every build)."""
+    component's repository, a patch adding the latch and the recovery
+    reboot, and both sealed (#2867: the latch must be in every build;
+    #3037: so must the recovery)."""
     e, _, sops_log, log = sealed
     e = dict(e)
     store = Path(e["FAKE_SOPS_DIR"])
@@ -428,8 +436,9 @@ def solar(sealed, tmp_path):
         (store / "inverter.yaml").write_text(yaml.safe_dump({
             "external_components": [{"source": {"type": "git", "url": str(repo), "ref": ref or sha},
                                      "components": ["demo"], "refresh": "0s"}]}))
-        (store / "inverter.patch").write_text(patch(f'log("{LATCH}");') if patch_text is None else patch_text)
-        firmware.write_bytes(b"\x00elf " + (LATCH if firmware_text is None else firmware_text).encode() + b"\x00")
+        (store / "inverter.patch").write_text(patch(*FULL) if patch_text is None else patch_text)
+        text = f"{LATCH}\x00{REBOOT}" if firmware_text is None else firmware_text
+        firmware.write_bytes(b"\x00elf " + text.encode() + b"\x00")
 
     write()
     return e, write, patch, store, package_out, log
@@ -449,7 +458,7 @@ def test_solar_bridge_builds_the_patched_component(solar):
     e, _, _, _, package_out, log = solar
     r = run(e, "compile", "solar-bridge")
     assert r.returncode == 0, r.stderr
-    assert "guard latch: ok" in r.stdout
+    assert "guard latch: ok" in r.stdout and "guard recovery: ok" in r.stdout
     assert re.search(r"^firmware firmware\.bin sha256 [0-9a-f]{64}$", r.stdout, re.M)
     (entry,) = yaml.safe_load(package_out.read_text())["external_components"]
     assert entry["source"]["type"] == "local" and "refresh" not in entry
@@ -484,19 +493,23 @@ def test_solar_bridge_source_without_latch(solar):
     assert "compile" not in calls(log)
 
 
-@pytest.mark.parametrize("firmware_text,ok", [(LATCH, True), ("no latch here", False)])
-def test_solar_bridge_upload_checks_the_firmware(solar, firmware_text, ok):
-    """#2867: an image without the latch is never uploaded."""
+@pytest.mark.parametrize("firmware_text,guard", [
+    (f"{LATCH} {REBOOT}", None),
+    ("no latch here", "latch"),
+    (LATCH, "recovery"),
+])
+def test_solar_bridge_upload_checks_the_firmware(solar, firmware_text, guard):
+    """#2867, #3037: an image without the latch or the recovery is never uploaded."""
     e, write, _, _, _, log = solar
     write(firmware_text=firmware_text)
     r = run(e, "upload", "solar-bridge")
     called = calls(log)
     assert "compile" in called
-    if ok:
+    if guard is None:
         assert r.returncode == 0, r.stderr
-        assert "guard latch: ok" in r.stdout and "upload" in called
+        assert "guard latch: ok" in r.stdout and "guard recovery: ok" in r.stdout and "upload" in called
     else:
-        assert r.returncode == 1 and "guard latch" in r.stderr
+        assert r.returncode == 1 and f"guard {guard}: firmware" in r.stderr
         assert "upload" not in called
 
 
@@ -507,3 +520,29 @@ def test_solar_bridge_ref_must_exist(solar):
     assert r.returncode == 1 and "cannot check out" in r.stderr
     assert "compile" not in calls(log)
     no_url(r)
+
+
+@pytest.mark.parametrize("lines", [FULL[1:], FULL[:2]], ids=["no-include", "no-reboot"])
+def test_solar_bridge_source_without_recovery(solar, lines):
+    """#3037: a patch without the recovery never reaches ESPHome."""
+    e, write, patch, _, _, log = solar
+    write(patch_text=patch(*lines))
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 1 and "guard recovery" in r.stderr
+    assert "compile" not in calls(log)
+
+
+def test_solar_bridge_gets_the_recovery_rules_from_git(solar):
+    """#3037: the component builds esphome/lib/recovery.h as it is in git."""
+    e, _, _, _, package_out, _ = solar
+    r = run(e, "compile", "solar-bridge")
+    assert r.returncode == 0, r.stderr
+    files = Path(f"{package_out}.files").read_text().split()
+    assert "./demo/recovery.h" in files
+    assert Path(f"{package_out}.recovery.h").read_text() == (ESPHOME / "lib" / "recovery.h").read_text()
+
+
+def test_solar_bridge_has_a_clock():
+    """#3037: Home Assistant's time, so the night mode starts and the recovery knows the day."""
+    (clock,) = load(ESPHOME / "solar-bridge.yaml")["time"]
+    assert clock == {"platform": "homeassistant", "timezone": "Europe/Zurich"}

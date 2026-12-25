@@ -20,7 +20,8 @@
 # board's stub package from esphome/ci/, without sops; ESPHOME_STUB=secrets
 # generates the secrets but decrypts the real package. Neither can upload,
 # show logs or copy a key. The solar bridge's inverter component gets the
-# sealed patch inverter.patch, checked by `guard latch`.
+# sealed patch inverter.patch and esphome/lib/recovery.h, checked by
+# `guard latch` and `guard recovery`.
 #
 # Exit codes: 0 ok, 1 failure, 2 usage or missing tool, 130 interrupted.
 set -euo pipefail
@@ -268,8 +269,8 @@ fi
 # the sealed patch applied; the source and every firmware image must carry
 # each marker (docs/home-automation.md#build-script). The URL names the
 # vendor: never printed.
-guards=(latch)
-markers=("latched, no retry until reboot")
+guards=(latch recovery)
+markers=("latched, no retry until reboot" "recovery: rebooting the board")
 if [ "$board" = solar-bridge ] && [ "$stub" != 1 ]; then
   need git
   url=""
@@ -291,6 +292,11 @@ if [ "$board" = solar-bridge ] && [ "$stub" != 1 ]; then
   for i in "${!guards[@]}"; do
     grep -rqF -- "${markers[$i]}" "$src" || fail "guard ${guards[$i]}: the patched inverter component lacks it"
   done
+  grep -rqF -- '#include "recovery.h"' "$src" || fail "guard recovery: the patched inverter component does not use recovery.h"
+  # The recovery rules in git (esphome/lib/recovery.h) go next to the code that includes them.
+  comps=$(find "$src" -mindepth 2 -maxdepth 2 -name __init__.py -exec dirname {} \;)
+  [ -n "$comps" ] || fail "guard recovery: no component under the inverter component's esphome/components"
+  while IFS= read -r d; do cp esphome/lib/recovery.h "$d/"; done <<<"$comps"
   SRC=$src yq -i '.external_components[0].source = {"type": "local", "path": strenv(SRC)} |
     del(.external_components[0].refresh)' "$work/inverter.yaml"
 fi

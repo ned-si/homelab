@@ -142,7 +142,13 @@ and its history kept.
    `web_server`, `captive_portal`, a fallback access point, `sntp`,
    `dashboard_import`, mDNS); the fixed address
    `192.168.1.21` with gateway `0.0.0.0` and no DNS server; its API key
-   and OTA password from `!secret`. (`tests/test_esphome.py`)
+   and OTA password from `!secret`; its clock from Home Assistant (time
+   platform `homeassistant`, no SNTP). (`tests/test_esphome.py`) IT SHALL
+   reboot itself after 90 minutes of daylight without inverter data, at
+   most twice a local day, never at night, without a clock or while the
+   auth latch holds, and the latch SHALL survive its software resets.
+   (`esphome/lib/recovery.h`, `tests/test_esphome_recovery.py`,
+   `guard recovery`)
 8. `scripts/esphome.sh` SHALL validate, build, flash and stream the logs
    of the solar bridge from `esphome/`, with ESPHome locked by hashes
    (`esphome/requirements.txt`, updated by Renovate), decrypting the build
