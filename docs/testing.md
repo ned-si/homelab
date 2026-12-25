@@ -426,7 +426,9 @@ Rejected: a self-hosted runner in the cluster, because it would run code from
 pull requests next to production. For path scoping:
 `on.pull_request.paths`, which leaves the required check pending and works
 per workflow, not per job; `dorny/paths-filter`, a third-party action that
-cannot say "an unknown path runs everything" or use the base's rules; the
+cannot say "an unknown path runs everything" or use the base's rules; more
+early exits inside the jobs, or a step in each job that reads the scope,
+which still wait for and hold a runner; the
 head's `ci_scope.py`, which a pull request could narrow; `schedule` and
 `workflow_run` on `ci.yaml` itself, which would add empty runs to the
 dashboard's CI median; carving `.github/renovate.json5` or `ci/` files out

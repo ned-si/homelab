@@ -101,7 +101,6 @@ Change specs, active:
 | [api-keys-from-iac](api-keys-from-iac/) | 2026-12-23 | #715 | task 1: the seal script and the bootstrap prompt, then the Cloudflare tokens (tasks 2-3) |
 | [autoscaling](autoscaling/) | 2026-11-03 | #917 | task 1: the HA inventory and its repo-policy rules |
 | [chaos-experiments](chaos-experiments/) | 2026-12-23 | #733 | task 1: the runner in dry run, its rights and its admission policy, then the report, scheduled dry runs and docs, and live runs on a "yes" (tasks 2-4) |
-| [ci-runs-affected-jobs](ci-runs-affected-jobs/) | 2026-12-23 | #2963 | task 3: the path-scoped jobs |
 | [cnpg-drain-on-upgrade](cnpg-drain-on-upgrade/) | 2026-12-23 | #741 | tasks 1-3: the maintenance script and its kind proof, then drained runs on homelab-w-1 and the control planes |
 | [disaster-recovery-strategy](disaster-recovery-strategy/) | 2026-11-03 | #918 | task 1: the decision, the scenario table and the off-site inventory |
 | [home-automation](home-automation/) | 2026-11-04 | #1072 | task 1: the label photos, the inventory and the feasibility table, then phase 1 (tasks 2-12) |
@@ -130,6 +129,7 @@ last commit that had it.
 | --- | --- | --- |
 | [availability-counts-outages](https://github.com/ned-si/homelab/tree/7c65cd4c8b79d73aef330db3f1a75a0c031b28ab/.kiro/specs/availability-counts-outages/) | #2251 | 2026-12-08 |
 | [canary-tokens](https://github.com/ned-si/homelab/tree/822df6d488f385737538d15a83b02f72c77f28e5/.kiro/specs/canary-tokens/) | #1618 | 2026-12-04, task 2 dropped |
+| [ci-runs-affected-jobs](https://github.com/ned-si/homelab/tree/185bbd71c5510f8031dca1411c4c422273c3a1f0/.kiro/specs/ci-runs-affected-jobs/) | #2963 | 2026-12-25 |
 | [cilium-upgrades](https://github.com/ned-si/homelab/tree/4b90d48388af0da52b950fb7196c88e8089fe09c/.kiro/specs/cilium-upgrades/) | - | 2026-11-02 |
 | [dashboard-database-engines](https://github.com/ned-si/homelab/tree/274b902feee0674b45979673479dcb9aac184451/.kiro/specs/dashboard-database-engines/) | #1771 | 2026-11-26 |
 | [drum-charts-per-song-releases](https://github.com/ned-si/homelab/tree/3e30ea9c7b9119c19ee0208a8e66048e2bb76834/.kiro/specs/drum-charts-per-song-releases/) | #1865 | 2026-11-30 |

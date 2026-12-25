@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   B[branch / Renovate PR] --> RR[renovate-render: commit deploy/]
-  B --> CI[ci: lint, render, security, talos, talos-upgrade, pr-metadata, preprod]
+  B --> CI[ci: scope, then the jobs the change can affect]
   RR --> CI
   CI -->|green: GitHub auto-merge| M[main]
   M -->|Argo CD, 3 min| L[root -> 3 layers -> one app each]
@@ -25,6 +25,7 @@ check, policies, merge, revert) is a script with fixed inputs, run in CI.
 | `bootstrap/root-app.yaml`, `clusters/homelab/` | The root, three AppProjects with enumerated kinds, the layers, one Application file per app |
 | `scripts/render-deploy.sh`, `deploy/` | Pre-rendered manifests, one file per object; `*/secrets` and upstream charts stay unrendered |
 | `.github/workflows/ci.yaml` | The jobs and the aggregate `ci` check |
+| `scripts/ci/ci_scope.py`, `.github/workflows/ci-nightly.yaml` | Path scoping: the jobs a pull request's change can affect; a full run on `main` at least daily |
 | `scripts/ci/repo_policy.py` | Repository invariants: root profiles, finalizers, PVC sync options, CronJob guards, image digest, variant and bulky base, K8s version, bootstrap chart versions |
 | `policies/kyverno/` | CI policies over `deploy/`, with their own tests |
 | `scripts/ci/kind-preprod.sh`, `ci/kind-workloads.txt` | Server-side dry run and a real boot on kind |
