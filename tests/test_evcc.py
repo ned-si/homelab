@@ -39,6 +39,8 @@ STREAMED = [
     "sensor.voiture_iec_61851",
     *METERS.values(),
 ]
+# evcc's solar forecast: the day totals as JSON, the power expected now in W.
+FORECAST = ["evcc/site/forecast/solar", "evcc/site/tariffSolar"]
 TOPICS = [
     "evcc/loadpoints/1/chargePower",
     "evcc/loadpoints/1/sessionEnergy",
@@ -46,6 +48,7 @@ TOPICS = [
     "evcc/loadpoints/1/mode/set",
     "evcc/loadpoints/1/effectivePlanSoc",
     "evcc/loadpoints/1/effectivePlanTime",
+    *FORECAST,
     "evcc/vehicles/car/planSoc/set",
     "car-cmd/charge",
     "car-cmd/current",
@@ -214,6 +217,27 @@ def test_charge_choice_reads_the_mode_and_the_plan():
     plan = {s["unique_id"]: s for s in config()["mqtt"]["sensor"] if "unique_id" in s}
     assert plan["evcc_plan_target"]["state_topic"] == "evcc/loadpoints/1/effectivePlanSoc"
     assert plan["evcc_plan_time"]["state_topic"] == "evcc/loadpoints/1/effectivePlanTime"
+
+
+def test_home_assistant_reads_the_solar_forecast():
+    rules = [r.split() for r in acl()["homeassistant"]]
+    for topic in FORECAST:
+        assert any(mode in ("read", "readwrite") and matches(p, topic) for mode, p in rules), topic
+
+
+def test_solar_forecast_sensors():
+    """Day totals are energy without a state class (no statistics); the power now is a measurement."""
+    sensors = {s["unique_id"]: s for s in config()["mqtt"]["sensor"] if "unique_id" in s}
+    solar, power = FORECAST
+    for uid, day in (("evcc_solar_forecast_today", "today"), ("evcc_solar_forecast_tomorrow", "tomorrow")):
+        s = sensors[uid]
+        assert s["state_topic"] == solar
+        assert (s["unit_of_measurement"], s["device_class"]) == ("kWh", "energy")
+        assert "state_class" not in s
+        assert s["value_template"] == f"{{{{ (value_json.{day}.energy / 1000) | round(2) }}}}"
+    s = sensors["evcc_solar_forecast_power"]
+    assert s["state_topic"] == power
+    assert (s["unit_of_measurement"], s["device_class"], s["state_class"]) == ("W", "power", "measurement")
 
 
 def test_command_bridge_checks_payloads():

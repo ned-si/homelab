@@ -207,6 +207,28 @@ mqtt:
       device_class: timestamp
       # Unix seconds; "None" is MQTT's empty state.
       value_template: "{{ (value | int(0)) | as_datetime if value | int(0) > 0 else 'None' }}"
+    # evcc's Open-Meteo solar forecast (docs/runbooks/car-charging.md#solar-forecast).
+    # No state_class: a forecast is not a meter, so no statistics.
+    - name: Solar forecast rest of today
+      unique_id: evcc_solar_forecast_today
+      state_topic: evcc/site/forecast/solar
+      unit_of_measurement: kWh
+      device_class: energy
+      # evcc's `today` is what is left from now to midnight, in Wh.
+      value_template: "{{ (value_json.today.energy / 1000) | round(2) }}"
+    - name: Solar forecast tomorrow
+      unique_id: evcc_solar_forecast_tomorrow
+      state_topic: evcc/site/forecast/solar
+      unit_of_measurement: kWh
+      device_class: energy
+      value_template: "{{ (value_json.tomorrow.energy / 1000) | round(2) }}"
+    - name: Solar forecast power
+      unique_id: evcc_solar_forecast_power
+      state_topic: evcc/site/tariffSolar
+      unit_of_measurement: W
+      device_class: power
+      state_class: measurement
+      value_template: "{{ value | float(none) }}"
   select:
     - name: Mode de charge
       state_topic: evcc/loadpoints/1/mode

@@ -216,7 +216,13 @@ not paste those log lines anywhere: they carry the coordinates.
 evcc publishes the forecast on MQTT for Home Assistant:
 `evcc/site/forecast/solar` (JSON with `today.energy`, `tomorrow.energy`,
 `scale` and `timeseries`) and `evcc/site/tariffSolar` (expected power now,
-in W). The Home Assistant sensors are #2973.
+in W). Home Assistant turns them into the MQTT sensors
+`sensor.solar_forecast_rest_of_today` and `sensor.solar_forecast_tomorrow`
+(kWh, no state class, so no statistics: a forecast is not a meter) and
+`sensor.solar_forecast_power` (W, a measurement), in
+`apps/home/config/configuration.yaml`; the Home dashboard's Energy now
+section shows them on one card. The Energy dashboard shows a forecast only
+from an integration with an energy platform, so not these.
 
 ## Tariff
 
