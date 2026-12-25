@@ -13,7 +13,7 @@ ready-made device with its own firmware: [grid-reader.md](grid-reader.md).
 
 Preconditions, on the Mac from the repository root:
 
-- `yq`, `uv` (or `python3` 3.11 or later), `sops` and the age key
+- `yq`, `uv` (or `python3` 3.11 or later), `git`, `sops` and the age key
   ([secrets.md](../secrets.md)).
 - The board on the same subnet as the Mac (`192.168.1.0/24`) for OTA and logs,
   or plugged in by USB for the first flash.
@@ -49,6 +49,16 @@ so the configuration can be checked before the values exist.
   from the stub's, which the energy store and the alerts rely on. Fix the
   names in the package or, for a deliberate change, the stub, the energy
   store and `tests/test_home_energy.py` together.
+- `guard latch` (exit 1): the patched inverter component, or a firmware
+  image built from it, lacks the auth-failure latch, so nothing is
+  uploaded. Fix the patch ([The inverter patch](#the-inverter-patch));
+  never upload the solar bridge from a build without it: a logon loop
+  with a wrong password locks the inverter.
+- `secret inverter.patch: does not apply at the pinned ref` (exit 1): the
+  component's SHA changed without the patch. Rebase the patch
+  ([below](#the-inverter-patch)).
+- A solar bridge build prints `firmware <name> sha256 <hash>` per image and
+  `guard latch: ok`.
 
 ## First flash, over USB
 
@@ -168,10 +178,49 @@ package (key `inverter.yaml`); Renovate cannot see it.
 2. Get its current commit: `git ls-remote <that URL> HEAD`. Read its
    commits since the pinned SHA.
 3. Put the new 40-hex SHA as `ref:` and save.
-4. `ESPHOME_STUB=secrets scripts/esphome.sh compile solar-bridge`: exit 0.
-5. `scripts/esphome.sh upload solar-bridge`, then watch
+4. Rebase `inverter.patch` on the new SHA ([The inverter
+   patch](#the-inverter-patch)), in the same change.
+5. `ESPHOME_STUB=secrets scripts/esphome.sh compile solar-bridge`: exit 0
+   with `guard latch: ok`.
+6. `scripts/esphome.sh upload solar-bridge`, then watch
    `scripts/esphome.sh logs solar-bridge` until the inverter connects.
-6. Commit the sealed file. Rollback: the previous SHA, compile and upload.
+7. Commit the sealed file. Rollback: the previous sealed file (SHA and
+   patch together), compile and upload.
+
+## The inverter patch
+
+`inverter.patch` in the build secrets is a `git diff` against the inverter
+component at the SHA pinned in `inverter.yaml`. The build applies it to a
+local copy (`scripts/esphome.sh`, [Build script](../home-automation.md#build-script)).
+It holds the auth-failure latch: after the inverter rejects the password
+the bridge disconnects, sets its state to `Error` and makes no further
+logon until it restarts. The component's files have CRLF line endings;
+the patch keeps them.
+
+To change it, in a private directory outside the repository:
+
+```sh
+d=$(mktemp -d) && chmod 700 "$d"
+sops -d --extract '["stringData"]["inverter.yaml"]' esphome/secrets/esphome.sops.yaml | yq '.external_components[0].source.url'
+git clone --quiet <that URL> "$d/c" && git -C "$d/c" checkout --quiet <the pinned SHA>
+sops -d --extract '["stringData"]["inverter.patch"]' esphome/secrets/esphome.sops.yaml > "$d/old.patch"
+git -C "$d/c" apply "$d/old.patch"
+```
+
+Expected: no output. Edit the files under `$d/c` with an editor that keeps
+CRLF, then `git -C "$d/c" diff > "$d/inverter.patch"`; `git -C "$d/c" diff
+--stat` lists only the lines you meant to change. Seal it as the key
+`inverter.patch` with `task secrets:edit -- esphome/secrets/esphome.sops.yaml`
+(or an `EDITOR` script running `yq -i '.stringData["inverter.patch"] =
+load_str("<path>")'`), then check:
+
+```sh
+sops -d --extract '["stringData"]["inverter.patch"]' esphome/secrets/esphome.sops.yaml | cmp - "$d/inverter.patch"
+ESPHOME_STUB=secrets scripts/esphome.sh compile solar-bridge
+```
+
+Expected: no output from `cmp`, then `guard latch: ok` and `Successfully
+compiled program.` Remove `$d` (`rm -r "$d"`) and commit the sealed file.
 
 ## The inverter fallback
 

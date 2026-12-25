@@ -19,7 +19,8 @@
 # always removed. ESPHOME_STUB=1 (CI, tests) uses generated secrets and the
 # board's stub package from esphome/ci/, without sops; ESPHOME_STUB=secrets
 # generates the secrets but decrypts the real package. Neither can upload,
-# show logs or copy a key.
+# show logs or copy a key. The solar bridge's inverter component gets the
+# sealed patch inverter.patch, checked by `guard latch`.
 #
 # Exit codes: 0 ok, 1 failure, 2 usage or missing tool, 130 interrupted.
 set -euo pipefail
@@ -263,6 +264,56 @@ if [ "$cmd" = key ]; then
   exit 0
 fi
 
+# The inverter component is built from a local copy at its pinned SHA with
+# the sealed patch applied; the source and every firmware image must carry
+# each marker (docs/home-automation.md#build-script). The URL names the
+# vendor: never printed.
+guards=(latch)
+markers=("latched, no retry until reboot")
+if [ "$board" = solar-bridge ] && [ "$stub" != 1 ]; then
+  need git
+  url=""
+  if [ "$(yq '.external_components | length' "$work/inverter.yaml")" = 1 ]; then
+    url=$(yq '.external_components[0].source.url // ""' "$work/inverter.yaml")
+  fi
+  [ -n "$url" ] || fail "secret inverter.yaml: needs exactly one external_components entry with a source.url"
+  ref=$(yq '.external_components[0].source.ref' "$work/inverter.yaml")
+  decrypt inverter.patch "$work/inverter.patch"
+  { git clone --quiet "$url" "$work/component" &&
+    git -C "$work/component" -c advice.detachedHead=false checkout --quiet "$ref"; } >/dev/null 2>&1 &&
+    [ "$(git -C "$work/component" rev-parse HEAD 2>/dev/null)" = "$ref" ] ||
+    fail "secret inverter.yaml: cannot check out the inverter component at its ref"
+  { git -C "$work/component" apply --check "$work/inverter.patch" &&
+    git -C "$work/component" apply "$work/inverter.patch"; } >/dev/null 2>&1 ||
+    fail "secret inverter.patch: does not apply at the pinned ref"
+  src=$work/component/esphome/components
+  [ -d "$src" ] || fail "secret inverter.yaml: the inverter component has no esphome/components"
+  for i in "${!guards[@]}"; do
+    grep -rqF -- "${markers[$i]}" "$src" || fail "guard ${guards[$i]}: the patched inverter component lacks it"
+  done
+  SRC=$src yq -i '.external_components[0].source = {"type": "local", "path": strenv(SRC)} |
+    del(.external_components[0].refresh)' "$work/inverter.yaml"
+fi
+# Every firmware image of the build carries every marker; prints their SHA-256.
+firmware_guard() {
+  [ "$board" = solar-bridge ] && [ "$stub" != 1 ] || return 0
+  local images f i sum
+  images=$(find "$work/.esphome/build/$board" -name 'firmware*.bin' -type f 2>/dev/null)
+  [ -n "$images" ] || fail "guard ${guards[0]}: no firmware image in the build"
+  while IFS= read -r f; do
+    for i in "${!guards[@]}"; do
+      LC_ALL=C grep -qaF -- "${markers[$i]}" "$f" || fail "guard ${guards[$i]}: firmware $(basename "$f") lacks it"
+    done
+    if command -v sha256sum >/dev/null 2>&1; then
+      sum=$(sha256sum "$f" | cut -d' ' -f1)
+    else
+      sum=$(shasum -a 256 "$f" | cut -d' ' -f1)
+    fi
+    echo "firmware $(basename "$f") sha256 $sum"
+  done <<<"$images"
+  for i in "${!guards[@]}"; do echo "guard ${guards[$i]}: ok"; done
+}
+
 # 6. Validate the configuration. ESPHome masks !secret values in its output.
 config() { # <dir> <out>
   cp esphome/common.yaml "esphome/$board.yaml" "$1/"
@@ -312,14 +363,16 @@ echo "config ok: $board"
 address=$(yq '.substitutions.address' "esphome/$board.yaml")
 case $cmd in
   config) ;;
-  compile) "$esphome" compile "$work/$board.yaml" ;;
+  compile) "$esphome" compile "$work/$board.yaml"; firmware_guard ;;
   upload)
     "$esphome" compile "$work/$board.yaml"
+    firmware_guard
     "$esphome" upload "$work/$board.yaml" --device "${device:-$address}"
     ;;
   logs) "$esphome" logs "$work/$board.yaml" --device "${device:-$address}" ;;
   factory)
     "$esphome" compile "$work/$board.yaml"
+    firmware_guard
     image=$(find "$work/.esphome/build/$board" -name firmware.factory.bin -type f 2>/dev/null)
     [ -n "$image" ] && [[ $image != *$'\n'* ]] || fail "factory: no single firmware.factory.bin in the build"
     (umask 077 && set -o noclobber && cat "$image" >"$out") || fail "factory: cannot write $out"
