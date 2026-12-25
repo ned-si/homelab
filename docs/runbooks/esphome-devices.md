@@ -54,11 +54,14 @@ so the configuration can be checked before the values exist.
   uploaded. Fix the patch ([The inverter patch](#the-inverter-patch));
   never upload the solar bridge from a build without it: a logon loop
   with a wrong password locks the inverter.
+- `guard recovery` (exit 1): the patched source does not include
+  `recovery.h` or lacks the recovery reboot, or a firmware image lacks
+  it. Fix the patch as for `guard latch`.
 - `secret inverter.patch: does not apply at the pinned ref` (exit 1): the
   component's SHA changed without the patch. Rebase the patch
   ([below](#the-inverter-patch)).
-- A solar bridge build prints `firmware <name> sha256 <hash>` per image and
-  `guard latch: ok`.
+- A solar bridge build prints `firmware <name> sha256 <hash>` per image,
+  `guard latch: ok` and `guard recovery: ok`.
 
 ## First flash, over USB
 
@@ -121,8 +124,26 @@ build secrets); `Ctrl-C` stops it. Look for:
 - Wi-Fi: `Signal strength` above -75 dBm. Weaker: move the board or the
   access point.
 - The inverter's Bluetooth connection state, also the `Connexion
-  Bluetooth` entity in Home Assistant. It disconnects after sunset and
-  reconnects at sunrise (Home Assistant's home location).
+  Bluetooth` entity in Home Assistant. `Night mode entered at <time>`
+  30 minutes after sunset: no connection until sunrise (Home Assistant's
+  time and home location). Without the time from Home Assistant, `Night
+  mode waiting for valid system time` and the board keeps retrying.
+- `recovery: <reason>, <n> s without data, <n>/2 reboots today, reset
+  reason <n>` every 10 minutes: `data` while samples arrive, `armed`
+  while a daylight stall counts towards 90 minutes, `night`, `no clock`,
+  `latched`, `capped` after 2 reboots today.
+  `recovery: rebooting the board after 90 min without inverter data in
+  daylight` comes right before a recovery reboot
+  ([home-automation.md](../home-automation.md#recovery)).
+- `logon rejected (invalid password): latched, no retry until reboot`,
+  or after a software reset `auth latch kept over a software reset: no
+  logon until the board is powered off`: the inverter rejected the
+  password. Fix the password in the build secrets before anything else;
+  a power-off allows one more attempt.
+- A protocol-init failure, `RC=<n> (writes ok <n>, failed <n>, congested
+  <n>)`: the inverter did not answer the protocol init. `writes ok 0`
+  means the board's requests never left; the recovery reboot handles a
+  run of these in daylight.
 
 ## Adding a board to Home Assistant
 
@@ -192,10 +213,19 @@ package (key `inverter.yaml`); Renovate cannot see it.
 `inverter.patch` in the build secrets is a `git diff` against the inverter
 component at the SHA pinned in `inverter.yaml`. The build applies it to a
 local copy (`scripts/esphome.sh`, [Build script](../home-automation.md#build-script)).
-It holds the auth-failure latch: after the inverter rejects the password
-the bridge disconnects, sets its state to `Error` and makes no further
-logon until it restarts. The component's files have CRLF line endings;
-the patch keeps them.
+It holds:
+
+- the auth-failure latch: after the inverter rejects the password the
+  bridge disconnects, sets its state to `Error`, keeps a hash of the
+  password in RTC memory and makes no further logon until it is powered
+  off;
+- the recovery: the ESPHome main loop calls `esphome/lib/recovery.h`
+  ([Recovery](../home-automation.md#recovery)), which the build copies
+  into the component; the inverter's clock is never written;
+- the Bluetooth write counters on the protocol-init failure line.
+
+The component's files mix CRLF and LF line endings; the patch keeps
+them.
 
 To change it, in a private directory outside the repository:
 
@@ -219,8 +249,8 @@ sops -d --extract '["stringData"]["inverter.patch"]' esphome/secrets/esphome.sop
 ESPHOME_STUB=secrets scripts/esphome.sh compile solar-bridge
 ```
 
-Expected: no output from `cmp`, then `guard latch: ok` and `Successfully
-compiled program.` Remove `$d` (`rm -r "$d"`) and commit the sealed file.
+Expected: no output from `cmp`, then `guard latch: ok`, `guard recovery:
+ok` and `Successfully compiled program.` Remove `$d` (`rm -r "$d"`) and commit the sealed file.
 
 ## The inverter fallback
 

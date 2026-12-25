@@ -19,6 +19,11 @@ it counts, so the alert fires 2 hours after sunrise at the earliest, and
 the retries of the night, before the inverter wakes, do not count. It
 clears at sunset.
 
+The board has already tried to fix itself: after 90 minutes of daylight
+without inverter data it reboots, at most twice a day
+([Recovery](../../home-automation.md#recovery)). The alert firing means
+the reboots did not help, or have not happened yet.
+
 While it lasts, solar production is not recorded and Home Assistant shows
 the board's last values. The house runs the same.
 
@@ -32,7 +37,11 @@ scripts/esphome.sh logs solar-bridge   # Ctrl-C to stop
 
 Expected while it fires: more than 20 changes in the last hour, the status
 at 1 (the board answers Home Assistant), and a log that repeats the
-connection cycle every few minutes without a logon line.
+connection cycle every few minutes without a logon line. Read the
+`recovery:` lines first: `armed` (a reboot is coming), `capped` (both
+reboots of the day are done), `latched` (the password was rejected), or
+no `recovery:` line at all within 10 minutes (the firmware is not running
+its supervisor).
 
 ## Fix
 
@@ -42,13 +51,20 @@ Work in daylight, with the sun on the panels:
    close it.
 2. Snow or a very dark day: the inverter's display is off and it does not
    answer. The alert clears at sunset; nothing to do.
-3. Otherwise power-cycle the board once: unplug its USB for 10 seconds,
-   then plug it back in. A reboot uploads nothing. Within about a minute,
-   `Connexion Bluetooth` goes Initializing, Authenticating, Connected, and
+3. `latched` or `logon rejected`: the inverter rejected the password.
+   Stop there; do not power-cycle.
+4. `armed`: wait for the reboot (the line says how long the stall has
+   lasted, out of 90 minutes).
+5. Power-cycle the board once, only if the log has no `recovery:` line
+   (the supervisor is not running) or shows `capped` after two reboots
+   that did not help: unplug its USB for 10 seconds, then plug it back
+   in. A reboot uploads nothing. Within about a minute, `Connexion
+   Bluetooth` goes Initializing, Authenticating, Connected, and
    `Puissance` goes above 0.
-4. After the power cycle, read `Connexion Bluetooth`:
-   - Connected: the board's Bluetooth stack was stuck. Open an issue for
-     a board-side recovery.
+6. After the power cycle, read `Connexion Bluetooth`:
+   - Connected: the board was stuck in a way a software reset does not
+     clear. Open an issue with the log's protocol-init failure lines
+     (`RC=<n> (writes ok <n>, ...)`).
    - Authenticating, then Error: the inverter rejected the password. Stop
      there and do not power-cycle again.
    - The same cycle again: the inverter's Bluetooth module is stuck.

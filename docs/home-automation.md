@@ -313,7 +313,11 @@ from local interfaces only:
   (the community component, pinned by SHA) is inside the build secrets,
   so the repo names no device. The build applies a sealed patch to that
   component: after a rejected inverter password the bridge makes no
-  further logon until it restarts.
+  further logon until it is powered off. Its clock comes from Home
+  Assistant over the native API, so the component's night mode keeps it
+  off the inverter from 30 minutes after sunset to sunrise. After 90
+  minutes of daylight without inverter data it reboots itself, at most
+  twice a day ([Recovery](#recovery)).
 - The grid reader runs its vendor's firmware. It was set up once in the
   vendor's phone app (Wi-Fi and the `Local API` switch); Home Assistant
   reads it over the local API v2 (HTTPS, a token from a button press)
@@ -416,7 +420,7 @@ apart.
 The two utility meters (`utility_meter` in `config/configuration.yaml`)
 count `sensor.solaire_production_totale` per calendar day and month in Home
 Assistant's time zone; the inverter's own daily counter cannot, as the
-inverter sleeps at night and the bridge has no clock. Both started at 0 on
+inverter sleeps at night. Both started at 0 on
 the day they were added, so the first month is partial.
 `sensor.temperature_interieure` gives the heating's house reading
 long-term statistics.
@@ -513,6 +517,8 @@ the alerts route to `null` (`tests/alertmanager/routes.txt`).
 | --- | --- |
 | `esphome/common.yaml` | Shared settings: no web UI, no fallback hotspot, no mDNS, no internet client |
 | `esphome/solar-bridge.yaml` | The solar bridge (original ESP32); the inverter package comes from the build secrets |
+| `esphome/lib/recovery.h` | When the solar bridge reboots itself ([Recovery](#recovery)); the build copies it into the patched inverter component |
+| `esphome/lib/recovery_test.cpp` | Its rules, compiled and run by `tests/test_esphome_recovery.py` |
 | `esphome/car-key.yaml` | The car key board (ESP32-S3); the car package comes from the build secrets |
 | `esphome/ci/inverter-stub.yaml` | Stands in for the inverter package in CI and the tests: the same entity names, units and classes, no vendor component |
 | `esphome/ci/car-stub.yaml` | Stands in for the car package in CI and the tests: no entities, no vendor component |
@@ -529,6 +535,47 @@ sealed patch `inverter.patch` applied, never from the component as
 published. The listener package scans
 for the car's Bluetooth address before the car package can be built; it
 holds no key.
+
+#### Recovery
+
+The solar bridge reboots itself when it has published no inverter data
+for 90 minutes of daylight. The decision is `esphome/lib/recovery.h`; the
+sealed patch calls it once a second from the ESPHome main loop, outside
+the Bluetooth protocol task, so it runs while that task is stuck.
+
+- Never without a valid clock (Home Assistant's time after each boot),
+  never at night (the component's night mode: sunrise to 30 minutes after
+  sunset, from Home Assistant's `zone.home`), never while the auth latch
+  holds.
+- The 90 minutes restart on every new sample, at night, without a clock
+  and after every boot. In December the inverter wakes about 75 minutes
+  after sunrise, inside that window.
+- At most 2 reboots a local day, so at least 90 minutes apart. The count
+  is in RTC memory: kept over software resets, cleared by a power-off.
+- The reboot is `esp_restart()`, a reset of the whole chip with its
+  Bluetooth controller, which is what a power cycle did.
+- The auth latch is in RTC memory too, as a hash of the password: after
+  a software reset (recovery, watchdog, crash) the board makes no logon
+  while the stored hash matches its password, so a recovery reboot never
+  brings a second logon with a rejected password. A power-off clears it
+  (one attempt per power-on); a new password in new firmware gets its
+  attempt.
+- A hung main loop: ESPHome's task watchdog (5 s, on the loop task)
+  resets the chip.
+- Not covered: a board that no longer answers at all
+  ([EnergyReaderDown](runbooks/alerts/EnergyReaderDown.md)), and a fault
+  two reboots do not clear
+  ([SolarBridgeNotConnected](runbooks/alerts/SolarBridgeNotConnected.md)).
+- Log lines: `recovery: <reason>, <n> s without data, <n>/2 reboots today,
+  reset reason <n>` every 10 minutes (`data`, `armed`, `night`, `no
+  clock`, `latched`, `capped`), and `recovery: rebooting the board after
+  90 min without inverter data in daylight (<n>/2 today)`. A failed
+  protocol init logs the Bluetooth writes confirmed and failed since the
+  connection, and the congestion flag.
+
+On 2026-12-23 the bridge stopped getting answers to its protocol init
+after a night of reconnects; one power cycle on 2026-12-25 fixed it. The
+clock removes the night of reconnects; the reboot replaces the power cycle.
 
 #### Build script
 
@@ -577,8 +624,9 @@ was run in.
    SHA, `inverter.patch` applied (`git apply --check` first; failure:
    `secret inverter.patch: does not apply at the pinned ref`), and the
    package pointed at the local copy. The patched source must hold the
-   auth-failure latch (`guard latch`). The component's URL is never
-   printed.
+   auth-failure latch (`guard latch`) and include and call the recovery
+   (`guard recovery`); `esphome/lib/recovery.h` is copied into each of its
+   components. The component's URL is never printed.
 7. `esphome config`, then the guards on its output. The solar bridge
    defines no `button`, `switch`, `number` or `select` (`guard read-only`),
    and its entity names equal the stub's (`guard entities`). On the car
@@ -588,9 +636,9 @@ was run in.
    Any failure: exit 1.
 8. The command itself. For the solar bridge's real package, `compile`,
    `upload` and `factory` then check every `firmware*.bin` of the build
-   for the latch's log text, print `firmware <name> sha256 <hash>` per
-   image and `guard latch: ok`; a miss exits 1 before anything is
-   uploaded or copied.
+   for the latch's and the recovery reboot's log texts, print `firmware
+   <name> sha256 <hash>` per image, `guard latch: ok` and `guard recovery:
+   ok`; a miss exits 1 before anything is uploaded or copied.
 
 #### CI
 
@@ -613,8 +661,9 @@ to Renovate ([inverter](runbooks/esphome-devices.md#updating-the-inverter-compon
 | No device brand, model, count or room in git | The encrypted packages; `tests/test_esphome.py` (no `external_components` key under `esphome/`) |
 | The solar bridge only reads the inverter | No `button`, `switch`, `number` or `select`: `tests/test_esphome.py` on the committed files, `guard read-only` on the decrypted package |
 | A rejected inverter password is not retried | The sealed `inverter.patch`; `guard latch` on the patched source and on every firmware image before an upload (`tests/test_esphome.py` tests the guard) |
+| The solar bridge reboots itself only in daylight, at most twice a day, never while latched | `esphome/lib/recovery.h` (`tests/test_esphome_recovery.py`); `guard recovery` on the patched source and on every firmware image |
 | The car key has the driver role | `guard role` on the decrypted package: every `role` is `DRIVER`, none in the listener (`tests/test_esphome.py` tests the guard) |
-| The boards make no outbound connection and offer no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server (`tests/test_esphome.py`) |
+| The boards make no outbound connection and offer no UI | No `mqtt`, `http_request`, `web_server`, `captive_portal`, fallback access point, `sntp` or `dashboard_import`, mDNS off, gateway `0.0.0.0` and no DNS server; the solar bridge's clock comes from Home Assistant (`tests/test_esphome.py`) |
 | Board access needs a secret | The native API encryption key and the OTA password, from `!secret` (`tests/test_esphome.py`) |
 | Only Home Assistant reaches the readers from the cluster | The `home-assistant` policy (`tests/test_home_energy.py`); no other `home` pod has such a rule |
 | The grid reader sends no readings out | Its `Cloud connection` switch off (#2006) |
@@ -875,7 +924,23 @@ Older data does not exist locally.
   and only solar production may reach the public dashboard. Today's and
   the month's solar come from Home Assistant utility meters, because the
   inverter's daily counter cannot reset at midnight (the inverter sleeps
-  at night and the bridge has no clock).
+  at night).
+- The solar bridge recovers by rebooting itself, not by an outside power
+  switch: the observed fault (Bluetooth connects, the protocol init gets
+  no answer, a power cycle fixes it) is in the board's Bluetooth stack,
+  and a chip reset clears it. The cap and the daylight rule keep it from
+  becoming a reboot loop, and the latch in RTC memory keeps a reboot from
+  becoming a logon loop. Rejected: restarting the Bluetooth stack in
+  place (the component cannot de-initialise it, and on the original ESP32
+  that path is fragile); a reboot every night (no power cycle at night,
+  and it hides the fault); an ESP-IDF or ESPHome change (pinned by the
+  lock, no known fix); a smart plug switched by Home Assistant (hardware
+  to buy and fit, and a remote power cut is the repeated power cycle the
+  bridge must avoid; kept for the case where `EnergyReaderDown` fires for
+  the bridge). The clock is Home Assistant's, not SNTP, so the board still
+  has no outbound client; with it the component would also set the
+  inverter's clock after each logon, which the patch removes so the
+  bridge stays read only.
 - The car's Bluetooth key on an ESPHome board with a community component,
   not a stand-alone firmware or a Linux proxy: it shares the solar
   bridge's build path (pinned SHA in the build secrets, fixed address
