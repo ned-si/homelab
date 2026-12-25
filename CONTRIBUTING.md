@@ -77,7 +77,7 @@ In a shell with the virtual environment active
 
 ```sh
 pre-commit run --all-files          # every local hook: Passed or Skipped
-python3 -m pytest -q tests          # Python and bash tests: all passed
+python3 -m pytest -q -n auto tests  # Python and bash tests: all passed
 (cd dashboard && go test ./...)     # ok for every package
 (cd techradar && go test ./...)
 (cd drumcharts && go test ./...)

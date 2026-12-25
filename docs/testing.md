@@ -104,11 +104,14 @@ rehearses). `tests/bash/test_ci_nightly.sh` covers the decision.
     `main` and names its pull request in the failure, with a fixture in
     `tests/test_repo_policy.py` that reproduces the bug.
 - `tests`:
-  - unit tests: `pytest tests` under coverage.py (render, repo policy,
-    workflow entry points, pre-commit parity, the `ci` job list; see
-    [Coverage](#coverage)) and `tests/run-bash-tests.sh`
-    (`tests/bash/`, `tests/smoke/`: auto-rollback decisions, pins, merge
-    script, PostSync hook script, Vector config check)
+  - unit tests: `pytest tests` under coverage.py, one pytest-xdist worker
+    per CPU (`-n auto --dist worksteal`; render, repo policy, workflow
+    entry points, pre-commit parity, the `ci` job list; see
+    [Coverage](#coverage)), then `tests/run-bash-tests.sh`, which runs
+    the files of `tests/bash/` and `tests/smoke/` one per CPU
+    (`BASH_TESTS_JOBS` overrides) and prints each file's output in turn
+    (auto-rollback decisions, pins, merge script, PostSync hook script,
+    Vector config check)
   - `scripts/ci/vector-validate.sh`: the Vector config. The chart is not
     rendered into `deploy/` and passes `customConfig` through Helm `tpl`, so
     the script runs `helm template` at the Application's chart version with
