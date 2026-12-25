@@ -179,6 +179,9 @@ objects and rule ids only; values are never printed.
   k8s-version-match     K8S_VERSION and the KIND_NODE_IMAGE tag in
                         .github/workflows/ci.yaml are on the Kubernetes minor of
                         kubernetesVersion in talos/talconfig.yaml
+  talosctl-version-match  TALOSCTL_VERSION in .github/workflows/ci.yaml is on
+                        the Talos minor of talosVersion in talos/talconfig.yaml
+                        or the next one
   image-bulky-base      no `image:`/`imageName:` line under apps/, platform/,
                         infrastructure/, bootstrap/, clusters/ or talos/ runs a
                         full python, node, golang, ubuntu or debian image (no
@@ -1779,6 +1782,29 @@ class Policy:
                 self.fail(rule, f"{CI_WORKFLOW}: env {key} is on minor {'.'.join(got) if got else '?'}, "
                                 f"{TALCONFIG} kubernetesVersion on {'.'.join(want)}")
 
+    def rule_talosctl_version(self) -> None:
+        rule = "talosctl-version-match"
+        ci, tal = self.root / CI_WORKFLOW, self.root / TALCONFIG
+        if not ci.is_file() or not tal.is_file():
+            return
+        tal_docs = yaml_file_docs(tal)
+        talos = str((tal_docs[0] if tal_docs else {}).get("talosVersion", ""))
+        if not talos:
+            return
+        self.on(rule)
+        want = k8s_minor(talos)
+        if want is None:
+            self.fail(rule, f"{TALCONFIG}: no talosVersion of the form vX.Y.Z")
+            return
+        ci_docs = yaml_file_docs(ci)
+        env = (ci_docs[0] if ci_docs else {}).get("env") or {}
+        got = k8s_minor(str(env.get("TALOSCTL_VERSION", "")))
+        # One minor ahead is allowed: the client moves first, so the rehearsal
+        # of Renovate's pull request for that minor can run upgrade-k8s.
+        if got is None or got[0] != want[0] or int(got[1]) - int(want[1]) not in (0, 1):
+            self.fail(rule, f"{CI_WORKFLOW}: env TALOSCTL_VERSION is on minor {'.'.join(got) if got else '?'}, "
+                            f"{TALCONFIG} talosVersion on {'.'.join(want)} (allowed: that minor or the next)")
+
     def image_refs(self, rev: str | None = None) -> list[tuple[str, int, str, str, bool, bool]]:
         """(file, line, repo, tag, allowed, pinned) per image reference under IMAGE_DIRS, in the checkout or at `rev`."""
         hits: list[tuple[str, int, str]] = []
@@ -2380,7 +2406,7 @@ class Policy:
                      self.rule_appproject_kinds, self.rule_spec_lifecycle,
                      self.rule_pentest_roe, self.rule_pentest_runbooks, self.rule_pentest_reports,
                      self.rule_expected_ingresses, self.rule_alert_tests, self.rule_alert_runbooks,
-                     self.rule_backup_slo_targets, self.rule_k8s_version,
+                     self.rule_backup_slo_targets, self.rule_k8s_version, self.rule_talosctl_version,
                      self.rule_image_bulky,
                      self.rule_image_variant, self.rule_image_digest,
                      self.rule_rwo_rollout, self.rule_container_env_unique, self.rule_cookieless_backends,

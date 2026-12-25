@@ -209,8 +209,10 @@ Recovery:
   the run parks (`PrePullFailed`) before touching any node, and retries.
 
 Talos needs one minor at a time (Renovate opens one PR per minor). Bump
-`TALOSCTL_VERSION` and its sha256 in `.github/workflows/ci.yaml` by hand
-after a Talos bump.
+`TALOSCTL_VERSION` and its sha256 in `.github/workflows/ci.yaml` by hand,
+in its own PR, before Renovate's PR for a new Talos minor merges: the
+rehearsal's `upgrade-k8s` needs a client that knows that minor
+([talos.md](talos.md#upgrades)).
 
 ### etcd snapshots
 

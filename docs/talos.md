@@ -197,9 +197,16 @@ Automated end to end; operating it is in
    checks before each node.
 
 `task talos:upgrade` and `task talos:upgrade-k8s` remain for a manual
-upgrade with tuppr suspended. Keep `TALOSCTL_VERSION` in
-`.github/workflows/ci.yaml` on `talosVersion`: bump it with its sha256 after
-Renovate's pull request has merged.
+upgrade with tuppr suspended.
+
+`TALOSCTL_VERSION` in `.github/workflows/ci.yaml` moves by hand, with its
+sha256 from the release's `sha256sum.txt` (Renovate cannot update the
+checksum). A new Talos minor needs the new client first: the rehearsal's
+`talosctl upgrade-k8s` refuses nodes on a minor the client does not know
+("compatibility with version 1.15.0 is not supported"). Bump it in its own
+pull request before Renovate's pull request for that minor merges; that pull
+request rehearses at the current versions with the new client. repo-policy
+`talosctl-version-match` keeps it on `talosVersion`'s minor or the next one.
 
 ## Drift check
 

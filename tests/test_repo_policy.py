@@ -1087,6 +1087,27 @@ def test_k8s_version_mismatch_fails(tmp_path, kw, key):
     assert any(f.startswith("FAIL k8s-version-match: .github/workflows/ci.yaml: env " + key) for f in fails(r)), r.stdout
 
 
+def talosctl_tree(talosctl, talos):
+    files = k8s_tree()
+    files[".github/workflows/ci.yaml"] += f"  TALOSCTL_VERSION: {talosctl}\n"
+    files["talos/talconfig.yaml"] += f"talosVersion: {talos}\n"
+    return files
+
+
+@pytest.mark.parametrize("talosctl,talos", [("v1.14.9", "v1.14.9"), ("v1.15.0", "v1.14.9"), ("v1.15.0", "v1.15.3")])
+def test_talosctl_version_match_passes(tmp_path, talosctl, talos):
+    r = policy(tmp_path, files=talosctl_tree(talosctl, talos))
+    assert r.returncode == 0, r.stdout
+    assert "talosctl-version-match" in r.stdout
+
+
+@pytest.mark.parametrize("talosctl,talos", [("v1.14.2", "v1.15.0"), ("v1.16.0", "v1.14.9"), ("v2.15.0", "v1.15.0"), ("", "v1.15.0")])
+def test_talosctl_version_mismatch_fails(tmp_path, talosctl, talos):
+    r = policy(tmp_path, files=talosctl_tree(talosctl, talos))
+    assert any(f.startswith("FAIL talosctl-version-match: .github/workflows/ci.yaml: env TALOSCTL_VERSION")
+               for f in fails(r)), r.stdout
+
+
 DIGEST = "@sha256:" + "0" * 64
 
 
