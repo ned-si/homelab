@@ -50,8 +50,9 @@ PROBE_ROUNDS, PROBE_GAP, PROBE_TIMEOUT = 3, 5, 3
 TIMEOUT, BMC_TIMEOUT = 5, 10
 # An API server answers 429 while it re-initialises a CRD's storage and
 # times out under a slow etcd (cp-3, 2026-12-13): a GET gets one more try.
+# Errno -3 is EAI_AGAIN, a DNS lookup that timed out (2026-12-24 23:32Z).
 RETRY_GETS, RETRY_GAP = 1, 2
-RETRYABLE = re.compile(r"HTTP (429|5\d\d)$|timed out")
+RETRYABLE = re.compile(r"HTTP (429|5\d\d)$|timed out|\[Errno -3\]")
 # tuppr phases in which it touches no node. In HealthChecking it waits for
 # every node Ready, so it cannot move on while a frozen node is down.
 IDLE_PHASES = ("Completed", "Pending", "HealthChecking", "MaintenanceWindow")
