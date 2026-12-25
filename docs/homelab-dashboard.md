@@ -751,7 +751,8 @@ Expected: one `ok` line per figure, then `dashboard-dora-check: equal
 within one pull request and one minute`.
 
 The script shares no code with the collector, so the two counts are
-independent. The sync time comes from Argo CD Notifications: trigger
+independent. It searches in the same 7-day slices and exits 1 when one is
+above the search cap of 1,000. The sync time comes from Argo CD Notifications: trigger
 `on-deployed` in `bootstrap/argocd-values.yaml` sets the commit status
 `argocd/<application>` `success` once per revision when a sync ends
 Healthy. The label `fix-forward` is set on a pull request that repairs a
