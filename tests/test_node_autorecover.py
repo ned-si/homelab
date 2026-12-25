@@ -355,6 +355,58 @@ def test_push_and_etcd(api, monkeypatch):
     assert got == {"homelab-cp-1": True, "homelab-cp-2": False}
 
 
+def test_push_retries_a_timeout_once(monkeypatch, capsys):
+    class Ok:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    answers = []
+
+    def urlopen(req, timeout):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    timeout = ar.urllib.error.URLError("timed out")
+    monkeypatch.setattr(ar, "PUSHGATEWAY", "http://pushgateway")
+    monkeypatch.setattr(ar, "RETRY_GAP", 0)
+    monkeypatch.setattr(ar.urllib.request, "urlopen", urlopen)
+    answers[:] = [timeout, Ok()]
+    assert ar.push("POST", "node-autorecover", "x 1\n") and answers == []
+    answers[:] = [timeout, timeout, Ok()]
+    assert not ar.push("PUT", "node-autorecover-event/node/homelab-w-1", "x 1\n") and len(answers) == 1
+    answers[:] = [ar.urllib.error.URLError("[Errno 111] Connection refused"), Ok()]
+    assert not ar.push("POST", "node-autorecover", "x 1\n") and len(answers) == 1
+    out = capsys.readouterr().out
+    assert "WARNING push node-autorecover-event/node/homelab-w-1: <urlopen error timed out>" in out
+    assert "WARNING push node-autorecover: <urlopen error [Errno 111] Connection refused>" in out
+
+
+def test_etcd_reads_retry_a_timeout_once(monkeypatch):
+    calls = []
+
+    def fake(url, raw=False, **kw):
+        calls.append(url.split("//")[1].split(":")[0])
+        if "238" in url or ("247" in url and len(calls) == 1):
+            raise ar.Error(f"GET {url}: <urlopen error timed out>")
+        if "239" in url:
+            raise ar.Error(f"GET {url}: <urlopen error [Errno 111] Connection refused>")
+        return "ok\n"
+
+    monkeypatch.setattr(ar, "http_json", fake)
+    monkeypatch.setattr(ar, "RETRY_GAP", 0)
+    monkeypatch.delenv("APISERVER_URLS", raising=False)
+    got = ar.etcd_reads([view(n) for n in SLOTS])
+    assert got == {"homelab-cp-1": True, "homelab-cp-2": False, "homelab-cp-3": False}
+    assert calls == ["192.168.1.247"] * 2 + ["192.168.1.238"] * 2 + ["192.168.1.239"]
+
+
 def test_probe(monkeypatch):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
