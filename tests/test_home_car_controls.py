@@ -1,4 +1,4 @@
-"""The Overview hides the car's controls (#2720, docs/home-automation.md#dashboards).
+"""The Overview and Assist leave out the car's controls (#2720, docs/home-automation.md#dashboards).
 
 Fixture names are neutral on purpose: no control name in git may point at
 the car's make.
@@ -31,8 +31,8 @@ def registry(*entities: dict) -> dict:
             "data": {"entities": list(entities), "deleted_entities": []}}
 
 
-def entity(entity_id: str, hidden_by: str | None = None) -> dict:
-    return {"entity_id": entity_id, "hidden_by": hidden_by, "platform": "esphome"}
+def entity(entity_id: str, hidden_by: str | None = None, options: dict | None = None) -> dict:
+    return {"entity_id": entity_id, "hidden_by": hidden_by, "platform": "esphome", "options": options or {}}
 
 
 def run(path) -> subprocess.CompletedProcess:
@@ -45,9 +45,11 @@ def test_hides_the_controls_and_nothing_else(tmp_path):
     path.chmod(0o600)
     out = run(path)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.strip() == f"ok: {len(HIDDEN)} car controls newly hidden"
-    after = {e["entity_id"]: e["hidden_by"] for e in json.loads(path.read_text())["data"]["entities"]}
-    assert after == {**dict.fromkeys(HIDDEN, "user"), **dict.fromkeys(SHOWN)}
+    assert out.stdout.strip() == f"ok: {len(HIDDEN)} newly hidden, {len(HIDDEN)} removed from Assist"
+    after = {e["entity_id"]: e for e in json.loads(path.read_text())["data"]["entities"]}
+    assert {k: e["hidden_by"] for k, e in after.items()} == {**dict.fromkeys(HIDDEN, "user"), **dict.fromkeys(SHOWN)}
+    assert {k: e["options"] for k, e in after.items()} == {
+        **dict.fromkeys(HIDDEN, {"conversation": {"should_expose": False}}), **dict.fromkeys(SHOWN, {})}
     assert path.stat().st_mode & 0o777 == 0o600
     assert not (tmp_path / "core.entity_registry.tmp").exists()
 
@@ -58,14 +60,30 @@ def test_second_run_writes_nothing(tmp_path):
     assert run(path).returncode == 0
     before = path.read_bytes()
     out = run(path)
-    assert out.returncode == 0 and out.stdout.strip() == "ok: 0 car controls newly hidden"
+    assert out.returncode == 0 and out.stdout.strip() == "ok: 0 newly hidden, 0 removed from Assist"
     assert path.read_bytes() == before
 
 
 def test_keeps_another_reason_to_hide():
     reg = registry(entity("cover.voiture_trunk", hidden_by="integration"))
-    assert hcc.hide(reg) == []
+    assert hcc.hide(reg) == ([], ["cover.voiture_trunk"])
     assert reg["data"]["entities"][0]["hidden_by"] == "integration"
+    assert reg["data"]["entities"][0]["options"]["conversation"] == {"should_expose": False}
+
+
+def test_removing_from_assist_keeps_other_options():
+    reg = registry(entity("cover.voiture_trunk", options={
+        "conversation": {"should_expose": True, "aliases": []}, "cloud.alexa": {"should_expose": True}}))
+    assert hcc.hide(reg) == (["cover.voiture_trunk"], ["cover.voiture_trunk"])
+    assert reg["data"]["entities"][0]["options"] == {
+        "conversation": {"should_expose": False, "aliases": []}, "cloud.alexa": {"should_expose": True}}
+
+
+def test_watch_helpers_are_hidden_and_off_assist():
+    reg = registry(*map(entity, ["script.watch_x", "timer.watch_x", "script.other", "timer.other"]))
+    assert hcc.hide(reg) == (["script.watch_x", "timer.watch_x"], ["script.watch_x", "timer.watch_x"])
+    other = [e for e in reg["data"]["entities"] if e["entity_id"].endswith(".other")]
+    assert [(e["hidden_by"], e["options"]) for e in other] == [(None, {}), (None, {})]
 
 
 def test_no_registry_yet(tmp_path):

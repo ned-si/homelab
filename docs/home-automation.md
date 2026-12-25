@@ -88,7 +88,10 @@ flowchart LR
   list (wake-up, charger, heated steering, data refresh). The rule names
   domains, not controls, so no control name reaches the public repo, and a
   control that a firmware update adds starts hidden. To show one, add it to
-  `KEEP` in a PR; unhiding it in the UI lasts until the next restart.
+  `KEEP` in a PR; unhiding it in the UI lasts until the next restart. It
+  also hides the watch's scripts and timers (`script.watch_*`,
+  `timer.watch_*`) and removes every entity it hides from Assist, so voice
+  cannot reach a hidden control.
 - Defrost: `apps/home/config/car-scripts.yaml` has `script.car_defrost_on`
   (climate on, then the climate preset `Defrost`, the car's max defrost)
   and `script.car_defrost_off` (preset `Normal`; the climate stays as it
