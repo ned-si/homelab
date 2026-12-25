@@ -75,10 +75,11 @@ version_of() { # key file
 # Writes rehearse, force_talos, from_talos, from_kubernetes, to_talos and
 # to_kubernetes to $GITHUB_OUTPUT. FROM is talconfig.yaml at BASE (the pull
 # request's base, or main), TO is the checkout. A pull request rehearses when
-# a version changes or when this script or ci/talos-rehearsal/ changes (then
-# Talos is reinstalled at the same version); a manual run always rehearses,
-# and INPUT_FROM_TALOS / INPUT_FROM_KUBERNETES override FROM. Pushes to main
-# do not: the pull request rehearsed the same change.
+# a version changes or when this script, ci/talos-rehearsal/ or
+# TALOSCTL_VERSION changes (then Talos is reinstalled at the same version); a
+# manual run always rehearses, and INPUT_FROM_TALOS / INPUT_FROM_KUBERNETES
+# override FROM. Pushes to main do not: the pull request rehearsed the same
+# change.
 plan() {
   need EVENT
   local rehearse=false force=false from_t from_k to_t to_k changed v
@@ -95,6 +96,10 @@ plan() {
     changed=$(git diff --name-only FETCH_HEAD HEAD -- scripts/ci/talos-upgrade-rehearsal.sh ci/talos-rehearsal/)
     if [ "$from_t" != "$to_t" ] || [ "$from_k" != "$to_k" ]; then rehearse=true; fi
     if [ -n "$changed" ]; then rehearse=true force=true; fi
+    # A new talosctl (TALOSCTL_VERSION) rehearses too: the rehearsal runs it.
+    if [ -n "$(git diff --name-only -G '^  TALOSCTL_VERSION:' FETCH_HEAD HEAD -- .github/workflows/ci.yaml)" ]; then
+      rehearse=true force=true
+    fi
     # A Cilium change (chart version, values, Gateway API CRDs, Talos
     # patches) rehearses at the same Talos version, for the Gateway smoke
     # (gitops-delivery requirement 5.2).

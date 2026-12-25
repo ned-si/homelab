@@ -94,11 +94,14 @@ env:
   # inhibition tests, scripts/ci/alertmanager-test.sh).
   ALERTMANAGER_VERSION: 0.34.1
   ALERTMANAGER_SHA256: 265b9d1e55ef0d5306a436018af6d2b686c2ce051f03d968f7464ecb1372a7e8
-  # talosctl validates the generated configs and runs the upgrade rehearsal:
-  # keep it on talosVersion in talos/talconfig.yaml (by hand, with the sha256,
-  # after Renovate's bump has merged).
-  TALOSCTL_VERSION: v1.14.2
-  TALOSCTL_SHA256: c6c9552b0e5f767352c595fa1c0af4f186f697488646872955057d23990a66c4
+  # talosctl validates the generated configs and runs the upgrade rehearsal,
+  # whose upgrade-k8s refuses nodes on a Talos minor the client does not know.
+  # Bump it by hand, with the sha256, before Renovate's pull request for a new
+  # Talos minor merges (docs/talos.md, Upgrades); repo-policy
+  # (talosctl-version-match) keeps it on talosVersion's minor in
+  # talos/talconfig.yaml or the next one.
+  TALOSCTL_VERSION: v1.15.0
+  TALOSCTL_SHA256: 609de34d0484df86edd70c75b6718e5de7260f11ca7b55cd68bc629d8fccd8da
   # yq reads the Talos secrets bundle and talconfig.yaml (scripts/talos-genconfig.sh).
   YQ_VERSION: v4.55.1
   YQ_SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
