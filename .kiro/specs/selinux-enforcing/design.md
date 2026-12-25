@@ -249,11 +249,12 @@ CSI node pod (a democratic-csi fork).
 
 A second schematic in `talos/talconfig.yaml`, the nodes' schematic plus
 `customization.extraKernelArgs: [enforcing=1]`, set as a per-node
-`schematic` override on the flipped nodes only. `scripts/ci/talos-validate.sh`
+`schematic` override on the flipped nodes only (the generator has no
+per-node schematic yet: #3097). `scripts/ci/talos-validate.sh`
 pins both IDs and fails when a node runs a schematic other than the one
 its list names. Each flip moves one node from the first list to the
 second. The schematic is registered with the Image Factory before the
-flip (`talhelper genurl` without `--offline-mode`, docs/talos.md, "Image").
+flip (the `curl` POST in docs/talos.md, "Image").
 
 tuppr keeps each node's running schematic, so a Talos version upgrade
 after a flip keeps the mode, and one before a flip does not change it.

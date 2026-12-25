@@ -239,7 +239,7 @@ No operator questions are open.
 
 | Topic | Default | Reason |
 | --- | --- | --- |
-| Where | `talos/patches/apiserver-audit.yaml`, control planes only, through talhelper | Talos 1.14 holds the policy in `KubeAuditPolicyConfig`; talhelper 3.1.17 parses it and merges `KubeAPIServerConfig` `extraArgs` (rendered and validated locally on 2026-12-23) |
+| Where | `talos/patches/apiserver-audit.yaml`, control planes only, through `scripts/talos-genconfig.sh` | Talos 1.14 holds the policy in `KubeAuditPolicyConfig`; `talosctl machineconfig patch` replaces its rules and merges `KubeAPIServerConfig` `extraArgs` (rendered and validated locally on 2026-12-25) |
 | Secrets and tokens | `Metadata` for every verb and identity | Who read which Secret is the signal; the body is the secret |
 | RBAC and CSRs | `RequestResponse`, except Argo CD's own RBAC writes at `Metadata` | What was granted matters; Argo applies what git holds |
 | Reads | `None` for workload identities, `Metadata` for people, including the three service accounts people act through | Workload reads are most of the volume; people's reads are few and are what an intruder with a stolen credential does |

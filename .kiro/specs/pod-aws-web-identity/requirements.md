@@ -324,7 +324,7 @@ as they are.
 | --- | --- | --- |
 | Discovery host | S3 bucket `ned-si-homelab-cluster-oidc` in `eu-central-1`, objects managed by `bootstrap/cluster-oidc` | AWS fetches it without the house being up; two small objects cost nothing measurable ([design, Discovery](design.md#discovery-bucket)) |
 | Issuer move | Two Talos phases, old issuer accepted for good | No kube-apiserver ever rejects a token another one signed ([design, Talos](design.md#talos-two-phases)) |
-| Talos form | `cluster.apiServer.extraArgs` list in a control-plane patch | Talos merges `service-account-issuer` by overwrite; `KubeServiceAccountConfig` would move the signing key out of the sealed cluster secrets |
+| Talos form | `KubeAPIServerConfig` `extraArgs` list in a control-plane patch | Talos merges `service-account-issuer` by overwrite; the base's `KubeAPIServerConfig` document rules out `cluster.apiServer`; `KubeServiceAccountConfig` would move the signing key out of the sealed cluster secrets |
 | Pod wiring | Projected volume and two env variables per pod, no webhook | A few manifest lines; no new admission component |
 | Roles | One per consumer, today's policy, under `homelab-workload-boundary` | The same reach as today, and a forged token cannot exceed the boundary |
 | Role ARNs | Sealed in the consumers' existing Secrets by `scripts/seal-role-arns.sh` | The account ID stays out of the public tree; the per-namespace keys and restic passwords in `s3-backup` stay untouched |
