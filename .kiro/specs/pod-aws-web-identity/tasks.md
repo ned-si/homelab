@@ -72,9 +72,7 @@ AWS credentials. The operator's hand steps are marked **operator**.
       claude-opus-5.5 high. Files:
       - `talos/patches/controlplane-sa-issuer.yaml` with the phase A
         list;
-      - its line under `controlPlane.patches` in `talos/talconfig.yaml`,
-        or the file in `talos/patches/talosctl/controlplane/` if
-        talhelper rejects the list form
+      - its line under `controlPlane.patches` in `talos/talconfig.yaml`
         ([design, Talos: two phases](design.md#talos-two-phases));
       - the patch case in `tests/test_cluster_oidc.py` (its second
         issuer equals the document's).

@@ -133,7 +133,7 @@ am away from home.
 3. apid's certificate SHALL carry `talos-<node>` and its tailnet name, and
    every node SHALL resolve the tailnet names to the LAN addresses, so that
    `talosctl --nodes talos-<node>` verifies through any endpoint.
-   (`certSANs`, `patches/talosctl/tailnet-hosts.yaml`)
+   (`certSANs`, `patches/tailnet-hosts.yaml`)
 4. THE kubelet node IP and the etcd peer address SHALL stay on
    `192.168.1.0/24`. (`patches/node-ip.yaml`, `patches/etcd-subnet.yaml`)
 5. THE tailnet policy SHALL admit only the owner and admins, on TCP 50000;

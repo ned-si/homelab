@@ -15,7 +15,6 @@ version change is rolled out by tuppr ([Upgrades](#upgrades)).
 | [`talos/base/`](../talos/base) | The base: the machine config this cluster was built with, without secrets, versions or node values. Never edited by hand: change it with a patch |
 | [`talos/nodes/`](../talos/nodes) | One patch per node: certSANs, hostname, Tailscale extension service, link, VIP (control planes), static address |
 | [`talos/patches/`](../talos/patches) | Patches listed in `talconfig.yaml`: `patches` for every node, `controlPlane.patches` for the control planes |
-| [`talos/patches/talosctl/`](../talos/patches/talosctl) | Patches applied after those lists (`SecurityProfileConfig`, `KmsgLogConfig`, the tailnet hosts; in `controlplane/`, `KubeTalosAPIAccessConfig` for tuppr) |
 | `talos/talsecret.sops.yaml` | Cluster CAs, keys and tokens, SOPS-encrypted (created once, [below](#cluster-secrets-once)) |
 | `talos/talenv.sops.yaml` | `TS_OAUTH_SECRET`, the Tailscale key of the nodes, SOPS-encrypted |
 | `talos/clusterconfig/` | Generated machine configs and `talosconfig`. Git-ignored: they hold the keys in plaintext |
@@ -326,7 +325,7 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
   approved certificate the kubelet serves nothing, and `kubectl logs` and
   `exec` fail on that node.
 - Service logs (`patches/logging.yaml`, `machine.logging`) and kernel logs
-  (`patches/talosctl/kmsg-log.yaml`, `KmsgLogConfig`) go as JSON lines over
+  (`patches/kmsg-log.yaml`, `KmsgLogConfig`) go as JSON lines over
   TCP to `127.0.0.1:6050` and `:6051`, where the Vector pod of the same node
   listens on the host network ([observability.md](observability.md#logs)).
   Loopback, not a LoadBalancer IP: Talos sends from boot, before Cilium, and
@@ -345,6 +344,3 @@ Expected: `ok` lines only, the last one `ok  git-ignore rules`, exit 0.
 - Workload isolation off. iSCSI volumes, including the photo library, must
   mount, and with isolation on they do not. Revisit when democratic-csi can
   reach `iscsid` from inside the sandbox.
-- `patches/talosctl/` is left from talhelper, which could not parse those
-  documents. talosctl applies them like any other patch, so they can move
-  into `patches/` and the lists in `talconfig.yaml`.

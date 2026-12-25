@@ -67,13 +67,12 @@ Decisions:
   `KubeAPIServerConfig` `extraArgs` (Talos 1.14 configuration reference,
   read with `talosctl docs --config` v1.14.8 on 2026-12-23). talhelper
   3.1.17 parses the document: rendered on 2026-12-23 with throwaway
-  secrets, both a talhelper control-plane patch and a
-  `talos/patches/talosctl/controlplane/` patch produced the same merged
+  secrets, both a talhelper control-plane patch and a talosctl patch
+  applied after the patch lists produced the same merged
   document on the control planes, none on the worker, and `talosctl
-  validate --mode metal` passed. It goes with the other Kubernetes
-  component documents (`controlplane-metrics.yaml`). Rejected:
-  `patches/talosctl/controlplane/`, which is for documents talhelper
-  cannot parse; `--oidc-*` flags, which Talos and the API server refuse
+  validate --mode metal` passed. It goes in `controlPlane.patches` with
+  the other Kubernetes component documents (`controlplane-metrics.yaml`).
+  Rejected: `--oidc-*` flags, which Talos and the API server refuse
   next to `--authentication-config`.
 - **The whole configuration in the patch.** The default document holds
   the anonymous block; the patch repeats it so the result does not depend

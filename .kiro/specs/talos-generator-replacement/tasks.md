@@ -201,7 +201,7 @@ Each PR body names the model and effort that wrote it.
 
       [1.4, 1.5, 2.1-2.4, 3.1-3.4, 4.1-4.4, 5.1-5.3; acceptance 4-11, 13, 14, 16]
 
-- [ ] 4. One `patches/` directory. Do it after the 2026-12-24 windows.
+- [x] 4. One `patches/` directory (#3077). Do it after the 2026-12-24 windows.
       **Areas:** `talos/`, `scripts/`, `scripts/ci/`, `docs/`,
       `.kiro/specs/`. **Model:** claude-opus-5.5, high.
 

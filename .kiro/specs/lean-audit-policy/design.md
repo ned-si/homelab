@@ -26,14 +26,12 @@ the default single `Metadata` rule. talhelper 3.1.17 parses both documents:
 a test render on 2026-12-23 with throwaway secrets replaced the default
 rules with the patch's and merged `extraArgs` into `KubeAPIServerConfig`
 next to its `image`, and `talosctl validate --mode metal` accepted the
-result. So the patch goes in `talos/patches/` with the other control-plane
-documents (`controlplane-metrics.yaml`), not in `talos/patches/talosctl/`,
-which is for documents talhelper cannot parse.
+result. So the patch goes in `talos/patches/` under `controlPlane.patches`
+with the other control-plane documents (`controlplane-metrics.yaml`).
 
 Rejected: `cluster.apiServer.auditPolicy` in the v1alpha1 document
 (deprecated in 1.14, and the generated configs already hold the new
-document, so the two would conflict); `talos/patches/talosctl/controlplane/`
-(not needed, and a second path to keep in step with the CI rehearsal).
+document, so the two would conflict).
 
 ## The policy
 

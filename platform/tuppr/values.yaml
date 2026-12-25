@@ -1,7 +1,7 @@
 # tuppr values. Chart defaults:
 # https://github.com/home-operations/tuppr/blob/main/charts/tuppr/values.yaml
 # Its talos.dev ServiceAccount (os:admin) needs KubeTalosAPIAccessConfig
-# (talos/patches/talosctl/controlplane/talos-api-access.yaml).
+# (talos/patches/talos-api-access.yaml).
 resources:
   requests:
     cpu: 10m

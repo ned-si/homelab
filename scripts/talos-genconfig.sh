@@ -7,9 +7,7 @@
 # the secrets (from the bundle), the versions (talosVersion,
 # kubernetesVersion, schematicID), talos/nodes/<hostname>.yaml, the
 # `patches` and, on control planes, `controlPlane.patches` of
-# talos/talconfig.yaml, then talos/patches/talosctl/*.yaml and, on control
-# planes, talos/patches/talosctl/controlplane/*.yaml. The order fixes the
-# bytes of the render.
+# talos/talconfig.yaml. The order fixes the bytes of the render.
 #
 # Environment:
 #   TALOS_DIR           the tree to render (default talos/)
@@ -100,20 +98,25 @@ talos_secrets_patches "$bundle" "$work/secrets-controlplane.yaml" "$work/secrets
 talos_versions_patches "$talos_version" "$k8s_version" "$schematic_id" \
   "$work/versions-controlplane.yaml" "$work/versions-worker.yaml" || exit 1
 
-# 6. The patches applied after the talconfig.yaml lists.
-late=()
-for p in "$TALOS_DIR"/patches/talosctl/*.yaml; do
-  [ -f "$p" ] || continue
-  if [ -n "${WORKLOAD_ISOLATION:-}" ] && grep -q '^kind: SecurityProfileConfig$' "$p"; then
-    sed "s/^workloadIsolation: .*/workloadIsolation: ${WORKLOAD_ISOLATION}/" "$p" > "$work/$(basename "$p")"
-    p="$work/$(basename "$p")"
-  fi
-  late+=(--patch "@$p")
-done
-late_cp=()
-for p in "$TALOS_DIR"/patches/talosctl/controlplane/*.yaml; do
-  [ -f "$p" ] && late_cp+=(--patch "@$p")
-done
+# 6. The talconfig.yaml patch lists as paths; WORKLOAD_ISOLATION goes into
+# a copy of the patch that holds the SecurityProfileConfig.
+resolve_patches() { # <list> -> one path per line
+  local p
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    p="$TALOS_DIR/$p"
+    if [ -n "${WORKLOAD_ISOLATION:-}" ] && grep -q '^kind: SecurityProfileConfig$' "$p"; then
+      sed "s/^workloadIsolation: .*/workloadIsolation: ${WORKLOAD_ISOLATION}/" "$p" > "$work/$(basename "$p")" \
+        || return 1
+      p="$work/$(basename "$p")"
+    fi
+    printf '%s\n' "$p"
+  done <<EOF
+$1
+EOF
+}
+all_patches=$(resolve_patches "$all_patches") || exit 1
+cp_patches=$(resolve_patches "$cp_patches") || exit 1
 
 # talosctl <what> <host> <args>...: stderr only on failure, redacted, since
 # a decode error can quote a value.
@@ -138,19 +141,17 @@ while read -r host ip cp; do
   if grep -q '\${' "$work/node.yaml"; then die "$TALOS_DIR/nodes/$host.yaml: \${ left after the substitution"; fi
   args=(--patch "@$work/secrets-$role.yaml" --patch "@$work/versions-$role.yaml" --patch "@$work/node.yaml")
   while IFS= read -r p; do
-    [ -n "$p" ] && args+=(--patch "@$TALOS_DIR/$p")
+    [ -n "$p" ] && args+=(--patch "@$p")
   done <<EOF
 $all_patches
 EOF
   if [ "$role" = controlplane ]; then
     while IFS= read -r p; do
-      [ -n "$p" ] && args+=(--patch "@$TALOS_DIR/$p")
+      [ -n "$p" ] && args+=(--patch "@$p")
     done <<EOF
 $cp_patches
 EOF
   fi
-  args+=(${late[@]+"${late[@]}"})
-  if [ "$role" = controlplane ]; then args+=(${late_cp[@]+"${late_cp[@]}"}); fi
   run_talosctl "machineconfig patch" "$host" machineconfig patch "$TALOS_DIR/base/$role.yaml" "${args[@]}" \
     -o "$work/out/$cluster_name-$host.yaml"
   n=$((n + 1))

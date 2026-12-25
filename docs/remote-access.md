@@ -229,7 +229,7 @@ admits the owner and admins on TCP 50000 only.
 - apid's certificate carries `talos-<node>` and
   `talos-<node>.tail32a1fc.ts.net` (`certSANs`), so `talosctl` verifies it.
   Every node maps those names to the LAN addresses
-  (`talos/patches/talosctl/tailnet-hosts.yaml`): a request for another node
+  (`talos/patches/tailnet-hosts.yaml`): a request for another node
   goes over the LAN from the endpoint.
 - Kubernetes and etcd stay on the LAN (`talos/patches/node-ip.yaml`,
   `etcd-subnet.yaml`): the tailnet address never becomes a node or peer IP.
