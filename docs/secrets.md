@@ -94,7 +94,9 @@ minutes in `CreateContainerConfigError` for `home/evohome`, #2681). `ci`
 takes longer than that, and the consumer's branch has to pass it again on
 top of the Secret, so the Secret is in the cluster first. Repo-policy rule
 `secret-before-consumer` fails a pull request whose pods need a Secret it
-adds, unless a pod on `main` already needed it.
+adds, unless a pod on `main` already needed it. An Argo CD hook Job (such
+as `keycloak-realm-settings`) counts its `optional` references too: it runs
+once per sync and skips a Secret that has not synced yet (#1620).
 
 Bulk sealing: `task secrets:seal:all` fills every template from
 `secrets.local.env` (git-ignored, plaintext, mode 600, kept only on the Mac) and
@@ -342,7 +344,8 @@ None needs the age key, so all run in CI and pre-commit:
   `CHANGEME` and similar in anything Argo CD syncs; deferrals go in
   `scripts/placeholder-allowlist.tsv`, each with the command that removes it.
 - `scripts/ci/repo_policy.py` rule `secret-before-consumer` (pull requests
-  only): no rendered pod needs a Secret that the same pull request adds.
+  only): no rendered pod needs a Secret that the same pull request adds;
+  for hook Jobs, `optional` references count.
 - gitleaks on every pull request, and GitHub secret scanning with push
   protection on the repository.
 

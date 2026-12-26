@@ -239,10 +239,10 @@ Regression rules, each failing on a bug that reached main (the PR is in its mess
                         deploy/ gains a command, args or env line while the sources of that image (its
                         publish workflow's on.push.paths) change in the PR, or changed on the base after
                         the image's last digest bump and the PR bumps no digest of it
-  secret-before-consumer  (--base only, reverts exempt) no rendered pod needs (without `optional`) a
-                        Secret that a sealed file under */secrets/ adds in the PR, unless a pod on the
-                        base already needed it; sync waves order only a parent's sync, so the app can
-                        start before secrets-<layer> syncs
+  secret-before-consumer  (--base only, reverts exempt) no rendered pod needs (without `optional`; an
+                        Argo CD hook Job's optional refs count too) a Secret that a sealed file under
+                        */secrets/ adds in the PR, unless a pod on the base already needed it; sync waves
+                        order only a parent's sync, so the app can start before secrets-<layer> syncs
 
 Every image rule accepts a line that carries `# image-policy: allow <reason>`.
 """
@@ -2366,7 +2366,9 @@ class Policy:
                 if pod is None:
                     continue
                 ns, kind, name = self.ns_of(d, e), d.get("kind"), self.name_of(d)
-                for secret in sorted(secret_refs(pod)):
+                # A hook Job runs once per sync: an optional Secret not synced yet is skipped silently (#1620).
+                hook = POSTSYNC_ANN in ((d.get("metadata") or {}).get("annotations") or {})
+                for secret in sorted(secret_refs(pod, with_optional=hook)):
                     rel = added.get((ns, secret))
                     if rel is None or self.referenced_at_base(ns, secret, (ns, kind, name) in deployed):
                         continue
@@ -2384,7 +2386,8 @@ class Policy:
             for hit in files:
                 for d in yaml_text_docs(self.git("show", hit).stdout):
                     pod = pod_spec_of(d)
-                    if pod is not None and self.ns_of(d, {}) == ns and secret in secret_refs(pod):
+                    hook = POSTSYNC_ANN in ((d.get("metadata") or {}).get("annotations") or {})
+                    if pod is not None and self.ns_of(d, {}) == ns and secret in secret_refs(pod, hook):
                         return True
             return False
         value = "[:][[:space:]]*['\"]?" + re.sub(r"([.])", r"[\1]", secret) + "['\"]?[[:space:]]*$"
@@ -2659,8 +2662,9 @@ def pod_spec_of(doc: dict) -> dict | None:
     return None
 
 
-def secret_refs(pod: dict) -> set[str]:
-    """Names of the Secrets a pod cannot start without; optional references are left out."""
+def secret_refs(pod: dict, with_optional: bool = False) -> set[str]:
+    """Names of the Secrets a pod cannot start without; optional references are left out unless
+    `with_optional`."""
     refs = []
     for c in [*(pod.get("initContainers") or []), *(pod.get("containers") or [])]:
         refs += [(e.get("valueFrom") or {}).get("secretKeyRef") for e in c.get("env") or []]
@@ -2669,7 +2673,7 @@ def secret_refs(pod: dict) -> set[str]:
         if v.get("secret"):
             refs.append({"name": v["secret"].get("secretName"), "optional": v["secret"].get("optional")})
         refs += [s.get("secret") for s in (v.get("projected") or {}).get("sources") or []]
-    return {str(r["name"]) for r in refs if r and r.get("name") and not r.get("optional")}
+    return {str(r["name"]) for r in refs if r and r.get("name") and (with_optional or not r.get("optional"))}
 
 
 def secrets_of(docs: list[dict]) -> set[tuple[str, str]]:

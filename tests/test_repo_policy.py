@@ -2024,6 +2024,38 @@ def test_secret_before_consumer_passes(tmp_path, before, after, pod):
     assert "secret-before-consumer" in r.stdout
 
 
+def hook_job(secret):
+    """A PostSync Job with an optional env reference to `secret`, like keycloak-realm-settings."""
+    job = ha_pod(env_optional=secret)
+    job.update(apiVersion="batch/v1", kind="Job")
+    job["metadata"] = {"name": "home-setup", "namespace": "home",
+                       "annotations": {"argocd.argoproj.io/hook": "PostSync"}}
+    return job
+
+
+def hook_deploy(job):
+    return {"deploy/apps/home/job-home-setup.yaml": json.dumps(job) + "\n"}
+
+
+def test_secret_before_consumer_hook_job_optional_same_pr(tmp_path):
+    """#1620: the realm Job ran before secrets-platform created keycloak-smtp and skipped it."""
+    job = hook_job("evohome")
+    got, r = secret_policy(tmp_path, BASE_SECRETS,
+                           {"apps/secrets/evohome.sops.yaml": sealed("evohome"), **hook_deploy(job)}, job)
+    assert len(got) == 1 and "Job home/home-setup needs Secret home/evohome" in got[0], r.stdout
+
+
+@pytest.mark.parametrize("before,after", [
+    # The Secret merged first.
+    ({**BASE_SECRETS, "apps/secrets/evohome.sops.yaml": sealed("evohome")}, hook_deploy(hook_job("evohome"))),
+    # The Job on the base already named it: only the Secret is added.
+    ({**BASE_SECRETS, **hook_deploy(hook_job("evohome"))}, {"apps/secrets/evohome.sops.yaml": sealed("evohome")}),
+])
+def test_secret_before_consumer_hook_job_passes(tmp_path, before, after):
+    got, r = secret_policy(tmp_path, before, after, hook_job("evohome"))
+    assert got == [], r.stdout
+
+
 def test_secret_before_consumer_checks_the_base_namespace(tmp_path):
     """A base deploy/ pod in another namespace does not make home/evohome exist."""
     other = ha_pod(env="evohome")
