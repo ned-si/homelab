@@ -13,7 +13,7 @@ talosVersion: v1.14.9
 # this version before any node does. tuppr applies a change to the running
 # cluster (platform/tuppr/upgrades/kubernetes-upgrade.yaml, kept equal by CI).
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
-kubernetesVersion: v1.37.4
+kubernetesVersion: v1.38.0
 
 # Image Factory schematic for the Turing RK1; schematicID is its sha256 in
 # the Factory's canonical form (CI checks it). tuppr keeps each node's
