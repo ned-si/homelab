@@ -219,14 +219,16 @@ running machine config with the one `main` renders:
    secrets from a control plane's config (`talosctl gen secrets
    --from-controlplane-config`) and runs `scripts/talos-genconfig.sh` with
    them. The age key never enters the cluster.
-3. It compares sha256 per node and pushes `talos_config_drift{node}` (1 =
-   differs) to the backup-verify Pushgateway.
+3. It asks Talos per node with `talosctl apply-config --dry-run` (applies
+   nothing; `No changes.` means the configs match) and pushes
+   `talos_config_drift{node}` (1 = differs) to the backup-verify Pushgateway.
 
 `TalosConfigDrift` (warning) fires for a node that differs: a merged change
 not yet applied with `task talos:apply`, or an apply that did not come from
 `main`. `TalosDriftCheckStale` (warning) fires after 2 days without a result.
 The configs and the rebuilt secrets stay in a memory-backed volume; the log
-shows node names, `matches main` or `DRIFT`, and hash prefixes.
+shows node names, `matches main` or `DRIFT` and the number of diff lines,
+never the diff itself.
 
 Run it now and read the result:
 
@@ -236,8 +238,10 @@ kubectl -n system-upgrade logs -f job/talos-drift-manual
 kubectl -n system-upgrade delete job talos-drift-manual
 ```
 
-Expected: one `homelab-<node> (<ip>) matches main (<hash>)` line per node,
-then `talos-drift: 0 node(s) differ from main`.
+Expected: one `talos-drift: homelab-<node> (<ip>) matches main` line per
+node, then `talos-drift: 0 node(s) differ from main`. A node that differs
+logs `talos-drift: homelab-<node> (<ip>) DRIFT: <n> line(s) of diff from
+main`.
 
 ## Validation
 
