@@ -173,8 +173,8 @@ spec:
         severity: warning
     - alert: PrometheusTsdbVolumeNearlyFull
       annotations:
-        description: retentionSize (34GiB, WAL included) is meant to keep this from
-          happening inside the 40Gi volume. If it has, a compaction or files Prometheus
+        description: retentionSize (42GiB, WAL included) is meant to keep this from
+          happening inside the 50Gi volume. If it has, a compaction or files Prometheus
           does not count are using the headroom. Grow the volume -- `iscsi` allows
           expansion -- rather than cutting retention, and see the comment on retentionSize
           in platform/kube-prometheus-stack/values.yaml.

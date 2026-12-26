@@ -1073,9 +1073,10 @@ scripts/slo-latency-thresholds.sh 14
 # then "data=<days>d", the days of probe data the figures cover
 ```
 
-Prometheus keeps `retention: 30d` capped by `retentionSize: 34GiB` on a 40Gi
-volume. At about 0.81 GiB of blocks a day, 30 days take about 24 GiB.
-`retentionSize` counts the WAL and the head chunks too; the last 6 GiB of the
+Prometheus keeps `retention: 30d` capped by `retentionSize: 42GiB` on a 50Gi
+volume. At about 1.1 GiB of blocks a day (December 2026), 30 days take about
+33 GiB, plus about 3 GiB for the oldest block, which is deleted whole.
+`retentionSize` counts the WAL and the head chunks too; the last 8 GiB of the
 volume are for compactions.
 
 The rules are unit-tested: `scripts/ci/promtool-check.sh` runs `promtool check

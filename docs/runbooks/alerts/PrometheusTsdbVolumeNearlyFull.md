@@ -6,8 +6,8 @@ Shell: [Before you start](README.md#before-you-start).
 ## What it means
 
 The Prometheus volume has had less than 10% free for 15 minutes.
-`retentionSize` (34 GiB) counts the blocks, the WAL and the head chunks, so at
-the cap about 15% of the 40 GiB volume stays free, and a compaction dips to
+`retentionSize` (42 GiB) counts the blocks, the WAL and the head chunks, so at
+the cap about 16% of the 50 GiB volume stays free, and a compaction dips to
 about 10%. Below that, something Prometheus does not count is using the space,
 such as a compaction that never finished. A full volume stops ingestion, and
 then no alert fires at all, this one included.
@@ -21,7 +21,7 @@ q 'prometheus_tsdb_wal_storage_size_bytes'
 q 'increase(prometheus_tsdb_compactions_failed_total[1d])'
 ```
 
-Expected while it fires: free under 0.10; blocks plus WAL near 34 GiB, or well
+Expected while it fires: free under 0.10; blocks plus WAL near 42 GiB, or well
 below it with failed compactions.
 
 ## Fix

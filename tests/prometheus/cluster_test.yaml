@@ -273,8 +273,8 @@ tests:
               runbook_url: https://github.com/ned-si/homelab/blob/main/docs/runbooks/alerts/PrometheusTsdbVolumeNearlyFull.md
               summary: "Prometheus TSDB volume is nearly full"
               description: >-
-                retentionSize (34GiB, WAL included) is meant to keep this from
-                happening inside the 40Gi volume. If it has, a compaction or files
+                retentionSize (42GiB, WAL included) is meant to keep this from
+                happening inside the 50Gi volume. If it has, a compaction or files
                 Prometheus does not count are using the headroom. Grow the volume
                 -- `iscsi` allows expansion -- rather
                 than cutting retention, and see the comment on retentionSize in

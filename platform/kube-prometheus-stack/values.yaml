@@ -203,13 +203,13 @@ kube-state-metrics:
 prometheus:
   prometheusSpec:
     # 30 days for the SLO windows and the 30-day restic-data check.
-    # retentionSize caps blocks, WAL and head chunks at 34GiB (85% of the
+    # retentionSize caps blocks, WAL and head chunks at 42GiB (84% of the
     # volume), leaving room for compactions. Watch
     # prometheus_tsdb_lowest_timestamp_seconds: it must stay 30 days old.
     # Grow the volume through the claim in
     # infrastructure/iscsi-volumes/monitoring-prometheus-db.yaml.
     retention: 30d
-    retentionSize: 34GiB
+    retentionSize: 42GiB
     # The chart's selectors, minus the objects of the nas-watch Prometheus
     # (routes/nas-watch.yaml), so HomelabNASDown fires once.
     ruleSelector:
@@ -231,7 +231,7 @@ prometheus:
             - "ReadWriteOnce"
           resources:
             requests:
-              storage: 40Gi
+              storage: 50Gi
     resources:
       requests:
         cpu: 220m
