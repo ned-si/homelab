@@ -57,9 +57,9 @@ data:
     # renovate-asset: depName=piitaya/lovelace-mushroom
     - name: mushroom
       repo: piitaya/lovelace-mushroom
-      version: v5.5.0
+      version: v5.5.1
       asset: mushroom.js
-      sha256: ba6a3ecd2a5bfa02b7143c83ff351c70c1a4d96e77e092fb35a8a37784f74a74
+      sha256: ec8537e4c066894d7db940c44969ecc4547f1867331486d0c6c31b09647ec4b8
   configuration.yaml: |
     # Home Assistant configuration, from git (apps/home/config/). The `config`
     # init container copies it over /config/configuration.yaml on every start,
@@ -1569,5 +1569,5 @@ data:
             entity_id: "{{ lamps }}"
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-kkh886kt72
+  name: home-assistant-config-m976mf86m7
   namespace: home
