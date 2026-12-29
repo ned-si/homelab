@@ -102,6 +102,11 @@ for k in v1.32.9 v1.38.0; do
   expect_contains "1.14 with $k: names the matrix" \
     "https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix" "$out"
 done
+out=$(run talos_check_versions v1.15.0 v1.38.0)
+expect_eq "1.15 with 1.38: accepted" "0" "${out%%|*}"
+out=$(run talos_check_versions v1.15.0 v1.39.0)
+expect_eq "1.15 with v1.39.0: refused" "1" "${out%%|*}"
+expect_contains "1.15 with v1.39.0: names the range" "is outside 1.33-1.38 for Talos 1.15" "$out"
 out=$(run talos_check_versions v1.99.0 v1.37.4)
 expect_eq "Talos 1.99: refused" "1" "${out%%|*}"
 expect_contains "Talos 1.99: no range" "no Kubernetes range for Talos 1.99: add it to TALOS_K8S_RANGES" "$out"
@@ -120,11 +125,11 @@ for t in "" "1.14:1.33" "1.14" "1.14:1.37-1.33" "1.14:1.33-1.37 1.14:1.33-1.36" 
   expect_eq "malformed table '$t': refused" "1" "${out%%|*}"
   expect_contains "malformed table '$t': names it" "TALOS_K8S_RANGES" "$out"
 done
-out=$(run talos_check_range_table v1.14.9 "$TALOS_K8S_RANGES")
+out=$(run talos_check_range_table v1.15.0 "$TALOS_K8S_RANGES")
 expect_eq "range table: top is talosVersion's minor" "0" "${out%%|*}"
-out=$(run talos_check_range_table v1.14.9 "$TALOS_K8S_RANGES 1.15:1.33-1.38")
+out=$(run talos_check_range_table v1.15.0 "$TALOS_K8S_RANGES 1.16:1.33-1.39")
 expect_eq "range table: an entry above talosVersion is refused" "1" "${out%%|*}"
-expect_contains "range table: says why" "the highest Talos minor in TALOS_K8S_RANGES is 1.15" "$out"
+expect_contains "range table: says why" "the highest Talos minor in TALOS_K8S_RANGES is 1.16" "$out"
 out=$(run talos_check_range_table v1.14.9 "1.13:1.30-1.34")
 expect_eq "range table: no entry for talosVersion is refused" "1" "${out%%|*}"
 
