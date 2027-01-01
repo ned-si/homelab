@@ -376,7 +376,8 @@ from local interfaces only:
   - [SolarBridgeNotConnected](runbooks/alerts/SolarBridgeNotConnected.md):
     the solar bridge has not stayed connected to the inverter for an hour
     of daylight.
-- Recording rules, the only house values the public dashboard may read:
+- Recording rules for the Grafana Home dashboards (the public dashboard
+  reads no house value):
   `home:solar_power_watts:max` (W, `sensor.solaire_puissance`),
   `home:solar_energy_today_kwh:max` (kWh,
   `sensor.solaire_production_journaliere`, reset at Zurich midnight) and
@@ -484,7 +485,7 @@ the alerts route to `null` (`tests/alertmanager/routes.txt`).
 | `EnergyReadingsMissing` | solar | no solar power above 0 W for 2 days while the bridge is online, and the bridge was already reporting 2 days ago |
 | `EnergyReadingsMissing` | grid | no grid power series for 1 hour while the reader's SSID entity is available |
 | `SolarBridgeNotConnected` | solar | more than 20 changes of `sensor.solaire_connexion_bluetooth` in the last hour, for 1 hour, while the sun is up now and was up 1 hour ago |
-| `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max`, `home:solar_energy_month_kwh:max` | solar | power, today and this month (the two utility meters); the only house values the public dashboard may read |
+| `home:solar_power_watts:max`, `home:solar_energy_today_kwh:max`, `home:solar_energy_month_kwh:max` | solar | power, today and this month (the two utility meters); read by the Grafana Home dashboards, not by the public dashboard |
 
 - ESPHome's status sensor stays available while the board is offline; its
   state is the connection, so `hass_binary_sensor_state`, not
@@ -921,7 +922,7 @@ Older data does not exist locally.
   utility may switch to the reduced tariff during the day when local
   solar is high, and only the register shows it.
 - No grid recording rules: the dashboard reads the raw `hass_*` series,
-  and only solar production may reach the public dashboard. Today's and
+  and no house value reaches the public dashboard. Today's and
   the month's solar come from Home Assistant utility meters, because the
   inverter's daily counter cannot reset at midnight (the inverter sleeps
   at night).

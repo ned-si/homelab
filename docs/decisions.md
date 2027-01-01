@@ -685,9 +685,10 @@ one. Go gives one static binary with no interpreter in the image, and
 `html/template` escapes by context.
 
 Home Assistant control and day-to-day home dashboards stay in Home
-Assistant's own UI and companion app (spec home-automation). The collector
-may later read a few safe values for the public page, solar production
-first; an internal view behind Keycloak would need its own spec.
+Assistant's own UI and companion app (spec home-automation). The public
+page reads no house value: a solar card was added and then removed as not
+fitting a platform page (operator, 2026-12-25). An internal view behind
+Keycloak would need its own spec.
 
 Rejected: keeping the Python publisher in a ConfigMap (no build, version
 or signature, and HTML built from strings); one process that reads

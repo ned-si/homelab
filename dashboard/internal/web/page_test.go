@@ -391,8 +391,7 @@ func TestPageTexts(t *testing.T) {
 			`5<span class="unit">min</span> 05<span class="unit">s</span>`,
 			`aria-label="Opened by Renovate: 50.00%"`,
 			`As of <time datetime="2026-11-20T16:52:00&#43;01:00">20 November 2026, 16:52</time>.`,
-			"Solar production", "Home automation",
-		}, []string{"Live figures from", "Figures from", "No figures yet", "/tags/", "finished day"}},
+		}, []string{"Live figures from", "Figures from", "No figures yet", "/tags/", "finished day", "Solar production", "Coming later"}},
 		{fixtureNow.Add(6 * time.Minute), []string{"Live figures from <time datetime=\"2026-11-20T17:00:00&#43;01:00\">20 November 2026, 17:00</time>"}, nil},
 	} {
 		h.now = tc.now
@@ -447,7 +446,7 @@ func TestStatTiles(t *testing.T) {
 	for name, doc := range map[string]map[string]any{"full": fullDaily(t), "alarms": alarms(t)} {
 		body := page(t, doc)
 		start := strings.Index(body, `id="cluster"`)
-		end := strings.Index(body, "<h2>Coming later</h2>")
+		end := strings.Index(body, "</main>")
 		if start < 0 || end < start {
 			t.Fatalf("%s: no cluster to certificates section", name)
 		}
@@ -500,7 +499,7 @@ func TestRollingWindows(t *testing.T) {
 func TestSectionOrder(t *testing.T) {
 	body := page(t, fixture(t))
 	last := -1
-	for _, s := range []string{`<header class="page">`, `id="availability"`, `id="cluster"`, "<h3>DORA metrics</h3>", `id="supply-chain"`, `id="security"`, `id="certificates"`, `id="solar"`, "<h2>Coming later</h2>"} {
+	for _, s := range []string{`<header class="page">`, `id="availability"`, `id="cluster"`, "<h3>DORA metrics</h3>", `id="supply-chain"`, `id="security"`, `id="certificates"`} {
 		i := strings.Index(body, s)
 		if i < 0 || i < last {
 			t.Errorf("%s is missing or out of order", s)

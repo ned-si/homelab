@@ -3,8 +3,9 @@
 # through Home Assistant's /api/prometheus. Review only: the house runs the
 # same with a board off, so nothing pages (docs/sre.md). Every expression
 # needs a board's status series, so all stay silent before it is added.
-# The three solar recording rules are the only house values the public
-# dashboard may read; no rule reads a grid entity (media-home Requirement 5).
+# The three solar recording rules feed the Grafana Home dashboards; the
+# public dashboard reads no house value, and no rule reads a grid entity
+# (media-home Requirement 5).
 # Today and month come from Home Assistant utility meters, reset at Zurich
 # midnight and month start (docs/home-automation.md#entities).
 # Tests: tests/prometheus/home_energy_test.yaml.
