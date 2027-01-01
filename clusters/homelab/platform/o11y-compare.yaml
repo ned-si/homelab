@@ -26,7 +26,7 @@ spec:
     - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
       chart: opentelemetry-collector
       # renovate: datasource=helm depName=opentelemetry-collector registryUrl=https://open-telemetry.github.io/opentelemetry-helm-charts
-      targetRevision: 0.185.0
+      targetRevision: 0.185.2
       helm:
         releaseName: otel-fanout
         valueFiles:
