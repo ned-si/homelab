@@ -69,7 +69,7 @@ func TestCycleTrace(t *testing.T) {
 		t.Errorf("collect.cycle has %d attributes, want at least 10", len(a))
 	}
 	for k, want := range map[attribute.Key]int64{
-		"app.blocks_run": 7, "app.blocks_failed": 0, "app.blocks_skipped": 1, "app.push_targets": 2,
+		"app.blocks_run": 6, "app.blocks_failed": 0, "app.blocks_skipped": 1, "app.push_targets": 2,
 		"app.push_ok": 1, "app.github_calls": int64(e.fake.githubCalls()), "app.github_ratelimit_remaining": 42,
 	} {
 		if got := a[k].AsInt64(); got != want {
@@ -79,8 +79,8 @@ func TestCycleTrace(t *testing.T) {
 	if !a["app.snapshot_valid"].AsBool() || a["app.snapshot_bytes"].AsInt64() == 0 {
 		t.Errorf("collect.cycle snapshot valid %v, bytes %d", a["app.snapshot_valid"].AsBool(), a["app.snapshot_bytes"].AsInt64())
 	}
-	if got := len(byName["collect.block"]); got != 7 {
-		t.Errorf("%d collect.block spans, want 7 (no Scorecard source)", got)
+	if got := len(byName["collect.block"]); got != 6 {
+		t.Errorf("%d collect.block spans, want 6 (no Scorecard source)", got)
 	}
 	for _, b := range byName["collect.block"] {
 		if b.Parent().SpanID() != cycle.SpanContext().SpanID() {

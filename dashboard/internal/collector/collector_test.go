@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,8 +23,10 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/prometheus/common/model"
 
 	"github.com/ned-si/homelab/dashboard/internal/metrics"
 	"github.com/ned-si/homelab/dashboard/internal/snapshot"
@@ -90,10 +93,6 @@ type fake struct {
 	// Version 14: the applicable vulnerabilities of our own code; nil has
 	// no series.
 	applicable *float64
-
-	// Version 18: the solar recording rules by query; a query without a
-	// value has no series.
-	solar map[string]float64
 }
 
 // fakeDatabases are the aggregates of 2026-11-25 at 19:30Z
@@ -175,7 +174,6 @@ func newFake() *fake {
 		reported:  map[string]float64{"homelab-dashboard": 2, "homelab-site": 1},
 		failed:    map[string]float64{},
 		dbs:       fakeDatabases(),
-		solar:     map[string]float64{solarPowerQuery: 2140.6, solarTodayQuery: 9.42, solarMonthQuery: 63.2},
 	}
 	f.budget = map[string]float64{}
 	for k, v := range f.avail {
@@ -284,13 +282,6 @@ func (f *fake) prom2(query string, at float64, apps []string) ([]sample, bool) {
 	}
 	if _, ok := fakeDatabases()[query]; ok {
 		if v, ok := f.dbs[query]; ok {
-			return one(v), true
-		}
-		return none, true
-	}
-	switch query {
-	case solarPowerQuery, solarTodayQuery, solarMonthQuery:
-		if v, ok := f.solar[query]; ok {
 			return one(v), true
 		}
 		return none, true
@@ -863,10 +854,10 @@ func TestFailingSourceKeepsLastBlock(t *testing.T) {
 	if got, want := s.Cluster.AsOf, "2026-11-20T17:00:00+01:00"; got != want {
 		t.Errorf("cluster.as_of = %s, want the last good %s", got, want)
 	}
-	// The availability, certificates, cluster, security, supply chain and
-	// solar blocks each failed once.
-	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 6 {
-		t.Errorf("collect_errors_total{prometheus} = %v, want 6", got)
+	// The availability, certificates, cluster, security and supply chain
+	// blocks each failed once.
+	if got := testutil.ToFloat64(e.m.Errors.WithLabelValues("prometheus")); got != 5 {
+		t.Errorf("collect_errors_total{prometheus} = %v, want 5", got)
 	}
 	if got := testutil.ToFloat64(e.m.Runs.WithLabelValues("cluster", "failure")); got != 1 {
 		t.Errorf("collect_runs_total{cluster,failure} = %v, want 1", got)
@@ -1094,5 +1085,56 @@ func TestCIMedianFailsFirstRefresh(t *testing.T) {
 	e.c.nextProject = time.Time{}
 	if got := e.push(t).Project.CIMedianSeconds30d; got == nil {
 		t.Error("ci_median_seconds_30d after a later failure = null, want the last value")
+	}
+}
+
+// recorder is a Querier that records every query it is sent.
+type recorder struct {
+	Querier
+	mu      sync.Mutex
+	queries []string
+}
+
+func (r *recorder) add(query string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.queries = append(r.queries, query)
+}
+
+func (r *recorder) Query(ctx context.Context, query string, at time.Time) (model.Vector, error) {
+	r.add(query)
+	return r.Querier.Query(ctx, query, at)
+}
+
+func (r *recorder) QueryRange(ctx context.Context, query string, rg promv1.Range) (model.Matrix, error) {
+	r.add(query)
+	return r.Querier.QueryRange(ctx, query, rg)
+}
+
+// TestNoHouseValue: the collector sends no query about the house
+// (first-party-sites Requirement 3.15).
+func TestNoHouseValue(t *testing.T) {
+	e := newEnv(t, zurich(2026, 11, 20, 13, 0), http.StatusNoContent)
+	e.withToken(t)
+	r := &recorder{Querier: e.c.Prometheus}
+	e.c.Prometheus = r
+	if _, _, err := e.c.Collect(t.Context(), e.now); err != nil {
+		t.Fatal(err)
+	}
+	house := regexp.MustCompile(`home:|hass_`)
+	var got []string
+	for _, q := range r.queries {
+		if house.MatchString(q) && !slices.Contains(got, q) {
+			got = append(got, q)
+		}
+	}
+	if len(got) > 0 {
+		t.Errorf("house queries %q, want none", got)
+	}
+	// The recorder saw the whole collection, range queries included.
+	for _, q := range []string{"count(kube_node_info)", alertExpr} {
+		if !slices.Contains(r.queries, q) {
+			t.Errorf("query %q not recorded", q)
+		}
 	}
 }
