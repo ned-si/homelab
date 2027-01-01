@@ -18,8 +18,8 @@ TWO_TAP_ACTIONS = {
     ("cover.open_cover", "cover.voiture_frunk"),
     ("cover.open_cover", "cover.voiture_trunk"),
     ("cover.open_cover", "cover.voiture_windows"),
-    ("cover.open_cover", "cover.garage_door"),
-    ("cover.close_cover", "cover.garage_door"),
+    ("cover.open_cover", "cover.garage_garage_door"),
+    ("cover.close_cover", "cover.garage_garage_door"),
 }
 ONE_TAP_ACTIONS = {
     ("cover.close_cover", "cover.voiture_windows"),
