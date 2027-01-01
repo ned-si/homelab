@@ -57,6 +57,13 @@ var apps = []app{
 		Desc:   map[string]string{"en": "Home automation", "fr": "Domotique", "es": "Domótica"},
 	},
 	{
+		ID: "evcc", ClientID: "evcc", URL: "https://charge.lilalala.com",
+		Groups: []string{"admins", "household"},
+		Name:   same("evcc"),
+		Desc: map[string]string{"en": "Car charging: solar, plan or fast", "fr": "Recharge de la voiture\u00a0: solaire, planifiée ou rapide",
+			"es": "Carga del auto: solar, programada o rápida"},
+	},
+	{
 		// Plex access is granted on plex.tv, not by a Keycloak group.
 		ID: "plex", URL: "https://app.plex.tv",
 		Groups: []string{"admins", "household", "relatives", "friends"},
@@ -76,10 +83,9 @@ var apps = []app{
 }
 
 // notTiles are the access.conf clients that are deliberately not tiles: the
-// operator tools, the download apps, the portal itself, and evcc (the
-// operator is its only user, spec solar-surplus-charging). A new client fails
+// operator tools, the download apps and the portal itself. A new client fails
 // catalogue_test.go until it is a tile or listed here.
-var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "syncthing", "portal", "evcc"}
+var notTiles = []string{"argocd", "grafana-oauth", "theater-sso", "headlamp", "hubble", "syncthing", "portal"}
 
 func same(name string) map[string]string {
 	return map[string]string{"en": name, "fr": name, "es": name}

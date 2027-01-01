@@ -128,6 +128,7 @@ groups:
 | `calibre-web` | Calibre-Web | `https://read.lilalala.com` | `admins household relatives friends` |
 | `paperless` | Paperless | `https://archive.lilalala.com` | `admins household relatives friends` |
 | `home-assistant` | Home Assistant | `https://home.lilalala.com` | `admins HomeAssistantAdmins household` |
+| `evcc` | evcc | `https://charge.lilalala.com` | `admins household` |
 | `plex` | Plex | `https://app.plex.tv` | `admins household relatives friends` |
 | `seerr` | Wishlist | `https://wishlist.lilalala.com` | `admins household relatives friends` |
 
@@ -151,7 +152,7 @@ fails when:
    above;
 3. an `access.conf` client is neither an entry nor in `notTiles` (`argocd`,
    `grafana-oauth`, `theater-sso`, `headlamp`, `hubble`, `syncthing`,
-   `portal`, `evcc`), so a new client fails CI
+   `portal`), so a new client fails CI
    until it is a tile or listed on purpose;
 4. an entry links `theater.lilalala.com` or any name or description matches
    `sonarr|radarr|lidarr|prowlarr|bazarr|lazylibrarian|qbittorrent`.
@@ -270,7 +271,7 @@ redirect URI, Kobo sync turned on):
 | Home Assistant | hass-oidc-auth (pinned in `apps/home/home-assistant.yaml`) signs the companion app in with a device code at `/auth/oidc/device` | [hass-oidc-auth FAQ](https://github.com/christiaangoossens/hass-oidc-auth/blob/main/docs/faq.md) |
 | Plex | A free Plex account added to the server by the operator, in the Plex app or on `app.plex.tv` | [add-a-person](runbooks/add-a-person.md) |
 
-Wishlist has no such line: Seerr is used in the browser.
+evcc and Wishlist have no such line: both are used in the browser.
 
 ### FAQ
 

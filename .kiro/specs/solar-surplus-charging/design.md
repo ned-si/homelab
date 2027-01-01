@@ -206,15 +206,15 @@ Home Assistant's Forecast.Solar integration feeding evcc (a second path,
 the same limits). Home Assistant sensors from evcc's MQTT forecast topics
 are a separate issue, #2973.
 
-### Availability: no SLO, no portal tile
+### Availability: no SLO
 
-The operator is evcc's only user and the car charges without it
-(Requirement 3.7), so an evcc outage costs some surplus, nothing a person
-must act on now. Like the operator tools in
+The car charges without evcc (Requirement 3.7), so an evcc outage costs
+some surplus, nothing a person must act on now. Like the operator tools in
 [product.md](../../steering/product.md), evcc carries no SLO and no
-public probe; Kubernetes' workload alerts cover a crash loop. No portal
-tile: the operator is its only user. The board gets one `review` alert
-because an offline board silently ends solar charging.
+public probe; Kubernetes' workload alerts cover a crash loop. The
+household opens evcc from its portal tile (operator, 2026-12-25). The
+board gets one `review` alert because an offline board silently ends
+solar charging.
 
 ## The car key board
 

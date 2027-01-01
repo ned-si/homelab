@@ -88,7 +88,7 @@ func tileIDs(ts []tile) []string {
 }
 
 func TestTilesPerGroup(t *testing.T) {
-	household := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "paperless", "home-assistant", "plex", "seerr"}
+	household := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "paperless", "home-assistant", "evcc", "plex", "seerr"}
 	guests := []string{"immich", "mealie", "audiobookshelf", "calibre-web", "paperless", "plex", "seerr"}
 	for _, tc := range []struct {
 		groups []string

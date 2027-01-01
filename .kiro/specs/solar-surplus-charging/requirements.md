@@ -28,7 +28,8 @@ unless the design says otherwise.
 Household rules that apply (operator, 2026-11-05 and 2026-12-09): no cloud
 service and no subscription (the solar forecast from a free public API with
 no account is the owner's exception, 2026-12-23); evcc is reachable by the household like Home
-Assistant, but the operator is its only user; the work runs in two stages
+Assistant, but the operator is its only user (since 2026-12-25 the household
+opens it from its portal tile); the work runs in two stages
 so that the board and evcc are live before the grid reader arrives.
 
 Device models, the car, the house and its layout stay out of git: the
@@ -315,7 +316,7 @@ the car.
 - Flash encryption and secure boot on the board (an irreversible eFuse
   change); removing the key from the car's key list is the response to a
   stolen board.
-- A portal tile and an SLO for evcc (design: Availability).
+- An SLO for evcc (design: Availability).
 - Renaming the vendor rows that `docs/home-automation.md` has today beyond
   the charger and car rows this spec touches; the rest is
   `home-automation` task 1.
