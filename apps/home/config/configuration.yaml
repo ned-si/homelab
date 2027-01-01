@@ -124,8 +124,8 @@ template:
       - name: Garage door
         unique_id: garage_door
         device_class: garage_door
-        state: "{{ not is_state('cover.garage_door', 'closed') }}"
-        availability: "{{ states('cover.garage_door') not in ['unknown', 'unavailable'] }}"
+        state: "{{ not is_state('cover.garage_garage_door', 'closed') }}"
+        availability: "{{ states('cover.garage_garage_door') not in ['unknown', 'unavailable'] }}"
 
 # Solar production per calendar day and month in Zurich time, for the
 # Grafana energy dashboard and the public dashboard. The inverter sleeps at

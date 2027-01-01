@@ -187,8 +187,8 @@ data:
           - name: Garage door
             unique_id: garage_door
             device_class: garage_door
-            state: "{{ not is_state('cover.garage_door', 'closed') }}"
-            availability: "{{ states('cover.garage_door') not in ['unknown', 'unavailable'] }}"
+            state: "{{ not is_state('cover.garage_garage_door', 'closed') }}"
+            availability: "{{ states('cover.garage_garage_door') not in ['unknown', 'unavailable'] }}"
 
     # Solar production per calendar day and month in Zurich time, for the
     # Grafana energy dashboard and the public dashboard. The inverter sleeps at
@@ -885,7 +885,7 @@ data:
       mode: queued
       triggers:
         - trigger: state
-          entity_id: cover.garage_door
+          entity_id: cover.garage_garage_door
           from: closed
           to: [opening, open]
       actions:
@@ -944,11 +944,11 @@ data:
       max_exceeded: silent
       sequence:
         - condition: state
-          entity_id: cover.garage_door
+          entity_id: cover.garage_garage_door
           state: closed
         - action: cover.open_cover
           target:
-            entity_id: cover.garage_door
+            entity_id: cover.garage_garage_door
 
     # No photocell: close only when you can see the door.
     garage_door_close:
@@ -958,11 +958,11 @@ data:
       max_exceeded: silent
       sequence:
         - condition: state
-          entity_id: cover.garage_door
+          entity_id: cover.garage_garage_door
           state: open
         - action: cover.close_cover
           target:
-            entity_id: cover.garage_door
+            entity_id: cover.garage_garage_door
   hide-car-controls.py: |
     """Hide the car's controls from the auto-generated Overview (#2720) and from Assist.
 
@@ -1406,13 +1406,13 @@ data:
       max_exceeded: silent
       sequence:
         - condition: state
-          entity_id: cover.garage_door
+          entity_id: cover.garage_garage_door
           state: closed
         - action: script.watch_two_taps
           data:
             confirm_timer: timer.watch_garage_open
             service: cover.open_cover
-            entity: cover.garage_door
+            entity: cover.garage_garage_door
 
     watch_garage_close:
       alias: "Garage: close (2 taps)"
@@ -1421,13 +1421,13 @@ data:
       max_exceeded: silent
       sequence:
         - condition: state
-          entity_id: cover.garage_door
+          entity_id: cover.garage_garage_door
           state: open
         - action: script.watch_two_taps
           data:
             confirm_timer: timer.watch_garage_close
             service: cover.close_cover
-            entity: cover.garage_door
+            entity: cover.garage_garage_door
 
     # Closing the car's windows is the safe direction: one tap.
     watch_car_close_windows:
@@ -1569,5 +1569,5 @@ data:
             entity_id: "{{ lamps }}"
 kind: ConfigMap
 metadata:
-  name: home-assistant-config-m976mf86m7
+  name: home-assistant-config-d5mcg878d2
   namespace: home

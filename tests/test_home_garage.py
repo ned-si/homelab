@@ -18,7 +18,7 @@ from test_renovate_config import managers_for, py_re
 HOME = REPO / "apps" / "home" / "config"
 SCRIPTS = HOME / "garage-scripts.yaml"
 AUTOMATIONS = HOME / "garage-automations.yaml"
-COVER = "cover.garage_door"
+COVER = "cover.garage_garage_door"
 SENSOR = "binary_sensor.garage_door"
 NOTIFY = "script.notify_house"
 SOURCE = "apps/home/home-assistant.yaml"
@@ -117,7 +117,7 @@ def test_state_sensor_follows_the_cover():
     (sensor,) = [s for t in config()["template"] for s in t.get("binary_sensor", [])
                  if s.get("unique_id") == "garage_door"]
     assert sensor["name"] == "Garage door" and sensor["device_class"] == "garage_door"
-    assert sensor["state"] == "{{ not is_state('cover.garage_door', 'closed') }}"
+    assert sensor["state"] == "{{ not is_state('cover.garage_garage_door', 'closed') }}"
     assert COVER in sensor["availability"]
 
 

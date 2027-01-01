@@ -93,13 +93,13 @@ watch_garage_open:
   max_exceeded: silent
   sequence:
     - condition: state
-      entity_id: cover.garage_door
+      entity_id: cover.garage_garage_door
       state: closed
     - action: script.watch_two_taps
       data:
         confirm_timer: timer.watch_garage_open
         service: cover.open_cover
-        entity: cover.garage_door
+        entity: cover.garage_garage_door
 
 watch_garage_close:
   alias: "Garage: close (2 taps)"
@@ -108,13 +108,13 @@ watch_garage_close:
   max_exceeded: silent
   sequence:
     - condition: state
-      entity_id: cover.garage_door
+      entity_id: cover.garage_garage_door
       state: open
     - action: script.watch_two_taps
       data:
         confirm_timer: timer.watch_garage_close
         service: cover.close_cover
-        entity: cover.garage_door
+        entity: cover.garage_garage_door
 
 # Closing the car's windows is the safe direction: one tap.
 watch_car_close_windows:

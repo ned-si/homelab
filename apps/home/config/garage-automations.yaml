@@ -13,7 +13,7 @@
   mode: queued
   triggers:
     - trigger: state
-      entity_id: cover.garage_door
+      entity_id: cover.garage_garage_door
       from: closed
       to: [opening, open]
   actions:
