@@ -39,6 +39,10 @@ var version = "dev"
 const (
 	shutdownTimeout  = 10 * time.Second
 	telemetryTimeout = 5 * time.Second
+	// idleTimeout is above the Gateway Envoy's 60 s upstream idle timeout
+	// (Cilium proxy-idle-timeout-seconds), so Envoy, not the app, closes an
+	// idle keep-alive connection and never reuses one the app is closing (#3065).
+	idleTimeout = 2 * time.Minute
 )
 
 func main() {
@@ -112,7 +116,7 @@ func newServer(addr string, h http.Handler) *http.Server {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    8 << 10,
 	}
 }
