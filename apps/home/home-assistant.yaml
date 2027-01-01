@@ -48,7 +48,7 @@ spec:
         - name: config
           # Same image as the app: one Renovate dependency, and it has a shell.
           # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
-          image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-euc"]
           args:
@@ -97,7 +97,7 @@ spec:
         # frontend code: checksum before replace, and a failure never blocks the start.
         - name: custom-components
           # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
-          image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-euc"]
           args:
@@ -205,7 +205,7 @@ spec:
       containers:
         - name: home-assistant
           # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
-          image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
           imagePullPolicy: IfNotPresent
           command: ["python3", "-m", "homeassistant", "--config", "/config"]
           env:
