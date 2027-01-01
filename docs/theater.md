@@ -571,7 +571,7 @@ gets only those with music categories, #2264). The set is
 | EBookBay, Torrent9 | public | disabled (see below) |
 | Nyaa.si | public | enabled, profile `Standard`, no tag ([Anime](#anime)) |
 | C411 | private | enabled, profile `Manual only` |
-| IPTorrents | private | disabled (see below) |
+| IPTorrents | private | enabled, profile `Manual only`, freeleech-only on |
 
 An indexer whose definition Prowlarr no longer ships (System -> Status:
 "Indexers have no definition") cannot be used or edited: remove it in
@@ -598,10 +598,12 @@ freeleech releases, because other automatic grabs break its ratio rules.
   ones, because `blacklist_failed` misses releases behind Prowlarr
   ([books.md](books.md#acquisition), #2651). Sonarr and Radarr still
   use it. Put the tag back once LazyLibrarian blacklists by infohash.
-- IPTorrents is disabled: the tracker has locked the account, and any use,
-  freeleech included, stays off until it restores access. Then enable it with
-  `freeLeechOnly` on and the profile `Standard`, and remove it from
-  `MUST_BE_DISABLED` in `scripts/check-indexers.sh`.
+- IPTorrents is enabled again (account restored 2027-01-01) with
+  `freeLeechOnly` on and the profile `Manual only`: while the ratio is under
+  1.0, an automatic grab would add seeding debt, so it is used from
+  Interactive Search only. Its seeding rules are not published without a
+  login: seed every torrent to ratio 1.0 and at least 14 days. Manual grabs
+  use the category `private`.
 - EBookBay is disabled: `ebb.la` serves the certificate of its sister site
   (CN `audiobookbay.lu`), so every request fails the name check. The
   definition pins that certificate's SHA-1 for Jackett, but Prowlarr does not
@@ -648,7 +650,7 @@ scripts/check-indexers.sh
 Expected: one `ok` line per indexer, exit 0. A `FAIL` line names an enabled
 private or semi-private indexer that is automatic without freeleech-only on,
 carries the `books` tag, or is enabled while listed as one that must stay
-disabled (IPTorrents); or an indexer missing from Prowlarr or from
+disabled (EBookBay, Torrent9); or an indexer missing from Prowlarr or from
 `EXPECTED`. Fix it in Prowlarr (Indexers, edit): turn the
 freeleech-only option on, or set Sync Profile `Manual only` if the definition
 has none. `WARN` (freeleech-only on, manual profile) does not fail.
