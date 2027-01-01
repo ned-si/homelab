@@ -38,7 +38,7 @@ spec:
           value: "1000"
         - name: UMASK
           value: "002"
-        image: ghcr.io/hotio/bazarr:release-1.6.3@sha256:6d4e1e3c1bb63cb910d969b74394af8f3db238e20a785b808c9639173612e5e8
+        image: ghcr.io/hotio/bazarr:release-1.6.3@sha256:3f98dda72ed461e5ce8cba235b2043278ff85f9025bac78c4f67cd45e58d0f9c
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 5
@@ -88,7 +88,7 @@ spec:
         envFrom:
         - secretRef:
             name: bazarr
-        image: ghcr.io/hotio/bazarr:release-1.6.3@sha256:6d4e1e3c1bb63cb910d969b74394af8f3db238e20a785b808c9639173612e5e8
+        image: ghcr.io/hotio/bazarr:release-1.6.3@sha256:3f98dda72ed461e5ce8cba235b2043278ff85f9025bac78c4f67cd45e58d0f9c
         imagePullPolicy: IfNotPresent
         name: seed-config
         resources:
