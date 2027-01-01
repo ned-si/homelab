@@ -17,15 +17,19 @@ metadata:
 spec:
   groups:
     - name: homelab.nas.recording
+      # One series per pool: the exporter's series carry its pod and instance,
+      # so an exporter restart would otherwise split the 7-day fit in two.
       rules:
         - record: nas:pool_used:ratio
           expr: |
-            truenas_dataset_used_bytes{dataset=~"[^/]+"}
-            / (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+            max by (pool, dataset) (
+              truenas_dataset_used_bytes{dataset=~"[^/]+"}
+              / (truenas_dataset_used_bytes{dataset=~"[^/]+"} + truenas_dataset_available_bytes{dataset=~"[^/]+"})
+            )
         - record: nas:pool_days_until_full
           expr: |
-            truenas_dataset_available_bytes{dataset=~"[^/]+"}
-            / -(deriv(truenas_dataset_available_bytes{dataset=~"[^/]+"}[7d]) < 0)
+            max by (pool, dataset) (truenas_dataset_available_bytes{dataset=~"[^/]+"})
+            / -(deriv((max by (pool, dataset) (truenas_dataset_available_bytes{dataset=~"[^/]+"}))[7d:1h]) < 0)
             / 86400
 
     # Growth by linear fit of the used bytes, per pool, and the days until 85%
