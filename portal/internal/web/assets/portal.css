@@ -51,6 +51,7 @@ h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; }
 .tiles .calibre-web a { background-image: url(/assets/tiles/calibre-web.svg); }
 .tiles .paperless a { background-image: url(/assets/tiles/paperless.svg); }
 .tiles .home-assistant a { background-image: url(/assets/tiles/home-assistant.svg); }
+.tiles .evcc a { background-image: url(/assets/tiles/evcc.svg); }
 .tiles .plex a { background-image: url(/assets/tiles/plex.svg); }
 .tiles .seerr a { background-image: url(/assets/tiles/seerr.svg); }
 

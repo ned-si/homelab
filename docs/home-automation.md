@@ -972,8 +972,8 @@ Older data does not exist locally.
 - Light buttons as Home Assistant scripts, not the Hue switches moved to
   Home Assistant: a switch has one owner, the Hue app or Home Assistant,
   and a switch owned by Home Assistant is dead while it restarts.
-- evcc carries no SLO and no portal tile: the car charges without it, and
-  the operator is its only user.
+- evcc carries no SLO: the car charges without it. Its portal tile is for
+  the household (operator, 2026-12-25).
 - Solar only by default, with no grid top-up and no minimum state of
   charge (owner, 2026-12-09): the night price is lower, but solar is free,
   so the car takes grid power only when the operator asks for it (a
