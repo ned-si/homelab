@@ -168,6 +168,12 @@ if [ "$(yq '.kind' "$out/report.yaml" 2>/dev/null)" != "ClusterReport" ]; then
   head -n 20 "$out/apply.err" "$out/report.yaml" >&2
   exit 1
 fi
+# Since v1.20 --audit-warn has no effect on ValidatingPolicies
+# (kyverno/kyverno#16485): an Audit-only policy's fail becomes warn here.
+# shellcheck disable=SC2016 # $p is a yq variable
+AUDIT=" $(yq ea -N 'select(.spec.validationActions | any_c(. == "Deny") | not) | .metadata.name' "${policies[@]}" | tr '\n' ' ') " \
+  yq -i '(.results[] | select(.result == "fail" and (.policy as $p | strenv(AUDIT) | split(" ") | any_c(. == $p))) | .result) = "warn"' \
+  "$out/report.yaml"
 
 # A run that evaluated nothing (no files, or no policy matched any of them)
 # must not pass: "skip" results do not count as checked.
