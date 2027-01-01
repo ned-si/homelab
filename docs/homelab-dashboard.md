@@ -180,8 +180,9 @@ once it holds a valid snapshot, or 120 s after start, so a new pod gets data
 before it takes traffic and the page still comes up while the collector is
 down; the collector is ready once its first cycle has started. Both servers
 use `ReadHeaderTimeout` 5 s, `ReadTimeout` and `WriteTimeout` 10 s,
-`IdleTimeout` 60 s, `MaxHeaderBytes` 8 KiB, and shut down within 10 s on
-`SIGTERM`.
+`IdleTimeout` 120 s (above the Gateway Envoy's 60 s upstream idle timeout,
+so Envoy closes an idle connection first), `MaxHeaderBytes` 8 KiB, and shut
+down within 10 s on `SIGTERM`.
 
 ### Push receiver
 
