@@ -45,6 +45,12 @@ resources:
   # PodMonitor for the exportarr sidecars (Usage dashboard).
   - metrics.yaml
 
+configMapGenerator:
+  - name: plex-label-sync
+    files:
+      - plex-label-sync/label-sync.py
+      - plex-label-sync/rules.json
+
 # Before every sync: the database backup, unless one is < 24 h old.
 # After every sync: every Service answers on its health endpoint
 # (qBittorrent has none without authentication: its login page).

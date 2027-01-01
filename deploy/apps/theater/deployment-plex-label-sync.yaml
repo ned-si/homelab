@@ -1,0 +1,92 @@
+# ---------------------------------------------------------------------------
+# GENERATED FILE -- DO NOT EDIT.
+#
+# Source:     apps/theater
+# Regenerate: task render     (scripts/render-deploy.sh)
+#
+# Edit the kustomization in apps/theater and re-render. Editing this file
+# directly will be reverted by the next render and rejected by CI.
+# ---------------------------------------------------------------------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: plex-label-sync
+  name: plex-label-sync
+  namespace: theater
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: plex-label-sync
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: plex-label-sync
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - command:
+        - python3
+        - -u
+        - /scripts/label-sync.py
+        env:
+        - name: PYTHONDONTWRITEBYTECODE
+          value: "1"
+        - name: DRY_RUN
+          value: "0"
+        - name: PORT
+          value: "8080"
+        - name: PLEX_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: PLEX_TOKEN
+              name: plex-token
+        image: python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: health
+          periodSeconds: 60
+        name: label-sync
+        ports:
+        - containerPort: 8080
+          name: health
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: health
+          periodSeconds: 30
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /scripts
+          name: scripts
+          readOnly: true
+      securityContext:
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - configMap:
+          name: plex-label-sync-bdh95k8928
+        name: scripts

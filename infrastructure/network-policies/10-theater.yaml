@@ -488,7 +488,8 @@ spec:
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------
-# plex-label-sync (apps/theater/plex-label-sync.yaml). No ingress.
+# plex-label-sync (apps/theater/plex-label-sync.yaml). No ingress; kubelet
+# probes use the always-allowed reserved:host path.
 # ---------------------------------------------------------------------------
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -497,7 +498,7 @@ metadata:
   namespace: theater
 spec:
   description: >-
-    plex-label-sync CronJob: egress to the Plex API only. No ingress.
+    plex-label-sync Deployment: egress to the Plex API only. No ingress.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: plex-label-sync
