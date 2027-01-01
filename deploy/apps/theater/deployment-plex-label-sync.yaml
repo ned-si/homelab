@@ -28,7 +28,7 @@ spec:
       labels:
         app.kubernetes.io/name: plex-label-sync
     spec:
-      automountServiceAccountToken: false
+      automountServiceAccountToken: true
       containers:
       - command:
         - python3
@@ -86,7 +86,8 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
+      serviceAccountName: plex-label-sync
       volumes:
       - configMap:
-          name: plex-label-sync-bdh95k8928
+          name: plex-label-sync-fg928bd98d
         name: scripts

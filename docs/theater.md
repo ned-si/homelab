@@ -374,6 +374,20 @@ alone stays alone), and removes it there when it is gone from the source. A
 source library with no labelled item at all fails the sync instead of
 removing the label everywhere.
 
+An upgrade by Radarr or Sonarr can give a title a new Plex item without its
+labels: Plex empties the old item from the trash after the scan
+(`autoEmptyTrash`), and a file name with another edition (`{edition-IMAX}`)
+is another item anyway. So the sync remembers every labelled item of a
+source library (GUIDs, folders, date added) in the ConfigMap
+`plex-label-sync-state`. When a remembered item is gone, the label goes to
+the one unlabelled item added after it with a GUID in common and, for a
+film, a file in the same folder (a second edition lives in a sibling folder
+and keeps its own label); the copy to the French library follows in the same
+sync. A remembered item still there without the label was unlabelled on
+purpose and is forgotten; one gone for 7 days with no replacement is
+forgotten too. Two possible replacements restore nothing and log a
+`WARNING ... several items could replace it`: label the right one by hand.
+
 It syncs at start, 10 s after Plex's notification stream
 (`/:/eventsource/notifications`, timeline events, no Plex Pass needed) last
 reported a change in a source library, and every 5 minutes for anything the

@@ -76,22 +76,90 @@ def test_plan_editions_match_by_file(sync):
     assert (add, remove, missing) == (["12"], ["11"], [])
 
 
+def film(rk, added, folder, *ids):
+    return dict(item(rk, ids[0], *ids), addedAt=added, Media=[{"Part": [{"file": f"{folder}/{rk}.mkv"}]}])
+
+
+def remembered(sync, *items):
+    return [sync.remember(i) for i in items]
+
+
+def test_restore_passes_the_label_to_the_upgrade(sync):
+    old = film("1", 100, "/m/Film (2020)", "plex://f", "tmdb://1")
+    new = film("9", 200, "/m/Film (2020)", "plex://f", "tmdb://1")
+    restores, ambiguous, memory = sync.restore(remembered(sync, old), [new], set(), 1000)
+    assert (restores, ambiguous) == ({"9": "1"}, [])
+    assert memory == remembered(sync, new)
+
+
+def test_restore_forgets_a_label_removed_on_purpose(sync):
+    kept = film("1", 100, "/m/Film (2020)", "plex://f")
+    assert sync.restore(remembered(sync, kept), [kept], set(), 1000) == ({}, [], [])
+
+
+@pytest.mark.parametrize("candidate", [
+    film("9", 50, "/m/Film (2020)", "plex://f"),                  # added before the lost item
+    film("9", 200, "/m/Film (2020) {edition-VF}", "plex://f"),    # a second edition's folder
+    film("9", 200, "/m/Film (2020)", "plex://other"),             # another title
+    item("9", "local://9"),                                       # no GUID to match on
+])
+def test_restore_keeps_waiting_without_a_replacement(sync, candidate):
+    old = film("1", 100, "/m/Film (2020)", "plex://f")
+    restores, ambiguous, memory = sync.restore(remembered(sync, old), [candidate], set(), 1000)
+    assert (restores, ambiguous) == ({}, [])
+    assert memory == [dict(sync.remember(old), lost=1000)]
+
+
+def test_restore_skips_a_labelled_candidate_and_two_candidates(sync):
+    old = film("1", 100, "/m/F", "plex://f")
+    a, b = film("8", 200, "/m/F", "plex://f"), film("9", 300, "/m/F", "plex://f")
+    assert sync.restore(remembered(sync, old), [a], {"8"}, 1000)[:2] == ({}, [])
+    assert sync.restore(remembered(sync, old), [a, b], set(), 1000)[:2] == ({}, ["1"])
+
+
+def test_restore_forgets_after_the_ttl(sync):
+    lost = dict(sync.remember(film("1", 100, "/m/F", "plex://f")), lost=1000)
+    assert sync.restore([lost], [], set(), 1000 + sync.LOST_TTL)[2] == [lost]
+    assert sync.restore([lost], [], set(), 1001 + sync.LOST_TTL)[2] == []
+
+
+def test_restore_shows_match_without_folders(sync):
+    old = dict(item("1", "plex://show/s", "tvdb://3"), addedAt=100)
+    new = dict(item("9", "plex://show/s", "tvdb://3"), addedAt=200)
+    assert sync.restore(remembered(sync, old), [new], set(), 1000)[0] == {"9": "1"}
+
+
 class FakePlex(http.server.BaseHTTPRequestHandler):
-    sections, items, labels, puts = {}, {}, {}, []
+    """Plex and the Kubernetes API's state ConfigMap on one port."""
+    sections, items, labels, puts, state, patches = {}, {}, {}, [], None, []
+    STATE = "/api/v1/namespaces/theater/configmaps/plex-label-sync-state"
 
     def log_message(self, *a):
         pass
 
-    def reply(self, doc):
+    def reply(self, doc, code=200):
         body = json.dumps(doc).encode()
-        self.send_response(200)
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)
 
+    def do_PATCH(self):
+        assert self.path == self.STATE and self.headers["Authorization"] == "Bearer k"
+        assert self.headers["Content-Type"] == "application/merge-patch+json"
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakePlex.state = body["data"]["state.json"]
+        FakePlex.patches.append(json.loads(FakePlex.state))
+        self.reply({})
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
+        if u.path == self.STATE:
+            assert self.headers["Authorization"] == "Bearer k"
+            if self.state == "denied":
+                return self.reply({}, 403)
+            return self.reply({"data": {"state.json": self.state}} if self.state else {})
         assert self.headers["X-Plex-Token"] == "t"
         parts = u.path.strip("/").split("/")
         if u.path == "/library/sections":
@@ -127,13 +195,20 @@ def plex(sync, monkeypatch, tmp_path):
         "6": [item("600", "plex://s")],
     }
     FakePlex.labels = {"100": ["kid"], "501": ["kid"], "200": ["kid"], "600": ["kid"], "500": ["other"]}
-    FakePlex.puts = []
+    FakePlex.puts, FakePlex.state, FakePlex.patches = [], None, []
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakePlex)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     rules = tmp_path / "rules.json"
     rules.write_text(json.dumps({"label": "kid", "pairs": [{"source": "Movies", "target": "Films (FR)"},
                                                            {"source": "TV Shows", "target": "Séries (FR)"}]}))
-    monkeypatch.setattr(sync, "PLEX", f"http://127.0.0.1:{server.server_address[1]}")
+    sa = tmp_path / "sa"
+    sa.mkdir()
+    (sa / "token").write_text("k\n")
+    (sa / "namespace").write_text("theater")
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    monkeypatch.setattr(sync, "PLEX", url)
+    monkeypatch.setattr(sync, "KUBE", url)
+    monkeypatch.setattr(sync, "SA_DIR", str(sa))
     monkeypatch.setattr(sync, "RULES_FILE", str(rules))
     monkeypatch.setenv("PLEX_TOKEN", "t")
     yield FakePlex
@@ -149,9 +224,46 @@ def test_run_adds_with_existing_labels_and_removes(sync, plex):
     ]
 
 
+def test_run_stores_the_labelled_items_once(sync, plex):
+    sync.sync_once(False)
+    assert plex.patches == [{"Movies": remembered(sync, item("100", "plex://a")),
+                             "TV Shows": remembered(sync, item("200", "plex://s"))}]
+    sync.sync_once(False)
+    assert len(plex.patches) == 1   # unchanged: not written again
+
+
+def test_run_restores_a_replaced_item_and_mirrors_it(sync, plex, capsys):
+    old = film("100", 10, "/media/movies/A (2020)", "plex://a")
+    plex.state = json.dumps({"Movies": remembered(sync, old)})
+    plex.items["1"] = [film("102", 20, "/media/movies/A (2020)", "plex://a"), item("101", "plex://b")]
+    plex.labels = {"501": ["kid"], "200": ["kid"], "600": ["kid"]}
+    assert sync.sync_once(False)[0] == 0
+    assert plex.puts[0] == ("/library/sections/1/all", {"type": "1", "id": "102", "label.locked": "1",
+                                                        "label[0].tag.tag": "kid"})
+    assert ("/library/sections/5/all", {"type": "1", "id": "500", "label.locked": "1",
+                                        "label[0].tag.tag": "kid"}) in plex.puts
+    assert "restore kid Movies 102 (replaces 100)" in capsys.readouterr().out
+    assert [e["ratingKey"] for e in plex.patches[-1]["Movies"]] == ["102"]
+
+
+def test_unreadable_state_still_mirrors_and_fails(sync, plex, capsys):
+    plex.state = "denied"
+    assert sync.sync_once(False)[0] == 1
+    assert len(plex.puts) == 2 and plex.patches == []
+    assert "ERROR plex-label-sync-state: GET /api/v1/namespaces/theater/configmaps/plex-label-sync-state: HTTP 403" \
+        in capsys.readouterr().out
+
+
+def test_invalid_state_starts_over(sync, plex, capsys):
+    plex.state = '{"Movies": [{"ratingKey": 1}]}'
+    assert sync.sync_once(False)[0] == 0
+    assert "state.json invalid, starting empty" in capsys.readouterr().out
+    assert [e["ratingKey"] for e in plex.patches[-1]["Movies"]] == ["100"]
+
+
 def test_dry_run_writes_nothing(sync, plex, capsys):
     assert sync.sync_once(True)[0] == 0
-    assert plex.puts == []
+    assert plex.puts == [] and plex.patches == []
     assert "would add 1, would remove 1" in capsys.readouterr().out
 
 

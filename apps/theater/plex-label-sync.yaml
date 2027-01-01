@@ -6,6 +6,9 @@
 # a GUID (editions of one film: the same file), and removes it where the
 # source no longer has it. The source is the truth: label in Movies and TV
 # Shows, never in the French libraries.
+# An upgrade can give a film a new Plex item without its labels. The labelled
+# source items are remembered in the ConfigMap plex-label-sync-state; one that
+# is gone passes its label to the item that replaced it (docs/theater.md).
 # It syncs at start, 10 s after Plex's notification stream reports a change
 # in a source library (no Plex Pass needed, unlike webhooks), and every
 # 5 minutes for anything the stream missed. One long-running pod instead of a
@@ -34,7 +37,8 @@ spec:
       labels:
         app.kubernetes.io/name: plex-label-sync
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: plex-label-sync
+      automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -96,3 +100,45 @@ spec:
         - name: scripts
           configMap:
             name: plex-label-sync
+---
+# Written by the script only (key state.json): git holds no data, so Argo CD's
+# server-side apply leaves it alone.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: plex-label-sync-state
+  namespace: theater
+  labels:
+    app.kubernetes.io/name: plex-label-sync
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: plex-label-sync
+  namespace: theater
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: plex-label-sync
+  namespace: theater
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["plex-label-sync-state"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: plex-label-sync
+  namespace: theater
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: plex-label-sync
+subjects:
+  - kind: ServiceAccount
+    name: plex-label-sync
+    namespace: theater

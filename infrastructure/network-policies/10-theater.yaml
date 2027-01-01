@@ -498,7 +498,8 @@ metadata:
   namespace: theater
 spec:
   description: >-
-    plex-label-sync Deployment: egress to the Plex API only. No ingress.
+    plex-label-sync Deployment: egress to the Plex API and to the Kubernetes
+    API for its state ConfigMap. No ingress.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: plex-label-sync
@@ -523,6 +524,13 @@ spec:
       toPorts:
         - ports:
             - port: "32400"
+              protocol: TCP
+    # The ConfigMap plex-label-sync-state.
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
               protocol: TCP
 ---
 # ---------------------------------------------------------------------------
