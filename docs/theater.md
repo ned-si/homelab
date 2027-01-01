@@ -366,22 +366,30 @@ every library added later is added to each share that should have it, by hand
 (Settings, Manage Library Access).
 
 Labels are per library. Label a title in Movies or TV Shows, never in a French
-library: the CronJob `plex-label-sync` (`apps/theater/plex-label-sync.yaml`,
-every hour at :17) copies the label onto the item with the same GUID (Plex,
-TMDB, TVDB or IMDb) in the French library, or the same file for a film no
-agent matched and for each edition of a film (editions share their GUIDs, so
-an edition labelled alone stays alone), and removes it there when it is
-gone from the source. A source library with no labelled item at all fails the
-run instead of removing the label everywhere. Run it now and read the result:
+library: the Deployment `plex-label-sync` (`apps/theater/plex-label-sync.yaml`)
+copies the label onto the item with the same GUID (Plex, TMDB, TVDB or IMDb)
+in the French library, or the same file for a film no agent matched and for
+each edition of a film (editions share their GUIDs, so an edition labelled
+alone stays alone), and removes it there when it is gone from the source. A
+source library with no labelled item at all fails the sync instead of
+removing the label everywhere.
+
+It syncs at start, 10 s after Plex's notification stream
+(`/:/eventsource/notifications`, timeline events, no Plex Pass needed) last
+reported a change in a source library, and every 5 minutes for anything the
+stream missed: a label reaches the French library 10 to 20 seconds after the
+stream reports the edit, and within 5 minutes in any case. Plex webhooks would need Plex Pass and do not report metadata
+edits. One long-running pod replaces the hourly CronJob, so a shorter delay
+adds no pod churn. Three failed syncs in a row exit the process, and the pod
+restarts. Read the result, or sync now:
 
 ```sh
-kubectl -n theater create job --from=cronjob/plex-label-sync plex-label-sync-manual
-kubectl -n theater logs -f job/plex-label-sync-manual
-kubectl -n theater delete job plex-label-sync-manual
+kubectl -n theater logs deploy/plex-label-sync --since=1h
+kubectl -n theater rollout restart deploy/plex-label-sync
 ```
 
 `WARNING ... no match ... yet` names a labelled title the French library has
-not scanned or matched yet; the next run after its scan copies the label.
+not scanned or matched yet; the next sync after its scan copies the label.
 
 `usage-exporter` counts the French libraries as mirrors: same folders as a
 library with a lower key, so they are left out of the full counts. Their

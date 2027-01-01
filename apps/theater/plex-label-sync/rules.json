@@ -1,0 +1,7 @@
+{
+  "label": "lila",
+  "pairs": [
+    {"source": "Movies", "target": "Films (FR)"},
+    {"source": "TV Shows", "target": "Séries (FR)"}
+  ]
+}

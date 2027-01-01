@@ -1,31 +1,25 @@
-"""apps/theater/plex-label-sync.yaml: the label mirror between Plex libraries.
+"""apps/theater/plex-label-sync/: the label mirror between Plex libraries.
 
-Unit tests import label-sync.py from the ConfigMap; the run tests point it at a fake Plex.
+Unit tests import label-sync.py; the run tests point it at a fake Plex.
 """
 import http.server
 import importlib.util
 import json
-import subprocess
+import queue
 import threading
+import time
 import urllib.parse
 
 import pytest
 
 from conftest import REPO
 
-MANIFEST = REPO / "apps/theater/plex-label-sync.yaml"
-
-
-def configmap_key(key):
-    return subprocess.run(["yq", f'.data["{key}"] | select(. != null)', str(MANIFEST)],
-                          capture_output=True, text=True, check=True).stdout
+SOURCES = REPO / "apps/theater/plex-label-sync"
 
 
 @pytest.fixture(scope="module")
-def sync(tmp_path_factory):
-    path = tmp_path_factory.mktemp("sync") / "label_sync.py"
-    path.write_text(configmap_key("label-sync.py"))
-    spec = importlib.util.spec_from_file_location("label_sync", path)
+def sync():
+    spec = importlib.util.spec_from_file_location("label_sync", SOURCES / "label-sync.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -35,10 +29,8 @@ def item(rk, guid, *ids):
     return {"ratingKey": rk, "guid": guid, "Guid": [{"id": i} for i in ids]}
 
 
-def test_shipped_rules(sync, tmp_path):
-    path = tmp_path / "rules.json"
-    path.write_text(configmap_key("rules.json"))
-    rules = sync.load_rules(str(path))
+def test_shipped_rules(sync):
+    rules = sync.load_rules(str(SOURCES / "rules.json"))
     assert [p["target"] for p in rules["pairs"]] == ["Films (FR)", "Séries (FR)"]
 
 
@@ -144,13 +136,12 @@ def plex(sync, monkeypatch, tmp_path):
     monkeypatch.setattr(sync, "PLEX", f"http://127.0.0.1:{server.server_address[1]}")
     monkeypatch.setattr(sync, "RULES_FILE", str(rules))
     monkeypatch.setenv("PLEX_TOKEN", "t")
-    monkeypatch.setenv("DRY_RUN", "0")
     yield FakePlex
     server.shutdown()
 
 
 def test_run_adds_with_existing_labels_and_removes(sync, plex):
-    assert sync.main() == 0
+    assert sync.sync_once(False) == (0, {"1", "2"})
     assert plex.puts == [
         ("/library/sections/5/all", {"type": "1", "id": "500", "label.locked": "1",
                                      "label[0].tag.tag": "other", "label[1].tag.tag": "kid"}),
@@ -158,21 +149,87 @@ def test_run_adds_with_existing_labels_and_removes(sync, plex):
     ]
 
 
-def test_dry_run_writes_nothing(sync, plex, monkeypatch, capsys):
-    monkeypatch.setenv("DRY_RUN", "1")
-    assert sync.main() == 0
+def test_dry_run_writes_nothing(sync, plex, capsys):
+    assert sync.sync_once(True)[0] == 0
     assert plex.puts == []
     assert "would add 1, would remove 1" in capsys.readouterr().out
 
 
 def test_source_without_labels_stops_that_pair(sync, plex, capsys):
     plex.labels = {"200": ["kid"], "600": ["kid"], "501": ["kid"]}
-    assert sync.main() == 1
+    assert sync.sync_once(False)[0] == 1
     assert plex.puts == []
     assert "ERROR Movies -> Films (FR): 'Movies': no item labelled kid" in capsys.readouterr().out
 
 
 def test_missing_library_fails(sync, plex, capsys):
     del plex.sections["Séries (FR)"]
-    assert sync.main() == 1
+    assert sync.sync_once(False)[0] == 1
     assert "no library 'Séries (FR)'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("data, keys", [
+    ('{"NotificationContainer": {"type": "timeline", "TimelineEntry": [{"sectionID": "2"}, {"sectionID": 6}]}}',
+     ["2", "6"]),
+    ('{"TimelineEntry": [{"sectionID": "2", "itemID": "200", "state": 5}]}', ["2"]),
+    ('{"TimelineEntry": {"sectionID": "1"}}', ["1"]),
+    ('{"sectionID": "1", "itemID": "100"}', ["1"]),
+    ('{"TimelineEntry": [{"itemID": "100"}]}', [None]),
+    ("{}", [None]),
+])
+def test_timeline_sections(sync, data, keys):
+    assert sync.timeline_sections(data) == keys
+
+
+def test_read_events_queues_timeline_sections_only(sync):
+    stream = [b"event: ping\n", b"data: {}\n", b"\n",
+              b"event: timeline\n", b'data: {"TimelineEntry": [{"sectionID": "2"}]}\n', b"\n",
+              b"event: activity\n", b'data: {"Activity": {"sectionID": "1"}}\n', b"\n",
+              b"event: timeline\n", b"data: not json\n", b"\n",
+              b"data: {\"sectionID\": \"1\"}\n"]
+    events = queue.Queue()
+    sync.read_events(stream, events)
+    assert [events.get_nowait() for _ in range(events.qsize())] == ["2", None]
+
+
+def test_serve_syncs_at_start_after_source_events_and_on_interval(sync, monkeypatch):
+    monkeypatch.setattr(sync, "DEBOUNCE", 0.05)
+    monkeypatch.setattr(sync, "INTERVAL", 0.5)
+    monkeypatch.setattr(sync, "MAX_FAILURES", 2)
+    events = queue.Queue()
+    for key in ("6", "2"):  # a target library edit is ignored, a source one syncs
+        events.put(key)
+    calls = []
+
+    def fake_sync(dry):
+        calls.append(time.monotonic())
+        return (0 if len(calls) < 3 else 1), {"1", "2"}
+
+    assert sync.serve(False, events, fake_sync) == 1
+    assert len(calls) == 4
+    assert calls[1] - calls[0] < 0.3          # the source event, after the debounce
+    assert calls[2] - calls[1] >= 0.5         # no event: the interval
+    assert calls[3] - calls[2] >= 0.5         # second failure in a row: exit
+
+
+def test_serve_debounces_a_burst(sync, monkeypatch):
+    monkeypatch.setattr(sync, "DEBOUNCE", 0.2)
+    monkeypatch.setattr(sync, "INTERVAL", 0.6)
+    monkeypatch.setattr(sync, "MAX_FAILURES", 1)
+    events = queue.Queue()
+    calls = []
+
+    def fake_sync(dry):
+        calls.append(time.monotonic())
+        if len(calls) == 1:
+            def burst():
+                for _ in range(3):
+                    events.put("2")
+                    time.sleep(0.05)
+            threading.Thread(target=burst, daemon=True).start()
+            return 0, {"2"}
+        return 1, {"2"}
+
+    assert sync.serve(False, events, fake_sync) == 1
+    assert len(calls) == 2
+    assert 0.2 <= calls[1] - calls[0] < 0.6   # one sync for the burst, before the interval

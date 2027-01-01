@@ -580,7 +580,7 @@ metadata:
   namespace: theater
 spec:
   suspend: false
-  # Clear of plex-label-sync (:17) and the qBittorrent jobs (*/10, 5-59/10).
+  # Clear of the qBittorrent jobs (*/10, 5-59/10).
   schedule: "7,37 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

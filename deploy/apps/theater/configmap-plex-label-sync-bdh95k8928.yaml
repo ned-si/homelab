@@ -11,11 +11,27 @@
 apiVersion: v1
 data:
   label-sync.py: |
-    import json, os, sys, urllib.error, urllib.parse, urllib.request
+    """Filter label mirror between Plex libraries (apps/theater/plex-label-sync.yaml)."""
+    import json
+    import os
+    import queue
+    import sys
+    import threading
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     PLEX = os.environ.get("PLEX_URL", "http://plex.theater.svc.cluster.local:32400")
     RULES_FILE = os.environ.get("RULES", "/scripts/rules.json")
+    PORT = int(os.environ.get("PORT", "8080"))
     TYPES = {"movie": 1, "show": 2}
+    INTERVAL = 300      # a full sync at least this often, events or not
+    DEBOUNCE = 10       # quiet seconds after an event: a burst of edits is one sync
+    MAX_FAILURES = 3    # failed syncs in a row before the process exits (restart, alert)
+    STALE = 900         # /healthz fails when the loop has not turned for this long
+    last_beat = time.monotonic()
 
 
     class SyncError(Exception):
@@ -169,29 +185,125 @@ data:
               f"{verbs[0]} {len(add)}, {verbs[1]} {len(remove)}, unmatched {len(missing)}", flush=True)
 
 
-    def main():
-        dry = os.environ.get("DRY_RUN", "0")
-        if dry not in ("0", "1"):
-            print("ERROR DRY_RUN: 0 or 1 expected")
-            return 2
-        if not os.environ.get("PLEX_TOKEN"):
-            print("ERROR PLEX_TOKEN required")
-            return 2
+    def sync_once(dry):
+        """Every pair once: (exit code, keys of the source libraries)."""
         try:
             rules = load_rules(RULES_FILE)
             dirs = (call("GET", "/library/sections") or {}).get("MediaContainer", {}).get("Directory", [])
             by_title = {d["title"]: d for d in dirs}
         except SyncError as e:
-            print(f"ERROR {e}")
-            return 1
+            print(f"ERROR {e}", flush=True)
+            return 1, set()
+        sources = {str(by_title[p["source"]]["key"]) for p in rules["pairs"] if p["source"] in by_title}
         failed = 0
         for pair in rules["pairs"]:
             try:
-                sync_pair(pair, rules["label"], by_title, dry == "1")
+                sync_pair(pair, rules["label"], by_title, dry)
             except SyncError as e:
                 print(f"ERROR {pair['source']} -> {pair['target']}: {e}", flush=True)
                 failed += 1
-        return 1 if failed else 0
+        return (1 if failed else 0), sources
+
+
+    def timeline_sections(data):
+        """The library key of each entry of one timeline event; None where it has none."""
+        doc = json.loads(data)
+        if isinstance(doc, dict):
+            doc = doc.get("NotificationContainer", doc)
+        entries = doc.get("TimelineEntry", [doc]) if isinstance(doc, dict) else []
+        if isinstance(entries, dict):
+            entries = [entries]
+        return [str(e["sectionID"]) if isinstance(e, dict) and e.get("sectionID") not in (None, "") else None
+                for e in entries]
+
+
+    def read_events(lines, events):
+        """Queue the library keys of the timeline events of a server-sent event stream."""
+        name = ""
+        for raw in lines:
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if line.startswith("event:"):
+                name = line[6:].strip()
+            elif line.startswith("data:") and name == "timeline":
+                try:
+                    for key in timeline_sections(line[5:]):
+                        events.put(key)
+                except ValueError:
+                    events.put(None)
+            elif not line:
+                name = ""
+
+
+    def listen(events):
+        """Follow Plex's notification stream for good, reconnecting after an error."""
+        url = PLEX + "/:/eventsource/notifications?filters=timeline"
+        while True:
+            req = urllib.request.Request(url, headers={
+                "X-Plex-Token": os.environ["PLEX_TOKEN"], "Accept": "text/event-stream"})
+            try:
+                # Plex pings every 10 s: a minute of silence is a dead connection.
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    print("event stream: connected", flush=True)
+                    read_events(r, events)
+            except Exception as e:  # a broken chunk is not an OSError; this thread must not die
+                print(f"WARNING event stream: {type(e).__name__}: {e}", flush=True)
+            time.sleep(10)
+
+
+    def serve(dry, events, sync=sync_once):
+        """Sync at start, DEBOUNCE s after the last event of a source library, and every INTERVAL s.
+
+        An event without a library key, or before the first sync knows the
+        sources, counts as a source event. Returns 1 after MAX_FAILURES
+        failed syncs in a row.
+        """
+        global last_beat
+        failures, sources, pending, next_full = 0, set(), None, time.monotonic()
+        while True:
+            last_beat = now = time.monotonic()
+            due = next_full if pending is None else min(next_full, pending + DEBOUNCE)
+            if now < due:
+                try:
+                    key = events.get(timeout=due - now)
+                    if key is None or not sources or key in sources:
+                        pending = time.monotonic()
+                    continue
+                except queue.Empty:
+                    pass
+            code, found = sync(dry)
+            sources = found or sources
+            pending, next_full = None, time.monotonic() + INTERVAL
+            failures = failures + 1 if code else 0
+            if failures >= MAX_FAILURES:
+                print(f"ERROR {failures} failed syncs in a row: exiting", flush=True)
+                return 1
+
+
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            ok = self.path == "/healthz" and time.monotonic() - last_beat < STALE
+            self.send_response(200 if ok else 503)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, fmt, *args):  # probes are not logged
+            pass
+
+
+    def main():
+        dry = os.environ.get("DRY_RUN", "0")
+        if dry not in ("0", "1"):
+            print("ERROR DRY_RUN: 0 or 1 expected", flush=True)
+            return 2
+        if not os.environ.get("PLEX_TOKEN"):
+            print("ERROR PLEX_TOKEN required", flush=True)
+            return 2
+        events = queue.Queue()
+        threading.Thread(target=listen, args=(events,), daemon=True).start()
+        threading.Thread(target=ThreadingHTTPServer(("", PORT), Health).serve_forever, daemon=True).start()
+        print(f"syncing at start, {DEBOUNCE} s after a timeline event and every {INTERVAL} s"
+              + (", dry run" if dry == "1" else ""), flush=True)
+        return serve(dry == "1", events)
 
 
     if __name__ == "__main__":
@@ -206,5 +318,5 @@ data:
     }
 kind: ConfigMap
 metadata:
-  name: plex-label-sync
+  name: plex-label-sync-bdh95k8928
   namespace: theater
