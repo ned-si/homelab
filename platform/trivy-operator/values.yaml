@@ -3,6 +3,9 @@
 # at a time, the built-in Trivy server holds the DB, vulnerability scanning
 # only (CI covers manifests), reports live 24 h.
 operator:
+  # Paused during the Talos 1.15 rollout: scan Jobs pull the scanned images
+  # onto a node's eMMC next to etcd (#3148). Back to 1 when the rollout ends.
+  replicas: 0
   scanJobsConcurrentLimit: 1
   # Above trivy.timeout, so Trivy reports its own timeout.
   scanJobTimeout: 20m
@@ -90,6 +93,9 @@ trivy:
     limits:
       memory: 512Mi
   server:
+    # Paused with the operator: each start downloads the DB into an emptyDir
+    # (#3106).
+    replicas: 0
     resources:
       requests:
         cpu: 50m
