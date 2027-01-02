@@ -93,11 +93,13 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = tuple((p, frozenset(s)) for p, s
     ("platform/jamulus-probe/**", {"jamulus"}),
     ("esphome/**", {"esphome", "tests"}),
     ("scripts/esphome.sh", {"esphome", "tests"}),
-    ("talos/**", {"talos", "tests"}),
+    # talos-preprod.sh reads kubernetesVersion and two node patches.
+    ("talos/**", {"talos", "preprod", "tests"}),
     ("scripts/talos-genconfig.sh", {"talos", "tests"}),
     # tuppr's versions equal talconfig's; the talos plan rehearses Cilium and Gateway API changes.
     ("platform/tuppr/**", {"talos"}),
-    ("infrastructure/cilium/**", {"talos"}),
+    # talos-preprod.sh installs Cilium with its values.
+    ("infrastructure/cilium/**", {"talos", "preprod"}),
     ("infrastructure/gateway-api/**", {"talos"}),
     ("platform/keycloak/realm/access.conf", {"portal"}),
     ("platform/keycloak/realm/groups.conf", {"portal"}),
@@ -105,7 +107,7 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = tuple((p, frozenset(s)) for p, s
     ("tests/**", {"tests"}),
     ("tests/prometheus/**", {"promtool"}),
     ("tests/alertmanager/**", {"alertmanager"}),
-    # kind-preprod.sh reads deploy/ only; render-deploy --check keeps sources and deploy/ in step.
+    # kind-preprod.sh and talos-preprod.sh read deploy/; render-deploy --check keeps sources and deploy/ in step.
     ("deploy/**", {"manifests", "preprod", "tests"}),
     ("apps/**", _MANIFESTS),
     ("platform/**", _MANIFESTS),

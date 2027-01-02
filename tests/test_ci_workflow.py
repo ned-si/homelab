@@ -22,7 +22,7 @@ SCOPED = tuple(s for s in ci_scope.SCOPES if s != "manifests")
 CHECK_SCRIPTS = ("site", "dashboard", "techradar", "drumcharts", "portal", "jamulus", "esphome")
 # Jobs that may be skipped by their own `if:`; `ci` accepts them skipped only
 # in the cases its loop names. render's `if:` only keeps it running.
-CONDITIONAL = {*SCOPED, "render", "pr-metadata", "talos-upgrade"}
+CONDITIONAL = {*SCOPED, "render", "pr-metadata", "talos-upgrade", "preprod-kind"}
 ALWAYS = ("lint", "security", "pr-metadata")
 GATED = ("Restore kubeconform schemas", "kubeconform (strict, pinned core schemas, vendored CRD schemas)",
          "Kyverno policies (policies/kyverno over deploy/ and the Helm renders)")
@@ -165,6 +165,22 @@ def test_scoped_jobs_run_unless_scope_rules_them_out():
         assert js[j]["if"] == f"${{{{ !cancelled() && needs.scope.outputs.{j} != 'false' }}}}", j
     for j in ALWAYS:
         assert "scope" not in needs(js[j]), j
+    # The kind stage shares the preprod scope while the Talos stage is on trial.
+    assert js["preprod-kind"]["if"] == js["preprod"]["if"]
+
+
+def test_preprod_runs_on_arm64_without_credentials():
+    job = jobs()["preprod"]
+    assert job["runs-on"] == "ubuntu-26.04-arm"
+    assert job["continue-on-error"] is True
+    assert job["permissions"] == {"contents": "read"}
+    assert job["env"] == {"PREPROD_KUBERNETES": "${{ inputs.preprod_kubernetes }}"}
+    _, keys, _ = tool_cache(job)
+    assert keys and keys[0].startswith("tools-arm64-preprod-")
+    text = json.dumps(job)
+    assert "secrets." not in text
+    runs = [st.get("run", "") for st in job["steps"]]
+    assert not [r for r in runs if "inputs." in r or "preprod_kubernetes" in r]
 
 
 def test_render_always_runs_and_gates_kubeconform_and_kyverno():
@@ -248,6 +264,7 @@ def docs_only():
         if j != "techradar":
             n[j]["result"] = "skipped"
     n["talos-upgrade"]["result"] = "skipped"
+    n["preprod-kind"]["result"] = "skipped"
     return n
 
 
@@ -285,6 +302,12 @@ AGGREGATE_CASES = [
     ("pr-metadata skipped on a pull request", tweak(all_success(), pr_metadata="skipped"), "", 1),
     ("talos-upgrade skipped with a rehearsal planned", tweak(all_success(), talos_upgrade="skipped"), "true", 1),
     ("a job missing from NEEDS", without(all_success(), "portal"), "", 1),
+    ("preprod failed on trial", tweak(all_success(), preprod="failure"), "", 0),
+    ("preprod cancelled on trial", tweak(all_success(), preprod="cancelled"), "", 0),
+    ("preprod skipped while scope said true", tweak(all_success(), preprod="skipped"), "", 1),
+    ("preprod-kind skipped while scope said true", tweak(all_success(), preprod_kind="skipped"), "", 1),
+    ("preprod-kind failed", tweak(all_success(), preprod_kind="failure"), "", 1),
+    ("preprod-kind and preprod failed", tweak(all_success(), preprod_kind="failure", preprod="failure"), "", 1),
 ]
 
 
@@ -297,3 +320,7 @@ def test_ci_accepts_a_skip_only_when_scope_ruled_it_out(case, needs_json, rehear
         assert "::warning::scope: failure, every job had to run" in r.stdout
     if case == "docs only":
         assert "skipped tests (the change cannot affect it)" in r.stdout
+        assert "skipped preprod-kind (the change cannot affect it)" in r.stdout
+    if case.endswith("on trial"):
+        result = needs_json["preprod"]["result"]
+        assert f"::warning::preprod: {result} (the Talos stage is on trial" in r.stdout, case

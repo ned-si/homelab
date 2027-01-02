@@ -1,5 +1,6 @@
 #!/bin/bash
-# scripts/ci/install-tool.sh with a stubbed curl: the TOOL_CACHE path.
+# scripts/ci/install-tool.sh with a stubbed curl: the TOOL_CACHE path, and the
+# linux/arm64 downloads with a stubbed `uname -m`.
 set -euo pipefail
 # shellcheck source=tests/bash/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -21,6 +22,12 @@ done
 cp "$STUB_BODY" "$out"
 EOF
 chmod +x "$bin/curl"
+# uname: `-m` answers $STUB_ARCH (default x86_64, whatever the host is).
+cat > "$bin/uname" <<'EOF'
+#!/bin/sh
+if [ "$1" = -m ]; then echo "${STUB_ARCH:-x86_64}"; else exec /usr/bin/uname "$@"; fi
+EOF
+chmod +x "$bin/uname"
 export PATH="$bin:$PATH"
 
 printf '#!/bin/sh\necho kubectl\n' > "$STUB_BODY"
@@ -84,4 +91,50 @@ out=$(run yq)
 expect_eq "yq: a wrong sha256 fails" "1" "${out%%|*}"
 expect_contains "yq: the mismatch is reported" "sha256 mismatch" "$out"
 
+# Each arch downloads its own asset with its own checksum key; amd64 keeps the
+# URLs and <TOOL>_SHA256 keys the talos-upgrade job installs with.
+printf '#!/bin/sh\necho tool\n' > "$tmp/tool"
+sha=$(sha256sum "$tmp/tool" | cut -d' ' -f1)
+# helm extracts linux-<arch>/helm from its archive.
+for a in amd64 arm64; do
+  mkdir -p "$tmp/helm/linux-$a" && cp "$tmp/tool" "$tmp/helm/linux-$a/helm"
+  tar -czf "$tmp/helm-$a.tgz" -C "$tmp/helm" "linux-$a"
+done
+export TALOSCTL_VERSION=v1.15.0 KUBECTL_VERSION=v1.36.3 HELM_VERSION=v3.22.0 YQ_VERSION=v4.55.1
+pins() { # amd64|arm64: that arch's checksum variables only
+  unset TALOSCTL_SHA256 KUBECTL_SHA256 HELM_SHA256 YQ_SHA256
+  unset TALOSCTL_ARM64_SHA256 KUBECTL_ARM64_SHA256 HELM_ARM64_SHA256 YQ_ARM64_SHA256
+  local h
+  h=$(sha256sum "$tmp/helm-$1.tgz" | cut -d' ' -f1)
+  if [ "$1" = arm64 ]; then
+    export TALOSCTL_ARM64_SHA256=$sha KUBECTL_ARM64_SHA256=$sha YQ_ARM64_SHA256=$sha HELM_ARM64_SHA256=$h
+  else
+    export TALOSCTL_SHA256=$sha KUBECTL_SHA256=$sha YQ_SHA256=$sha HELM_SHA256=$h
+  fi
+}
+for case in "x86_64 amd64" "aarch64 arm64"; do
+  uname_m=${case% *} a=${case#* }
+  export STUB_ARCH=$uname_m
+  pins "$a"
+  for tool in talosctl kubectl helm yq; do
+    if [ "$tool" = helm ]; then cp "$tmp/helm-$a.tgz" "$STUB_BODY"; else cp "$tmp/tool" "$STUB_BODY"; fi
+    case "$tool" in
+      talosctl) url="https://github.com/siderolabs/talos/releases/download/v1.15.0/talosctl-linux-$a" ;;
+      kubectl) url="https://dl.k8s.io/release/v1.36.3/bin/linux/$a/kubectl" ;;
+      helm) url="https://get.helm.sh/helm-v3.22.0-linux-$a.tar.gz" ;;
+      yq) url="https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_$a" ;;
+    esac
+    out=$(run "$tool")
+    expect_eq "$uname_m $tool: installs" "0" "${out%%|*}"
+    expect_eq "$uname_m $tool: downloads the $a asset" "$url" "$(cat "$STUB_LOG")"
+    expect_eq "$uname_m $tool: the binary is installed" "tool" "$("$tmp/runner/bin/$tool")"
+  done
+done
+# On arm64 a tool without an arm64 pin fails before any download.
+export STUB_ARCH=aarch64
+export KIND_VERSION=v0.33.0 KIND_SHA256=$sha
+out=$(run kind)
+expect_eq "aarch64 kind: a tool without an arm64 pin fails" "1" "${out%%|*}"
+expect_contains "aarch64 kind: names the variable" "kind has no linux/arm64 pin (KIND_ARM64_SHA256)" "$out"
+expect_eq "aarch64 kind: nothing downloaded" "0" "$(wc -l < "$STUB_LOG" | tr -d ' ')"
 finish

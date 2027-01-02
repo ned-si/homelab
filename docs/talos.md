@@ -207,6 +207,13 @@ checksum). A new Talos minor needs the new client first: the rehearsal's
 pull request before Renovate's pull request for that minor merges; that pull
 request rehearses at the current versions with the new client. repo-policy
 `talosctl-version-match` keeps it on `talosVersion`'s minor or the next one.
+The same edit moves `TALOSCTL_ARM64_SHA256` (the `talosctl-linux-arm64` line
+of the same file) and `PREPROD_TALOS_IMAGE`, the node image of the Talos
+preprod stage: `ghcr.io/siderolabs/talos:<TALOSCTL_VERSION>@sha256:<index
+digest>` (`docker buildx imagetools inspect` prints the digest). It has no
+`# renovate:` comment, because Renovate's generic regex manager would read
+the image as the version; `talosctl-version-match` fails when its tag is not
+`TALOSCTL_VERSION` or it has no digest.
 
 ## Drift check
 

@@ -699,6 +699,53 @@ settles each and records the outcome here.
   #2196 gives a 3.6-minute median. Task 3 replaces the doc's figure with
   the median measured from the jobs API on the day.
 
+### Settled in task 1
+
+On #3161: runs 53283873656 (2f443a79) and 53285117354 (630e04f1).
+
+- *Runner (risk 2).* `ubuntu-26.04-arm` exists for the repository:
+  `preprod` started 2 and 3 seconds after `preprod-kind` (image
+  `ubuntu-26.04-arm` 20261213.214.1, kernel 7.0.0-1024-azure). The pinned
+  actionlint 1.7.12 knows `ubuntu-24.04-arm` but not `ubuntu-26.04-arm`,
+  so `.github/actionlint.yaml` lists the latter. No fallback taken.
+- *Flags and addresses.* talosctl v1.15.0 `cluster create docker --help`
+  has every flag of [Cluster shape](#cluster-shape) (it has no
+  `--controlplanes`: one by default); the default subnet is
+  `10.5.0.0/24`, and the nodes came up as `10.5.0.2` (control plane) and
+  `10.5.0.3` (worker). The command returns once its checks pass; it skips
+  the node Ready, kube-proxy and CoreDNS checks, which `create`'s own
+  `kubectl wait` covers.
+- *Digest in `--image` (risk 3).* Accepted: the cluster runs
+  `PREPROD_TALOS_IMAGE` as written. No local tag.
+- *Cilium (risk 1) and `SecurityProfileConfig` (risk 4).* Cilium 1.20.6
+  with the repository's values (WireGuard, kube-proxy replacement,
+  KubePrism) passed `helm --wait` 27 seconds after install and
+  `cilium-dbg status --brief` answered `OK`; the patch applies (talosctl
+  v1.15.0 `validate --mode container` accepts all four patches). Neither
+  fallback taken; Requirement 1.3 holds.
+- *Registry mirror.* Talos 1.15 takes both `machine.registries.mirrors`
+  and the multi-document `RegistryMirrorConfig`; the patch uses the
+  document (`name: docker.io`, one endpoint, `skipFallback` left off).
+- *`talosctl version`.* The server block is `Server:` then tab-indented
+  `NODE:`, `Tag:`, `SHA:`, `Built:`, `Go version:`, `OS/Arch:`,
+  `Enabled:`; the check reads the first `Tag:` after `Server:` (awk reads
+  to the end: an early `exit` closed talosctl's pipe and failed the first
+  run with 141 under `pipefail`).
+- *Result of a failed trial job (risk 5).* With job-level
+  `continue-on-error: true`, a failed `preprod` reaches `needs` as
+  `success` (run 53283873656: the jobs API says `failure`, `ci` printed
+  `ok preprod`, the run concluded `success`). The warning rule does not
+  fire for a failure; the verdict reads step conclusions, as planned. A
+  job that hits `timeout-minutes` was not observed.
+- *Cilium images.* `helm template` of chart 1.20.6 with the repository's
+  values names every image by digest (`cilium`, `operator-generic`,
+  `cilium-envoy`, `hubble-relay`, `hubble-ui`, `hubble-ui-backend`,
+  `certgen`).
+- *Timing.* Run 53285117354: `preprod` took 4 min 46 s (create 1 min 37 s,
+  dry run 16 s, boot 2 min 11 s, destroy 34 s), `preprod-kind` 3 min
+  40 s. Both stages accepted 888 objects from 888 files and booted 6
+  Deployments and 5 Services.
+
 ## Review responses
 
 The review of d9b89c04 (0 high, 8 medium, 10 low); each finding by number.
