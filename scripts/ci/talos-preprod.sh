@@ -169,8 +169,9 @@ check() {
   api=$(kubectl version -o json 2>/dev/null | jq -r '.serverVersion.gitVersion // ""')
   [ "$api" = "$KUBERNETES" ] || mismatch "the API server" "${api:-unknown}" "$KUBERNETES"
   for node in "$CP" "$WORKER"; do
-    # The Tag line of the Server block of `talosctl version`.
-    t=$(talosctl -n "$node" version 2>/dev/null | awk '/^Server:/ { s = 1 } s && $1 == "Tag:" { print $2; exit }')
+    # The Tag line of the Server block of `talosctl version`; awk reads to
+    # the end, so talosctl never meets a closed pipe (141 under pipefail).
+    t=$(talosctl -n "$node" version 2>/dev/null | awk '/^Server:/ { s = 1 } s && $1 == "Tag:" && t == "" { t = $2 } END { print t }')
     [ "$t" = "$TALOSCTL_VERSION" ] || mismatch "Talos on $node" "${t:-unknown}" "$TALOSCTL_VERSION"
   done
   [ "$bad" = 0 ] || exit 1
@@ -326,6 +327,7 @@ logs() {
   kubectl get pods -A -o wide || true
   kubectl get events -A --sort-by=.lastTimestamp 2>/dev/null | tail -n 50 || true
   kubectl -n kube-system exec ds/cilium -- cilium-dbg status --brief || true
+  talosctl -n "$CP" version || true
   talosctl -n "$CP" services || true
   talosctl -n "$WORKER" services || true
   if [ -f "$WORK/create.log" ]; then tail -n 50 "$WORK/create.log" || true; fi
