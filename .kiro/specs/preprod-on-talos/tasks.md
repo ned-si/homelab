@@ -20,7 +20,8 @@ is empty, and `yq '.jobs.talos, .jobs."talos-upgrade"' .github/workflows/ci.yaml
 is the same on `origin/main` and the branch.
 
 - [ ] 1. The Talos stage beside kind, on trial. Areas: `.github/`,
-      `scripts/ci/`, `ci/`, `tests/`, `docs/`. Model: claude-opus-5.5 high.
+      `scripts/ci/`, `ci/`, `tests/`, `docs/`, `.kiro/specs/`. Model:
+      claude-opus-5.5 high.
       Files: `.github/workflows/ci.yaml` (the kind job renamed
       `preprod-kind` with its steps unchanged; the new `preprod` job; the
       pins `PREPROD_TALOS_IMAGE` and `<TOOL>_ARM64_SHA256` for talosctl,
@@ -37,7 +38,11 @@ is the same on `origin/main` and the branch.
       `tests/bash/test_install_tool.sh`, `tests/test_ci_workflow.py`,
       `tests/test_ci_scope.py`, `tests/test_repo_policy.py`,
       `docs/talos.md` (Upgrades: `PREPROD_TALOS_IMAGE` and the arm64
-      sha256 move with `TALOSCTL_VERSION`).
+      sha256 move with `TALOSCTL_VERSION`, by hand, no `# renovate:`
+      comment), `.kiro/specs/gitops-delivery/requirements.md`
+      (Requirement 2, criterion 2: `preprod-kind` in the list of jobs `ci`
+      needs, and the trial clause "or is `preprod` ending `failure` or
+      `cancelled` during the preprod-on-talos trial", which only warns).
       Pins: the index digest of `ghcr.io/siderolabs/talos:v1.15.0`; each
       arm64 sha256 from the upstream release's checksum file, checked
       against a download.
@@ -51,6 +56,9 @@ is the same on `origin/main` and the branch.
       `bash tests/bash/test_install_tool.sh`, `scripts/ci/shellcheck-all.sh`,
       `scripts/ci/check-pins.sh`, `scripts/ci/repo-policy.sh`; on the
       pull request's run: acceptance 1, `preprod-kind` green, `ci` green.
+      When `preprod` has not started 15 minutes after `preprod-kind`,
+      take the next runner of [risk 2](design.md#risks-and-fallbacks) in
+      this pull request before it merges.
       The first run settles the
       [risks](design.md#risks-and-fallbacks) 1 to 4 and the
       [open points](design.md#to-settle-at-implementation); this pull
@@ -78,7 +86,10 @@ is the same on `origin/main` and the branch.
       during the trial (the Talos stage's cluster, versions, arm64 runner,
       the `preprod_kubernetes` input, the trial rule and where the verdict
       goes), and "Why it is like this" gets the decision with the rejected
-      candidates. `techradar/entries.yaml`: "Talos in Docker" (tools,
+      candidates, and the one exception to digest pinning (the Kubernetes
+      component images by Talos's tags, Requirement 5.5). The kind stage's
+      duration: "about two minutes" becomes the median measured from the
+      jobs API on the day. `techradar/entries.yaml`: "Talos in Docker" (tools,
       `trial`, `moved: new`, link `docs/testing.md`), kind to `hold`
       (`moved: down`), `updated:`; `task techradar:render`.
       `.kiro/steering/tech.md`: Checks item 3 names both stages. A comment
@@ -87,17 +98,20 @@ is the same on `origin/main` and the branch.
       the same files; `scripts/pr-merge.sh` rebases on a conflict.
       Check: `scripts/ci/techradar-check.sh`, `scripts/ci/repo-policy.sh`,
       `python3 -m pytest tests/test_repo_policy.py -q`.
-      [8.1, 8.2]
+      [5.5, 8.1, 8.2]
 - [ ] 4. The v1.38 rehearsal. A CI run, no pull request. Model:
-      claude-opus-5.5 high (reading the result and recording what is
-      left); the dispatch and the wait may run on claude-haiku-5.5 low.
+      claude-opus-5.5 high throughout: the step pushes a branch and starts
+      a dispatch, which is not a merge.
       The steps of [design, The v1.38 rehearsal](design.md#the-v138-rehearsal):
-      a scratch branch at `main`, `gh workflow run ci.yaml --ref
-      ci/k8s-1.38-rehearsal -f preprod_kubernetes=v1.38.0`, a bounded
-      wait, the `preprod` job read, the branch deleted.
-      Record on this task: the run ID, green or red, the versions line,
-      the kubelet versions and the dry-run and boot summaries; when red,
-      each failing check with its cause and one issue per fix.
+      a scratch branch at `main` (never a dispatch on `main` itself),
+      `gh workflow run ci.yaml --ref ci/k8s-1.38-rehearsal -f
+      preprod_kubernetes=v1.38.0`, a bounded wait, the `preprod` job read,
+      the branch deleted.
+      Record on this task: the run ID, green or red, the `versions` line,
+      the version check's line and the dry-run and boot summaries; when
+      red, each failing check with its cause and one issue per fix (a
+      kubectl skew error opens [risk 8](design.md#risks-and-fallbacks)'s
+      issue).
       Talos rollout: a separate run with its own concurrency group; start
       it when no `ci` run of #2858 is in progress. #2647 stays as it is;
       nothing touches the live cluster.
@@ -108,10 +122,13 @@ is the same on `origin/main` and the branch.
       passes, computed from the API on the day; task 4 is recorded.
       Files: `.github/workflows/ci.yaml` (no `continue-on-error` on
       `preprod`, no trial warning, the comments), `tests/test_ci_workflow.py`,
-      `docs/testing.md` (both stages gate until task 6).
+      `docs/testing.md` (both stages gate until task 6),
+      `.kiro/specs/gitops-delivery/requirements.md` (the trial clause
+      removed).
       Body: the verdict (each counted run's ID, date, event and class,
-      every excluded red run with its issue), the median and the longest
-      runner wait.
+      every excluded red run with its re-run ID and its issue), the median
+      duration, the largest extra wait over `preprod-kind`, and the
+      reported median from the run's start to the job's end.
       Talos rollout: on #2858's next run the Talos stage gates; it runs
       `PREPROD_TALOS_IMAGE`, not #2858's `talosVersion`, so it passes there
       exactly when it passes on `main`.
@@ -122,8 +139,13 @@ is the same on `origin/main` and the branch.
       `docs/`, `techradar/`, `.kiro/`. Model: claude-opus-5.5 high.
       Precondition: task 5's push run on `main` is green.
       Everything in [design, Removing kind](design.md#removing-kind),
-      including the radar (Talos in Docker to `adopt`), the steering and
-      the `docs/testing.md` anchor. When another job on `main` installs
+      including the radar (Talos in Docker to `adopt`), the steering, the
+      `docs/testing.md` anchor, `preprod-kind` out of the job list in
+      `.kiro/specs/gitops-delivery/requirements.md`, and the
+      `kind-preprod.sh` mentions in
+      `.kiro/specs/gitops-delivery/requirements.md`,
+      `.kiro/specs/gitops-delivery/design.md` and
+      `.kiro/specs/observability-stack-choice/tasks.md`. When another job on `main` installs
       kind, keep the tool and its two pins for it and open an issue to
       move that job ([design, Other users of kind](design.md#other-users-of-kind)).
       Talos rollout: the `talos` and `talos-upgrade` blocks are not in the

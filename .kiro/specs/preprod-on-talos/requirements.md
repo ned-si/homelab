@@ -27,6 +27,12 @@ cluster in Docker at the Kubernetes version of `talos/talconfig.yaml`, runs
 it beside kind until it has proven itself, then removes kind. The
 candidates and the decision are in the [design](design.md#candidates).
 
+What it delivers is a rehearsal as soon as the stage's Talos supports the
+new minor, which the live upgrade needs first anyway. On the release day
+that holds only for a minor the pinned Talos already supports. For 1.38
+the earliest point was 2026-12-25, when `TALOSCTL_VERSION` reached v1.15.0
+(#3101), 9 days after the release; kind still has no image.
+
 Two findings shape the scope. First, #2647 also fails without kind: the
 `talos` job rejects Kubernetes 1.38 on Talos 1.14 (`talos-genconfig:
 Kubernetes 1.38 is outside 1.33-1.37 for Talos 1.14`), so the live upgrade
@@ -65,7 +71,10 @@ image and tests what the nodes run.
    stage Talos image, no Flannel and no kube-proxy.
    (`scripts/ci/talos-preprod.sh`, `.github/workflows/ci.yaml`)
 2. THE cluster SHALL run the stage Kubernetes version, the exact patch
-   release, not only its minor. (`tests/bash/test_talos_preprod.sh`)
+   release, not only its minor, and the stage Talos version. THE `create`
+   stage SHALL fail unless every node's kubelet and the API server report
+   the stage Kubernetes version and every node reports `TALOSCTL_VERSION`.
+   (the version check of `create`, `tests/bash/test_talos_preprod.sh`)
 3. THE cluster SHALL run Cilium at the chart version of
    `ci/helm-releases.yaml` with `infrastructure/cilium/values.yaml`, as the
    nodes do, installed after every CRD is established.
@@ -83,11 +92,12 @@ image and tests what the nodes run.
    secret, no cluster credential; the throwaway cluster's keys are
    generated in the job and die with the runner.
 
-## Requirement 2: A new minor is rehearsed when its kubelet image exists
+## Requirement 2: A new minor is rehearsed as soon as the stage's Talos supports it
 
 **User story:** As the operator, I want a Renovate pull request that moves
-`kubernetesVersion` to be rehearsed at the new version on the day it opens,
-so that no test image delays it.
+`kubernetesVersion` to be rehearsed at the new version as soon as the
+stage's Talos supports that minor, so that no test image delays it beyond
+what the live upgrade waits for anyway.
 
 1. WHEN a pull request changes `kubernetesVersion` in `talos/talconfig.yaml`,
    THE `preprod` job SHALL run on it at the new version.
@@ -101,7 +111,9 @@ so that no test image delays it.
    SHALL fail before it creates a cluster, with an error naming the image.
 4. THE stage SHALL NOT check Talos's support matrix itself: the stage
    Talos decides at create. The live upgrade keeps its own check (the
-   `talos` job's `talos-genconfig`).
+   `talos` job's `talos-genconfig`). After promotion (task 5), a pull
+   request for a minor the stage Talos does not support yet fails
+   `preprod`, as it fails `talos`.
 
 ## Requirement 3: A manual rehearsal of another version
 
@@ -132,9 +144,11 @@ the same scoping rules while its pre-production stage changes.
    writes nothing (fail closed). Every repository path the Talos stage
    reads SHALL run `preprod`. (`tests/test_ci_scope.py`, a guard test over
    the paths `scripts/ci/talos-preprod.sh` names)
-3. WHILE the trial lasts, a failure of the Talos stage SHALL NOT fail
-   `ci` or the workflow run: `ci` prints a warning naming it. The kind
-   stage SHALL gate `ci` as today.
+3. WHILE the trial lasts, a Talos stage that ends `failure` or
+   `cancelled` SHALL NOT fail `ci` or the workflow run: `ci` prints a
+   warning naming the result. The kind stage SHALL gate `ci` as today.
+   A Talos stage still queued holds `ci`: queue time is not bounded
+   ([design, Two jobs, one gate](design.md#two-jobs-one-gate)).
    (`tests/test_ci_workflow.py`: `test_ci_accepts_a_skip_only_when_scope_ruled_it_out`)
 4. After promotion (task 5) the Talos stage SHALL gate `ci`; after task 6
    it SHALL be the only pre-production stage.
@@ -151,14 +165,26 @@ the same scoping rules while its pre-production stage changes.
 3. Every action SHALL be pinned by commit SHA. (`scripts/ci/check-pins.sh`)
 4. `ci.yaml` SHALL NOT pin the stage Kubernetes version; only
    `talos/talconfig.yaml` does, moved by Renovate.
+5. The Kubernetes component images (kubelet, `kube-apiserver`,
+   `kube-controller-manager`, `kube-scheduler`, etcd, CoreDNS) are pulled
+   by the tags Talos derives from the stage Kubernetes version, as on the
+   nodes (talconfig pins no digest). This is the one exception to digest
+   pinning: a digest per version is the per-version pin Requirement 2.2
+   removes. The Cilium images come by digest from the chart, and every
+   boot image by digest from `deploy/`. (`docs/testing.md`, "Why it is
+   like this")
 
 ## Requirement 6: Proof, then removal
 
 1. THE kind stage SHALL stay and gate until the Talos stage has 30
    consecutive green runs that span at least 3 calendar days (UTC) and
-   include at least 10 runs on `main`, with a median of at most 12 minutes
-   from the run's start to the job's end and no wait for a runner above
-   15 minutes ([design, The trial](design.md#the-trial)).
+   include at least 10 runs on `main`. Each counted run's `preprod` job
+   SHALL start at most 5 minutes later, from its creation, than
+   `preprod-kind` in the same run, and the median of `preprod`'s own
+   duration (start to end) SHALL be at most 10 minutes
+   ([design, The verdict](design.md#the-verdict)). A red run is left out
+   only when its re-run fails again at the same check and the promotion
+   pull request lists it with the issue that fixes it.
 2. A CI run SHALL rehearse Kubernetes v1.38.0 on the Talos stage, with
    #2647 left unmerged and the live cluster untouched. WHEN it fails, THE
    spec SHALL record why and what is left.
@@ -189,10 +215,12 @@ the same scoping rules while its pre-production stage changes.
 
 ## Non-functional requirements
 
-- Wall time: the Talos stage's median from the run's start to the job's
-  end at most 12 minutes, so it does not become `ci`'s critical path
-  (today a `ci` run on `main` completes 7 to 11 minutes after it starts;
-  the kind stage's median is 3.6 minutes).
+- Wall time: the Talos stage's median duration at most 10 minutes, and
+  its wait for a runner at most 5 minutes beyond the kind stage's in the
+  same run, so it does not become `ci`'s critical path (today a `ci` run
+  on `main` completes 7 to 11 minutes after it starts; the kind stage's
+  median is 3.6 minutes). The median from the run's start to the job's
+  end is reported, not judged: it includes the account's 20-job queue.
 - Runner use: one runner per run in which `preprod` is in scope, as today;
   two during the trial.
 - Flakiness: 30 consecutive green runs bound the flake rate below 10% at
@@ -203,26 +231,32 @@ the same scoping rules while its pre-production stage changes.
 ## Acceptance criteria
 
 1. On task 1's pull request, `preprod` runs on the arm64 runner at the
-   stage Talos image (Talos v1.15.0) and Kubernetes v1.37.4, and its log
-   shows every node's kubelet on v1.37.4, `dry-run: <n> objects accepted
-   ... rc=0`, `boot: <n> Deployment(s), <m> Service(s), rc=0` and
-   `ok    valkey` for both Valkeys.
+   stage Talos image (Talos v1.15.0) and talconfig's `kubernetesVersion`
+   at the pull request head (v1.37.4 on 2027-01-02); its `create` step
+   passes the version check and prints `versions: talos v1.15.0 on 2
+   nodes, kubelet <version> on 2 nodes, apiserver <version>`, and its log
+   shows `dry-run: <n> objects accepted ... rc=0`, `boot: <n>
+   Deployment(s), <m> Service(s), rc=0` and `ok    valkey` for both
+   Valkeys.
 2. `python3 -m pytest tests/test_ci_workflow.py tests/test_ci_scope.py
    tests/test_repo_policy.py -q` and `bash tests/bash/test_install_tool.sh`,
    `bash tests/bash/test_talos_preprod.sh` pass.
-3. A `ci` dispatch with `preprod_kubernetes=v1.38.0` shows `preprod`
-   green, with every kubelet on v1.38.0 in its log, or the spec records
-   why not and what is left.
+3. A `ci` dispatch on a scratch branch with `preprod_kubernetes=v1.38.0`
+   shows `preprod` green, its version check passed at v1.38.0, or the spec
+   records why not and what is left.
 4. `bash tests/bash/test_talos_preprod.sh` shows `versions` failing for
    `PREPROD_KUBERNETES=1.38` with an error naming the input, before any
    `docker` or `talosctl` call. (A dispatch runs every job, so this is not
    proven by a dispatch.)
 5. The promotion pull request's body lists the 30 green runs that satisfy
    Requirement 6.1, with their run IDs.
-6. After task 6, `git grep -n -i -E 'kind create|kindest|KIND_(VERSION|SHA256|NODE_IMAGE)|kind-preprod|kind-workloads'`
-   finds nothing outside closed-spec links at a commit and
-   `.kiro/specs/cnpg-drain-on-upgrade/`, whose kind job is #741's to move;
-   `ci` passes on `main`.
+6. After task 6, `git grep -n -i -E 'kind create|kindest|KIND_(VERSION|SHA256|NODE_IMAGE)|kind-preprod|kind-workloads' -- ':!.kiro/specs/preprod-on-talos/' ':!.kiro/specs/cnpg-drain-on-upgrade/'`
+   finds nothing outside closed-spec links at a commit, in active and
+   living specs alike (cnpg-drain-on-upgrade's kind job is #741's to move;
+   this spec is deleted in task 7). When task 6 keeps the kind tool for
+   another job on `main`, `KIND_VERSION`, `KIND_SHA256` and the `kind`
+   case of `scripts/ci/install-tool.sh` are the allowed matches. `ci`
+   passes on `main`.
 7. `git diff <base>..<head> -- scripts/ci/talos-upgrade-rehearsal.sh ci/talos-rehearsal/ scripts/lib/talos.sh`
    is empty for every pull request of this spec, and the `talos` and
    `talos-upgrade` job blocks of `ci.yaml` are identical before and after
@@ -249,7 +283,7 @@ Each is checked in task 1's pull request; the
 [design](design.md#risks-and-fallbacks) says what happens when one fails.
 
 - GitHub offers the hosted label `ubuntu-26.04-arm` to this public
-  repository.
+  repository (else `ubuntu-24.04-arm`, then amd64: design risk 2).
 - `talosctl` v1.15.0 `cluster create docker` takes the flags v1.14.8 shows
   (`--image`, `--kubernetes-version`, `--workers`, `--config-patch*`,
   `--cpus-*`, `--memory-*`, `--talosconfig-destination`).

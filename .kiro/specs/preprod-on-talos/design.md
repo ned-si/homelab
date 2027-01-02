@@ -11,8 +11,9 @@ version and values. On it the stage runs the same three checks as today:
 the CRDs, a server-side dry run of all of `deploy/`, and the boot of the
 listed stateless workloads, now at their pinned digests and on their
 arm64 variants. A Renovate pull request that moves `kubernetesVersion` is
-rehearsed at the new version as soon as Sidero has published the kubelet
-image for it, which is the image that pull request is made from. The kind
+rehearsed at the new version as soon as the stage's Talos
+(`TALOSCTL_VERSION`) supports that minor; the kubelet image it needs is
+the one that pull request is made from. The kind
 job stays and gates, renamed `preprod-kind`, while the Talos job runs on
 trial without gating; after 30 consecutive green runs the Talos job gates,
 and kind leaves in its own pull request. The `talos-upgrade` job, which
@@ -35,10 +36,14 @@ Read on 2027-01-02 at `origin/main` `25f5a03a`.
   platform of a multi-arch index. The job's median is 3.6 minutes (#2196)
   and it took 3.5 to 4 minutes on the pushes to `main` of 2027-01-01 and
   2027-01-02; those `ci` runs completed 7 to 11 minutes after they started.
-- **Why #2647 waits.** Its last run (51798559249) fails three ways:
-  `k8s-version-match` (`K8S_VERSION` and `KIND_NODE_IMAGE` on 1.37), the
-  `talos` job (Talos 1.14 supports Kubernetes 1.33 to 1.37), and a stale
-  base (`secret-before-consumer`). Without a kindest/node v1.38.0 image,
+- **Why #2647 waits.** Its last run (51798559249, 2026-12-25) fails the
+  `render`, `talos` and `tests` jobs, and so `ci`, for three causes:
+  `k8s-version-match` in `render` (`K8S_VERSION` and `KIND_NODE_IMAGE` on
+  1.37); Talos 1.14's support matrix (1.33 to 1.37), which the `talos`
+  job's `talos-genconfig` applies and which also fails `tests`, because
+  `tests/bash/test_talos_lib.sh` renders the repository's talconfig and
+  meets that check before the case it tests; and a stale base
+  (`secret-before-consumer`). Without a kindest/node v1.38.0 image,
   `KIND_NODE_IMAGE` cannot move to 1.38 and `preprod` cannot run it,
   whatever else is fixed.
 - **The Talos rehearsal.** Job `talos-upgrade`
@@ -51,15 +56,16 @@ Read on 2027-01-02 at `origin/main` `25f5a03a`.
 - **Release dates.** Kubernetes v1.38.0: 2026-12-16.
   `ghcr.io/siderolabs/kubelet:v1.38.0`: by 2026-12-17 (#2647 opened then).
   Talos v1.15.0, which supports Kubernetes 1.33 to 1.38: 2026-12-23.
+  `TALOSCTL_VERSION` moved to v1.15.0 by hand: 2026-12-25 (#3101).
   kindest/node v1.38.0: not published on 2027-01-02.
 
 ## Candidates
 
-| Candidate | A new minor on release day | Fidelity to the cluster | Wall time and runner | Flakiness | Maintenance |
+| Candidate | How soon a new minor runs | Fidelity to the cluster | Wall time and runner | Flakiness | Maintenance |
 |---|---|---|---|---|---|
 | kind, pinned `kindest/node` (today) | Waits for a kind release: 1.38 has none 17 days after its release | kubeadm node in a container, kindnet and kube-proxy, amd64, digests stripped | 3.6 min median, everything cached; any runner | Stable | `KIND_VERSION`, its sha256 and a node digest per minor, by hand, after kind ships |
 | kind, node image built in CI (`kind build node-image` from the release) | Same day only when the current kind can build and boot the minor; a minor with kubeadm or cgroup changes waits for kind anyway | As today | +4 to 6 min per new version (then cached) | A build step per version | Keeps kind, which the operator asked to drop |
-| **Talos in Docker** (`talosctl cluster create docker`) | When `ghcr.io/siderolabs/kubelet:<version>` exists (the image Renovate's pull request comes from) and the stage's Talos runs it; the nodes need the same Talos support | Talos's own control plane configuration (Pod Security defaults, authentication, audit as in `talos/base/`), Cilium with the repository's values, no kube-proxy, arm64 images at their digests; the runner's kernel, not Talos's | Estimated 7 to 9 min (no image cache, Cilium about 2 min, the dashboard's web role is ready 120 s after start); Docker only, no KVM, no sudo, runs on arm64 | New; pulls from ghcr.io, registry.k8s.io, quay.io and Docker Hub | talosctl is already pinned and moved for the rollout; one image digest moves with `TALOSCTL_VERSION`; nothing per Kubernetes version; four arm64 checksums |
+| **Talos in Docker** (`talosctl cluster create docker`) | When the stage's Talos (`TALOSCTL_VERSION`) supports the minor and `ghcr.io/siderolabs/kubelet:<version>` exists (the image Renovate's pull request comes from); the nodes need the same Talos support. For 1.38: 2026-12-25, 9 days after the release | Talos's own control plane configuration (Pod Security defaults, authentication, audit as in `talos/base/`), Cilium with the repository's values, no kube-proxy, arm64 images at their digests; the runner's kernel, not Talos's | Estimated 7 to 9 min (no image cache, Cilium about 2 min, the dashboard's web role is ready 120 s after start); Docker only, no KVM, no sudo, runs on arm64 | New; pulls from ghcr.io, registry.k8s.io, quay.io and Docker Hub | talosctl is already pinned and moved for the rollout; one image digest moves with `TALOSCTL_VERSION`; nothing per Kubernetes version; four arm64 checksums |
 | Talos in QEMU (the `talos-upgrade` provisioner) | As Talos in Docker | As Talos in Docker, plus Talos's kernel and boot; amd64 only (arm64 runners have no KVM, and emulation is too slow) | Estimated 8 to 10 min (VM boot, disk image from the Image Factory); KVM and sudo | Proven by `talos-upgrade`; adds the Image Factory as a dependency | As Talos in Docker, plus the schematic; invites sharing code with the job the rollout uses |
 | kubeadm on the runner | Same day (pkgs.k8s.io, dl.k8s.io) | No Talos: the API server flags, Pod Security defaults and authentication config are copied by hand and drift; CNI by hand; arm64 possible | Estimated 5 to 7 min (packages, `kubeadm init`, CNI) | apt mirrors and the runner's own state | A package repository per minor and per-version checksums for kubeadm, kubelet, cri-tools and the CNI plugins per architecture; `hold` on the radar since the cluster left it |
 | k3s or k3d | A k3s minor ships 1 to 3 weeks after upstream | Other components (kine, Flannel, its own add-ons) | Fast | Stable | Another distribution to track |
@@ -71,14 +77,18 @@ Read on 2027-01-02 at `origin/main` `25f5a03a`.
 **Talos in Docker, on an arm64 runner, at `talos/talconfig.yaml`'s
 Kubernetes version.**
 
-1. *Release day.* The stage can run a version once Sidero has published
-   its kubelet image. That is the same image Renovate watches, so the pull
-   request and the rehearsal arrive together: #2647 opened on 2026-12-17,
-   one day after the release. Whether the stage's Talos runs the minor is
-   the same question the live upgrade has to answer: the nodes cannot run
-   a minor before Talos supports it. The stage is then never later than the
-   cluster can move. For 1.38 that point was 2026-12-23, against 17 days
-   and counting for kind.
+1. *A new minor.* The stage can run a version once its Talos supports
+   the minor and Sidero has published the kubelet image. The kubelet image
+   is the one Renovate watches, so it is there when the pull request
+   opens. For 1.38: the release on 2026-12-16, #2647 on 2026-12-17, Talos
+   v1.15.0 on 2026-12-23, and `TALOSCTL_VERSION` moved to v1.15.0 by hand
+   on 2026-12-25 (#3101). The earliest 1.38 rehearsal was therefore
+   2026-12-25, 9 days after the release, against 17 days and counting for
+   kind. The wait that remains is Talos's support plus that hand bump, and
+   the live upgrade needs both anyway: the nodes cannot run a minor before
+   their Talos supports it. The stage is then never later than the cluster
+   can move. A rehearsal on the day a minor is released holds only for a
+   minor the pinned Talos already supports.
 2. *Fidelity.* Talos generates the API server, admission, authentication
    and audit configuration the nodes run (`talos/base/` is that output,
    frozen), so the dry run meets the same Pod Security defaults. Cilium
@@ -119,6 +129,24 @@ Rejected: the `talosVersion` image (skew with talosctl v1.15.0, or a
 second talosctl pin), and the image by tag (every image is pinned by
 digest).
 
+`PREPROD_TALOS_IMAGE` carries no `# renovate:` comment. The generic regex
+manager in `.github/renovate.json5` matches any `[A-Z][A-Z0-9_]*:` key
+after such a comment and would read `ghcr.io/siderolabs/talos:v1.15.0` as
+the version. It is moved by hand in the same edit as `TALOSCTL_VERSION`,
+and repo-policy fails when the two disagree.
+
+### Images pulled by tag
+
+Talos pulls the kubelet, `kube-apiserver`, `kube-controller-manager`,
+`kube-scheduler`, etcd and CoreDNS by the tags it derives from the stage
+Kubernetes version, as on the nodes: `talos/talconfig.yaml` pins no digest
+for them. This is the one exception to "every image to a digest"
+(Requirement 5.5): a digest per Kubernetes version is exactly the
+per-version pin Requirement 2.2 removes. The Cilium images come by digest
+from the chart's defaults (the repository's values override none). Every
+workload image of the boot comes by digest from `deploy/`. Task 3
+records the exception in `docs/testing.md`, "Why it is like this".
+
 ### Which Kubernetes
 
 `kubernetesVersion` of `talos/talconfig.yaml` at the checked-out commit:
@@ -140,7 +168,8 @@ deletes.
 Locked with this design:
 
 - GitHub-hosted runner `ubuntu-26.04-arm` (arm64, Docker, jq and
-  `docker manifest` from the image).
+  `docker manifest` from the image); the fallbacks, in order, are in
+  [Risks and fallbacks](#risks-and-fallbacks) 2.
 - `talosctl` at `TALOSCTL_VERSION`, provisioner `cluster create docker`.
 - Talos `PREPROD_TALOS_IMAGE`; the kubelet
   (`ghcr.io/siderolabs/kubelet`) and control plane images
@@ -210,7 +239,14 @@ New `env:` pins: `PREPROD_TALOS_IMAGE`, `TALOSCTL_ARM64_SHA256`,
 
 `scripts/ci/talos-preprod.sh <stage>`, one function per stage, state under
 `$WORK` (default `$RUNNER_TEMP/talos-preprod`), cluster name `preprod`,
-`TALOSCONFIG=$WORK/talosconfig`, `KUBECONFIG=$WORK/kubeconfig`. Its
+`TALOSCONFIG=$WORK/talosconfig`, `KUBECONFIG=$WORK/kubeconfig`. The
+cached CRD sources live under `$CACHE_DIR/crd-sources`, with
+`CACHE_DIR=${CACHE_DIR:-$RUNNER_TEMP/talos-preprod-cache}`, the path the
+workflow's cache step names. `ROLLOUT_TIMEOUT` defaults to `300s`, not
+kind's 180 s: the nodes pull every image cold, where kind loads them
+before the boot, and the dashboard's web role already needs 120 s of
+kind's 180 s. The node addresses are the docker provisioner's defaults
+on its `10.5.0.0/24` subnet: `CP=10.5.0.2`, `WORKER=10.5.0.3`. Its
 repository inputs are one array, `READS`, which the scope guard test reads:
 `deploy/`, `ci/kind-workloads.txt` (from task 2 `ci/preprod-workloads.txt`),
 `ci/schemas/SOURCES.txt`, `ci/helm-releases.yaml`, `ci/talos-preprod/`,
@@ -221,11 +257,25 @@ repository inputs are one array, `READS`, which the scope guard test reads:
 | Stage | Does |
 |---|---|
 | `versions` | Picks the Kubernetes version (`PREPROD_KUBERNETES`, else `yq -e .kubernetesVersion talos/talconfig.yaml`), checks its form, checks that `PREPROD_TALOS_IMAGE` is set, checks that `ghcr.io/siderolabs/kubelet:<version>` exists (`docker manifest inspect`), writes `kubernetes=<version>` to `$GITHUB_OUTPUT` and prints one line with both versions |
-| `create` | `docker pull "$PREPROD_TALOS_IMAGE"`; starts `talosctl cluster create docker` in the background; waits for the talosconfig, the kubeconfig and `/readyz`; installs the CRDs; installs Cilium; waits for the create process (every node Ready); prints `kubectl get nodes -o wide` |
+| `create` | `docker pull "$PREPROD_TALOS_IMAGE"`; starts `talosctl cluster create docker` in the background; waits for the talosconfig; `talosctl config endpoint "$CP"`, `talosctl config node "$CP"`, then `retry 300 talosctl kubeconfig --force "$KUBECONFIG"`, as the rehearsal does; waits for `/readyz`; installs the CRDs; installs Cilium; waits for the create process; `kubectl wait --for=condition=Ready node --all --timeout=300s`; checks the versions the cluster runs (below); prints `kubectl get nodes -o wide` |
 | `dry-run` | As `kind-preprod.sh dry-run`: the namespaces of `deploy/infrastructure/namespaces/` and every namespace `deploy/` names, then `kubectl apply --server-side --force-conflicts --field-manager=argocd-controller --dry-run=server -f deploy/ -R`, printing every line that is not an accepted object and the summary `dry-run: <n> objects accepted from <m> files, rc=<rc>` |
-| `boot` | Validates the workload list, applies each file server-side as written (digests kept), then the checks of `kind-preprod.sh boot`: each Deployment rolls out within `ROLLOUT_TIMEOUT` (180 s), each Service has a ready endpoint within 60 s, each Valkey answers `PING` within 5 attempts; summary `boot: <n> Deployment(s), <m> Service(s), rc=<rc>` |
+| `boot` | Validates the workload list, applies each file server-side as written (digests kept), then the checks of `kind-preprod.sh boot`: each Deployment rolls out within `ROLLOUT_TIMEOUT` (300 s), each Service has a ready endpoint within 60 s, each Valkey answers `PING` within 5 attempts; summary `boot: <n> Deployment(s), <m> Service(s), rc=<rc>` |
 | `logs` | Nodes, all pods, recent events, `cilium-dbg status`, `talosctl services` on both nodes, the last 50 lines of the create log; never fails |
 | `destroy` | `talosctl cluster destroy --name preprod --state "$WORK/state"`; never fails |
+
+The version check at the end of `create` makes Requirement 1.2 a fact the
+job asserts, not a line someone reads in the log. It fails the step with
+one `::error::talos-preprod: <what> is <seen>, expected <wanted>` per
+mismatch when any of these differs:
+
+- every node's `.status.nodeInfo.kubeletVersion` and `$KUBERNETES`;
+- `kubectl version -o json | jq -r .serverVersion.gitVersion` and
+  `$KUBERNETES`;
+- the server tag `talosctl -n "$CP" version` and `talosctl -n "$WORKER"
+  version` report, and `TALOSCTL_VERSION`.
+
+On success it prints `versions: talos <v> on 2 nodes, kubelet <v> on 2
+nodes, apiserver <v>`, the line acceptance 1 and 3 read.
 
 The CRD, dry-run and boot functions are copies of `kind-preprod.sh`'s,
 less the image loading and the digest stripping. The kind script stays
@@ -300,14 +350,17 @@ promotion it fails `ci`.
 | Tool install | download fails after curl's retries, or a sha256 differs | `install-tool.sh` exits 1 naming the URL (as today) |
 | Talos image pull | `docker pull` fails 3 times, 10 s apart | `create` exits 1 with the image |
 | Cluster create | no talosconfig, kubeconfig or `/readyz` within 5 minutes each, or the create process exits non-zero | `create` prints the create log and exits 1 (`::error::` with the stage) |
+| Nodes Ready | a node is not Ready within 300 s | `create` exits 1; the `logs` step prints nodes, pods and `talosctl services` |
+| Version check | a kubelet, the API server or a node's Talos is not at the expected version | `create` exits 1 with one `::error::` per mismatch (seen and expected); the dry run and boot do not run |
 | CRD install | a CRD is not `Established` within 120 s | `create` exits 1 |
 | Cilium | `helm --wait` times out (10 min) | `create` exits 1; the `logs` step prints Cilium's pods and status |
 | Dry run | the API server refuses an object | prints each refused line, exits with kubectl's code; `boot` still runs |
-| Boot, Deployment | not rolled out in 180 s | `FAIL  deployment <ns>/<name>` with describe, pods and 30 log lines; the next checks still run; exits 1 at the end |
+| Boot, Deployment | not rolled out in 300 s | `FAIL  deployment <ns>/<name>` with describe, pods and 30 log lines; the next checks still run; exits 1 at the end |
 | Boot, Service | no ready endpoint in 60 s | `FAIL  service <ns>/<name> has no ready endpoint`; exits 1 at the end |
 | Boot, Valkey | no `PONG` in 5 attempts | `FAIL  valkey <ns>/<name> does not answer PING`; exits 1 at the end |
 | Logs, destroy | anything | ignored (`|| true`), the step passes |
-| Job timeout | 20 minutes | GitHub cancels the job: a red run for the trial count |
+| Job timeout | 20 minutes after the job starts | GitHub stops the job, reported `failure` or `cancelled`: a red run for the trial count; during the trial `ci` warns on either |
+| Runner wait | no runner picks the job up | Not bounded: `timeout-minutes` counts from the start, and GitHub cancels a queued job only after 24 hours. `ci` waits with it (see [Two jobs, one gate](#two-jobs-one-gate) and risk 2) |
 
 ## Invariants
 
@@ -319,6 +372,7 @@ promotion it fails `ci`.
 | Every path the stage reads runs `preprod` | the guard test over `READS` in `tests/test_ci_scope.py` | A new input without a rule would skip the stage on a change that affects it |
 | The stage's Talos image follows `TALOSCTL_VERSION` and is digest-pinned | repo-policy `talosctl-version-match` | Pins are checked before any job runs them |
 | The stage's Kubernetes version is talconfig's unless dispatched | `versions`, the only place that reads it, tested | One reader cannot disagree with itself |
+| The cluster runs the versions the stage asked for | the version check at the end of `create`, tested with stubbed `kubectl` and `talosctl` | Talos derives the component images itself; only the running cluster shows what it derived |
 | No credential reaches the job | `permissions: contents: read`, no `secrets.` in the job, tested | The job runs pull request code |
 
 ## Path scoping
@@ -353,22 +407,38 @@ scope. `preprod-kind` gates as today. `preprod` has
 key=$j
 [ "$j" = preprod-kind ] && key=preprod   # the kind stage shares the preprod scope
 said=$(jq -r --arg j "$key" '.scope.outputs[$j] // ""' <<<"$NEEDS")
-...
-elif [ "$j" = preprod ] && [ "$result" = failure ]; then
-  echo "::warning::preprod: failure (the Talos stage is on trial and does not gate yet, docs/testing.md)"
+if [ "$result" = "success" ]; then
+...                                       # the scope and skip rules, unchanged
+elif [ "$result" = "skipped" ] && [ "$scope" = "success" ] && [ "$said" = "false" ]; then
+  echo "skipped $j (the change cannot affect it)"
+elif [ "$j" = preprod ] && { [ "$result" = failure ] || [ "$result" = cancelled ]; }; then
+  echo "::warning::preprod: $result (the Talos stage is on trial and does not gate yet, docs/testing.md)"
+else
 ```
+
+The warning rule comes after every skip rule, so a skipped `preprod` is
+still judged by the scope. It takes `cancelled` as well as `failure`,
+because a job that hits `timeout-minutes` can be reported either way.
 
 `CONDITIONAL` in `tests/test_ci_workflow.py` gains `preprod-kind`, and
 `test_ci_accepts_a_skip_only_when_scope_ruled_it_out` gains the cases: a
-`preprod` failure passes with a warning; `preprod-kind` skipped passes only
-with `preprod=false`; a `preprod-kind` failure fails.
+`preprod` failure passes with a warning; a `preprod` cancelled passes with
+a warning; a `preprod` skipped with `preprod=true` fails; `preprod-kind`
+skipped passes only with `preprod=false`; a `preprod-kind` failure fails.
 
 The job-level `continue-on-error` keeps the workflow run green, so the
 public dashboard's CI runs on `main` and its median of successful runs do
 not count a trial failure. `scripts/pr-merge.sh` reads the `ci` check
 run's conclusion and waits for the workflow run to complete, so a slow
-trial job delays merges by its extra minutes at most; the 20-minute
-timeout bounds that.
+trial job delays merges by its extra minutes.
+
+Queue time is not bounded. `timeout-minutes` counts from the moment a
+runner starts the job, and `ci` needs `preprod` (Requirement 4.1), so a
+missing or overloaded arm64 pool holds `ci` until GitHub drops the queued
+job after 24 hours. That blocks every merge, auto-rollback's reverts
+included. Two things limit it: task 1's own pull request proves the label
+before anything depends on it, and risk 2 switches the runner as soon as
+a run on `main` shows a long wait, without waiting for the verdict.
 
 ### The verdict
 
@@ -385,15 +455,27 @@ promotion pull request:
    Shared: `preprod` and `preprod-kind` both failed (a defect in the
    change, which both stages caught): the run does not count. Red:
    anything else, a job that hit its timeout included.
-3. A red run that is a real defect only the Talos stage can see (an arm64
-   variant that does not start, a Pod Security difference) is left out
-   only when the promotion pull request lists it with the issue that fixes
-   it. Every other red run ends the streak.
+3. A red run is left out of the streak only when both hold:
+   (a) re-running the failed `preprod` job on the same commit fails again
+   at the same check (the same step and the same `FAIL` or `::error::`
+   line), and (b) the promotion pull request lists the run with the issue
+   that fixes it. A red run that passes on re-run is a flake and ends the
+   streak; so does every other red run.
 4. The streak, counted from the newest run back to the first red one,
    passes when it holds at least 30 green runs on at least 3 distinct UTC
-   dates, at least 10 of them on `main`, with a median of at most 12
-   minutes from the run's `run_started_at` to the job's `completed_at` and
-   no job waiting more than 15 minutes from `created_at` to `started_at`.
+   dates, at least 10 of them on `main`, and the stage's own timing holds.
+   Each job's times come from the jobs API (`created_at`, `started_at`,
+   `completed_at`), and each run compares `preprod` with `preprod-kind` in
+   the same run, so the account's 20-job queue (median waits of 5 to 11
+   minutes, `docs/testing.md`) counts against neither:
+   - the extra wait, (`preprod` `started_at − created_at`) −
+     (`preprod-kind` `started_at − created_at`), is at most 5 minutes in
+     every counted run;
+   - the median duration of `preprod`, `completed_at − started_at`, is at
+     most 10 minutes.
+
+   The median from the run's `run_started_at` to `preprod`'s
+   `completed_at` is reported in the promotion pull request, not judged.
 
 30 consecutive passes put the 95% upper bound of the flake rate at 10%
 (rule of three). `preprod` is in scope on every push to `main` (eight
@@ -404,7 +486,10 @@ trial's length.
 ## The v1.38 rehearsal
 
 After task 3, at a time when no `ci` run of #2858 is in progress (a
-dispatch runs every job, and the account runs 20 jobs at once):
+dispatch runs every job, and the account runs 20 jobs at once). A manual
+rehearsal with `preprod_kubernetes` set runs only on a scratch branch,
+never on `main`, so every dispatch on `main` runs talconfig's version and
+the verdict can count it:
 
 1. `git push origin origin/main:refs/heads/ci/k8s-1.38-rehearsal`: a
    scratch branch at `main`, no new commit. No workflow runs on a push to a
@@ -414,13 +499,14 @@ dispatch runs every job, and the account runs 20 jobs at once):
    `main`. As on every dispatch, `talos-upgrade` also runs (a reinstall at
    `main`'s versions); its result is not the subject.
 3. Wait in the background, polling at most 60 minutes. Read the `preprod`
-   job: the `versions` line (Talos v1.15.0, Kubernetes v1.38.0), every
-   kubelet on v1.38.0, the dry-run and boot summaries.
+   job: the `versions` stage's line (Talos v1.15.0, Kubernetes v1.38.0),
+   the version check's line (`versions: talos v1.15.0 on 2 nodes, kubelet
+   v1.38.0 on 2 nodes, apiserver v1.38.0`), the dry-run and boot
+   summaries.
 4. Record the run ID and the result on task 4. When it is red, record
    each failing check with its cause and open an issue per fix (what is
    left). A kubectl error from the two-minor skew (client v1.36.3, server
-   1.38) is recorded the same way; the fix would be a stage kubectl pin, an
-   issue, not this spec.
+   1.38) is recorded the same way, and opens risk 8's issue now.
 5. `git push origin --delete ci/k8s-1.38-rehearsal`.
 
 #2647 is not merged or rebased, and nothing touches the live cluster.
@@ -458,7 +544,15 @@ Task 6, after task 5's run on `main` is green:
   becomes "3. Pre-production (Talos)", and every link to
   `#3-pre-production-kind` moves to the new anchor.
 - Every other mention of `scripts/ci/kind-preprod.sh` in the tree (docs,
-  active specs) points at `scripts/ci/talos-preprod.sh`.
+  active and living specs) points at `scripts/ci/talos-preprod.sh`. On
+  2027-01-02 those are `.kiro/specs/gitops-delivery/requirements.md`
+  (Requirement 2, criterion 4, which also says "on a Talos cluster in
+  Docker" in place of "on a kind cluster"),
+  `.kiro/specs/gitops-delivery/design.md` (the table row, "a real boot on
+  Talos in Docker") and `.kiro/specs/observability-stack-choice/tasks.md`
+  ("To settle at implementation", the `otel-fanout` item: "the
+  pre-production job"); task 6 reruns acceptance 6's grep for any added
+  since.
 - The tech radar: Talos in Docker to `adopt` (`moved: up`); kind's reason
   says it left CI.
 - `.kiro/steering/tech.md`: "3. Pre-production: an ephemeral Talos
@@ -503,7 +597,12 @@ Unit tests, run by the `tests` job, no cluster:
   with talconfig's value valid and malformed, with a stubbed `docker`
   whose `manifest inspect` succeeds, fails once then succeeds, and always
   fails; the workload list validation (comments, blank lines, a directory,
-  a missing path, a path outside `deploy/`).
+  a missing path, a path outside `deploy/`); the version check at the
+  end of `create`, with stubbed `kubectl` and `talosctl` that report every
+  version right (passes, prints the `versions:` line), one kubelet on
+  another patch, the API server on another version, and one node's Talos
+  on another tag (each fails with its `::error::` naming seen and
+  expected).
 - `tests/bash/test_install_tool.sh`: with a stubbed `uname -m`, aarch64
   fetches the arm64 URL of talosctl, kubectl, helm and yq with
   `<TOOL>_ARM64_SHA256`; x86_64 fetches today's URLs with `<TOOL>_SHA256`;
@@ -529,11 +628,23 @@ Each is decided now and checked in task 1's pull request unless noted.
    Talos's default Flannel and kube-proxy. The Cilium datapath stays
    covered by `talos-upgrade`'s smoke and Gateway checks, and
    `docs/testing.md` says so. Requirement 1.3 is recorded as dropped.
-2. **`ubuntu-26.04-arm` does not exist, or arm64 runner waits break the
-   trial's 15-minute bound.** `runs-on: ubuntu-26.04` (install-tool's amd64
-   branch) and the tool cache prefix `tools-amd64-preprod-`, nothing else
-   changes; Requirement 1.6 is recorded as dropped, and a running trial
-   restarts its count.
+2. **`ubuntu-26.04-arm` does not exist, or its pool makes `preprod`
+   wait.** The trigger: on task 1's pull request, `preprod` has not started
+   15 minutes after `preprod-kind` did; or, during the trial, any `preprod`
+   job on `main` starts more than 15 minutes after `preprod-kind` in the
+   same run. Whoever sees it (a merge that does not complete, the daily
+   check) switches the runner right away in its own pull request, not at
+   promotion, because the wait holds `ci` and every merge with it. The
+   order, each step taken only when the one before it triggers:
+   1. `ubuntu-26.04-arm`, the design's label;
+   2. `ubuntu-24.04-arm`: the same script, the same arm64 tools and the
+      same cache prefix `tools-arm64-preprod-`; `.github/actionlint.yaml`
+      gains the label if the pinned actionlint rejects it;
+   3. `ubuntu-26.04` (amd64, install-tool's amd64 branch) with the cache
+      prefix `tools-amd64-preprod-`; Requirement 1.6 is recorded as
+      dropped.
+
+   A switch restarts a running trial's count.
 3. **`talosctl cluster create docker` refuses a digest reference in
    `--image`.** `create` pulls `PREPROD_TALOS_IMAGE` by digest, tags it
    `ghcr.io/siderolabs/talos:<TALOSCTL_VERSION>` locally and passes the
@@ -546,14 +657,81 @@ Each is decided now and checked in task 1's pull request unless noted.
 6. **Registry pulls fail.** A failed pull is a red run and ends the
    streak. Two in the trial add a registry cache to the stage (a new task
    before task 5).
-7. **The stage's median exceeds 12 minutes.** The trial does not pass; the
-   first remedy is caching the Talos image and the Cilium images (a new
-   task before task 5).
+7. **The stage's median duration exceeds 10 minutes.** The trial does
+   not pass; the first remedy is caching the Talos image and the Cilium
+   images (a new task before task 5).
+8. **kubectl falls outside its skew.** The stage uses the renderer's
+   `KUBECTL_VERSION` (v1.36.3), and kubectl supports one minor either side
+   of the server. Against 1.38 that is already outside, and once the nodes
+   reach 1.38 every run is. The decision: an issue for a kubectl pin of
+   the stage's own, opened when talconfig's `kubernetesVersion` is two
+   minors ahead of `KUBECTL_VERSION` (or earlier, when the v1.38 rehearsal
+   shows a skew error). Not this spec.
 
 ## To settle at implementation
 
-- Confirm `talosctl` v1.15.0's `cluster create docker` flags against the
-  [Cluster shape](#cluster-shape) command (they are read from v1.14.8).
+Each needs a talosctl v1.15.0 binary, a GitHub-hosted arm64 runner or a
+real run, which a spec review cannot provide. Task 1's pull request
+settles each and records the outcome here.
+
+- Whether `ubuntu-26.04-arm` exists for this repository, and whether the
+  pinned actionlint accepts it and `ubuntu-24.04-arm` (risk 2).
+- `talosctl` v1.15.0's `cluster create docker` flags against the
+  [Cluster shape](#cluster-shape) command, and its default subnet and node
+  addresses (`10.5.0.0/24`, `.2` and `.3`): all read from v1.14.8.
+- Whether `--image` takes a digest reference (risk 3).
+- Whether Cilium with the repository's values (WireGuard, kube-proxy
+  replacement) becomes Ready on Talos in Docker on the runner's kernel
+  (risk 1), and whether `SecurityProfileConfig` applies there (risk 4).
 - The registry mirror's document kind in Talos 1.15
   (`machine.registries.mirrors` or its multi-document successor).
-- The first run of task 1 settles risks 1 to 4.
+- The output format of `talosctl version` in v1.15.0, which the version
+  check parses for each node's server tag; the bash test's stub copies it.
+- What `needs.preprod.result` reports for a failed job with job-level
+  `continue-on-error: true`, and whether a job that hits `timeout-minutes`
+  reports `failure` or `cancelled`. The `ci` rule accepts both, and the
+  verdict reads step conclusions (risk 5), so either answer works; task 1
+  records it.
+- That the Cilium 1.20.6 chart's default images carry digests
+  (`useDigest`), checked with `helm template`
+  ([Images pulled by tag](#images-pulled-by-tag)).
+- The kind stage's duration: `docs/testing.md` says "about two minutes",
+  #2196 gives a 3.6-minute median. Task 3 replaces the doc's figure with
+  the median measured from the jobs API on the day.
+
+## Review responses
+
+The review of d9b89c04 (0 high, 8 medium, 10 low); each finding by number.
+
+1. Fixed: queue time stated as unbounded, the `ci` rule takes `failure`
+   and `cancelled` after the skip rules, the test cases added, risk 2's
+   trigger acts during the trial.
+2. Fixed: the verdict compares `preprod` with `preprod-kind` in the same
+   run (extra wait at most 5 minutes, median duration at most 10); the
+   end-to-end median is reported only.
+3. Fixed: risk 2 tries `ubuntu-24.04-arm` before amd64.
+4. Fixed: Requirement 2 and Decision 1 say "as soon as the stage's Talos
+   supports it", with the dates; Requirement 2.4 says what happens after
+   promotion.
+5. Fixed: Requirement 5.5 and [Images pulled by tag](#images-pulled-by-tag);
+   task 3 records it in `docs/testing.md`.
+6. Fixed: `create` waits for Ready nodes and checks the kubelet, API server
+   and Talos versions, tested with stubs; Requirement 1.2 points at it.
+7. Fixed: exclusion needs a failing re-run at the same check and a listed
+   issue.
+8. Fixed: acceptance 6 excludes this spec, names the living specs, and
+   task 6 lists the three files.
+9. Fixed: the kubeconfig steps of the rehearsal, in `create`.
+10. Fixed: `CACHE_DIR`.
+11. Fixed: no `# renovate:` comment, moved by hand.
+12. Fixed: risk 8.
+13. Fixed: task 4 on claude-opus-5.5 high throughout.
+14. Fixed: acceptance 1 reads talconfig's version at the pull request head.
+15. Fixed: task 1 updates the gitops-delivery list; tasks 5 and 6 keep it
+    current.
+16. Fixed: rehearsals only on scratch branches.
+17. Fixed: [Today](#today) names the `tests` failure.
+18. Fixed: `ROLLOUT_TIMEOUT=300s`.
+
+The review's conflicting timing (3.6 minutes against "about two") is in
+the list above, for task 3.
