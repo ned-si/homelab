@@ -1,5 +1,7 @@
 # Runner labels newer than the pinned actionlint. ubuntu-26.04 is a
 # GitHub-hosted label since 2026-09-17 (actions/runner-images#14747).
+# ubuntu-26.04-arm is its arm64 twin, for the Talos preprod stage.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+    - ubuntu-26.04-arm

@@ -41,7 +41,8 @@ def scopes(paths, texts=None):
     (["tests/prometheus/x_test.yaml"], {}, {"promtool", "tests"}),
     (["talos/talconfig.yaml", "platform/tuppr/upgrades/talos-upgrade.yaml",
       "deploy/platform/tuppr/talosupgrade-talos.yaml"], {}, {"talos", "manifests", "preprod", "tests"}),
-    (["infrastructure/cilium/values.yaml"], {}, {"talos", "manifests", "tests"}),
+    (["talos/talconfig.yaml"], {}, {"talos", "preprod", "tests"}),
+    (["infrastructure/cilium/values.yaml"], {}, {"talos", "preprod", "manifests", "tests"}),
     (["esphome/x.yaml"], {}, {"esphome", "tests"}),
     (["scripts/check-indexers.sh"], {}, {"tests"}),
 ])
@@ -234,6 +235,18 @@ def test_guard_talos_plan_paths():
         files = under(path)
         assert files, path
         assert [f for f in files if not gives(f, "talos")] == []
+
+
+def test_guard_talos_preprod_reads():
+    text = (SCRIPTS / "talos-preprod.sh").read_text()
+    m = re.search(r"^READS=\(([^)]*)\)", text, re.M)
+    assert m, "talos-preprod.sh: no READS=(...) array"
+    paths = m.group(1).split()
+    assert paths
+    for path in paths:
+        files = under(path)
+        assert files, path
+        assert [f for f in files if not gives(f, "preprod")] == [], path
 
 
 def own_rule(path):

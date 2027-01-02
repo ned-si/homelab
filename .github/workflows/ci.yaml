@@ -6,7 +6,9 @@
 # always run. Pushes, dispatches (ci-nightly.yaml daily) and a failed `scope`
 # run every job (docs/testing.md#path-scoping). `ci`, the only required check,
 # accepts a skipped job only when `scope` ruled it out (or pr-metadata off a
-# pull request, talos-upgrade with no rehearsal planned). Inside a job every
+# pull request, talos-upgrade with no rehearsal planned). Pre-production runs
+# twice while the Talos stage is on trial: `preprod-kind` gates, `preprod`
+# (Talos in Docker) only warns in `ci` (docs/testing.md). Inside a job every
 # check runs even after a failure (`!cancelled()`).
 #
 # Pinning (scripts/ci/check-pins.sh): remote `uses:` by 40-hex SHA with a
@@ -32,6 +34,10 @@ on:
         default: ""
       from_kubernetes:
         description: Kubernetes version to start the upgrade rehearsal from (default main's)
+        type: string
+        default: ""
+      preprod_kubernetes:
+        description: Kubernetes version for the preprod cluster, vX.Y.Z (default talos/talconfig.yaml's)
         type: string
         default: ""
 
@@ -71,6 +77,7 @@ env:
   # the local renders (the ci-render pre-push hook).
   HELM_VERSION: v3.22.0
   HELM_SHA256: 1e4ab49e429626cf6c6958d914248b78c9730803c2751b87627e171dc800e7bb
+  HELM_ARM64_SHA256: f14e804dfee240f55525b667488fe9adca349e63e00c9af634c0beb1421ac310
   HELM_DARWIN_SHA256: 4c9982a6cdeb458b60258df66b55398ca5b19293f6877faffe2909ad6f23dfe0
   # kubectl is the kustomize renderer: v1.36.3 embeds kustomize v5.8.1, the
   # EXPECT_KUSTOMIZE of scripts/render-deploy.sh in the layered tree.
@@ -78,6 +85,7 @@ env:
   # runs for the local renders.
   KUBECTL_VERSION: v1.36.3
   KUBECTL_SHA256: ebbd080e7c2e275093b55915722043257eb24004363e20acb3c4d71919f88336
+  KUBECTL_ARM64_SHA256: 3d86f24401c41ae5a46ac50eef8865fe891d3647d324a0836f6c63757a126e62
   KUBECTL_DARWIN_SHA256: fc8582acde13869a606730a79379d6515f30c68afcced0b5ac8789d5d002b7d6
   # kind v0.33.0 ships a node image of the cluster's minor (1.37); the image is
   # pinned by digest from its release notes. repo-policy (k8s-version-match)
@@ -103,9 +111,17 @@ env:
   # talos/talconfig.yaml or the next one.
   TALOSCTL_VERSION: v1.15.0
   TALOSCTL_SHA256: 609de34d0484df86edd70c75b6718e5de7260f11ca7b55cd68bc629d8fccd8da
+  TALOSCTL_ARM64_SHA256: 039f7b831dabb96a7811d9e7330a974e9cbf16d6e6f81406a54b1a47ec146399
   # yq reads the Talos secrets bundle and talconfig.yaml (scripts/talos-genconfig.sh).
   YQ_VERSION: v4.55.1
   YQ_SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
+  YQ_ARM64_SHA256: 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
+  # The node image of the Talos preprod stage (scripts/ci/talos-preprod.sh):
+  # talosctl at TALOSCTL_VERSION, by its index digest. Moved by hand in the
+  # same edit as TALOSCTL_VERSION, with no `# renovate:` comment (the generic
+  # regex manager would read the image as the version); repo-policy
+  # (talosctl-version-match) fails when the two disagree.
+  PREPROD_TALOS_IMAGE: ghcr.io/siderolabs/talos:v1.15.0@sha256:07e884678628418eb209d0345b7163bc71613cfc174ee3efd0fa36ba3608373d
   # The site job (scripts/ci/site-check.sh). HUGO_DARWIN_SHA256 pins the macOS
   # package scripts/site.sh installs for `task site:serve` and `site:build`.
   HUGO_VERSION: 0.169.0
@@ -895,8 +911,8 @@ jobs:
 
   # Pre-production on an ephemeral kind cluster (scripts/ci/kind-preprod.sh):
   # CRDs, a server-side dry-run of deploy/, stateless workloads booted. Runs
-  # for deploy/.
-  preprod:
+  # on the `preprod` scope and gates until the Talos stage below takes over.
+  preprod-kind:
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.preprod != 'false' }}
     runs-on: ubuntu-26.04
@@ -977,6 +993,67 @@ jobs:
       - name: Boot stateless workloads and assert readiness
         if: ${{ !cancelled() }}
         run: scripts/ci/kind-preprod.sh boot
+
+  # Pre-production on a throwaway Talos cluster in Docker
+  # (scripts/ci/talos-preprod.sh, docs/testing.md): CRDs, a server-side dry
+  # run of deploy/, the listed workloads booted on arm64, at talconfig's
+  # Kubernetes version. On trial: continue-on-error, and `ci` only warns.
+  preprod:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.preprod != 'false' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      PREPROD_KUBERNETES: ${{ inputs.preprod_kubernetes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore tool archives
+        id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tool-cache
+          key: tools-arm64-preprod-${{ env.TALOSCTL_VERSION }}-${{ env.KUBECTL_VERSION }}-${{ env.HELM_VERSION }}-${{ env.YQ_VERSION }}
+          restore-keys: tools-arm64-preprod-
+      - name: Install pinned tools
+        id: setup
+        env:
+          TOOL_CACHE: ${{ runner.temp }}/tool-cache
+        run: scripts/ci/install-tool.sh talosctl kubectl helm yq
+      - name: Save tool archives
+        if: ${{ steps.setup.outcome == 'success' && steps.tools.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tool-cache
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Cache CRD sources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/talos-preprod-cache/crd-sources
+          key: preprod-crds-${{ hashFiles('ci/schemas/SOURCES.txt') }}
+      - name: Versions (Kubernetes, Talos, the kubelet image)
+        id: versions
+        run: scripts/ci/talos-preprod.sh versions
+      - name: Create the Talos cluster, CRDs and Cilium
+        id: create
+        env:
+          KUBERNETES: ${{ steps.versions.outputs.kubernetes }}
+        run: scripts/ci/talos-preprod.sh create
+      - name: Server-side dry-run of deploy/
+        run: scripts/ci/talos-preprod.sh dry-run
+      - name: Boot stateless workloads and assert readiness
+        if: ${{ !cancelled() && steps.create.outcome == 'success' }}
+        run: scripts/ci/talos-preprod.sh boot
+      - name: Cluster state (failed run)
+        if: ${{ failure() }}
+        run: scripts/ci/talos-preprod.sh logs
+      - name: Destroy the cluster
+        if: ${{ always() }}
+        run: scripts/ci/talos-preprod.sh destroy
 
   # The blog under site/ (scripts/ci/site-check.sh): build, links, markup,
   # image metadata, content, the layout.css copies, then nginx with
@@ -1299,11 +1376,13 @@ jobs:
   # failed. A job passes when it succeeded, or was skipped because `scope`
   # succeeded and said `false` for it (pr-metadata off a pull request,
   # talos-upgrade without a planned rehearsal). A failed `scope` only warns:
-  # every job had to run instead.
+  # every job had to run instead. preprod-kind shares the `preprod` scope; a
+  # `preprod` that fails or is cancelled only warns while the Talos stage is
+  # on trial (docs/testing.md).
   ci:
     if: ${{ always() }}
-    needs: [scope, lint, render, tests, promtool, alertmanager, security, talos, talos-upgrade, pr-metadata, preprod, site,
-            dashboard, techradar, jamulus, drumcharts, esphome, portal]
+    needs: [scope, lint, render, tests, promtool, alertmanager, security, talos, talos-upgrade, pr-metadata, preprod-kind,
+            preprod, site, dashboard, techradar, jamulus, drumcharts, esphome, portal]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
@@ -1317,10 +1396,12 @@ jobs:
           set -euo pipefail
           rc=0
           scope=$(jq -r '.scope.result // "missing"' <<<"$NEEDS")
-          for j in scope lint render tests promtool alertmanager security talos talos-upgrade pr-metadata preprod site \
-              dashboard techradar jamulus drumcharts esphome portal; do
+          for j in scope lint render tests promtool alertmanager security talos talos-upgrade pr-metadata preprod-kind \
+              preprod site dashboard techradar jamulus drumcharts esphome portal; do
             result=$(jq -r --arg j "$j" '.[$j].result // "missing"' <<<"$NEEDS")
-            said=$(jq -r --arg j "$j" '.scope.outputs[$j] // ""' <<<"$NEEDS")
+            key=$j
+            [ "$j" = preprod-kind ] && key=preprod
+            said=$(jq -r --arg j "$key" '.scope.outputs[$j] // ""' <<<"$NEEDS")
             if [ "$result" = "success" ]; then
               echo "ok      $j"
             elif [ "$j" = "scope" ]; then
@@ -1331,6 +1412,8 @@ jobs:
               echo "skipped $j (no rehearsal planned)"
             elif [ "$result" = "skipped" ] && [ "$scope" = "success" ] && [ "$said" = "false" ]; then
               echo "skipped $j (the change cannot affect it)"
+            elif [ "$j" = preprod ] && { [ "$result" = failure ] || [ "$result" = cancelled ]; }; then
+              echo "::warning::preprod: $result (the Talos stage is on trial and does not gate yet, docs/testing.md)"
             else
               echo "::error::$j: $result"
               rc=1

@@ -1,8 +1,10 @@
 #!/bin/bash
-# install-tool.sh <tool>... -- install pinned CI binaries (linux amd64).
+# install-tool.sh <tool>... -- install pinned CI binaries (linux amd64; linux
+# arm64 for talosctl, kubectl, helm and yq).
 #
-# Version and sha256 come from the workflow `env:` (<TOOL>_VERSION, <TOOL>_SHA256);
-# the download is verified with sha256sum before anything is extracted or run.
+# Version and sha256 come from the workflow `env:` (<TOOL>_VERSION, <TOOL>_SHA256,
+# on arm64 <TOOL>_ARM64_SHA256); the download is verified with sha256sum before
+# anything is extracted or run.
 # Installs into $RUNNER_TEMP/bin and appends that directory to $GITHUB_PATH.
 # Tools: kubeconform actionlint shellcheck gitleaks trivy kyverno kube-linter helm
 #        kubectl kind tofu promtool alertmanager talosctl yq hugo
@@ -22,6 +24,7 @@ trap 'rm -rf "$work"' EXIT
 cache=${TOOL_CACHE:-}
 if [ -n "$cache" ]; then mkdir -p "$cache"; fi
 used=" "
+case $(uname -m) in aarch64 | arm64) arch=arm64 ;; *) arch=amd64 ;; esac
 
 need() { # NAME -> value of env var NAME, or fail
   local v=${!1:-}
@@ -47,6 +50,14 @@ fetch() { # url sha256 -> $work/dl
 }
 
 for tool in "$@"; do
+  # On arm64 only the tools with a linux/arm64 pin install.
+  if [ "$arch" = arm64 ]; then
+    case "$tool" in
+      talosctl | kubectl | helm | yq) ;;
+      *) pin=$(printf '%s' "$tool" | tr 'a-z-' 'A-Z_')_ARM64_SHA256
+         echo "install-tool: $tool has no linux/arm64 pin ($pin)" >&2; exit 1 ;;
+    esac
+  fi
   case "$tool" in
     kubeconform)
       v=$(need KUBECONFORM_VERSION); fetch "https://github.com/yannh/kubeconform/releases/download/$v/kubeconform-linux-amd64.tar.gz" "$(need KUBECONFORM_SHA256)"
@@ -70,10 +81,20 @@ for tool in "$@"; do
       v=$(need KUBE_LINTER_VERSION); fetch "https://github.com/stackrox/kube-linter/releases/download/$v/kube-linter-linux.tar.gz" "$(need KUBE_LINTER_SHA256)"
       tar -xzf "$work/dl" -C "$bin" kube-linter ;;
     helm)
-      v=$(need HELM_VERSION); fetch "https://get.helm.sh/helm-$v-linux-amd64.tar.gz" "$(need HELM_SHA256)"
-      tar -xzf "$work/dl" -C "$work" && install -m 0755 "$work/linux-amd64/helm" "$bin/helm" ;;
+      v=$(need HELM_VERSION)
+      if [ "$arch" = arm64 ]; then
+        fetch "https://get.helm.sh/helm-$v-linux-arm64.tar.gz" "$(need HELM_ARM64_SHA256)"
+      else
+        fetch "https://get.helm.sh/helm-$v-linux-amd64.tar.gz" "$(need HELM_SHA256)"
+      fi
+      tar -xzf "$work/dl" -C "$work" && install -m 0755 "$work/linux-$arch/helm" "$bin/helm" ;;
     kubectl)
-      v=$(need KUBECTL_VERSION); fetch "https://dl.k8s.io/release/$v/bin/linux/amd64/kubectl" "$(need KUBECTL_SHA256)"
+      v=$(need KUBECTL_VERSION)
+      if [ "$arch" = arm64 ]; then
+        fetch "https://dl.k8s.io/release/$v/bin/linux/arm64/kubectl" "$(need KUBECTL_ARM64_SHA256)"
+      else
+        fetch "https://dl.k8s.io/release/$v/bin/linux/amd64/kubectl" "$(need KUBECTL_SHA256)"
+      fi
       install -m 0755 "$work/dl" "$bin/kubectl" ;;
     kind)
       v=$(need KIND_VERSION); fetch "https://github.com/kubernetes-sigs/kind/releases/download/$v/kind-linux-amd64" "$(need KIND_SHA256)"
@@ -90,10 +111,20 @@ for tool in "$@"; do
       install -m 0755 "$work/alertmanager-$v.linux-amd64/alertmanager" "$bin/alertmanager"
       install -m 0755 "$work/alertmanager-$v.linux-amd64/amtool" "$bin/amtool" ;;
     talosctl)
-      v=$(need TALOSCTL_VERSION); fetch "https://github.com/siderolabs/talos/releases/download/$v/talosctl-linux-amd64" "$(need TALOSCTL_SHA256)"
+      v=$(need TALOSCTL_VERSION)
+      if [ "$arch" = arm64 ]; then
+        fetch "https://github.com/siderolabs/talos/releases/download/$v/talosctl-linux-arm64" "$(need TALOSCTL_ARM64_SHA256)"
+      else
+        fetch "https://github.com/siderolabs/talos/releases/download/$v/talosctl-linux-amd64" "$(need TALOSCTL_SHA256)"
+      fi
       install -m 0755 "$work/dl" "$bin/talosctl" ;;
     yq)
-      v=$(need YQ_VERSION); fetch "https://github.com/mikefarah/yq/releases/download/$v/yq_linux_amd64" "$(need YQ_SHA256)"
+      v=$(need YQ_VERSION)
+      if [ "$arch" = arm64 ]; then
+        fetch "https://github.com/mikefarah/yq/releases/download/$v/yq_linux_arm64" "$(need YQ_ARM64_SHA256)"
+      else
+        fetch "https://github.com/mikefarah/yq/releases/download/$v/yq_linux_amd64" "$(need YQ_SHA256)"
+      fi
       install -m 0755 "$work/dl" "$bin/yq" ;;
     hugo) # the extended edition
       v=$(need HUGO_VERSION); fetch "https://github.com/gohugoio/hugo/releases/download/v$v/hugo_extended_${v}_linux-amd64.tar.gz" "$(need HUGO_SHA256)"

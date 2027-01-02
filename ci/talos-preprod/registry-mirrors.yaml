@@ -1,0 +1,9 @@
+# CI preprod only (scripts/ci/talos-preprod.sh): Docker Hub limits anonymous
+# pulls and the runners share addresses, so docker.io goes to Google's mirror
+# first, with Talos's fallback to Docker Hub left on. Every boot image is
+# pulled by digest, so the mirror cannot serve other content.
+apiVersion: v1alpha1
+kind: RegistryMirrorConfig
+name: docker.io
+endpoints:
+  - url: https://mirror.gcr.io

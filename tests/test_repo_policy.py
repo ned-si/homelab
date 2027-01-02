@@ -1087,9 +1087,13 @@ def test_k8s_version_mismatch_fails(tmp_path, kw, key):
     assert any(f.startswith("FAIL k8s-version-match: .github/workflows/ci.yaml: env " + key) for f in fails(r)), r.stdout
 
 
-def talosctl_tree(talosctl, talos):
+def talosctl_tree(talosctl, talos, image=None):
     files = k8s_tree()
     files[".github/workflows/ci.yaml"] += f"  TALOSCTL_VERSION: {talosctl}\n"
+    if image is None:
+        image = f"ghcr.io/siderolabs/talos:{talosctl}@sha256:{'0' * 64}"
+    if image:
+        files[".github/workflows/ci.yaml"] += f"  PREPROD_TALOS_IMAGE: {image}\n"
     files["talos/talconfig.yaml"] += f"talosVersion: {talos}\n"
     return files
 
@@ -1106,6 +1110,19 @@ def test_talosctl_version_mismatch_fails(tmp_path, talosctl, talos):
     r = policy(tmp_path, files=talosctl_tree(talosctl, talos))
     assert any(f.startswith("FAIL talosctl-version-match: .github/workflows/ci.yaml: env TALOSCTL_VERSION")
                for f in fails(r)), r.stdout
+
+
+@pytest.mark.parametrize("image,problem", [
+    ("", "is missing"),
+    (f"ghcr.io/example/talos:v1.15.0@sha256:{'0' * 64}", "is ghcr.io/example/talos, not ghcr.io/siderolabs/talos"),
+    (f"ghcr.io/siderolabs/talos:v1.14.9@sha256:{'0' * 64}", "is on v1.14.9, TALOSCTL_VERSION on v1.15.0"),
+    ("ghcr.io/siderolabs/talos:v1.15.0", "not <repository>:<tag>@sha256:<64 hex>"),
+])
+def test_preprod_talos_image_mismatch_fails(tmp_path, image, problem):
+    r = policy(tmp_path, files=talosctl_tree("v1.15.0", "v1.15.0", image=image))
+    hits = [f for f in fails(r)
+            if f.startswith("FAIL talosctl-version-match: .github/workflows/ci.yaml: env PREPROD_TALOS_IMAGE")]
+    assert len(hits) == 1 and problem in hits[0] and "move it with TALOSCTL_VERSION" in hits[0], r.stdout
 
 
 DIGEST = "@sha256:" + "0" * 64

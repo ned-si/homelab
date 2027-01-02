@@ -57,13 +57,16 @@ to deploy", so that merging needs no person.
    (`gh api repos/ned-si/homelab/branches/main/protection`)
 2. THE `ci` check SHALL need every other job of `.github/workflows/ci.yaml`
    (`scope`, `lint`, `render`, `tests`, `promtool`, `alertmanager`,
-   `security`, `talos`, `talos-upgrade`, `pr-metadata`, `preprod`, `site`,
-   `dashboard`, `techradar`, `drumcharts`, `portal`, `jamulus`, `esphome`),
-   keep the job id `ci` with no `name:` and `if: ${{ always() }}`, and pass
-   only when each job succeeded or was skipped because `scope` succeeded
-   and wrote `false` for it, or is `pr-metadata` off a pull request, or
-   `talos-upgrade` without a planned rehearsal; a failed `scope` only
-   warns, because every job then ran. (`tests/test_ci_workflow.py`:
+   `security`, `talos`, `talos-upgrade`, `pr-metadata`, `preprod-kind`,
+   `preprod`, `site`, `dashboard`, `techradar`, `drumcharts`, `portal`,
+   `jamulus`, `esphome`), keep the job id `ci` with no `name:` and
+   `if: ${{ always() }}`, and pass only when each job succeeded or was
+   skipped because `scope` succeeded and wrote `false` for it
+   (`preprod-kind` reads the `preprod` scope), or is `pr-metadata` off a
+   pull request, or `talos-upgrade` without a planned rehearsal, or is
+   `preprod` ending `failure` or `cancelled` during the preprod-on-talos
+   trial, which only warns; a failed `scope` only warns, because every job
+   then ran. (`tests/test_ci_workflow.py`:
    `test_ci_needs_every_job`, `test_ci_loop_matches_needs`,
    `test_ci_accepts_a_skip_only_when_scope_ruled_it_out`; the context `ci`
    in `gh api repos/ned-si/homelab/branches/main/protection`)

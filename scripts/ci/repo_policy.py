@@ -181,7 +181,8 @@ objects and rule ids only; values are never printed.
                         kubernetesVersion in talos/talconfig.yaml
   talosctl-version-match  TALOSCTL_VERSION in .github/workflows/ci.yaml is on
                         the Talos minor of talosVersion in talos/talconfig.yaml
-                        or the next one
+                        or the next one, and PREPROD_TALOS_IMAGE is
+                        ghcr.io/siderolabs/talos:<TALOSCTL_VERSION>@sha256:<64 hex>
   image-bulky-base      no `image:`/`imageName:` line under apps/, platform/,
                         infrastructure/, bootstrap/, clusters/ or talos/ runs a
                         full python, node, golang, ubuntu or debian image (no
@@ -1804,6 +1805,23 @@ class Policy:
         if got is None or got[0] != want[0] or int(got[1]) - int(want[1]) not in (0, 1):
             self.fail(rule, f"{CI_WORKFLOW}: env TALOSCTL_VERSION is on minor {'.'.join(got) if got else '?'}, "
                             f"{TALCONFIG} talosVersion on {'.'.join(want)} (allowed: that minor or the next)")
+        # The preprod stage's node image follows the client (docs/talos.md, Upgrades).
+        image = str(env.get("PREPROD_TALOS_IMAGE", ""))
+        talosctl = str(env.get("TALOSCTL_VERSION", ""))
+        m = re.fullmatch(r"([^:@]+(?::\d+)?/[^:@]+):([^@]+)@sha256:[0-9a-f]{64}", image)
+        if not image:
+            problem = "is missing"
+        elif not m:
+            problem = f"is {image!r}, not <repository>:<tag>@sha256:<64 hex>"
+        elif m.group(1) != "ghcr.io/siderolabs/talos":
+            problem = f"is {m.group(1)}, not ghcr.io/siderolabs/talos"
+        elif m.group(2) != talosctl:
+            problem = f"is on {m.group(2)}, TALOSCTL_VERSION on {talosctl or '?'}"
+        else:
+            problem = ""
+        if problem:
+            self.fail(rule, f"{CI_WORKFLOW}: env PREPROD_TALOS_IMAGE {problem}; move it with TALOSCTL_VERSION "
+                            "(docs/talos.md, Upgrades)")
 
     def image_refs(self, rev: str | None = None) -> list[tuple[str, int, str, str, bool, bool]]:
         """(file, line, repo, tag, allowed, pinned) per image reference under IMAGE_DIRS, in the checkout or at `rev`."""
