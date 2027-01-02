@@ -112,6 +112,7 @@ Change specs, active:
 | [observability-stack-choice](observability-stack-choice/) | 2026-12-04 | #801 | experiment B (tasks 12-18): the Grafana stack against Honeycomb |
 | [openbao-cluster-secrets](openbao-cluster-secrets/) | 2026-12-23 | #713 | tasks 1-2: the `tofu` roles' rights, then the KMS key and unseal role, after #714's IAM OIDC provider; then ESO, the server and the Mealie proof of concept (tasks 3-10) |
 | [pod-aws-web-identity](pod-aws-web-identity/) | 2026-12-23 | #714 | tasks 1-2: the workload role boundary and the public discovery bucket |
+| [preprod-on-talos](preprod-on-talos/) | 2027-01-02 | #3159 | task 1: the Talos stage beside kind, on trial; then the list and docs, the v1.38 run, promotion after 30 green runs, kind's removal, the close (tasks 2-7) |
 | [public-pastebin](public-pastebin/) | 2026-12-23 | #2405 | tasks 1-7: the app, its public route, probe and SLO, usage alert, canary, portal tile, docs |
 | [public-website](public-website/) | 2026-11-13 | #971 | tasks 11-12: the Home and About text, one layout across the public pages |
 | [read-only-root-filesystem](read-only-root-filesystem/) | 2026-12-23 | #1116 | tasks 1-2: the `ro-rootfs` check and the inventory script, then one namespace per task |
